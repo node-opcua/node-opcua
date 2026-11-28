@@ -51,6 +51,12 @@ names the version being released, promote reports that there is nothing to do an
 names a *different* release, promote refuses, because that means the notes for this release are
 missing.
 
+## A prerelease leaves Unreleased in place
+
+For a prerelease such as `2.189.0-rc.0` (`lerna version prepatch --preid rc`), promote changes
+nothing and exits 0. The notes belong to the release the prerelease leads to, and that release
+stamps them. `check` still runs before it, so a prerelease needs notes too.
+
 ## Tests
 
 ```bash
