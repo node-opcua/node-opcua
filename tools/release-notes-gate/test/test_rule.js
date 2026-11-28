@@ -280,6 +280,29 @@ test("promote refuses a version that is not a version", () => {
     assert.match(promote(WITH_BULLET, undefined).error, /not a version/);
 });
 
+test("promote leaves Unreleased to the release a prerelease leads to", () => {
+    for (const version of ["2.189.0-rc.0", "2.188.1-rc.12", "2.189.0-beta.1", "3.0.0-alpha"]) {
+        const result = promote(WITH_BULLET, version);
+        assert.equal(result.error, undefined, version);
+        assert.equal(result.prerelease, true, version);
+        assert.equal(result.changed, false, version);
+        assert.equal(result.text, WITH_BULLET, version);
+    }
+});
+
+test("after a prerelease, the release still stamps Unreleased", () => {
+    const rc = promote(WITH_BULLET, "2.189.0-rc.0");
+    const release = promote(rc.text, "2.189.0");
+    assert.equal(release.changed, true);
+    assert.equal(release.to, "Release 2.189.0");
+});
+
+test("promote still refuses a malformed prerelease", () => {
+    for (const version of ["2.189.0-", "2.189.0-rc..0", "v2.189.0-rc.0", "2.189-rc.0"]) {
+        assert.match(promote(WITH_BULLET, version).error, /not a version/, version);
+    }
+});
+
 test("promote does not touch a file with no section", () => {
     assert.match(promote("just prose\n", "2.188.0").error, /no section found/);
 });

@@ -140,11 +140,20 @@ export function checkReleasable(text) {
     return problems;
 }
 
+/** `2.189.0-rc.0`: a prerelease, published under its own dist-tag before the release itself. */
+const PRERELEASE_RE = /^\d+\.\d+\.\d+-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*$/;
+
 /**
  * Rename the `Unreleased` heading to `Release <version>`, and resize its underline.
  * Returns the new text; `changed` is false when there is nothing to do.
+ *
+ * A prerelease leaves `Unreleased` as it is: its notes are those of the release it leads to, and
+ * that release stamps them. `prerelease` is then true.
  */
 export function promote(text, version) {
+    if (PRERELEASE_RE.test(version ?? "")) {
+        return { text, changed: false, prerelease: true };
+    }
     if (!/^\d+\.\d+\.\d+$/.test(version ?? "")) {
         return { text, changed: false, error: `not a version: "${version}"` };
     }

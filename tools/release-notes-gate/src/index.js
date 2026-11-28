@@ -8,7 +8,7 @@
  *                             empty, before lerna writes anything
  *   version    -> `promote`   rename the heading to `Release X.Y.Z` after lerna has written
  *                             lerna.json, and stage the file so it lands in lerna's own
- *                             release commit
+ *                             release commit; a prerelease (X.Y.Z-rc.N) leaves it as it is
  *
  * And into lint:ci:
  *
@@ -84,6 +84,10 @@ function main() {
         if (result.error) {
             console.error(`cannot promote ${FILE}: ${result.error}`);
             return 1;
+        }
+        if (result.prerelease) {
+            console.log(`${version} is a prerelease: ${FILE} keeps its "Unreleased" section for the release`);
+            return 0;
         }
         if (!result.changed) {
             console.log(`${FILE} already reads "${result.from}", nothing to promote`);
