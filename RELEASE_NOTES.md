@@ -2,16 +2,16 @@
 
   - server, address-space: loading the packages reads no file. The version that the server advertises
     is a constant written at build time, and `package.json` is no longer read at load. An application
-    bundled into one file needs no `package.json` copied beside the bundle. (#PRNUM)
+    bundled into one file needs no `package.json` copied beside the bundle. (#1917)
   - nodesets: new `setNodesetsFolder(folder)` and the environment variable `NODE_OPCUA_NODESETS_DIR`
     tell where the NodeSet2 files are. The configured folder is tried first; the three existing
     locations stay as fallbacks. The values of `nodesets` and `nodesetImages` are computed when
-    they are read, so the folder can be set after the import. (#PRNUM)
+    they are read, so the folder can be set after the import. (#1917)
   - address-space-for-conformance-testing: new `setConformanceTestingDataFolder(folder)` tells where
-    the images of the address space are. The default is the `data` folder of the package. (#PRNUM)
+    the images of the address space are. The default is the `data` folder of the package. (#1917)
   - address-space: `get_mini_nodeset_filename`, `get_empty_nodeset_filename` and
     `add_eventGeneratorObject` are in the `nodeJS` entry point. No published source imports the test
-    helpers; the helpers keep the three names. (#PRNUM)
+    helpers; the helpers keep the three names. (#1917)
 
 ## Release 2.188.2
 
