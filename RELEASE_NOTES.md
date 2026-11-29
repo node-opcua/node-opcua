@@ -17,7 +17,7 @@
     `workerScript` and no `sessionWorkerScript`. The file can be an ES module or CommonJS. The
     application runs its start-up code when `isMainThread` is true only; the engine refuses to
     start in one of its own threads and says so. The engine stays optional and off by default,
-    and logs one warning for each process when it is created. (#PRNUM)
+    and logs one warning for each process when it is created. (#1918)
 
 ## Release 2.188.2
 
