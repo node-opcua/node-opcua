@@ -128,6 +128,9 @@ jobs:
       - name: Unit tests for the dirname rule
         run: node tools/check-dirname/test/test_rule.js
       - run: pnpm run check:identity
+      # A package that needs its own version imports a generated constant and does not read
+      # package.json at load. This keeps each generated file equal to its package.json.
+      - run: pnpm run check:packageversion
       # A package's types must describe the module its main loads. When the two named
       # different modules, node-opcua-address-space came to declare twelve names its main
       # did not export: they compiled and were undefined at run time, for every consumer of

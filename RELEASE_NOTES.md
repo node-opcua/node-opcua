@@ -1,3 +1,18 @@
+## Unreleased
+
+  - server, address-space: loading the packages reads no file. The version that the server advertises
+    is a constant written at build time, and `package.json` is no longer read at load. An application
+    bundled into one file needs no `package.json` copied beside the bundle. (#PRNUM)
+  - nodesets: new `setNodesetsFolder(folder)` and the environment variable `NODE_OPCUA_NODESETS_DIR`
+    tell where the NodeSet2 files are. The configured folder is tried first; the three existing
+    locations stay as fallbacks. The values of `nodesets` and `nodesetImages` are computed when
+    they are read, so the folder can be set after the import. (#PRNUM)
+  - address-space-for-conformance-testing: new `setConformanceTestingDataFolder(folder)` tells where
+    the images of the address space are. The default is the `data` folder of the package. (#PRNUM)
+  - address-space: `get_mini_nodeset_filename`, `get_empty_nodeset_filename` and
+    `add_eventGeneratorObject` are in the `nodeJS` entry point. No published source imports the test
+    helpers; the helpers keep the three names. (#PRNUM)
+
 ## Release 2.188.2
 
   - server-configuration: a TrustList change no longer closes a SecureChannel whose

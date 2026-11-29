@@ -2,8 +2,6 @@
  * @module node-opcua-server
  */
 
-import fs from "node:fs";
-import path from "node:path";
 import { callbackify, types } from "node:util";
 import chalk from "chalk";
 import {
@@ -178,6 +176,10 @@ import { type LeanReadHost, leanRead } from "./lean_read.js";
 import { type LeanWriteHost, leanWrite } from "./lean_write.js";
 import type { INodeFinder } from "./monitorable_node.js";
 import { MonitoredItem } from "./monitored_item.js";
+// The version is a constant written at build time (tools/generate-package-version.mjs), not a read
+// of package.json at load: an application bundled into one file has no manifest beside it. A check
+// in the lint job keeps it equal to package.json, so a wrong version is never advertised to a client.
+import { packageVersion } from "./package_version.js";
 import { ensurePublishSubscribeIsBrowsable } from "./publish_subscribe_structure.js";
 import { RegisterServerManager } from "./register_server_manager.js";
 import { RegisterServerManagerHidden } from "./register_server_manager_hidden.js";
@@ -203,16 +205,6 @@ import { bindRoleSet } from "./user_manager_ua.js";
 function isSubscriptionIdInvalid(subscriptionId: number): boolean {
     return subscriptionId < 0 || subscriptionId >= 0xffffffff;
 }
-const here = import.meta.dirname;
-
-// Read rather than required: a JSON import needs an import attribute under ESM, and that
-// syntax is not available while this package still emits CommonJS. A read works under both.
-//
-// Deliberately not wrapped in a try/catch. `require("../package.json")` threw if the manifest
-// was not there, and a silent "unknown" would turn a packaging fault into a wrong version
-// advertised to every client instead of a startup failure.
-const packageVersion: string = (JSON.parse(fs.readFileSync(path.join(here, "..", "package.json"), "utf8")) as { version: string })
-    .version;
 const debugLog = make_debugLog("opcua_server");
 const doDebug = checkDebugFlag("opcua_server");
 const errorLog = make_errorLog("opcua_server");

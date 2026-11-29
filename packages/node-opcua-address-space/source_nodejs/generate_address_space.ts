@@ -24,6 +24,7 @@ import {
     xmlNodesetRecords
 } from "../dist/api/index.js";
 import { FileNodesetImageStore } from "./nodeset_image_file_store.js";
+import { packageVersion } from "./package_version.js";
 
 // an image given whole inflates through zlib here: a third of the cost of DecompressionStream on
 // a 200 KB image, and in the thread pool, so that the XML hash runs alongside
@@ -171,16 +172,9 @@ async function siblingOrXml(
     return { source: { name: `${xmlFile} (image)`, source: image }, path: "image" };
 }
 
-const here = import.meta.dirname;
-
 /** the version this package was built as, for the header of the images it writes */
 export function addressSpacePackageVersion(): string {
-    try {
-        const packageJson = JSON.parse(fs.readFileSync(path.join(here, "..", "package.json"), "utf8")) as { version?: string };
-        return packageJson.version ?? "unknown";
-    } catch {
-        return "unknown";
-    }
+    return packageVersion;
 }
 
 /**
