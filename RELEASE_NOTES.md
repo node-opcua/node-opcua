@@ -1,4 +1,4 @@
-## Unreleased
+## Release 2.189.0
 
   - server, address-space: loading the packages reads no file. The version that the server advertises
     is a constant written at build time, and `package.json` is no longer read at load. An application

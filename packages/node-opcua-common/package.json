@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-common",
     "type": "module",
-    "version": "2.187.32",
+    "version": "2.189.0",
     "description": "pure nodejs OPCUA SDK - module common",
     "scripts": {
         "test": "mocha",
@@ -29,8 +29,8 @@
     "dependencies": {
         "node-opcua-assert": "2.186.7",
         "node-opcua-crypto": "6.2.5",
-        "node-opcua-status-code": "2.187.28",
-        "node-opcua-types": "2.187.32"
+        "node-opcua-status-code": "2.189.0",
+        "node-opcua-types": "2.189.0"
     },
     "author": "Etienne Rossignon",
     "license": "MIT",
@@ -53,6 +53,6 @@
         "source"
     ],
     "devDependencies": {
-        "node-opcua-test-helpers": "2.187.28"
+        "node-opcua-test-helpers": "2.189.0"
     }
 }
