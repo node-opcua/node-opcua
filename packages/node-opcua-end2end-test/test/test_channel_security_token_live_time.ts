@@ -1,7 +1,7 @@
-import fs from "node:fs";
 import "should";
 import {
     type ClientSecureChannelLayer,
+    get_empty_nodeset_filename,
     is_valid_endpointUrl,
     OPCUAClient,
     OPCUAServer,
@@ -16,12 +16,7 @@ interface ClientWithSecureChannel extends OPCUAClient {
     _secureChannel: ClientSecureChannelLayer | null;
 }
 
-function getFixture(file: string) {
-    file = packagePath("node-opcua-address-space", "test_helpers", "test_fixtures", file);
-    fs.existsSync(file).should.be.eql(true);
-    return file;
-}
-const empty_nodeset_filename = getFixture("fixture_empty_nodeset2.xml");
+const empty_nodeset_filename = get_empty_nodeset_filename();
 
 const debugLog = make_debugLog("TEST");
 const _doDebug = checkDebugFlag("TEST");
@@ -29,7 +24,6 @@ const _doDebug = checkDebugFlag("TEST");
 const port = 2041;
 
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
-import { packagePath } from "node-opcua-test-helpers";
 
 describe("Testing ChannelSecurityToken lifetime", function (this: Mocha.Runnable) {
     this.timeout(Math.max(100000, this.timeout()));
