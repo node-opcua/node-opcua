@@ -4,7 +4,43 @@ import { type NodesetMeta, type NodesetName, nodesetCatalog } from "./nodeset_ca
 
 const here = import.meta.dirname;
 
+let configuredNodesetsFolder: string | undefined;
+
+/**
+ * Tell the package where the folder of the NodeSet2 files is.
+ *
+ * The default is the `nodesets` folder of this package, found from the location of this
+ * module. An application bundled into one file has no such location: it copies the folder
+ * where it wants and gives the path here. The environment variable `NODE_OPCUA_NODESETS_DIR`
+ * does the same with no code; a folder set here wins over it. `undefined` removes the setting.
+ *
+ * The folder is used when a file name is asked for (`nodesets.standard`,
+ * `constructNodesetFilename(...)`), so it can be set at any time before that.
+ */
+export function setNodesetsFolder(folder: string | undefined): void {
+    configuredNodesetsFolder = folder;
+}
+
+/** the folder given with {@link setNodesetsFolder} or `NODE_OPCUA_NODESETS_DIR`, if any */
+export function getNodesetsFolder(): string | undefined {
+    return configuredNodesetsFolder ?? (process.env.NODE_OPCUA_NODESETS_DIR || undefined);
+}
+
+/**
+ * the path of a NodeSet2 file of the catalog
+ *
+ * Looked for, in this order: in the configured folder ({@link setNodesetsFolder}, then
+ * `NODE_OPCUA_NODESETS_DIR`), in the `nodesets` folder of this package, in a `nodesets` folder
+ * beside the script that node runs, in a `nodesets` folder of the working directory.
+ */
 export function constructNodesetFilename(filename: string) {
+    const configured = getNodesetsFolder();
+    if (configured) {
+        const configuredFile = path.join(configured, filename);
+        if (fs.existsSync(configuredFile)) {
+            return configuredFile;
+        }
+    }
     const dirname = here;
     let file = path.join(dirname, "../nodesets", filename);
     if (!fs.existsSync(file)) {
@@ -24,6 +60,23 @@ export function constructNodesetFilename(filename: string) {
     return file;
 }
 
+/**
+ * A record whose values are computed when they are read. Loading this module then touches no
+ * file, and a folder set with {@link setNodesetsFolder} after the import is still used. A
+ * value that the caller assigns replaces the computed one.
+ */
+function lazyRecord<T extends object>(target: T, key: string, compute: () => string): void {
+    Object.defineProperty(target, key, {
+        enumerable: true,
+        configurable: true,
+        get: compute,
+        set(this: T, value: string) {
+            // `this`, not `target`: an assignment to a copy of the record must not change the original
+            Object.defineProperty(this, key, { enumerable: true, configurable: true, writable: true, value });
+        }
+    });
+}
+
 // Note: The ordering of these items is not arbitrary since we map this to generate nodesets export.
 //       First, we want to ensure that any dependencies of a nodeset are loaded first (precede it in the array).
 //       Second, we want to preserve the historical order since this will affect the namespace indices generated
@@ -40,7 +93,7 @@ export function constructNodesetFilename(filename: string) {
 
 export const nodesets = nodesetCatalog.reduce(
     (nodesetMap, meta) => {
-        nodesetMap[meta.name] = constructNodesetFilename(meta.xmlFile);
+        lazyRecord(nodesetMap, meta.name, () => constructNodesetFilename(meta.xmlFile));
         return nodesetMap;
     },
     <Record<NodesetName, string>>{}
@@ -58,7 +111,7 @@ export function constructNodesetImageFilename(xmlFile: string): string {
  */
 export const nodesetImages = nodesetCatalog.reduce(
     (imageMap, meta) => {
-        imageMap[meta.name] = constructNodesetImageFilename(nodesets[meta.name]);
+        lazyRecord(imageMap, meta.name, () => constructNodesetImageFilename(nodesets[meta.name]));
         return imageMap;
     },
     <Record<NodesetName, string>>{}
@@ -70,10 +123,8 @@ export interface NodeSetMetaSummary {
     xmlFile: string;
 }
 export function makeNodeSetEntry(meta: NodesetMeta): NodeSetMetaSummary {
-    return {
-        packageName: `node-opcua-nodeset-${meta.packageName}`,
-        uri: meta.uri,
-        xmlFile: constructNodesetFilename(meta.xmlFile)
-    };
+    const entry = { packageName: `node-opcua-nodeset-${meta.packageName}`, uri: meta.uri } as NodeSetMetaSummary;
+    lazyRecord(entry, "xmlFile", () => constructNodesetFilename(meta.xmlFile));
+    return entry;
 }
 export const allNodesetMeta: NodeSetMetaSummary[] = nodesetCatalog.map(makeNodeSetEntry);

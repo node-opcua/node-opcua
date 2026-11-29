@@ -11,9 +11,10 @@ import path from "node:path";
  * different depending on whether the caller was compiled - a depth guess with two more
  * behind it. Anchoring on the package root removes the question, and at the ESM flip
  * `__dirname` becomes `import.meta.dirname` here and nowhere else.
+ *
+ * Nothing is looked up when this module loads: the folders are found at the first call.
  */
 const here = import.meta.dirname;
-const packageRoot = findPackageRoot(here);
 
 /**
  * The nearest ancestor holding a package.json. Kept local on purpose: this file
@@ -34,13 +35,23 @@ function findPackageRoot(from: string): string {
     }
 }
 
-/** nodesets shipped by this package */
-const nodesetsFolder = path.join(packageRoot, "nodesets");
+let folders: { nodesetsFolder: string; fixturesFolder: string } | undefined;
 
-/** XML fixtures the tests load */
-const fixturesFolder = path.join(packageRoot, "test_helpers", "test_fixtures");
+function fixtureFolders(): { nodesetsFolder: string; fixturesFolder: string } {
+    if (!folders) {
+        const packageRoot = findPackageRoot(here);
+        folders = {
+            // nodesets shipped by this package
+            nodesetsFolder: path.join(packageRoot, "nodesets"),
+            // XML fixtures the tests load
+            fixturesFolder: path.join(packageRoot, "test_helpers", "test_fixtures")
+        };
+    }
+    return folders;
+}
 
 export function getAddressSpaceFixture(pathname: string): string {
+    const { nodesetsFolder, fixturesFolder } = fixtureFolders();
     // a nodeset shipped by the package wins over a test fixture of the same name
     const asNodeset = path.join(nodesetsFolder, pathname);
     if (fs.existsSync(asNodeset)) {

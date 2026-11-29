@@ -31,6 +31,7 @@ import { buildVariantArray, DataType, Variant, VariantArrayType } from "node-opc
 import { addAlarmInputNodes } from "./alarm_input_nodes.js";
 import { makeRange } from "./analog_data_items.js";
 import { CttFolder, readWrite, TYPE_ALIAS } from "./ctt_tree.js";
+import { conformanceTestingDataFolder } from "./data_folder.js";
 
 // ─── Static / All Profiles ──────────────────────────────────────────────
 
@@ -109,13 +110,11 @@ function addBooleanScalarAndArray(ctt: CttFolder): void {
     ctt.typedVariable("Static/All Profiles/Arrays/Bool", "Boolean", 1);
 }
 
-const here = import.meta.dirname;
-
 function addImageVariable(ctt: CttFolder): void {
     // the abstract Image data type (the concrete ImagePNG/GIF/JPG/BMP nodes live under Simulation)
     let png: Buffer;
     try {
-        png = fs.readFileSync(path.join(here, "../../data", "tux.png"));
+        png = fs.readFileSync(path.join(conformanceTestingDataFolder(), "tux.png"));
     } catch (_err) {
         png = Buffer.from("89504e470d0a1a0a", "hex");
     }

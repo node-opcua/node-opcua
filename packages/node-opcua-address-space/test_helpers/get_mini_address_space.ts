@@ -4,15 +4,13 @@
 import { assert } from "node-opcua-assert";
 
 import { AddressSpace } from "../dist/api/index.js";
-import { generateAddressSpace } from "../nodeJS.js";
-
-import { getAddressSpaceFixture } from "./get_address_space_fixture.js";
+import { generateAddressSpace, get_mini_nodeset_filename } from "../nodeJS.js";
 
 export const mini_nodeset = "mini.Nodeset2.xml";
 export const empty_nodeset = "fixture_empty_nodeset2.xml";
 
-export const get_mini_nodeset_filename = (): string => getAddressSpaceFixture(mini_nodeset);
-export const get_empty_nodeset_filename = (): string => getAddressSpaceFixture(empty_nodeset);
+// production code uses these two, so they live in the nodeJS entry point
+export { get_empty_nodeset_filename, get_mini_nodeset_filename } from "../nodeJS.js";
 
 export async function getMiniAddressSpace(): Promise<AddressSpace> {
     const addressSpace = AddressSpace.create();

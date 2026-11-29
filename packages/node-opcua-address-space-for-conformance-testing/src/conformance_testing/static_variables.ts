@@ -8,12 +8,11 @@ import { make_errorLog } from "node-opcua-debug";
 import { DataType, Variant } from "node-opcua-variant";
 
 import { type CustomExtensionObject, initialValueFor } from "./custom_extension_object.js";
+import { conformanceTestingDataFolder } from "./data_folder.js";
 import { addArrayVariable, addMultiDimensionalArrayVariable, addScalarVariable } from "./helpers.js";
 import { typeAndDefaultValue } from "./type_defaults.js";
 
 const errorLog = make_errorLog("static_variables");
-
-const here = import.meta.dirname;
 
 export async function addStaticVariables(
     namespace: Namespace,
@@ -40,7 +39,7 @@ export async function addStaticVariables(
 
     // Load images
     async function setImage(imageType: string, filename: string): Promise<void> {
-        const fullPath = path.join(here, "../../data", filename);
+        const fullPath = path.join(conformanceTestingDataFolder(), filename);
         const imageNode = namespace.findNode(`s=Static_Scalar_Image${imageType}`) as UAVariable;
         try {
             const data = await fs.promises.readFile(fullPath);
