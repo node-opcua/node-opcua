@@ -4012,6 +4012,9 @@ importers:
       '@types/lodash.sortby':
         specifier: ^4.7.9
         version: 4.7.9
+      esbuild:
+        specifier: '>=0.28.1'
+        version: 0.28.2
       node-opcua-data-access:
         specifier: 2.187.32
         version: link:../node-opcua-data-access
