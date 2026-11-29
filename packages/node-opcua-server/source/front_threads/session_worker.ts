@@ -68,6 +68,7 @@ import {
     encodeTransferState,
     type FrontToEngine,
     type FrontToWorker,
+    importServerModuleDefault,
     type SessionActivation,
     type SessionRecord,
     type SessionWorkerData,
@@ -629,11 +630,9 @@ async function main(): Promise<void> {
     const engine = new WorkerEngine(data.server, channel, backend);
     await new Promise<void>((resolve, reject) => engine.initialize({}, (err) => (err ? reject(err) : resolve())));
     // the application's monitored item hooks: from the module that configures the fronts
-    const module = (await import(data.serverModule)) as { default?: ServerOptionsFactory };
+    const factory = (await importServerModuleDefault(data.serverModule)) as ServerOptionsFactory | undefined;
     const options =
-        typeof module.default === "function"
-            ? await module.default(data.serverModuleData, { front: -1, sessionWorker: data.index })
-            : {};
+        typeof factory === "function" ? await factory(data.serverModuleData, { front: -1, sessionWorker: data.index }) : {};
     const server = new SessionWorkerServer(engine, options);
 
     data.frontPorts.forEach((frontPort, front) => {

@@ -35,6 +35,21 @@ export interface ContextDescriptor {
     securityMode: MessageSecurityMode;
 }
 
+/**
+ * The default export of the serverModule of the application, imported in a thread.
+ *
+ * A module that a bundler wrote as CommonJS gives its exports object as the default of `import()`,
+ * and its own default export one level below.
+ */
+export async function importServerModuleDefault(serverModule: string): Promise<unknown> {
+    const module = (await import(serverModule)) as { default?: unknown };
+    const exported = module.default;
+    if (typeof exported !== "function" && typeof (exported as { default?: unknown } | undefined)?.default === "function") {
+        return (exported as { default: unknown }).default;
+    }
+    return exported;
+}
+
 export function describeContext(context: ISessionContext | null): ContextDescriptor {
     if (!context?.session) {
         return { session: false, roles: [], securityMode: MessageSecurityMode.None };

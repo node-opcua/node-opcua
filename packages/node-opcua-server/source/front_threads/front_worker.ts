@@ -9,7 +9,7 @@
 import { parentPort, workerData } from "node:worker_threads";
 import type { OPCUAServerOptions } from "../opcua_server.js";
 import { FrontOPCUAServer } from "./front_opcua_server.js";
-import type { EngineToFront, FrontToEngine, FrontWorkerData } from "./protocol.js";
+import { type EngineToFront, type FrontToEngine, type FrontWorkerData, importServerModuleDefault } from "./protocol.js";
 import { EngineChannel, RemoteCompactBackend } from "./remote_backend.js";
 import { RemoteEngine } from "./remote_engine.js";
 
@@ -21,11 +21,11 @@ async function main(): Promise<void> {
         throw new Error("front_worker: not started as a worker thread (see FrontThreadEngine)");
     }
     const data = workerData as FrontWorkerData;
-    const module = (await import(data.serverModule)) as { default?: ServerOptionsFactory };
-    if (typeof module.default !== "function") {
+    const factory = (await importServerModuleDefault(data.serverModule)) as ServerOptionsFactory | undefined;
+    if (typeof factory !== "function") {
         throw new Error(`front_worker: ${data.serverModule} has no default export returning the server options`);
     }
-    const options = await module.default(data.serverModuleData, { front: data.front });
+    const options = await factory(data.serverModuleData, { front: data.front });
 
     const channel = new EngineChannel(port);
     const backend = new RemoteCompactBackend(data.descriptor, channel, data.storeNamespaces);

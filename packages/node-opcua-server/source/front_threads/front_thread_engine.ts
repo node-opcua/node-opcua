@@ -32,7 +32,9 @@
  * Experimental.
  */
 
-import { MessageChannel, type MessagePort, Worker } from "node:worker_threads";
+import fs from "node:fs";
+import { pathToFileURL } from "node:url";
+import { MessageChannel, type MessagePort, Worker, workerData } from "node:worker_threads";
 import type { CompactAddressSpace, ISessionContext, UAMethod, UAObjectType } from "node-opcua-address-space";
 import { StoreServices, type StoreVariableView } from "node-opcua-address-space-store";
 import { BinaryStream } from "node-opcua-binary-stream";
@@ -117,9 +119,14 @@ export interface FrontThreadsStartOptions {
     serverModule: string | URL;
     /** passed to the default export of serverModule; structured-cloned to each front */
     serverModuleData?: unknown;
-    /** the front worker script, for a bundled deployment; this package's by default */
+    /**
+     * the front worker script. By default this package's script, or, in an application bundled
+     * into one file, that file: the code of the worker is in it and starts by itself in a thread
+     * of the engine. Such an application runs its own start-up code in the main thread only
+     * (`isMainThread`), since each thread loads the file.
+     */
     workerScript?: string | URL;
-    /** the session worker script, for a bundled deployment; this package's by default */
+    /** the session worker script; the default is found as for `workerScript` */
     sessionWorkerScript?: string | URL;
     /** how many session worker threads host the subscriptions of the sessions; 1 by default */
     sessionWorkers?: number;
@@ -129,6 +136,49 @@ export interface FrontThreadsStartOptions {
 
 // the experimental front-thread engine is reported once per process
 let frontThreadEngineReported = false;
+
+/** what the engine started this thread as, if it did (FrontWorkerData.thread, SessionWorkerData.thread) */
+function threadRole(): "front" | "session" | undefined {
+    const role = (workerData as { thread?: unknown } | null | undefined)?.thread;
+    return role === "front" || role === "session" ? role : undefined;
+}
+
+// An application bundled into one file: the file that holds this module is then the script of the
+// threads too (see packagedWorkerScript), and a thread that loads it gets here. The code of the
+// worker is imported at that moment only, so that a bundler puts it in the file and the main thread
+// never loads it. Not bundled, a thread runs front_worker.js or session_worker.js and never loads
+// this module.
+const startedAs = threadRole();
+if (startedAs === "front") {
+    void import("./front_worker.js");
+} else if (startedAs === "session") {
+    void import("./session_worker.js");
+}
+
+/**
+ * The script of a thread, when the application gives none: the script of this package, beside this
+ * module, or the file that holds this module when the application is bundled into one file and
+ * no such script exists. Looked for when the engine starts, not when the module loads.
+ */
+function packagedWorkerScript(name: "front_worker.js" | "session_worker.js"): URL {
+    // a bundler that writes CommonJS leaves `import.meta.url` empty: the bundle is then `__filename`
+    const thisModule = import.meta.url ?? (typeof __filename === "undefined" ? undefined : pathToFileURL(__filename).href);
+    if (!thisModule) {
+        throw new Error("FrontThreadEngine: cannot find the script of the threads, give workerScript and sessionWorkerScript");
+    }
+    const beside = new URL(`./${name}`, thisModule);
+    return fs.existsSync(beside) ? beside : new URL(thisModule);
+}
+
+function refuseInWorkerThread(): void {
+    const role = threadRole();
+    if (role) {
+        throw new Error(
+            `FrontThreadEngine: this is a ${role} thread of the engine, it cannot hold an engine. ` +
+                "An application whose file is also the script of the threads runs its start-up code when isMainThread is true only."
+        );
+    }
+}
 
 /**
  * Experimental: the API can change. The engine logs a warning when it is created. See
@@ -210,6 +260,7 @@ export class FrontThreadEngine {
 
     /** an engine with its store loaded with the nodesets */
     public static async create(options: FrontThreadEngineOptions = {}): Promise<FrontThreadEngine> {
+        refuseInWorkerThread();
         if (!frontThreadEngineReported) {
             frontThreadEngineReported = true;
             warningLog(
@@ -285,7 +336,7 @@ export class FrontThreadEngine {
         this.addressSpace.dataTypes.publishAcceptedTypes();
         const descriptor = this.addressSpace.store.shareForReaders();
         this.#layoutShared = descriptor.layoutSeen;
-        const workerScript = options.workerScript ?? new URL("./front_worker.js", import.meta.url);
+        const workerScript = options.workerScript ?? packagedWorkerScript("front_worker.js");
         const sharedPort = platformSharesPorts() && !options.ownPorts;
         const fronts = Math.max(1, Math.floor(options.fronts ?? 1));
         if (!sharedPort && fronts > 1) {
@@ -311,7 +362,7 @@ export class FrontThreadEngine {
                     frontPorts,
                     index
                 };
-                const script = options.sessionWorkerScript ?? new URL("./session_worker.js", import.meta.url);
+                const script = options.sessionWorkerScript ?? packagedWorkerScript("session_worker.js");
                 const worker = new Worker(script, { workerData: data, transferList: frontPorts });
                 this.#sessionWorkers.push(worker);
                 started.push(this.#listen(worker, `session worker ${index}`));
