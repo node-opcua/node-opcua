@@ -57,6 +57,7 @@ import {
     coerceSecurityPolicy,
     computeDerivedKeys,
     type DerivedKeys1,
+    getAsymmetricKeyType,
     getCryptoFactory,
     getOptionsForSymmetricSignAndEncrypt,
     getSecureChannelNonceLength,
@@ -653,6 +654,11 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         };
 
         if (this.securityMode !== MessageSecurityMode.None) {
+            const cryptoFactory = getCryptoFactory(this.securityPolicy);
+            if (cryptoFactory && getAsymmetricKeyType(cryptoFactory) !== "rsa") {
+                wrapperCallback(new Error(`a SecureChannel cannot be opened with the security policy ${this.securityPolicy} yet`));
+                return;
+            }
             // c8 ignore next
             if (!this.#serverCertificate) {
                 wrapperCallback(

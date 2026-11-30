@@ -10,10 +10,13 @@ import {
     KeyObject,
     type PublicEncryptKeyObjectInput,
     privateDecrypt as privateDecrypt_native,
-    publicEncrypt as publicEncrypt_native
+    publicEncrypt as publicEncrypt_native,
+    sign as signWithNodeCrypto,
+    X509Certificate
 } from "node:crypto";
 import { assert } from "node-opcua-assert";
 import type { EncryptBufferFunc, SignBufferAsyncFunc, SignBufferFunc } from "node-opcua-chunkmanager";
+import { verifyEcdsaSignature } from "node-opcua-crypto";
 import {
     type AsymmetricDecryptParams,
     type AsymmetricSignParams,
@@ -22,9 +25,13 @@ import {
     type DerivedKeys,
     decryptLong,
     decryptLongSync,
+    type EcdsaSignParams,
+    type EcKeyMetadata,
     encryptBufferWithDerivedKeys,
     exploreCertificateInfo,
+    type IEcKeyOperations,
     type IKeyOperations,
+    isEcKeyOperations,
     isKeyOperations,
     type KeyMetadata,
     keyOperationsFromPrivateKey,
@@ -139,6 +146,13 @@ export enum SecurityPolicy {
     // new
     Aes128_Sha256_RsaOaep = "http://opcfoundation.org/UA/SecurityPolicy#Aes128_Sha256_RsaOaep",
     Aes256_Sha256_RsaPss = "http://opcfoundation.org/UA/SecurityPolicy#Aes256_Sha256_RsaPss",
+    /**
+     * ECDSA and ECDH on the curve nistP256, then AES-128-CBC and HMAC-SHA256.
+     * A client and a server do not open a SecureChannel with it yet: only its
+     * OpenSecureChannel message can be made and read. The signatures of a
+     * session are not there yet for it: `computeSignatureAsync` throws.
+     */
+    ECC_nistP256 = "http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256",
     PubSub_Aes128_CTR = "http://opcfoundation.org/UA/SecurityPolicy#PubSub_Aes128_CTR",
     PubSub_Aes256_CTR = "http://opcfoundation.org/UA/SecurityPolicy#PubSub_Aes256_CTR",
 
@@ -190,6 +204,7 @@ export function coerceSecurityPolicy(value?: string | SecurityPolicy | null): Se
         value === "Basic256Sha256" ||
         value === "Aes128_Sha256_RsaOaep" ||
         value === "Aes256_Sha256_RsaPss" ||
+        value === "ECC_nistP256" ||
         value === "Basic256Rsa15"
     ) {
         return SecurityPolicy[value];
@@ -203,6 +218,7 @@ export function coerceSecurityPolicy(value?: string | SecurityPolicy | null): Se
             value === SecurityPolicy.Basic256Sha256 ||
             value === SecurityPolicy.Aes128_Sha256_RsaOaep ||
             value === SecurityPolicy.Aes256_Sha256_RsaPss ||
+            value === SecurityPolicy.ECC_nistP256 ||
             value === SecurityPolicy.None
         )
     ) {
@@ -484,8 +500,10 @@ export interface CryptoFactory {
      * policy. A factory that does not say it is for RSA keys: read it with
      * {@link getAsymmetricKeyType}.
      *
-     * Only `"rsa"` is implemented. The client and the server refuse to make
-     * or to read an OpenSecureChannel message for another value.
+     * For `"ec"` the OpenSecureChannel message can be made and read, with
+     * {@link CryptoFactory.ecdsaSignParams} and
+     * {@link CryptoFactory.certificateCurves}. A client and a server do not
+     * open a SecureChannel with such a policy yet.
      */
     asymmetricKeyType?: "rsa" | "ec";
     /**
@@ -504,12 +522,29 @@ export interface CryptoFactory {
      * A factory that sets it to false gives an
      * {@link CryptoFactory.asymmetricEncrypt} and an
      * {@link CryptoFactory.asymmetricDecrypt} that throw, and a
-     * {@link CryptoFactory.blockPaddingSize} of 0. Only `true` is implemented:
-     * the client and the server refuse to make or to read an
-     * OpenSecureChannel message for a policy that does not encrypt it, and
-     * the password of a user is not encrypted with such a policy.
+     * {@link CryptoFactory.blockPaddingSize} of 0. The password of a user is
+     * not encrypted with such a policy.
      */
     asymmetricEncryption?: boolean;
+    /**
+     * How to sign with a key on an elliptic curve: the twin of
+     * {@link CryptoFactory.signParams} for a policy whose
+     * {@link CryptoFactory.asymmetricKeyType} is `"ec"`.
+     */
+    ecdsaSignParams?: EcdsaSignParams;
+    /**
+     * The curves that the key of an application certificate can be on under
+     * this policy, with their OpenSSL names. Only for a policy whose
+     * {@link CryptoFactory.asymmetricKeyType} is `"ec"`.
+     */
+    certificateCurves?: readonly string[];
+    /**
+     * false when the sequence numbers of the chunks start at 0 and go back to
+     * 0 after the largest UInt32 (OPC 10000-6, 6.7.2.4). A factory that does
+     * not say it has the earlier rule, with numbers that go back below 1024:
+     * read it with {@link usesLegacySequenceNumbers}.
+     */
+    legacySequenceNumbers?: boolean;
 }
 
 /** The family of the key of an application certificate under the policy of `cryptoFactory`. */
@@ -528,6 +563,87 @@ export function getSecureChannelNonceLength(cryptoFactory: CryptoFactory): numbe
  */
 export function hasAsymmetricEncryption(cryptoFactory: CryptoFactory): boolean {
     return cryptoFactory.asymmetricEncryption ?? true;
+}
+
+/** true when the policy of `cryptoFactory` has the earlier rule for the sequence numbers of the chunks. */
+export function usesLegacySequenceNumbers(cryptoFactory: CryptoFactory): boolean {
+    return cryptoFactory.legacySequenceNumbers ?? true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// a policy for a key on an elliptic curve: ECDSA signatures in the r || s form, no encryption
+// with a public key (OPC 10000-6, 6.8.1)
+// ---------------------------------------------------------------------------------------------
+const ecdsaNodeHash: Record<string, string> = { "SHA-256": "sha256", "SHA-384": "sha384" };
+const ecdsaSignatureLengthOfCurve: Record<string, number> = {
+    prime256v1: 64,
+    secp384r1: 96,
+    brainpoolP256r1: 64,
+    brainpoolP384r1: 96
+};
+
+/** The public key of the leaf of a certificate chain, when it is on one of the curves of the policy. */
+function ecPublicKeyOfCertificate(self: CryptoFactory, certificate: Certificate): { key: KeyObject; namedCurve: string } | null {
+    try {
+        const key = new X509Certificate(split_der(certificate)[0]).publicKey;
+        const namedCurve = key.asymmetricKeyType === "ec" ? key.asymmetricKeyDetails?.namedCurve : undefined;
+        if (!namedCurve || !self.certificateCurves?.includes(namedCurve) || !ecdsaSignatureLengthOfCurve[namedCurve]) {
+            return null;
+        }
+        return { key, namedCurve };
+    } catch {
+        return null;
+    }
+}
+
+function ecdsaVerify(self: CryptoFactory, buffer: Buffer, signature: Signature, certificate: Certificate): boolean {
+    const publicKey = ecPublicKeyOfCertificate(self, certificate);
+    if (!publicKey || !self.ecdsaSignParams) {
+        return false;
+    }
+    return verifyEcdsaSignature(buffer, signature, publicKey.key, self.ecdsaSignParams);
+}
+
+/** The ECDSA form of {@link asymmetricVerifyChunk}: the signature has the length of the curve of the sender. */
+function ecdsaVerifyChunk(
+    self: CryptoFactory,
+    chunk: Buffer,
+    certificate: Certificate
+): { signatureIsOK: boolean; signatureLength: number } {
+    const publicKey = ecPublicKeyOfCertificate(self, certificate);
+    if (!publicKey || !self.ecdsaSignParams) {
+        return { signatureIsOK: false, signatureLength: 0 };
+    }
+    const signatureLength = ecdsaSignatureLengthOfCurve[publicKey.namedCurve];
+    if (chunk.length <= signatureLength) {
+        return { signatureIsOK: false, signatureLength: 0 };
+    }
+    const blockToVerify = chunk.subarray(0, chunk.length - signatureLength);
+    const signature = chunk.subarray(chunk.length - signatureLength);
+    const signatureIsOK = verifyEcdsaSignature(blockToVerify, signature, publicKey.key, self.ecdsaSignParams);
+    return { signatureIsOK, signatureLength };
+}
+
+function ecdsaSign(
+    hash: "SHA-256" | "SHA-384",
+    securityPolicy: SecurityPolicy,
+    curves: readonly string[]
+): (buffer: Buffer, privateKey: PrivateKey) => Buffer {
+    return (buffer: Buffer, privateKey: PrivateKey): Buffer => {
+        const hidden = privateKey.hidden as unknown as KeyObject | string;
+        const key = typeof hidden === "string" ? createPrivateKey(hidden) : hidden;
+        const namedCurve = key.asymmetricKeyType === "ec" ? key.asymmetricKeyDetails?.namedCurve : undefined;
+        if (!namedCurve || !curves.includes(namedCurve)) {
+            throw new Error(`the policy ${securityPolicy} signs with a private key on ${curves.join(", ")}`);
+        }
+        return signWithNodeCrypto(ecdsaNodeHash[hash], buffer, { key, dsaEncoding: "ieee-p1363" });
+    };
+}
+
+function noAsymmetricEncryption(securityPolicy: SecurityPolicy): () => never {
+    return () => {
+        throw new Error(`the policy ${securityPolicy} has no asymmetric encryption`);
+    };
 }
 
 const factoryBasic128Rsa15: CryptoFactory = {
@@ -729,6 +845,50 @@ const _Aes256_Sha256_RsaPss: CryptoFactory = {
     sha1or256: "SHA256"
 };
 
+const _ECC_nistP256: CryptoFactory = {
+    securityPolicy: SecurityPolicy.ECC_nistP256,
+    asymmetricKeyType: "ec",
+    asymmetricEncryption: false,
+    // the nonce is the public key of an ephemeral key on the curve: x then y
+    secureChannelNonceLength: 64,
+    legacySequenceNumbers: false,
+    // an application certificate is on the curve of the policy
+    certificateCurves: ["prime256v1"],
+    ecdsaSignParams: { hash: "SHA-256" },
+
+    derivedEncryptionKeyLength: 16,
+    derivedSignatureKeyLength: 32,
+    encryptingBlockSize: 16,
+    signatureLength: 32,
+    symmetricKeyLength: 16,
+
+    maximumAsymmetricKeyLength: 32,
+    minimumAsymmetricKeyLength: 32,
+
+    asymmetricVerifyChunk: ecdsaVerifyChunk,
+
+    asymmetricSign: ecdsaSign("SHA-256", SecurityPolicy.ECC_nistP256, ["prime256v1"]),
+
+    asymmetricVerify: (buffer: Buffer, signature: Signature, certificate: Certificate) =>
+        ecdsaVerify(_ECC_nistP256, buffer, signature, certificate),
+
+    asymmetricSignatureAlgorithm: "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256",
+
+    /* no asymmetric encryption */
+    asymmetricEncrypt: noAsymmetricEncryption(SecurityPolicy.ECC_nistP256),
+
+    asymmetricDecrypt: noAsymmetricEncryption(SecurityPolicy.ECC_nistP256),
+
+    asymmetricEncryptionAlgorithm: "",
+
+    blockPaddingSize: 0,
+
+    // "aes-128-cbc" : 128 bits : 16 bytes
+    symmetricEncryptionAlgorithm: "aes-128-cbc",
+
+    sha1or256: "SHA256"
+};
+
 export function getCryptoFactory(securityPolicy: SecurityPolicy): CryptoFactory | null {
     switch (securityPolicy) {
         case SecurityPolicy.None:
@@ -743,6 +903,8 @@ export function getCryptoFactory(securityPolicy: SecurityPolicy): CryptoFactory 
             return _Aes128_Sha256_RsaOaep;
         case SecurityPolicy.Aes256_Sha256_RsaPss:
             return _Aes256_Sha256_RsaPss;
+        case SecurityPolicy.ECC_nistP256:
+            return _ECC_nistP256;
         default: {
             errorLog(" Security policy ", securityPolicy, "is not supported");
             return null;
@@ -974,13 +1136,21 @@ function assertHasAsymmetricEncryption(cryptoFactory: CryptoFactory): void {
  */
 export function makeOpenSecureChannelSecurityOptions(
     cryptoFactory: CryptoFactory,
-    keyOperations: IKeyOperations,
-    receiverPublicKey: PublicKey,
-    cachedKeyMetadata: KeyMetadata | null
+    keyOperations: IKeyOperations | IEcKeyOperations,
+    receiverPublicKey: PublicKey | null,
+    cachedKeyMetadata: KeyMetadata | EcKeyMetadata | null
 ): SecureMessageData {
+    if (getAsymmetricKeyType(cryptoFactory) === "ec" && !hasAsymmetricEncryption(cryptoFactory)) {
+        return makeSignedOnlyOpenSecureChannelSecurityOptions(cryptoFactory, keyOperations, cachedKeyMetadata);
+    }
     if (getAsymmetricKeyType(cryptoFactory) !== "rsa" || !hasAsymmetricEncryption(cryptoFactory)) {
         throw new Error(
             `Internal Error: the OpenSecureChannel message of the policy ${cryptoFactory.securityPolicy} is not implemented`
+        );
+    }
+    if (isEcKeyOperations(keyOperations) || !receiverPublicKey) {
+        throw new Error(
+            `Internal Error: the policy ${cryptoFactory.securityPolicy} needs the operations of an RSA key and the public key of the receiver`
         );
     }
     const signParams = getSignParams(cryptoFactory);
@@ -991,7 +1161,7 @@ export function makeOpenSecureChannelSecurityOptions(
     const hasSyncFastPath = typeof signSync === "function" && typeof getKeyMetadataSync === "function";
 
     // for RSA the modulus length IS the signature length, under both paddings
-    const keyMetadata = hasSyncFastPath ? getKeyMetadataSync.call(keyOperations) : cachedKeyMetadata;
+    const keyMetadata = hasSyncFastPath ? getKeyMetadataSync.call(keyOperations) : (cachedKeyMetadata as KeyMetadata | null);
     /* c8 ignore next */
     if (!keyMetadata) {
         // the caller resolves the metadata of an asynchronous-only provider before it builds an OPN message
@@ -1012,11 +1182,62 @@ export function makeOpenSecureChannelSecurityOptions(
     };
 }
 
+/**
+ * The options of an OpenSecureChannel message of a policy with no asymmetric encryption: the
+ * message is signed with ECDSA and it is not encrypted, whatever the security mode
+ * (OPC 10000-6, 6.8.1).
+ */
+function makeSignedOnlyOpenSecureChannelSecurityOptions(
+    cryptoFactory: CryptoFactory,
+    keyOperations: IKeyOperations | IEcKeyOperations,
+    cachedKeyMetadata: KeyMetadata | EcKeyMetadata | null
+): SecureMessageData {
+    const securityPolicy = cryptoFactory.securityPolicy;
+    const ecdsaSignParams = cryptoFactory.ecdsaSignParams;
+    if (!ecdsaSignParams) {
+        throw new Error(`Internal Error: the policy ${securityPolicy} does not declare ecdsaSignParams`);
+    }
+    if (!isEcKeyOperations(keyOperations)) {
+        throw new Error(`Internal Error: the policy ${securityPolicy} needs the operations of a key on an elliptic curve`);
+    }
+    const signSync = keyOperations.signSync;
+    const getKeyMetadataSync = keyOperations.getKeyMetadataSync;
+    const hasSyncFastPath = typeof signSync === "function" && typeof getKeyMetadataSync === "function";
+
+    const keyMetadata = hasSyncFastPath ? getKeyMetadataSync.call(keyOperations) : cachedKeyMetadata;
+    if (keyMetadata?.keyType !== "EC") {
+        // the caller resolves the metadata of an asynchronous-only provider before it builds an OPN message
+        throw new Error("Internal Error: key metadata not resolved yet for the asynchronous key-operations provider");
+    }
+    if (!cryptoFactory.certificateCurves?.includes(keyMetadata.namedCurve)) {
+        throw new Error(
+            `the private key is on the curve ${keyMetadata.namedCurve}, and the policy ${securityPolicy} takes a key on ${cryptoFactory.certificateCurves?.join(", ")}`
+        );
+    }
+    const refuseToEncrypt = noAsymmetricEncryption(securityPolicy);
+    return {
+        signatureLength: keyMetadata.signatureLength,
+        ...(hasSyncFastPath
+            ? { signBufferFunc: (chunk: Buffer) => signSync.call(keyOperations, chunk, ecdsaSignParams) }
+            : { signBufferAsyncFunc: (chunk: Buffer) => keyOperations.sign(chunk, ecdsaSignParams) }),
+        // no encryption and no padding
+        signOnly: true,
+        cipherBlockSize: 0,
+        plainBlockSize: 0,
+        encryptBufferFunc: refuseToEncrypt
+    };
+}
+
 export interface SecureMessageData {
     // for encrypting
     cipherBlockSize: number;
     encryptBufferFunc: EncryptBufferFunc;
     plainBlockSize: number;
+    /**
+     * true for a message that is signed and not encrypted whatever the security mode: the
+     * OpenSecureChannel message of a policy with no asymmetric encryption. The block sizes are 0.
+     */
+    signOnly?: boolean;
 
     // for signing: exactly one of the two — the async form when the key
     // lives in a remote (HSM/KMS) provider without a synchronous fast path

@@ -54,6 +54,26 @@
   - secure-channel (unstable): the client and the server build the options of an OpenSecureChannel
     message with one function, `makeOpenSecureChannelSecurityOptions`. It is an Unstable API of
     `EXPERIMENTAL.md`: its parameters can change in any release. (#1921)
+  - secure-channel: the table of policies has `SecurityPolicy.ECC_nistP256`. Its OpenSecureChannel
+    message can be made, and read by a `MessageBuilder` created with the new option
+    `acceptSignedOnlyOpenSecureChannel`: it is signed with ECDSA on the curve nistP256 and it is not
+    encrypted, whatever the security mode. A client and a server do not open a SecureChannel with
+    this policy yet, and they do not set the option: the client answers
+    `a SecureChannel cannot be opened with the security policy`, a server refuses to make an
+    endpoint for it with the same message, and it refuses the message of a peer. (#1923)
+  - secure-channel: a `MessageBuilder` answers `BadSecurityChecksFailed` for an OpenSecureChannel
+    chunk whose header names a policy that is not known. It answered `BadTcpInternalError`. It also
+    accepts the sequence number that follows the largest one, below 1024 for the five RSA policies,
+    so a channel is not closed after about four billion chunks. (#1923)
+  - secure-channel: a `CryptoFactory` can also give `ecdsaSignParams`, `certificateCurves` and
+    `legacySequenceNumbers`, read with `usesLegacySequenceNumbers`. `SecureMessageData` has
+    `signOnly`, for a message that is signed and not encrypted in every security mode, and
+    `SequenceNumberGenerator` has `useLegacyRule`. No behaviour changes for the five RSA policies. (#1923)
+  - secure-channel (unstable): `makeOpenSecureChannelSecurityOptions` also takes the operations of
+    a key on an elliptic curve (`IEcKeyOperations`), and the public key of the receiver can be
+    `null` for a policy that does not encrypt. It is an Unstable API of `EXPERIMENTAL.md`. (#1923)
+  - dependencies: node-opcua-crypto 6.6.0 and node-opcua-pki 7.2.1. See their release notes for the
+    changes between 6.5.0 and 6.6.0, and between 7.2.0 and 7.2.1. (#1923)
 
 ## Release 2.189.0
 

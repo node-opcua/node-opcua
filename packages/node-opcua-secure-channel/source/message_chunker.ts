@@ -15,6 +15,7 @@ import {
     type SecureMessageChunkManagerOptions,
     type SecurityHeader
 } from "./secure_message_chunk_manager.js";
+import { fromURI, getCryptoFactory, usesLegacySequenceNumbers } from "./security_policy.js";
 import { SequenceNumberGenerator } from "./sequence_number_generator.js";
 
 const doTraceChunk = process.env.NODEOPCUADEBUG && process.env.NODEOPCUADEBUG.indexOf("CHUNK") >= 0;
@@ -279,8 +280,20 @@ export class MessageChunker {
             errorLog(`[NODE-OPCUA-E13] ${msgType}: security options that ${MessageSecurityMode[this.securityMode]} cannot apply`);
             return null;
         }
+        if (symmetric && securityOptions.signOnly) {
+            // only an OpenSecureChannel message can be signed and not encrypted in the mode SignAndEncrypt
+            errorLog(`[NODE-OPCUA-E13] ${msgType}: a message with a symmetric security header cannot be only signed`);
+            return null;
+        }
         const secure = this.securityMode !== MessageSecurityMode.None;
         try {
+            if (!symmetric) {
+                // An OpenSecureChannel message is the first message of a channel: its policy gives the
+                // rule of the sequence numbers before the first number is taken.
+                const policyUri = (securityHeader as { securityPolicyUri?: string }).securityPolicyUri;
+                const cryptoFactory = policyUri ? getCryptoFactory(fromURI(policyUri)) : null;
+                this.#sequenceNumberGenerator.useLegacyRule(!cryptoFactory || usesLegacySequenceNumbers(cryptoFactory));
+            }
             const writer = new SecureChunkWriter({
                 channelId: params.channelId,
                 securityHeader,

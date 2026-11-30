@@ -18,6 +18,8 @@ import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "n
 import { getFullyQualifiedDomainName, resolveFullyQualifiedDomainName } from "node-opcua-hostname";
 import {
     fromURI,
+    getAsymmetricKeyType,
+    getCryptoFactory,
     type IServerSessionBase,
     type Message,
     MessageSecurityMode,
@@ -653,6 +655,11 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         // c8 ignore next
         if (securityMode !== MessageSecurityMode.None && securityPolicy === SecurityPolicy.None) {
             throw new Error(" invalid security ");
+        }
+        // an endpoint is not made for a policy that the channel layer refuses
+        const cryptoFactory = securityPolicy === SecurityPolicy.None ? null : getCryptoFactory(securityPolicy);
+        if (cryptoFactory && getAsymmetricKeyType(cryptoFactory) !== "rsa") {
+            throw new Error(`a SecureChannel cannot be opened with the security policy ${securityPolicy} yet`);
         }
         //
 

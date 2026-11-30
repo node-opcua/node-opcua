@@ -37,6 +37,8 @@ export interface SecureMessageChunkManagerOptions {
     /** asynchronous signing (remote HSM/KMS key) — finish with {@link SecureMessageChunkManager.endAsync}. */
     signBufferAsyncFunc?: SignBufferAsyncFunc;
     verifyBufferFunc?: VerifyBufferFunc;
+    /** true for an OpenSecureChannel message that is signed and not encrypted in every security mode */
+    signOnly?: boolean;
 }
 
 /**

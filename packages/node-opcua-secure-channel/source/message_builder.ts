@@ -36,13 +36,14 @@ import { chooseSecurityHeader, type SecurityHeader } from "./secure_message_chun
 import {
     asymmetricDecryptWithKeyOps,
     asymmetricDecryptWithKeyOpsSync,
-    asymmetricVerifyChunk,
     type CryptoFactory,
     coerceSecurityPolicy,
+    fromURI,
     getAsymmetricKeyType,
     getCryptoFactory,
     hasAsymmetricEncryption,
-    SecurityPolicy
+    SecurityPolicy,
+    usesLegacySequenceNumbers
 } from "./security_policy.js";
 import type { IDerivedKeyProvider } from "./token_stack.js";
 import { reduceLength, removePadding } from "./utils.js";
@@ -97,6 +98,13 @@ export interface MessageBuilderOptions extends MessageBuilderBaseOptions {
      * through the chunk pump, later chunks queuing in arrival order.
      */
     keyOperations?: IKeyOperations;
+    /**
+     * true to read an OpenSecureChannel chunk of a policy with no asymmetric
+     * encryption, which is signed and not encrypted. It is off by default:
+     * such a chunk is then refused with "is not implemented", and no code for
+     * a key on an elliptic curve runs on what a peer sends.
+     */
+    acceptSignedOnlyOpenSecureChannel?: boolean;
     objectFactory?: ObjectFactory;
     signatureLength?: number;
     name: string;
@@ -234,6 +242,7 @@ export class MessageBuilder extends MessageBuilderBase {
     #previousSequenceNumber: number;
     readonly #derivedKeyProvider: IDerivedKeyProvider;
     #keyOperations: IKeyOperations | null;
+    readonly #acceptSignedOnlyOpenSecureChannel: boolean;
 
     /**
      *
@@ -250,6 +259,7 @@ export class MessageBuilder extends MessageBuilderBase {
         this.id = (options.name ? options.name : "Id") + counter++;
 
         this.#keyOperations = options.keyOperations || null;
+        this.#acceptSignedOnlyOpenSecureChannel = options.acceptSignedOnlyOpenSecureChannel === true;
         this.securityPolicy = SecurityPolicy.Invalid; // not known yet, we will need to call setSecurity
         this.securityMode = options.securityMode || MessageSecurityMode.Invalid; // not known yet
         this.#objectFactory = options.objectFactory || defaultObjectFactory;
@@ -323,7 +333,7 @@ export class MessageBuilder extends MessageBuilderBase {
                 if (msgType === "OPN") {
                     const asymmetricAlgorithmSecurityHeader = this.securityHeader as AsymmetricAlgorithmSecurityHeader;
 
-                    const securityPolicyFromResponse = coerceSecurityPolicy(asymmetricAlgorithmSecurityHeader.securityPolicyUri);
+                    const securityPolicyFromResponse = fromURI(asymmetricAlgorithmSecurityHeader.securityPolicyUri);
                     if (securityPolicyFromResponse === SecurityPolicy.Invalid) {
                         warningLog("Invalid Security Policy", this.securityPolicy);
                         return this._report_error(StatusCodes2.BadSecurityChecksFailed, "Invalid Security Policy (1)");
@@ -546,6 +556,11 @@ export class MessageBuilder extends MessageBuilderBase {
         return true;
     }
 
+    #usesLegacySequenceNumbers(): boolean {
+        const cryptoFactory = getCryptoFactory(this.securityPolicy);
+        return !cryptoFactory || usesLegacySequenceNumbers(cryptoFactory);
+    }
+
     #_validateSequenceNumber(sequenceNumber: number): boolean {
         // checking that sequenceNumber is increasing
         assert(Number.isFinite(this.#previousSequenceNumber));
@@ -554,6 +569,17 @@ export class MessageBuilder extends MessageBuilderBase {
         let expectedSequenceNumber: number;
         if (this.#previousSequenceNumber !== -1) {
             expectedSequenceNumber = this.#previousSequenceNumber + 1;
+            if (expectedSequenceNumber !== sequenceNumber) {
+                // The numbers go back to the start (OPC 10000-6, 6.7.2.4): with the earlier rule to a
+                // number below 1024, after a number greater than UInt32.MaxValue - 1024 is reached; with
+                // the other rule to 0, after the largest UInt32.
+                const wrapped = this.#usesLegacySequenceNumbers()
+                    ? this.#previousSequenceNumber >= 0xffffffff - 1024 && sequenceNumber < 1024
+                    : this.#previousSequenceNumber === 0xffffffff && sequenceNumber === 0;
+                if (wrapped) {
+                    expectedSequenceNumber = sequenceNumber;
+                }
+            }
 
             if (expectedSequenceNumber !== sequenceNumber) {
                 const errMessage = `Invalid Sequence Number found ( expected ${expectedSequenceNumber}, got ${sequenceNumber})`;
@@ -570,7 +596,6 @@ export class MessageBuilder extends MessageBuilderBase {
                 this.emit("invalid_sequence_number", expectedSequenceNumber, sequenceNumber);
                 return this._report_error(StatusCodes2.BadTcpInternalError, errMessage);
             }
-            // todo : handle the case where sequenceNumber wraps back to < 1024
         }
         /* c8 ignore next */
         if (doDebug) {
@@ -633,6 +658,21 @@ export class MessageBuilder extends MessageBuilderBase {
             );
         }
 
+        if (
+            this.#acceptSignedOnlyOpenSecureChannel &&
+            getAsymmetricKeyType(cryptoFactory) === "ec" &&
+            !hasAsymmetricEncryption(cryptoFactory)
+        ) {
+            // The message is signed with the key of the sender and it is not encrypted, whatever the
+            // security mode (OPC 10000-6, 6.8.1). The thumbprint says which certificate the sender means.
+            if (!asymmetricAlgorithmSecurityHeader.receiverCertificateThumbprint) {
+                return this._report_error(
+                    StatusCodes2.BadTcpInternalError,
+                    "Expecting a receiverCertificateThumbprint in the OpenSecureChannel message as securityMode is not None"
+                );
+            }
+            return this.#_decrypt_OPN_tail(binaryStream, asymmetricAlgorithmSecurityHeader, cryptoFactory, false);
+        }
         if (getAsymmetricKeyType(cryptoFactory) !== "rsa" || !hasAsymmetricEncryption(cryptoFactory)) {
             return this._report_error(
                 StatusCodes2.BadTcpInternalError,
@@ -729,7 +769,8 @@ export class MessageBuilder extends MessageBuilderBase {
     ): boolean {
         const chunk = binaryStream.buffer;
 
-        const { signatureLength, signatureIsOK } = asymmetricVerifyChunk(
+        // the verification of the policy: RSA, or ECDSA for a key on a curve
+        const { signatureLength, signatureIsOK } = cryptoFactory.asymmetricVerifyChunk(
             cryptoFactory,
             chunk,
             asymmetricAlgorithmSecurityHeader.senderCertificate
