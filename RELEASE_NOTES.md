@@ -39,6 +39,13 @@
     store that generates a key on a curve: read `keyAlgorithm` or `getPrivateKeyDescription()`. (#1919)
   - dependencies: node-opcua-crypto 6.5.0 and node-opcua-pki 7.2.0. See their release notes for the
     changes between 6.2.5 and 6.5.0, and between 7.1.6 and 7.2.0. (#1919)
+  - **behaviour change** client: the client checks the server part of the CreateSession response, as
+    OPC UA Part 4 (5.7.2.2 and 6.1.8) requires, when the security mode is not None. The server
+    certificate in the response must be the certificate of the secure channel, else `createSession`
+    fails with `BadCertificateInvalid`. The server signature must be valid for the client certificate
+    and the client nonce of the request, else `createSession` fails with
+    `BadApplicationSignatureInvalid`. A server must send both, as the specification says, for the
+    client to open a session on a secure channel. The security mode None does not change. (#1920)
 
 ## Release 2.189.0
 
