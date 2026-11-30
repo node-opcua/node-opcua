@@ -54,7 +54,9 @@ import {
     fromURI,
     getCryptoFactory,
     getOptionsForSymmetricSignAndEncrypt,
+    getSecureChannelNonceLength,
     getSignParams,
+    makeOpenSecureChannelSecurityOptions,
     type SecureMessageData,
     SecurityPolicy
 } from "../security_policy.js";
@@ -1446,7 +1448,8 @@ export class ServerSecureChannelLayer extends EventEmitter {
         if (!cryptoFactory) {
             throw new Error("Internal Error: ServerSecureChannelLayer must have a crypto strategy");
         }
-        const signParams = getSignParams(cryptoFactory);
+        // a factory with no signParams is refused before the key of the client is looked at, as before
+        getSignParams(cryptoFactory);
 
         assert(this.#clientPublicKeyLength >= 0);
 
@@ -1456,33 +1459,8 @@ export class ServerSecureChannelLayer extends EventEmitter {
             // throw new Error("Invalid receiverPublicKey");
             return null;
         }
-        const keyLength = rsaLengthPublicKey(receiverPublicKey);
-
-        const signSync = keyOperations.signSync;
-        const getKeyMetadataSync = keyOperations.getKeyMetadataSync;
-        const hasSyncFastPath = typeof signSync === "function" && typeof getKeyMetadataSync === "function";
-
-        // for RSA the modulus length IS the signature length, under both paddings
-        const keyMetadata = hasSyncFastPath ? getKeyMetadataSync.call(keyOperations) : this.#cachedKeyMetadata;
-        /* c8 ignore next */
-        if (!keyMetadata) {
-            // send_response resolves the metadata of an asynchronous-only provider before building the OPN response
-            throw new Error("Internal Error: key metadata not resolved yet for the asynchronous key-operations provider");
-        }
-        const signatureLength = keyMetadata.modulusLength;
-
-        const options: SecureMessageData = {
-            // for signing — asynchronously, when the key is held by a remote (HSM/KMS) provider
-            signatureLength,
-            ...(hasSyncFastPath
-                ? { signBufferFunc: (chunk: Buffer) => signSync.call(keyOperations, chunk, signParams) }
-                : { signBufferAsyncFunc: (chunk: Buffer) => keyOperations.sign(chunk, signParams) }),
-            // for encrypting
-            cipherBlockSize: keyLength,
-            plainBlockSize: keyLength - cryptoFactory.blockPaddingSize,
-            encryptBufferFunc: (chunk) => cryptoFactory.asymmetricEncrypt(chunk, receiverPublicKey)
-        };
-        return options;
+        // send_response resolves the metadata of an asynchronous-only provider before building the OPN response
+        return makeOpenSecureChannelSecurityOptions(cryptoFactory, keyOperations, receiverPublicKey, this.#cachedKeyMetadata);
     }
 
     #_get_security_options_for_MSG(tokenId: number): SecureMessageData | null {
@@ -1670,12 +1648,12 @@ export class ServerSecureChannelLayer extends EventEmitter {
             if (!cryptoFactory) {
                 return StatusCodes.BadSecurityModeRejected;
             }
-            if (clientNonce.length !== cryptoFactory.symmetricKeyLength) {
+            if (clientNonce.length !== getSecureChannelNonceLength(cryptoFactory)) {
                 warningLog(
                     chalk.red("warning client Nonce length doesn't match server nonce length"),
                     clientNonce.length,
                     " !== ",
-                    cryptoFactory.symmetricKeyLength
+                    getSecureChannelNonceLength(cryptoFactory)
                 );
                 // what can we do
                 // - just ignore it ?
@@ -1706,7 +1684,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
             //    serverNonce shall be generated for each time a SecureChannel is renewed.
             //    This parameter shall have a length equal to key size used for the symmetric
             //    encryption algorithm that is identified by the securityPolicyUri.
-            return randomBytes(cryptoFactory?.symmetricKeyLength || 0);
+            return randomBytes((cryptoFactory && getSecureChannelNonceLength(cryptoFactory)) || 0);
         }
         return null;
     }

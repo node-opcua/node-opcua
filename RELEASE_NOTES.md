@@ -46,6 +46,14 @@
     and the client nonce of the request, else `createSession` fails with
     `BadApplicationSignatureInvalid`. A server must send both, as the specification says, for the
     client to open a session on a secure channel. The security mode None does not change. (#1920)
+  - secure-channel: a `CryptoFactory` can say three more things about its policy:
+    `asymmetricKeyType`, `secureChannelNonceLength` and `asymmetricEncryption`. They are optional,
+    and a factory without them is read as before, with `getAsymmetricKeyType`,
+    `getSecureChannelNonceLength` and `hasAsymmetricEncryption`. Only the values of the five RSA
+    policies are implemented, and no behaviour changes for them. (#1921)
+  - secure-channel (unstable): the client and the server build the options of an OpenSecureChannel
+    message with one function, `makeOpenSecureChannelSecurityOptions`. It is an Unstable API of
+    `EXPERIMENTAL.md`: its parameters can change in any release. (#1921)
 
 ## Release 2.189.0
 
