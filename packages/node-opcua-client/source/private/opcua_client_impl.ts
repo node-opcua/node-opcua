@@ -31,6 +31,7 @@ import {
     computeSignatureAsync,
     fromURI,
     getCryptoFactory,
+    hasAsymmetricEncryption,
     SecurityPolicy,
     toCryptoKeyObject
 } from "node-opcua-secure-channel";
@@ -398,6 +399,10 @@ function createUserNameIdentityToken(
     /* c8 ignore next */
     if (!cryptoFactory) {
         throw new Error(` Unsupported security Policy ${securityPolicy.toString()}`);
+    }
+    /* c8 ignore next */
+    if (!hasAsymmetricEncryption(cryptoFactory)) {
+        throw new Error(`the security policy ${securityPolicy.toString()} has no asymmetric encryption for a password`);
     }
 
     identityToken = new UserNameIdentityToken({

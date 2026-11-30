@@ -32,6 +32,7 @@ Its API documentation carries the `unstable` tag.
 | Feature | How you turn it on |
 | --- | --- |
 | A server's own AliasNames store | implement the `IAliasStore` interface |
+| The options of an OpenSecureChannel message, for a transport of your own | call `makeOpenSecureChannelSecurityOptions` |
 
 ## How to find these from the code
 

@@ -26,6 +26,7 @@ import {
     exploreCertificateInfo,
     type IKeyOperations,
     isKeyOperations,
+    type KeyMetadata,
     keyOperationsFromPrivateKey,
     makeMessageChunkSignature,
     makeMessageChunkSignatureWithDerivedKeys,
@@ -477,6 +478,56 @@ export interface CryptoFactory {
 
     blockPaddingSize: number;
     sha1or256: "SHA1" | "SHA256";
+
+    /**
+     * The family of the key of an application certificate under this
+     * policy. A factory that does not say it is for RSA keys: read it with
+     * {@link getAsymmetricKeyType}.
+     *
+     * Only `"rsa"` is implemented. The client and the server refuse to make
+     * or to read an OpenSecureChannel message for another value.
+     */
+    asymmetricKeyType?: "rsa" | "ec";
+    /**
+     * The length in bytes of the nonce of an OpenSecureChannel message: the
+     * SecureChannelNonceLength of the policy. A factory that does not say it
+     * uses {@link CryptoFactory.symmetricKeyLength}, as the five RSA policies
+     * do: read it with {@link getSecureChannelNonceLength}.
+     */
+    secureChannelNonceLength?: number;
+    /**
+     * false for a policy with no asymmetric encryption: its
+     * OpenSecureChannel message is signed and not encrypted. A factory that
+     * does not say it has asymmetric encryption: read it with
+     * {@link hasAsymmetricEncryption}.
+     *
+     * A factory that sets it to false gives an
+     * {@link CryptoFactory.asymmetricEncrypt} and an
+     * {@link CryptoFactory.asymmetricDecrypt} that throw, and a
+     * {@link CryptoFactory.blockPaddingSize} of 0. Only `true` is implemented:
+     * the client and the server refuse to make or to read an
+     * OpenSecureChannel message for a policy that does not encrypt it, and
+     * the password of a user is not encrypted with such a policy.
+     */
+    asymmetricEncryption?: boolean;
+}
+
+/** The family of the key of an application certificate under the policy of `cryptoFactory`. */
+export function getAsymmetricKeyType(cryptoFactory: CryptoFactory): "rsa" | "ec" {
+    return cryptoFactory.asymmetricKeyType ?? "rsa";
+}
+
+/** The length in bytes of the nonce of an OpenSecureChannel message under the policy of `cryptoFactory`. */
+export function getSecureChannelNonceLength(cryptoFactory: CryptoFactory): number {
+    return cryptoFactory.secureChannelNonceLength ?? cryptoFactory.symmetricKeyLength;
+}
+
+/**
+ * true when the policy of `cryptoFactory` has asymmetric encryption: it encrypts an OpenSecureChannel
+ * message, and does not only sign it.
+ */
+export function hasAsymmetricEncryption(cryptoFactory: CryptoFactory): boolean {
+    return cryptoFactory.asymmetricEncryption ?? true;
 }
 
 const factoryBasic128Rsa15: CryptoFactory = {
@@ -484,6 +535,8 @@ const factoryBasic128Rsa15: CryptoFactory = {
     derivedSignatureKeyLength: 16,
     encryptingBlockSize: 16,
     securityPolicy: SecurityPolicy.Basic128Rsa15,
+    asymmetricKeyType: "rsa",
+    asymmetricEncryption: true,
     signatureLength: 20,
     symmetricKeyLength: 16,
 
@@ -518,6 +571,8 @@ const factoryBasic128Rsa15: CryptoFactory = {
 
 const _Basic256: CryptoFactory = {
     securityPolicy: SecurityPolicy.Basic256,
+    asymmetricKeyType: "rsa",
+    asymmetricEncryption: true,
 
     derivedEncryptionKeyLength: 32,
     derivedSignatureKeyLength: 24,
@@ -556,6 +611,8 @@ const _Basic256: CryptoFactory = {
 
 const _Basic256Sha256: CryptoFactory = {
     securityPolicy: SecurityPolicy.Basic256Sha256,
+    asymmetricKeyType: "rsa",
+    asymmetricEncryption: true,
 
     derivedEncryptionKeyLength: 32,
     derivedSignatureKeyLength: 32,
@@ -594,6 +651,8 @@ const _Basic256Sha256: CryptoFactory = {
 
 const _Aes128_Sha256_RsaOaep: CryptoFactory = {
     securityPolicy: SecurityPolicy.Aes128_Sha256_RsaOaep,
+    asymmetricKeyType: "rsa",
+    asymmetricEncryption: true,
 
     derivedEncryptionKeyLength: 16,
     derivedSignatureKeyLength: 32,
@@ -633,6 +692,8 @@ const _Aes128_Sha256_RsaOaep: CryptoFactory = {
 
 const _Aes256_Sha256_RsaPss: CryptoFactory = {
     securityPolicy: SecurityPolicy.Aes256_Sha256_RsaPss,
+    asymmetricKeyType: "rsa",
+    asymmetricEncryption: true,
     derivedEncryptionKeyLength: 32,
     derivedSignatureKeyLength: 32,
     encryptingBlockSize: 16,
@@ -817,6 +878,7 @@ export async function asymmetricDecryptWithKeyOps(
     buffer: Buffer,
     keyOperations: IKeyOperations
 ): Promise<Buffer> {
+    assertHasAsymmetricEncryption(cryptoFactory);
     const { modulusLength } = await keyOperations.getKeyMetadata();
     return await decryptLong(keyOperations, buffer, getDecryptParams(cryptoFactory), modulusLength);
 }
@@ -830,6 +892,7 @@ export function asymmetricDecryptWithKeyOpsSync(
     if (typeof keyOperations.getKeyMetadataSync !== "function") {
         throw new Error("asymmetricDecryptWithKeyOpsSync requires a key-operations provider with a synchronous fast path");
     }
+    assertHasAsymmetricEncryption(cryptoFactory);
     const { modulusLength } = keyOperations.getKeyMetadataSync();
     return decryptLongSync(keyOperations, buffer, getDecryptParams(cryptoFactory), modulusLength);
 }
@@ -888,6 +951,65 @@ export function verifySignature(
         return true;
     }
     return chain.length > 1 && verifyOver(receiverCertificate);
+}
+
+function assertHasAsymmetricEncryption(cryptoFactory: CryptoFactory): void {
+    if (!hasAsymmetricEncryption(cryptoFactory)) {
+        throw new Error(`the policy ${cryptoFactory.securityPolicy} has no asymmetric encryption`);
+    }
+}
+
+/**
+ * How to sign and to encrypt an OpenSecureChannel message, on the client and
+ * on the server: the sizes come from the key of the sender (the signature) and
+ * from the public key of the receiver (the encryption).
+ *
+ * `cachedKeyMetadata` is the metadata of `keyOperations`, resolved before the
+ * call: it is needed when the provider has no synchronous form.
+ *
+ * @unstable The parameters of this function are expected to change when a
+ * policy that is not for RSA keys is added. It is an Unstable API of
+ * EXPERIMENTAL.md: it is on when you use it, there is no switch and it logs
+ * no warning, but its shape can change in any release.
+ */
+export function makeOpenSecureChannelSecurityOptions(
+    cryptoFactory: CryptoFactory,
+    keyOperations: IKeyOperations,
+    receiverPublicKey: PublicKey,
+    cachedKeyMetadata: KeyMetadata | null
+): SecureMessageData {
+    if (getAsymmetricKeyType(cryptoFactory) !== "rsa" || !hasAsymmetricEncryption(cryptoFactory)) {
+        throw new Error(
+            `Internal Error: the OpenSecureChannel message of the policy ${cryptoFactory.securityPolicy} is not implemented`
+        );
+    }
+    const signParams = getSignParams(cryptoFactory);
+    const keyLength = rsaLengthPublicKey(receiverPublicKey);
+
+    const signSync = keyOperations.signSync;
+    const getKeyMetadataSync = keyOperations.getKeyMetadataSync;
+    const hasSyncFastPath = typeof signSync === "function" && typeof getKeyMetadataSync === "function";
+
+    // for RSA the modulus length IS the signature length, under both paddings
+    const keyMetadata = hasSyncFastPath ? getKeyMetadataSync.call(keyOperations) : cachedKeyMetadata;
+    /* c8 ignore next */
+    if (!keyMetadata) {
+        // the caller resolves the metadata of an asynchronous-only provider before it builds an OPN message
+        throw new Error("Internal Error: key metadata not resolved yet for the asynchronous key-operations provider");
+    }
+    const signatureLength = keyMetadata.modulusLength;
+
+    return {
+        // for signing — asynchronously, when the key is held by a remote (HSM/KMS) provider
+        signatureLength,
+        ...(hasSyncFastPath
+            ? { signBufferFunc: (chunk: Buffer) => signSync.call(keyOperations, chunk, signParams) }
+            : { signBufferAsyncFunc: (chunk: Buffer) => keyOperations.sign(chunk, signParams) }),
+        // for encrypting
+        cipherBlockSize: keyLength,
+        plainBlockSize: keyLength - cryptoFactory.blockPaddingSize,
+        encryptBufferFunc: (chunk) => cryptoFactory.asymmetricEncrypt(chunk, receiverPublicKey)
+    };
 }
 
 export interface SecureMessageData {

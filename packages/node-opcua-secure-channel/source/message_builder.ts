@@ -39,7 +39,9 @@ import {
     asymmetricVerifyChunk,
     type CryptoFactory,
     coerceSecurityPolicy,
+    getAsymmetricKeyType,
     getCryptoFactory,
+    hasAsymmetricEncryption,
     SecurityPolicy
 } from "./security_policy.js";
 import type { IDerivedKeyProvider } from "./token_stack.js";
@@ -628,6 +630,13 @@ export class MessageBuilder extends MessageBuilderBase {
             return this._report_error(
                 StatusCodes2.BadTcpInternalError,
                 ` Security Policy ${this.securityPolicy} is not implemented yet`
+            );
+        }
+
+        if (getAsymmetricKeyType(cryptoFactory) !== "rsa" || !hasAsymmetricEncryption(cryptoFactory)) {
+            return this._report_error(
+                StatusCodes2.BadTcpInternalError,
+                `the OpenSecureChannel message of the policy ${this.securityPolicy} is not implemented`
             );
         }
 

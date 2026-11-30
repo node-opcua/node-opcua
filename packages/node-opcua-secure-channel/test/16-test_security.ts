@@ -7,6 +7,8 @@ import chalk from "chalk";
 import { OPCUACertificateManager } from "node-opcua-certificate-manager";
 import {
     type Certificate,
+    type IKeyOperations,
+    keyOperationsFromPrivateKey,
     type PrivateKey,
     readCertificateChain,
     readCertificateRevocationList,
@@ -17,15 +19,26 @@ import { hexDump } from "node-opcua-debug";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import { EndpointDescription } from "node-opcua-service-endpoints";
 import type { ErrorCallback } from "node-opcua-status-code";
-import { TransportPairDirect } from "node-opcua-transport/testHelpers.js";
-import { FindServersRequest, FindServersResponse } from "node-opcua-types";
-import "should";
-import { type IKeyOperations, keyOperationsFromPrivateKey } from "node-opcua-crypto";
 import { samplesCertificateFolder } from "node-opcua-test-helpers";
-import { type Message, type Response, ServerSecureChannelLayer, type ServerSecureChannelParent } from "../dist/source/index.js";
+import { TransportPairDirect } from "node-opcua-transport/testHelpers.js";
+import {
+    FindServersRequest,
+    FindServersResponse,
+    type OpenSecureChannelRequest,
+    type OpenSecureChannelResponse
+} from "node-opcua-types";
+import should from "should";
+import {
+    getCryptoFactory as getCryptoFactoryOfServer,
+    type Message,
+    type Response,
+    ServerSecureChannelLayer,
+    type ServerSecureChannelParent
+} from "../dist/source/index.js";
 import {
     ClientSecureChannelLayer,
     type ClientSecureChannelParent,
+    getCryptoFactory,
     getThumbprint,
     MessageSecurityMode,
     SecurityPolicy
@@ -47,6 +60,8 @@ interface TestParam {
     serverPrivateKey: PrivateKey;
     clientPrivateKey: PrivateKey;
     shouldFailAtClientConnection?: boolean;
+    /** called with the request and the response of each OpenSecureChannel exchange */
+    onOpenSecureChannel?: (request: Message["request"], response: Response) => void;
 }
 
 const certificateFolder = samplesCertificateFolder;
@@ -142,6 +157,9 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
             message: Message,
             callback?: ErrorCallback
         ): void {
+            if (msgType === "OPN") {
+                param.onOpenSecureChannel?.(message.request, response);
+            }
             s.call(this, msgType, response, message, callback);
         };
 
@@ -317,7 +335,8 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
         sizeC: number,
         sizeS: number,
         securityMode: MessageSecurityMode,
-        securityPolicy: SecurityPolicy
+        securityPolicy: SecurityPolicy,
+        onOpenSecureChannel?: TestParam["onOpenSecureChannel"]
     ): Promise<void> {
         function m(file: string): string {
             const fullPathname = path.join(certificateFolder, file);
@@ -343,7 +362,8 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
             securityMode,
             securityPolicy,
             serverCertificate,
-            serverPrivateKey
+            serverPrivateKey,
+            onOpenSecureChannel
             //   shouldFailAtClientConnection: false,
         });
     }
@@ -358,6 +378,50 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
     });
     it("RR-002 client & server channel  - with security ", async () => {
         await performTest1(2048, 2048, MessageSecurityMode.Sign, SecurityPolicy.Basic256);
+    });
+
+    it("RR-005 the nonces of the client and of the server have the secureChannelNonceLength of the policy", async () => {
+        // Given a policy whose nonce length is not the length of its symmetric key
+        // the client of this suite is loaded from the source and the server from the build: each has
+        // its own table of policies
+        const factories = [getCryptoFactory, getCryptoFactoryOfServer].map((get) => {
+            const cryptoFactory = get(SecurityPolicy.Basic256Sha256);
+            if (!cryptoFactory) {
+                throw new Error("no crypto factory");
+            }
+            should(cryptoFactory.symmetricKeyLength).eql(32);
+            should(cryptoFactory.secureChannelNonceLength).be.undefined();
+            return cryptoFactory;
+        });
+        const nonceLengths: { client?: number; server?: number }[] = [];
+        for (const cryptoFactory of factories) {
+            cryptoFactory.secureChannelNonceLength = 48;
+        }
+        try {
+            // When a client and a server open a channel and exchange a message
+            await performTest1(
+                2048,
+                2048,
+                MessageSecurityMode.SignAndEncrypt,
+                SecurityPolicy.Basic256Sha256,
+                (request, response) => {
+                    nonceLengths.push({
+                        client: (request as OpenSecureChannelRequest).clientNonce?.length,
+                        server: (response as OpenSecureChannelResponse).serverNonce?.length
+                    });
+                }
+            );
+        } finally {
+            for (const cryptoFactory of factories) {
+                delete cryptoFactory.secureChannelNonceLength;
+            }
+        }
+
+        // Then the server took the nonce of the client, and the two nonces have that length
+        should(nonceLengths.length).be.greaterThan(0);
+        for (const lengths of nonceLengths) {
+            should(lengths).eql({ client: 48, server: 48 });
+        }
     });
 
     it("RR-003 client & server channel  - A", async () => {

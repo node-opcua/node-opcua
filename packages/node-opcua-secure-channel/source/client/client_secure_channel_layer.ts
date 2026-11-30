@@ -19,8 +19,7 @@ import {
     type KeyMetadata,
     type PrivateKey,
     type PublicKey,
-    type PublicKeyPEM,
-    rsaLengthPublicKey
+    type PublicKeyPEM
 } from "node-opcua-crypto/web";
 import { checkDebugFlag, hexDump, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
 import type { BaseUAObject } from "node-opcua-factory";
@@ -60,7 +59,9 @@ import {
     type DerivedKeys1,
     getCryptoFactory,
     getOptionsForSymmetricSignAndEncrypt,
+    getSecureChannelNonceLength,
     getSignParams,
+    makeOpenSecureChannelSecurityOptions,
     type SecureMessageData,
     SecurityPolicy,
     toURI
@@ -1331,7 +1332,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
             // this securityPolicy may not be support yet ... let's return null
             return undefined;
         }
-        return randomBytes(cryptoFactory.symmetricKeyLength);
+        return randomBytes(getSecureChannelNonceLength(cryptoFactory));
     }
 
     #_send_open_secure_channel_request(isInitial: boolean, callback: ErrorCallback) {
@@ -2085,40 +2086,15 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         if (!cryptoFactory) {
             throw new Error("Internal Error: ServerSecureChannelLayer must have a crypto strategy");
         }
-        const signParams = getSignParams(cryptoFactory);
+        // a factory with no signParams is refused before the key of the receiver is looked at, as before
+        getSignParams(cryptoFactory);
 
         /* c8 ignore next */
         if (!this.#receiverPublicKey) {
             throw new Error("Internal error: invalid receiverPublicKey");
         }
-        const receiverPublicKey = this.#receiverPublicKey;
-        const keyLength = rsaLengthPublicKey(receiverPublicKey);
-
-        const signSync = keyOperations.signSync;
-        const getKeyMetadataSync = keyOperations.getKeyMetadataSync;
-        const hasSyncFastPath = typeof signSync === "function" && typeof getKeyMetadataSync === "function";
-
-        // for RSA the modulus length IS the signature length, under both paddings
-        const keyMetadata = hasSyncFastPath ? getKeyMetadataSync.call(keyOperations) : this.#cachedKeyMetadata;
-        /* c8 ignore next */
-        if (!keyMetadata) {
-            // create() resolves the metadata of an asynchronous-only provider before the first OPN
-            throw new Error("Internal Error: key metadata not resolved yet for the asynchronous key-operations provider");
-        }
-        const signatureLength = keyMetadata.modulusLength;
-
-        const options: SecureMessageData = {
-            // for signing — asynchronously, when the key is held by a remote (HSM/KMS) provider
-            signatureLength,
-            ...(hasSyncFastPath
-                ? { signBufferFunc: (chunk: Buffer) => signSync.call(keyOperations, chunk, signParams) }
-                : { signBufferAsyncFunc: (chunk: Buffer) => keyOperations.sign(chunk, signParams) }),
-            // for encrypting
-            cipherBlockSize: keyLength,
-            plainBlockSize: keyLength - cryptoFactory.blockPaddingSize,
-            encryptBufferFunc: (chunk) => cryptoFactory.asymmetricEncrypt(chunk, receiverPublicKey)
-        };
-        return options;
+        // create() resolves the metadata of an asynchronous-only provider before the first OPN
+        return makeOpenSecureChannelSecurityOptions(cryptoFactory, keyOperations, this.#receiverPublicKey, this.#cachedKeyMetadata);
     }
 
     #_get_security_options_for_MSG(tokenId: number): SecureMessageData | null {
