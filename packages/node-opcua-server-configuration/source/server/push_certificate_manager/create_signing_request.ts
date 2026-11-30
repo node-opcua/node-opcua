@@ -1,15 +1,15 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { CertificateManager } from "node-opcua-certificate-manager";
+import { CertificateManager, reportEllipticCurveKeyIsExperimental } from "node-opcua-certificate-manager";
 import { convertPEMtoDER, type DirectoryName, exploreCertificate, readCertificateChain } from "node-opcua-crypto";
 import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
 import { NodeId, resolveNodeId, sameNodeId } from "node-opcua-nodeid";
-import type { SubjectOptions } from "node-opcua-pki";
+import type { CertificateManagerOptions, SubjectOptions } from "node-opcua-pki";
 import { StatusCodes } from "node-opcua-status-code";
-
 import type { CreateSigningRequestResult } from "../../push_certificate_manager.js";
 import type { PushCertificateManagerInternalContext } from "./internal_context.js";
+import { certificateTypeMatchesKey, certificateTypesForKey, type KeyKind } from "./key_certificate_types.js";
 import { subjectToString } from "./subject_to_string.js";
 import { resolveCertificateGroupContext } from "./util.js";
 
@@ -33,36 +33,51 @@ export async function executeCreateSigningRequest(
         return { statusCode: StatusCodes.BadInvalidArgument };
     }
 
-    const { certificateManager, allowedTypes } = context;
+    const { certificateManager } = context;
 
-    // Validate Certificate Type
+    // The certificate type, if one is given. An empty string and the null NodeId give none.
+    let typeNodeId: NodeId | undefined;
     if (certificateTypeId) {
-        let typeNodeId: NodeId;
-        if (typeof certificateTypeId === "string") {
-            if (certificateTypeId !== "") {
-                try {
-                    typeNodeId = resolveNodeId(certificateTypeId);
-                } catch {
-                    warningLog("Invalid certificateTypeId string:", certificateTypeId);
-                    return { statusCode: StatusCodes.BadInvalidArgument };
-                }
-                if (!sameNodeId(typeNodeId, NodeId.nullNodeId)) {
-                    const isValidType = allowedTypes?.some((t) => sameNodeId(t, typeNodeId));
-                    if (!isValidType) {
-                        warningLog("certificateTypeId is not in the allowed types for this certificate group:", certificateTypeId);
-                        return { statusCode: StatusCodes.BadNotSupported };
-                    }
-                }
-            }
-        } else {
-            typeNodeId = certificateTypeId;
-            if (!sameNodeId(typeNodeId, NodeId.nullNodeId)) {
-                const isValidType = allowedTypes?.some((t) => sameNodeId(t, typeNodeId));
-                if (!isValidType) {
-                    warningLog("certificateTypeId is not in the allowed types for this certificate group:", certificateTypeId);
-                    return { statusCode: StatusCodes.BadNotSupported };
-                }
-            }
+        try {
+            typeNodeId = resolveNodeId(certificateTypeId);
+        } catch {
+            warningLog("Invalid certificateTypeId string:", certificateTypeId);
+            return { statusCode: StatusCodes.BadInvalidArgument };
+        }
+        if (sameNodeId(typeNodeId, NodeId.nullNodeId)) {
+            typeNodeId = undefined;
+        }
+    }
+
+    // The key that signs the request: the new one, or the one in use. The key in use
+    // is described by its provider when it is opaque.
+    let signingKey: KeyKind | undefined;
+    if (regeneratePrivateKey) {
+        signingKey = certificateManager.keyAlgorithm;
+    } else {
+        try {
+            signingKey = await certificateManager.getPrivateKeyDescription();
+        } catch {
+            // a key that cannot be described: the group keeps its list, and the request
+            // fails below, as before, if the key cannot be used
+        }
+    }
+    if (signingKey?.type === "ec") {
+        reportEllipticCurveKeyIsExperimental();
+    }
+
+    if (typeNodeId) {
+        // A group that was given no list of certificate types takes the types of its key.
+        const allowedTypes =
+            context.allowedTypesFollowKey && signingKey ? certificateTypesForKey(signingKey) : context.allowedTypes;
+        const givenType = typeNodeId;
+        if (!allowedTypes?.some((t) => sameNodeId(t, givenType))) {
+            warningLog("certificateTypeId is not in the allowed types for this certificate group:", certificateTypeId);
+            return { statusCode: StatusCodes.BadNotSupported };
+        }
+        if (signingKey && !certificateTypeMatchesKey(givenType, signingKey)) {
+            warningLog("certificateTypeId is for another kind of key than the private key:", certificateTypeId);
+            return { statusCode: StatusCodes.BadNotSupported };
         }
     }
 
@@ -110,8 +125,16 @@ export async function executeCreateSigningRequest(
         const volatileTmp = await serverImpl.fileTransactionManager.getTmpDir();
         const tmpPKI = path.join(volatileTmp, `pki${crypto.randomUUID()}`);
 
+        // The new key is the one the store generates. An RSA length goes through keySize,
+        // which takes a length that an older store was created with as it is. A curve goes
+        // through keyAlgorithm: keySize throws on a store that generates a key on a curve.
+        const storeKeyAlgorithm = certificateManager.keyAlgorithm;
+        const keyOption: Pick<CertificateManagerOptions, "keyAlgorithm" | "keySize"> =
+            storeKeyAlgorithm.type === "rsa"
+                ? { keySize: storeKeyAlgorithm.modulusLength as CertificateManagerOptions["keySize"] }
+                : { keyAlgorithm: storeKeyAlgorithm };
         const tempCertificateManager = new CertificateManager({
-            keySize: certificateManager.keySize,
+            ...keyOption,
             location: tmpPKI
         });
 

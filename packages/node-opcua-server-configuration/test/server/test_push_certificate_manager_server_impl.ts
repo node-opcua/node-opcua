@@ -1347,7 +1347,7 @@ describe("Testing Server Side PushCertificateManager", () => {
         }
     });
 
-    it("updateCertificate should accept certificate when certificateTypeId string is invalid", async () => {
+    it("updateCertificate should refuse a certificateTypeId string that is not a NodeId", async () => {
         // Given a certificate
         const resultCSR = await pushManager.createSigningRequest(
             "DefaultApplicationGroup",
@@ -1358,7 +1358,7 @@ describe("Testing Server Side PushCertificateManager", () => {
         const certificate = certificateFullChain[0];
         const issuerCertificates = certificateFullChain.slice(1);
 
-        // When I call updateCertificate with invalid NodeId string (should skip validation)
+        // When I call updateCertificate with a string that is not a NodeId
         const result = await pushManager.updateCertificate(
             "DefaultApplicationGroup",
             "invalid-node-id-string",
@@ -1366,9 +1366,9 @@ describe("Testing Server Side PushCertificateManager", () => {
             issuerCertificates
         );
 
-        // Then it should succeed (invalid NodeId string means skip validation)
-        result.statusCode.should.eql(StatusCodes.Good);
-        result.applyChangesRequired.should.eql(true);
+        // Then it is refused, as createSigningRequest refuses such a string
+        should(result.statusCode).eql(StatusCodes.BadCertificateInvalid);
+        should(result.applyChangesRequired).eql(false);
     });
 
     it("updateCertificate should return BadCertificateInvalid for corrupted certificate", async () => {

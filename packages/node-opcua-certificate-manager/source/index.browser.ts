@@ -49,10 +49,25 @@ export interface PrivateKeyProvider {
     getPrivateKey(): Promise<unknown>;
 }
 
+/**
+ * Mirrors `EllipticCurveKeyAlgorithm` of the Node entry point, an
+ * Experimental feature of EXPERIMENTAL.md. Kept local for the same reason as
+ * {@link PrivateKeyPassphrase}.
+ */
+export type EllipticCurveKeyAlgorithm = {
+    type: "ec";
+    namedCurve: "prime256v1" | "secp384r1" | "secp521r1" | "brainpoolP256r1" | "brainpoolP384r1" | "brainpoolP512r1";
+};
+
+/** Mirrors `PrivateKeyAlgorithm` from `node-opcua-pki`. */
+export type PrivateKeyAlgorithm = { type: "rsa"; modulusLength: 2048 | 3072 | 4096 } | EllipticCurveKeyAlgorithm;
+
 export interface OPCUACertificateManagerOptions {
     rootFolder?: null | string;
     automaticallyAcceptUnknownCertificate?: boolean;
     name?: string;
+    /** Accepted for type compatibility with the Node entry point. This stub always throws on construction. */
+    keyAlgorithm?: PrivateKeyAlgorithm;
     keySize?: 2048 | 3072 | 4096;
     disableFileWatchers?: boolean;
     /** Accepted for type compatibility with the Node entry point; ignored — this stub always throws on construction. */

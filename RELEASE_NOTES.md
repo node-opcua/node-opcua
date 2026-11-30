@@ -1,3 +1,45 @@
+## Unreleased
+
+  - certificate-manager: new option `keyAlgorithm` on `OPCUACertificateManager` says which private key
+    the store generates. `{ type: "rsa", modulusLength }` is the default, with 2048 bits. `keySize` is
+    its earlier form: it still works and is deprecated. The two options cannot be given together. The
+    `modulusLength` is 2048, 3072 or 4096, as for `keySize`. (#1919)
+  - certificate-manager (experimental): a certificate store with a private key on an elliptic curve,
+    with `keyAlgorithm: { type: "ec", namedCurve }` (`EllipticCurveKeyAlgorithm`), on a NIST or a
+    brainpool curve. It is optional and off by default, and it makes a warning one time for each
+    process when it starts, also for a store that already holds such a key. Such a store creates its
+    self-signed certificate and its certificate signing request. The SecurityPolicies of node-opcua
+    use RSA keys: an `OPCUAServer` does not start with such a store. (#1919)
+  - server-configuration (experimental): `UpdateCertificate` takes a private key on an elliptic curve
+    only for a store that was created with `keyAlgorithm: { type: "ec", namedCurve }`. It answers
+    `BadNotSupported` for a store that generates an RSA key. (#1919)
+  - server-configuration (experimental): `CreateSigningRequest` with `regeneratePrivateKey` gives a
+    store that generates a key on a curve a new key on that curve. (#1919)
+  - server-configuration (experimental): a certificate group that is given no list of certificate
+    types takes the type of its key. For a key on prime256v1, secp384r1, brainpoolP256r1 or
+    brainpoolP384r1, `CreateSigningRequest` and `UpdateCertificate` accept the certificate type of
+    that curve (`EccNistP256ApplicationCertificateType` and the three others), and the
+    `CertificateTypes` property of `DefaultApplicationGroup` holds it. They answer `BadNotSupported`
+    and `BadCertificateInvalid` for an RSA type or the type of another curve. secp521r1 and
+    brainpoolP512r1 have no certificate type in OPC UA: give no certificate type for them. A group
+    with an RSA key does not change. (#1919)
+  - server-configuration: `UpdateCertificate` with an RSA certificate type refuses a certificate
+    whose key is on the curve prime256v1 or on a brainpool curve, as it does for the other curves. (#1919)
+  - **behaviour change** server-configuration: `UpdateCertificate` answers `BadCertificateInvalid` for
+    a `certificateTypeId` string that is not a NodeId, as `CreateSigningRequest` answers
+    `BadInvalidArgument` for it. Such a string was read as "no certificate type". Give an empty
+    string or the null NodeId for no certificate type. (#1919)
+  - server-configuration: the `CertificateTypes` property of `DefaultApplicationGroup` holds the list
+    given in `applicationGroupCertificateTypes`, when one is given. (#1919)
+  - **behaviour change** certificate-manager: `getTrustStatus` answers `BadCertificateUntrusted` for
+    an unknown certificate whose key is on an elliptic curve, or is an RSA key of an unusual length,
+    and stores it in the rejected folder. The answer was `BadCertificateInvalid`, and nothing was
+    stored. The certificate is not trusted in either case. (#1919)
+  - **api** certificate-manager: `keySize` of a certificate manager is an accessor. It throws on a
+    store that generates a key on a curve: read `keyAlgorithm` or `getPrivateKeyDescription()`. (#1919)
+  - dependencies: node-opcua-crypto 6.5.0 and node-opcua-pki 7.2.0. See their release notes for the
+    changes between 6.2.5 and 6.5.0, and between 7.1.6 and 7.2.0. (#1919)
+
 ## Release 2.189.0
 
   - server, address-space: loading the packages reads no file. The version that the server advertises

@@ -114,6 +114,7 @@ export class PushCertificateManagerServerImpl extends EventEmitter implements Pu
             this.httpsGroup = options.httpsGroup;
             if (this.userTokenGroup) {
                 this._context.map.DefaultUserTokenGroup = this.userTokenGroup;
+                this._context.certificateTypesFollowKey.DefaultUserTokenGroup = !options.userTokenGroupCertificateTypes;
                 // Store allowed certificate types, or use all known types as default
                 this._context.certificateTypes.DefaultUserTokenGroup = options.userTokenGroupCertificateTypes || [
                     // [...rsaCertificateTypes, ...eccCertificateTypes];
@@ -131,6 +132,7 @@ export class PushCertificateManagerServerImpl extends EventEmitter implements Pu
             }
             if (this.applicationGroup) {
                 this._context.map.DefaultApplicationGroup = this.applicationGroup;
+                this._context.certificateTypesFollowKey.DefaultApplicationGroup = !options.applicationGroupCertificateTypes;
                 // Store allowed certificate types, or use all known types as default
                 this._context.certificateTypes.DefaultApplicationGroup = options.applicationGroupCertificateTypes || [
                     // [...rsaCertificateTypes, ...eccCertificateTypes];
@@ -140,6 +142,7 @@ export class PushCertificateManagerServerImpl extends EventEmitter implements Pu
             }
             if (this.httpsGroup) {
                 this._context.map.DefaultHttpsGroup = this.httpsGroup;
+                this._context.certificateTypesFollowKey.DefaultHttpsGroup = !options.httpsGroupCertificateTypes;
                 // Store allowed certificate types, or use all known types as default
                 this._context.certificateTypes.DefaultHttpsGroup = options.httpsGroupCertificateTypes || [
                     // [...rsaCertificateTypes, ...eccCertificateTypes];

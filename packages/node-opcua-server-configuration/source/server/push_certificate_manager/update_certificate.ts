@@ -3,7 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { assert } from "node-opcua-assert";
 import type { ByteString } from "node-opcua-basic-types";
-import type { CertificateManager, OPCUACertificateManager } from "node-opcua-certificate-manager";
+import {
+    type CertificateManager,
+    type OPCUACertificateManager,
+    reportEllipticCurveKeyIsExperimental
+} from "node-opcua-certificate-manager";
 import { _toExportableKeyObject, exploreCertificate } from "node-opcua-crypto";
 import {
     type Certificate,
@@ -23,6 +27,7 @@ import { StatusCodes } from "node-opcua-status-code";
 import type { UpdateCertificateResult } from "../../push_certificate_manager.js";
 import { validateCertificateAndChain } from "../certificate_validation.js";
 import type { PushCertificateManagerInternalContext } from "./internal_context.js";
+import { certificateTypesForKey, keyKindOfCertificate } from "./key_certificate_types.js";
 import { findCertificateGroupName, resolveCertificateGroupContext, validateCertificateType } from "./util.js";
 
 const warningLog = make_warningLog("ServerConfiguration");
@@ -153,7 +158,12 @@ export async function executeUpdateCertificate(
             return { statusCode: StatusCodes.BadInvalidArgument, applyChangesRequired: false };
         }
 
-        const { certificateManager, allowedTypes } = context;
+        const { certificateManager } = context;
+        // A group that was given no list of certificate types takes the types of the key of the certificate.
+        const certificateKey = keyKindOfCertificate(certificate);
+        const allowedTypes =
+            context.allowedTypesFollowKey && certificateKey ? certificateTypesForKey(certificateKey) : context.allowedTypes;
+        const keyIsOnCurve = certificateKey?.type === "ec";
 
         if (!validateCertificateType(certificate, certificateTypeId, allowedTypes ?? [], warningLog)) {
             try {
@@ -266,6 +276,9 @@ export async function executeUpdateCertificate(
                 await serverImpl.fileTransactionManager.abortTransaction();
                 return { statusCode: StatusCodes.BadSecurityChecksFailed, applyChangesRequired: false };
             }
+            if (keyIsOnCurve) {
+                reportEllipticCurveKeyIsExperimental();
+            }
 
             await preInstallIssuerCertificates(serverImpl, certificateManager, issuerCertificates);
             await preInstallCertificate(serverImpl, certificateManager, certificate, issuerCertificates);
@@ -310,6 +323,17 @@ export async function executeUpdateCertificate(
                 warningLog("certificate doesn't match privateKey");
                 await serverImpl.fileTransactionManager.abortTransaction();
                 return { statusCode: StatusCodes.BadSecurityChecksFailed, applyChangesRequired: false };
+            }
+            // A private key on an elliptic curve is an Experimental feature, off by default:
+            // it enters a store only when the store was created to generate such a key.
+            // the certificate matches the private key: its key says what the private key is
+            if (keyIsOnCurve) {
+                if (certificateManager.keyAlgorithm.type !== "ec") {
+                    warningLog("updateCertificate: the private key is on an elliptic curve and the store generates an RSA key");
+                    await serverImpl.fileTransactionManager.abortTransaction();
+                    return { statusCode: StatusCodes.BadNotSupported, applyChangesRequired: false };
+                }
+                reportEllipticCurveKeyIsExperimental();
             }
 
             await preInstallPrivateKey(serverImpl, certificateManager, privateKeyFormat, tempPrivateKey);
