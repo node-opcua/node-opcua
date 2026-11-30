@@ -69,6 +69,7 @@ import { ClientBaseImpl } from "./client_base_impl.js";
 import { ClientSessionImpl } from "./client_session_impl.js";
 import type { IClientBase } from "./i_private_client.js";
 import { repair_client_sessions } from "./reconnection/reconnection.js";
+import { checkCreateSessionServerSignature } from "./verify_server_signature.js";
 
 interface TokenAndSignature {
     userIdentityToken: UserIdentityToken | null;
@@ -944,7 +945,28 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
                 return callback(new Error("Invalid server Nonce"));
             }
 
-            // todo: verify SignedSoftwareCertificates and  response.serverSignature
+            // OPC 10000-4 §5.7.2.2 and §6.1.8: check the server certificate and the server signature
+            // before the session is used and before the client signature is computed.
+            if (!this._secureChannel) {
+                return callback(new Error("Invalid channel"));
+            }
+            const signatureStatus = checkCreateSessionServerSignature({
+                securityMode: this._secureChannel.securityMode,
+                securityPolicy: this._secureChannel.securityPolicy,
+                channelServerCertificate: this.serverCertificate,
+                clientCertificate: request.clientCertificate,
+                clientNonce: request.clientNonce,
+                serverCertificate: response.serverCertificate,
+                serverSignature: response.serverSignature
+            });
+            if (signatureStatus.isNotGood()) {
+                const reason =
+                    signatureStatus === StatusCodes.BadCertificateInvalid
+                        ? "the server certificate in the CreateSession response is not the certificate of the secure channel"
+                        : "the server signature in the CreateSession response is missing or invalid";
+                warningLog(`CreateSession: ${reason} (${signatureStatus.toString()})`);
+                return callback(new Error(`${signatureStatus.toString()}: ${reason}`));
+            }
 
             session.name = request.sessionName || "";
             session.sessionId = response.sessionId;
