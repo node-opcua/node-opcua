@@ -127,7 +127,8 @@ export class SecureChunkWriter {
         const plainBlockSize = securityOptions?.plainBlockSize || 0;
         const cipherBlockSize = securityOptions?.cipherBlockSize || 0;
         if (plainBlockSize === 0) {
-            return cipherBlockSize === 0 && securityMode === MessageSecurityMode.Sign;
+            // no encryption: the mode Sign, or a message that is only signed in every mode
+            return cipherBlockSize === 0 && (securityMode === MessageSecurityMode.Sign || !!securityOptions?.signOnly);
         }
         return cipherBlockSize >= plainBlockSize && !!securityOptions?.encryptBufferFunc;
     }

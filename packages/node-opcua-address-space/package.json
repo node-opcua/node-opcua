@@ -30,7 +30,7 @@
         "node-opcua-binary-stream": "2.189.0",
         "node-opcua-client-dynamic-extension-object": "2.189.0",
         "node-opcua-constants": "2.185.0",
-        "node-opcua-crypto": "6.5.0",
+        "node-opcua-crypto": "6.6.0",
         "node-opcua-data-access": "2.189.0",
         "node-opcua-data-model": "2.189.0",
         "node-opcua-data-value": "2.189.0",

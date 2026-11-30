@@ -74,6 +74,12 @@ describe("OPCUAServerEndpoint#addEndpointDescription", function (this: Mocha.Sui
             server_endpoint.addEndpointDescription(MessageSecurityMode.None, SecurityPolicy.Basic128, options);
         }).throwError();
     });
+    it("should not accept to add an endpoint for a policy that a SecureChannel cannot be opened with yet", () => {
+        const options = getOptions();
+        should(() => {
+            server_endpoint.addEndpointDescription(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.ECC_nistP256, options);
+        }).throw(/a SecureChannel cannot be opened with the security policy .*ECC_nistP256 yet/);
+    });
     it("should not accept  to add endpoint  MessageSecurityMode.Sign and SecurityPolicy.None", () => {
         const options = getOptions();
         should(() => {
