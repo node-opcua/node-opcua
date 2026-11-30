@@ -22,6 +22,8 @@ export interface IPushCertificateManagerServer {
 export class PushCertificateManagerInternalContext {
     public readonly map: { [key: string]: CertificateManager } = {};
     public readonly certificateTypes: { [key: string]: NodeId[] } = {};
+    /** true for a group that was given no list of certificate types: its types follow its key */
+    public readonly certificateTypesFollowKey: { [key: string]: boolean } = {};
     public readonly fileTransactionManager = new FileTransactionManager();
     public tmpCertificateManager?: CertificateManager;
     public actionQueue: ActionQueue = [];

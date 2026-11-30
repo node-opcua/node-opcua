@@ -41,6 +41,16 @@ export function getCertificateKeyType(certificate: Buffer): "RSA" | "ECC" | null
     try {
         const certInfo = exploreCertificate(certificate);
 
+        // The family of the key, when the explorer gives it: the algorithm name of a key
+        // on a curve is the name of its curve, and "prime256v1" does not say "ec".
+        const keyType = certInfo.tbsCertificate?.subjectPublicKeyInfo?.keyType;
+        if (keyType === "rsa") {
+            return "RSA";
+        }
+        if (keyType === "ec") {
+            return "ECC";
+        }
+
         // Use subject public key algorithm to determine key type
         const publicKeyAlg = certInfo.tbsCertificate?.subjectPublicKeyInfo?.algorithm;
         doDebug && debugLog("Certificate subjectPublicKeyInfo.algorithm:", publicKeyAlg);

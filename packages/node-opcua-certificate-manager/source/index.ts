@@ -6,6 +6,8 @@ export { PrivateKeyPassphraseRequiredError } from "node-opcua-crypto";
 export {
     CertificateManager,
     type IKeyOperations,
+    type PrivateKeyAlgorithm,
+    type PrivateKeyDescription,
     type PrivateKeyPassphrase,
     type PrivateKeyProvider,
     PrivateKeyUnavailableError

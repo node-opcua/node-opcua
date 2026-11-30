@@ -4,6 +4,7 @@ import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 import { eccCertificateTypesArray, rsaCertificateTypesArray } from "../../clientTools/certificate_types.js";
 import { getCertificateKeyType } from "../../clientTools/get_certificate_key_type.js";
 import type { PushCertificateManagerInternalContext } from "./internal_context.js";
+import { certificateTypeMatchesKey, keyKindOfCertificate } from "./key_certificate_types.js";
 
 const defaultApplicationGroup = resolveNodeId("ServerConfiguration_CertificateGroups_DefaultApplicationGroup");
 const defaultHttpsGroup = resolveNodeId("ServerConfiguration_CertificateGroups_DefaultHttpsGroup");
@@ -64,20 +65,14 @@ export function validateCertificateType(
         return true;
     }
 
-    const keyType = getCertificateKeyType(certificate);
-    if (!keyType) {
-        // If we can't determine the key type, allow it (backward compatibility)
-        return true;
-    }
-
     // Convert to NodeId if string
     let typeNodeId: NodeId;
     if (typeof certificateTypeId === "string") {
         try {
             typeNodeId = resolveNodeId(certificateTypeId);
         } catch {
-            // Invalid NodeId string, skip validation
-            return true;
+            warningLog("Invalid certificateTypeId string:", certificateTypeId);
+            return false;
         }
     } else {
         typeNodeId = certificateTypeId;
@@ -96,6 +91,13 @@ export function validateCertificateType(
         return false;
     }
 
+    const keyType = getCertificateKeyType(certificate);
+    if (!keyType) {
+        // The kind of the key is not known: the type is in the list of the group, and
+        // the checks of the certificate that follow answer for the certificate itself.
+        return true;
+    }
+
     // Additional validation: check if the certificate's actual key type matches the declared type
     const isRsaType = rsaCertificateTypesArray.some((t) => sameNodeId(t, typeNodeId));
     const isEccType = eccCertificateTypesArray.some((t) => sameNodeId(t, typeNodeId));
@@ -108,6 +110,11 @@ export function validateCertificateType(
         warningLog("Certificate has ECC key but certificateTypeId is not an ECC type:", certificateTypeId);
         return false;
     }
+    const keyKind = keyKindOfCertificate(certificate);
+    if (keyKind && !certificateTypeMatchesKey(typeNodeId, keyKind)) {
+        warningLog("certificateTypeId is the type of another curve than the one of the certificate:", certificateTypeId);
+        return false;
+    }
 
     return true;
 }
@@ -116,6 +123,8 @@ export interface ResolvedGroupContext {
     statusCode: StatusCode;
     certificateManager?: CertificateManager;
     allowedTypes?: NodeId[];
+    /** true when the group was given no list: the allowed types are the ones of the key */
+    allowedTypesFollowKey?: boolean;
 }
 
 /**
@@ -140,6 +149,7 @@ export function resolveCertificateGroupContext(
     return {
         statusCode: StatusCodes.Good,
         certificateManager,
-        allowedTypes
+        allowedTypes,
+        allowedTypesFollowKey: !!serverImpl.certificateTypesFollowKey[groupName]
     };
 }

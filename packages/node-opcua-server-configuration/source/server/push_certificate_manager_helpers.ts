@@ -30,6 +30,7 @@ import type { CreateSigningRequestResult, PushCertificateManager } from "../push
 import { markSharedTrustListStore } from "./application_setup.js";
 import { installCertificateFileWatcher } from "./install_certificate_file_watcher.js";
 import { installAccessRestrictionOnTrustList, promoteTrustList } from "./promote_trust_list.js";
+import { certificateTypesForKey } from "./push_certificate_manager/key_certificate_types.js";
 import {
     PushCertificateManagerServerImpl,
     type PushCertificateManagerServerOptions
@@ -388,6 +389,29 @@ export async function promoteCertificateGroup(certificateGroup: UACertificateGro
 interface UAServerConfigurationPriv extends UAServerConfiguration {
     $pushCertificateManager: PushCertificateManagerServerImpl;
 }
+/**
+ * The value of the CertificateTypes property of DefaultApplicationGroup: what
+ * CreateSigningRequest and UpdateCertificate accept for the group. It is the
+ * list given for the group, or the type of the key in use.
+ */
+async function applicationCertificateTypes(options: PushCertificateManagerServerOptions): Promise<NodeId[]> {
+    if (options.applicationGroupCertificateTypes) {
+        return options.applicationGroupCertificateTypes;
+    }
+    const rsaType = [resolveNodeId(ObjectTypeIds.RsaSha256ApplicationCertificateType)];
+    const applicationGroup = options.applicationGroup;
+    if (!applicationGroup) {
+        return rsaType;
+    }
+    let key: { type: string; namedCurve?: string } = applicationGroup.keyAlgorithm;
+    try {
+        key = await applicationGroup.getPrivateKeyDescription();
+    } catch {
+        // no key yet: the key that the store generates
+    }
+    return key.type === "ec" ? certificateTypesForKey(key) : rsaType;
+}
+
 export async function installPushCertificateManagement(
     addressSpace: AddressSpace,
     options: PushCertificateManagerServerOptions
@@ -488,7 +512,7 @@ export async function installPushCertificateManagement(
     certificateTypes.setValueFromSource({
         dataType: DataType.NodeId,
         arrayType: VariantArrayType.Array,
-        value: [resolveNodeId(ObjectTypeIds.RsaSha256ApplicationCertificateType)]
+        value: await applicationCertificateTypes(options)
     });
 
     const certificateGroupType = addressSpace.findObjectType("CertificateGroupType");

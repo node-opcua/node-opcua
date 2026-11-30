@@ -1,6 +1,7 @@
 /**
  * @module node-opcua-certificate-manager
  */
+import { createPrivateKey } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -15,6 +16,7 @@ import {
     CertificateManager,
     type CertificateManagerOptions,
     type IKeyOperations,
+    type PrivateKeyAlgorithm,
     type PrivateKeyPassphrase,
     type PrivateKeyProvider,
     resolvePrivateKeyPassphrase
@@ -74,6 +76,42 @@ export function removeLegacyLockFile(rootFolder: string): boolean {
     return true;
 }
 
+/**
+ * A private key on an elliptic curve for a certificate store: the form
+ * `{ type: "ec", namedCurve }` of the `keyAlgorithm` option of
+ * {@link OPCUACertificateManager}, on a NIST or a brainpool curve.
+ *
+ * Experimental: off by default, and the API can change. A warning is logged
+ * one time for each process when a store is created with it. See
+ * EXPERIMENTAL.md for what the status means, and SECURITY.md for how a report
+ * is handled.
+ *
+ * Such a store creates its self-signed certificate and its certificate
+ * signing request, and `CreateSigningRequest` gives it a new key on its
+ * curve. The SecurityPolicies of node-opcua use RSA keys: an `OPCUAServer`
+ * does not start with such a store, and a SecureChannel needs a certificate
+ * with an RSA key.
+ *
+ * @experimental
+ */
+export type EllipticCurveKeyAlgorithm = Extract<PrivateKeyAlgorithm, { type: "ec" }>;
+
+let ellipticCurveKeyReported = false;
+/**
+ * Log, one time for each process, that a private key on an elliptic curve is
+ * experimental.
+ * @internal
+ */
+export function reportEllipticCurveKeyIsExperimental(): void {
+    if (ellipticCurveKeyReported) {
+        return;
+    }
+    ellipticCurveKeyReported = true;
+    warningLog(
+        'a certificate store with a private key on an elliptic curve (EllipticCurveKeyAlgorithm, keyAlgorithm of type "ec") is experimental: do not use it in production where security matters, see EXPERIMENTAL.md'
+    );
+}
+
 export interface ICertificateManager {
     getTrustStatus(certificate: Certificate): Promise<StatusCode>;
 
@@ -121,7 +159,27 @@ export interface OPCUACertificateManagerOptions {
     name?: string;
 
     /**
+     * The private key that `initialize()` generates when the store has none:
+     * `{ type: "rsa", modulusLength }`, or `{ type: "ec", namedCurve }`.
      *
+     * The form of type `"ec"` is Experimental and off by default: see
+     * {@link EllipticCurveKeyAlgorithm} and EXPERIMENTAL.md.
+     *
+     * A private key that is already in the store is kept as it is.
+     * `getPrivateKeyDescription()` tells what the key in use is.
+     *
+     * It cannot be given together with `keySize`.
+     *
+     * @defaultValue `{ type: "rsa", modulusLength: 2048 }`
+     */
+    keyAlgorithm?: { type: "rsa"; modulusLength: 2048 | 3072 | 4096 } | EllipticCurveKeyAlgorithm;
+
+    /**
+     * The length of the RSA key that `initialize()` generates when the
+     * store has none.
+     *
+     * @deprecated use `keyAlgorithm: { type: "rsa", modulusLength }`
+     * @defaultValue 2048
      */
     keySize?: 2048 | 3072 | 4096;
 
@@ -225,8 +283,16 @@ export class OPCUACertificateManager extends CertificateManager implements ICert
             }
         }
 
+        if (options.keyAlgorithm?.type === "rsa" && ![2048, 3072, 4096].includes(options.keyAlgorithm.modulusLength)) {
+            throw new Error(
+                `OPCUACertificateManager: keyAlgorithm of type "rsa" takes a modulusLength of 2048, 3072 or 4096, not ${options.keyAlgorithm.modulusLength}`
+            );
+        }
         const _options: CertificateManagerOptions = {
-            keySize: options.keySize || 2048,
+            // node-opcua-pki refuses the two key options together: keySize is
+            // passed only when it is given, or when no key option is given
+            ...(options.keyAlgorithm ? { keyAlgorithm: options.keyAlgorithm } : {}),
+            ...(options.keySize || !options.keyAlgorithm ? { keySize: options.keySize || 2048 } : {}),
             location,
             disableFileWatchers: options.disableFileWatchers,
             privateKeyPassphrase: options.privateKeyPassphrase,
@@ -234,6 +300,9 @@ export class OPCUACertificateManager extends CertificateManager implements ICert
             keyOperations: options.keyOperations
         };
         super(_options);
+        if (options.keyAlgorithm?.type === "ec") {
+            reportEllipticCurveKeyIsExperimental();
+        }
 
         this.#privateKeyPassphrase = options.privateKeyPassphrase;
         this.#privateKeyManaged = !!options.privateKeyPassphrase || !!options.privateKeyProvider || !!options.keyOperations;
@@ -253,8 +322,33 @@ export class OPCUACertificateManager extends CertificateManager implements ICert
         removeLegacyLockFile(this.rootDir);
         return super
             .initialize()
+            .then(() => this.#reportKeyOnCurve())
             .then(() => callback())
             .catch((err) => callback(err as Error));
+    }
+
+    /**
+     * Report the experimental status when the key that the store holds is on
+     * an elliptic curve, also when the store was not created with the option.
+     * Only a key that is read without a passphrase and without a provider is
+     * looked at here: the others are reported when they are used.
+     */
+    async #reportKeyOnCurve(): Promise<void> {
+        try {
+            if (this.isPrivateKeyOpaque()) {
+                if ((await this.getPrivateKeyDescription()).type === "ec") {
+                    reportEllipticCurveKeyIsExperimental();
+                }
+            } else if (!this.#privateKeyManaged) {
+                // read apart from getPrivateKey(), which keeps the key for the life of the store
+                const key = createPrivateKey(await fs.promises.readFile(this.privateKey));
+                if (key.asymmetricKeyType === "ec") {
+                    reportEllipticCurveKeyIsExperimental();
+                }
+            }
+        } catch {
+            // a key that cannot be read here is reported by the operation that needs it
+        }
     }
 
     /**
