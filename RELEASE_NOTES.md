@@ -73,8 +73,7 @@
     `securityPolicy`. The signatures of CreateSession and ActivateSession are ECDSA signatures,
     with no algorithm name in the `SignatureData`, and the server gives the certificate of the
     SecureChannel in CreateSession. `computeSignatureAsync` takes the operations of a key on a
-    curve. A user name, a user certificate and an issued token are not there yet for these
-    policies: an endpoint for them offers the anonymous token only. A server does not start when
+    curve. A server does not start when
     it has no certificate for a policy of its `securityPolicies`: "the security policy ... needs
     a certificate with an RSA key, and this endpoint has none", or "... with a key on an elliptic
     curve ...". The start-up checks of the application certificate do not ask a certificate on a
@@ -90,7 +89,7 @@
     with no such method has one certificate with an RSA key, as before. An `OPCUAServerEndPoint`
     takes more providers in the new option `additionalCertificateKeyPairProviders`: each endpoint
     description then gives the certificate of its policy, and an endpoint for a policy of
-    `eccSecurityPolicies` can be added. It offers the anonymous user token only for now.
+    `eccSecurityPolicies` can be added.
     (#1924, #1927)
   - server, certificate-manager (experimental): an `OPCUAServer` has a certificate for each family
     of its `securityPolicies`, in one certificate store with one trust list. When a policy needs a
@@ -111,9 +110,23 @@
     endpoint with no security has the certificate with the RSA key. On an endpoint with a
     security policy, the user token policies for a user name and for a user certificate name
     that security policy (OPC 10000-4, 7.40.5); with one certificate they name none, as before.
-    A policy of `eccSecurityPolicies` has the anonymous user token only for now. So when the
-    anonymous token is not allowed (`allowAnonymous: false`), no endpoint is offered for that
-    policy: the server starts with its other endpoints and logs `NODE-OPCUA-W42`.
+  - server, client (experimental): a user name with a password, and a user certificate, on a
+    session with a policy of `eccSecurityPolicies`. An endpoint for such a policy offers the user
+    token types of the server (`userTokenTypes`, `allowAnonymous`), and its user name and user
+    certificate token policies name that security policy. The password goes as an
+    `EccEncryptedSecret` (OPC 10000-4, 7.40.2.5): the client asks for an ephemeral key with
+    `ECDHPolicyUri` in the additional header of CreateSession, the server gives it in `ECDHKey`,
+    signed with its certificate, and gives a new one in the response of each ActivateSession
+    that used the earlier one (OPC 10000-6, 6.8.2). The client checks that signature, and sends
+    no password when it has no such key. The server reads the secret only when it is signed
+    with the certificate of the client of the SecureChannel, and is for its last ephemeral key
+    and its last nonce. A user certificate signs with ECDSA, so its key is on a curve of the
+    policy: a user certificate with an RSA key is refused by the client, with a message. An
+    issued token is not there for these policies.
+  - secure-channel (experimental): new functions for that secret, `makeEccEncryptedSecret`,
+    `readEccEncryptedSecret`, `makeSignedEphemeralKey`, `verifySignedEphemeralKey`,
+    `usesEccEncryptedSecret`, and for the two names of the additional header,
+    `makeEcdhPolicyUriHeader`, `readEcdhPolicyUri`, `makeEcdhKeyHeader`, `readEcdhKey`.
   - dependencies: node-opcua-pki 7.3.0. See its release notes.
   - secure-channel, client (experimental): a parent of a `ClientSecureChannelLayer` gives the
     certificate chain and the key of the policy of the channel with the new optional method

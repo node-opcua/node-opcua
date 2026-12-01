@@ -648,9 +648,6 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         return combined;
     }
 
-    /** the security policies that got no endpoint description and a warning: one warning for each */
-    readonly #policiesLeftOut = new Set<SecurityPolicy>();
-
     #allCertProviders(): ICertificateChainProvider[] {
         return [this.#certProvider, ...this.#additionalCertProviders];
     }
@@ -875,17 +872,6 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
             },
             this
         );
-        // A session needs a user token: an endpoint that offers none cannot be used, so it is
-        // not offered. For now a policy for a key on an elliptic curve has the anonymous token only.
-        if (cryptoFactory && getAsymmetricKeyType(cryptoFactory) === "ec" && (description.userIdentityTokens || []).length === 0) {
-            if (!this.#policiesLeftOut.has(securityPolicy)) {
-                this.#policiesLeftOut.add(securityPolicy);
-                warningLog(
-                    `[NODE-OPCUA-W42] no endpoint is offered for the security policy ${securityPolicy}: it has the anonymous user token only for now, and this endpoint does not allow that token`
-                );
-            }
-            return;
-        }
         this._endpoints.push(description);
     }
 
@@ -1853,8 +1839,8 @@ function _makeEndpointDescription(options: MakeEndpointDescriptionOptions, paren
 
     const securityPolicyUri = toURI(options.securityPolicy);
     const endpointCryptoFactory = options.securityPolicy === SecurityPolicy.None ? null : getCryptoFactory(options.securityPolicy);
-    // The user tokens of a policy for a key on an elliptic curve are not there yet: such an
-    // endpoint offers the anonymous token only.
+    // The user tokens of a policy for a key on an elliptic curve name that policy: the password is
+    // an EccEncryptedSecret (OPC 10000-4, 7.40.2.5), and the user signature is an ECDSA signature.
     const policyIsForCurve = !!endpointCryptoFactory && getAsymmetricKeyType(endpointCryptoFactory) === "ec";
 
     const userIdentityTokens: UserTokenPolicyOptions[] = [];
@@ -1918,7 +1904,7 @@ function _makeEndpointDescription(options: MakeEndpointDescriptionOptions, paren
             //  userIdentityTokens can be left to null.
             //  in this case this mean that secure policy will be the same as connection security policy
             // c8 ignore next
-            if (process.env.NODEOPCUA_SERVER_EMULATE_SIEMENS) {
+            if (process.env.NODEOPCUA_SERVER_EMULATE_SIEMENS && !policyIsForCurve) {
                 // However, for some reason SIEMENS plc requires that password get encrypted even though
                 // the secure channel is also encrypted ....
                 // you can set the NODEOPCUA_SERVER_EMULATE_SIEMENS env variable to simulate this behavior
@@ -1935,11 +1921,13 @@ function _makeEndpointDescription(options: MakeEndpointDescriptionOptions, paren
                 registerIdentity3(UserTokenType.UserName, SecurityPolicy.Basic256, "username_basic256");
                 registerIdentity3(UserTokenType.UserName, SecurityPolicy.Basic128Rsa15, "username_basic128Rsa15");
                 registerIdentity3(UserTokenType.UserName, SecurityPolicy.Basic256Sha256, "username_basic256Sha256");
-            } else if (!policyIsForCurve) {
+            } else {
                 // A server with certificates for more than one family of key names the security
                 // policy in each of these token policies (OPC 10000-4, 7.40.5): an empty value
                 // would not say which certificate the token is for.
-                const tokenSecurityPolicy = parent.hasSeveralCertificates() ? options.securityPolicy : null;
+                // A policy for a key on an elliptic curve always names itself: its password is an
+                // EccEncryptedSecret, and its user signature is an ECDSA signature.
+                const tokenSecurityPolicy = policyIsForCurve || parent.hasSeveralCertificates() ? options.securityPolicy : null;
                 for (const [tokenType, name] of [
                     [UserTokenType.UserName, "usernamePassword"],
                     [UserTokenType.Certificate, "certificateX509"]

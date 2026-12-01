@@ -108,19 +108,24 @@ describe("OPCUAServerEndpoint with a certificate for each family of security pol
         endpoint.dispose();
     });
 
-    it("TC-2 an endpoint for ECC_nistP256 offers the anonymous user token only, for now", async () => {
+    it("TC-2 the user token policies of an endpoint for ECC_nistP256 name that policy", async () => {
         const { endpoint } = await makeEndpoint(1);
         const options = endpointOptions();
 
-        endpoint.addEndpointDescription(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.Basic256Sha256, options);
         endpoint.addEndpointDescription(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.ECC_nistP256, options);
 
-        const tokenTypes = (policy: SecurityPolicy) =>
-            (endpoint.getEndpointDescription(MessageSecurityMode.SignAndEncrypt, policy, null)?.userIdentityTokens || []).map(
-                (token) => token.tokenType
-            );
-        should(tokenTypes(SecurityPolicy.ECC_nistP256)).eql([UserTokenType.Anonymous]);
-        should(tokenTypes(SecurityPolicy.Basic256Sha256)).containEql(UserTokenType.UserName);
+        const tokens = endpoint.getEndpointDescription(
+            MessageSecurityMode.SignAndEncrypt,
+            SecurityPolicy.ECC_nistP256,
+            null
+        )?.userIdentityTokens;
+        const policyOf = (tokenType: UserTokenType) =>
+            (tokens || []).find((token) => token.tokenType === tokenType)?.securityPolicyUri;
+        // the password is an EccEncryptedSecret and the user signature is an ECDSA signature
+        should(policyOf(UserTokenType.UserName)).eql(SecurityPolicy.ECC_nistP256);
+        should(policyOf(UserTokenType.Certificate)).eql(SecurityPolicy.ECC_nistP256);
+        should(policyOf(UserTokenType.Anonymous)).eql(null);
+        should((tokens || []).length).eql(3);
         endpoint.dispose();
     });
 
@@ -203,18 +208,23 @@ describe("OPCUAServerEndpoint with a certificate for each family of security pol
         two.endpoint.dispose();
     });
 
-    it("TC-9 no endpoint is offered for ECC_nistP256 when the anonymous user token is not allowed", async () => {
-        const { endpoint } = await makeEndpoint(1);
-        const options = { ...endpointOptions(), userTokenTypes: [UserTokenType.UserName] };
+    it("TC-9 an endpoint for ECC_nistP256 with no anonymous token offers the user name token, with one certificate also", async () => {
+        // Given an endpoint whose one certificate is on a curve
+        const only = await makeIdentityProvider(curve, "ecc-only");
+        const endpoint = new OPCUAServerEndPoint({
+            port,
+            serverInfo: new ApplicationDescription({}),
+            certificateKeyPairProvider: only.provider,
+            certificateManager
+        });
+        endpoint.addEndpointDescription(MessageSecurityMode.Sign, SecurityPolicy.ECC_nistP256, {
+            ...endpointOptions(),
+            userTokenTypes: [UserTokenType.UserName]
+        });
 
-        // When the endpoint descriptions are added with no anonymous token
-        endpoint.addEndpointDescription(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.Basic256Sha256, options);
-        endpoint.addEndpointDescription(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.ECC_nistP256, options);
-
-        // Then the RSA policy has its endpoint, and the policy that has the anonymous token only has none
-        should(endpoint.endpointDescriptions().map((description) => description.securityPolicyUri)).eql([
-            SecurityPolicy.Basic256Sha256
-        ]);
+        const tokens = endpoint.endpointDescriptions()[0].userIdentityTokens || [];
+        should(tokens.map((token) => token.tokenType)).eql([UserTokenType.UserName]);
+        should(tokens[0].securityPolicyUri).eql(SecurityPolicy.ECC_nistP256);
         endpoint.dispose();
     });
 

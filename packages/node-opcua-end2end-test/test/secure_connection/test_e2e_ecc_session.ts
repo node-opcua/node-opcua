@@ -142,7 +142,8 @@ describe("a session on a SecureChannel with ECC_nistP256 (experimental)", functi
         }
     });
 
-    it("ECS-3 a session with a user name is not there yet: the client says that the server offers no such token", async () => {
+    it("ECS-3 a session with a user name that the server does not know is refused", async () => {
+        // this server has no user manager: no user name is good
         const clientIdentity = await makeCurveIdentity(tmpFolder, "client-username");
         const client = OPCUAClient.create({
             applicationUri: clientIdentity.applicationUri,
@@ -162,7 +163,7 @@ describe("a session on a SecureChannel with ECC_nistP256 (experimental)", functi
             } catch (err) {
                 error = err as Error;
             }
-            should(error?.message).match(/only accepts: Anonymous/);
+            should(error?.message).match(/BadUserAccessDenied/);
         } finally {
             await client.disconnect();
         }
@@ -234,7 +235,7 @@ describe("a session on a SecureChannel with ECC_nistP256 (experimental)", functi
         }
     });
 
-    it("ECS-2 the endpoints of the server give its certificate on the curve and the anonymous token only", async () => {
+    it("ECS-2 the endpoints of the server give its certificate on the curve, and user tokens that name the policy", async () => {
         const client = OPCUAClient.create({
             clientCertificateManager,
             connectionStrategy: { maxRetry: 0 },
@@ -247,7 +248,13 @@ describe("a session on a SecureChannel with ECC_nistP256 (experimental)", functi
             should(curveEndpoints.length).eql(2);
             for (const endpoint of curveEndpoints) {
                 should(endpoint.serverCertificate).eql(serverIdentity.certificate);
-                should((endpoint.userIdentityTokens || []).map((token) => token.tokenType)).eql([UserTokenType.Anonymous]);
+                const tokens = endpoint.userIdentityTokens || [];
+                should(tokens.map((token) => token.tokenType).sort()).eql(
+                    [UserTokenType.Anonymous, UserTokenType.UserName, UserTokenType.Certificate].sort()
+                );
+                for (const token of tokens.filter((t) => t.tokenType !== UserTokenType.Anonymous)) {
+                    should(token.securityPolicyUri).eql(SecurityPolicy.ECC_nistP256);
+                }
             }
         } finally {
             await client.disconnect();

@@ -1123,6 +1123,46 @@ async function ecdsaSignWithKey(
 }
 
 /**
+ * An ECDSA signature with the algorithm of a policy for a key on an elliptic curve: `r || s`.
+ * It throws when the key is not on a curve of the policy.
+ * @internal node-opcua plumbing: may change in a minor release.
+ */
+export async function signWithKeyOnCurve(
+    cryptoFactory: CryptoFactory,
+    dataToSign: Buffer,
+    key: PrivateKey | IKeyOperations | IEcKeyOperations
+): Promise<Buffer> {
+    return await ecdsaSignWithKey(cryptoFactory, dataToSign, key);
+}
+
+/**
+ * The length in bytes of an ECDSA signature made with the key of `certificate`, or null when
+ * that key is not on a curve of the policy.
+ * @internal node-opcua plumbing: may change in a minor release.
+ */
+export function ecdsaSignatureLengthOfCertificate(cryptoFactory: CryptoFactory, certificate: Certificate): number | null {
+    const publicKey = ecPublicKeyOfCertificate(cryptoFactory, certificate);
+    return publicKey ? ecdsaSignatureLengthOfCurve[publicKey.namedCurve] : null;
+}
+
+/**
+ * The length in bytes of an ECDSA signature made with `key`. It throws when the key is not on a
+ * curve of the policy.
+ * @internal node-opcua plumbing: may change in a minor release.
+ */
+export async function ecdsaSignatureLengthOfKey(
+    cryptoFactory: CryptoFactory,
+    key: PrivateKey | IKeyOperations | IEcKeyOperations
+): Promise<number> {
+    const keyOperations = isEcKeyOperations(key) ? key : isKeyOperations(key) ? null : ecKeyOperationsFromPrivateKey(key);
+    const namedCurve = keyOperations ? (await keyOperations.getKeyMetadata()).namedCurve : undefined;
+    if (!namedCurve || !cryptoFactory.certificateCurves?.includes(namedCurve) || !ecdsaSignatureLengthOfCurve[namedCurve]) {
+        throw new Error(`the policy ${cryptoFactory.securityPolicy} signs with a private key on an elliptic curve of the policy`);
+    }
+    return ecdsaSignatureLengthOfCurve[namedCurve];
+}
+
+/**
  * Asymmetric decryption through an opaque key: the ops-based twin of
  * `cryptoFactory.asymmetricDecrypt`. The cipher block size comes from the
  * provider's declared metadata; blocks are decrypted concurrently and

@@ -15,6 +15,7 @@ import {
     combine_der,
     exploreCertificate,
     extractPublicKeyFromCertificateSync,
+    type IEcKeyOperations,
     type IKeyOperations,
     makePrivateKeyFromPem,
     type Nonce,
@@ -34,8 +35,13 @@ import {
     fromURI,
     getCryptoFactory,
     hasAsymmetricEncryption,
+    makeEccEncryptedSecret,
+    makeEcdhPolicyUriHeader,
+    readEcdhKey,
     SecurityPolicy,
-    toCryptoKeyObject
+    toCryptoKeyObject,
+    usesEccEncryptedSecret,
+    verifySignedEphemeralKey
 } from "node-opcua-secure-channel";
 import {
     type ApplicationDescriptionOptions,
@@ -224,6 +230,12 @@ interface IdentityTokenContext {
     securityPolicy: SecurityPolicy;
     serverCertificate: Certificate;
     serverNonce: Buffer;
+    /** the ephemeral key that the server gave for the secret of the user identity token */
+    serverEphemeralKey?: { securityPolicy: string; publicKey: Buffer } | null;
+    /** the key of the application certificate of the client, when it is on an elliptic curve */
+    applicationKeyOnCurve?: () => IEcKeyOperations | null;
+    /** called when the ephemeral key of the server is in a token: the server takes it one time */
+    ephemeralKeyIsUsed?: () => void;
 }
 
 function createAnonymousIdentityToken(context: IdentityTokenContext): AnonymousIdentityToken {
@@ -421,6 +433,68 @@ function createUserNameIdentityToken(
     identityToken.password = cryptoFactory.asymmetricEncrypt(block, toCryptoKeyObject(publicKey));
 
     return identityToken;
+}
+
+/**
+ * The SecurityPolicy of the user name token of the endpoint, when the password for it is an
+ * EccEncryptedSecret: a policy for a key on an elliptic curve. null for another policy.
+ */
+function keyAgreementPolicyOfUserNameToken(context: IdentityTokenContext): SecurityPolicy | null {
+    const userTokenPolicy = findUserTokenPolicy(context.endpoint, UserTokenType.UserName);
+    if (!userTokenPolicy) {
+        return null;
+    }
+    let securityPolicy = fromURI(userTokenPolicy.securityPolicyUri);
+    if (securityPolicy === SecurityPolicy.Invalid) {
+        securityPolicy = context.securityPolicy;
+    }
+    return usesEccEncryptedSecret(securityPolicy) ? securityPolicy : null;
+}
+
+/**
+ * The user name token for a SecurityPolicy for a key on an elliptic curve: the password is an
+ * EccEncryptedSecret (OPC 10000-4, 7.40.2.5), made for the ephemeral key of the server and
+ * signed with the key of the application certificate of the client. The password never goes
+ * with less protection: with no ephemeral key, or no key on a curve, there is no token.
+ */
+async function createUserNameIdentityTokenWithKeyAgreement(
+    context: IdentityTokenContext,
+    securityPolicy: SecurityPolicy,
+    userName: string,
+    password: string
+): Promise<UserNameIdentityToken> {
+    const userTokenPolicy = findUserTokenPolicy(context.endpoint, UserTokenType.UserName);
+    /* c8 ignore next */
+    if (!userTokenPolicy) {
+        throw makeMissingUserTokenPolicyError(context.endpoint, "USERNAME", UserTokenType.UserName);
+    }
+    const serverKey = context.serverEphemeralKey;
+    if (!serverKey || serverKey.securityPolicy !== securityPolicy) {
+        throw new Error(
+            `the server gave no ephemeral key for the security policy ${securityPolicy}: the password cannot be protected, and it is not sent`
+        );
+    }
+    const signingKey = context.applicationKeyOnCurve?.() ?? null;
+    if (!signingKey) {
+        throw new Error(
+            `the security policy ${securityPolicy} needs a private key on an elliptic curve to protect the password, and the key of the client is not on a curve`
+        );
+    }
+    const encryptedPassword = await makeEccEncryptedSecret({
+        securityPolicy,
+        secret: Buffer.from(password, "utf-8"),
+        nonce: context.serverNonce || Buffer.alloc(0),
+        receiverPublicKey: serverKey.publicKey,
+        signingKey
+    });
+    context.ephemeralKeyIsUsed?.();
+    return new UserNameIdentityToken({
+        // no algorithm name: this policy has no asymmetric encryption
+        encryptionAlgorithm: null,
+        password: encryptedPassword,
+        policyId: userTokenPolicy.policyId,
+        userName
+    });
 }
 
 function _adjustRevisedSessionTimeout(revisedSessionTimeout: number, requestedTimeout: number): number {
@@ -916,6 +990,12 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
         // a client Nonce must be provided if security mode is set
         assert(this._secureChannel.securityMode === MessageSecurityMode.None || request.clientNonce !== null);
 
+        // OPC 10000-6, 6.8.2: with a policy for a key on an elliptic curve, the client asks the server
+        // for an ephemeral key, to protect the secret of its user identity token
+        if (usesEccEncryptedSecret(this._secureChannel.securityPolicy)) {
+            request.requestHeader.additionalHeader = makeEcdhPolicyUriHeader(this._secureChannel.securityPolicy);
+        }
+
         this.performMessageTransaction(request, (err: Error | null, response?: Response) => {
             /* c8 ignore next */
             if (err) {
@@ -983,6 +1063,12 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
             session.serverNonce = response.serverNonce;
             session.serverCertificate = response.serverCertificate;
             session.serverSignature = response.serverSignature;
+
+            session._serverEphemeralKey = null;
+            const ephemeralKeyError = this.#takeServerEphemeralKey(session, response.responseHeader.additionalHeader);
+            if (ephemeralKeyError) {
+                return callback(ephemeralKeyError);
+            }
 
             // c8 ignore next
             doDebug && debugLog("revised session timeout = ", session.timeout, response.revisedSessionTimeout);
@@ -1063,8 +1149,14 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
             endpoint: this.endpoint as EndpointDescription,
             securityPolicy: this._secureChannel.securityPolicy,
             serverCertificate,
-            serverNonce: serverNonce as Buffer // please check this !
+            serverNonce: serverNonce as Buffer, // please check this !
+            serverEphemeralKey: session._serverEphemeralKey,
+            applicationKeyOnCurve: () => getEcKeyOperationsFromProvider(this.getProvider()),
+            ephemeralKeyIsUsed: () => {
+                ephemeralKeyIsUsed = true;
+            }
         };
+        let ephemeralKeyIsUsed = false;
 
         this.createUserIdentityToken(context, userIdentityInfo, async (err: Error | null, data?: TokenAndSignature | null) => {
             if (err) {
@@ -1165,6 +1257,14 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
                     // OPC 10000-18 §5.2.8) so a Client can react without server access.
                     session.lastActivateSessionStatusCode = response.responseHeader.serviceResult;
                     session.serverNonce = response.serverNonce;
+                    // the server takes an ephemeral key one time, and gives the next one in this response
+                    if (ephemeralKeyIsUsed) {
+                        session._serverEphemeralKey = null;
+                    }
+                    const ephemeralKeyError = this.#takeServerEphemeralKey(session, response.responseHeader.additionalHeader);
+                    if (ephemeralKeyError) {
+                        return callback(ephemeralKeyError);
+                    }
                     if (this.keepSessionAlive) {
                         session.startKeepAliveManager(this.keepAliveInterval);
                     }
@@ -1363,8 +1463,38 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
      * requireTrustedServerForUserName: the password goes only encrypted, and only to a server
      * whose CreateSession certificate passes the client certificate manager
      */
-    async #assertServerFitForUserName(context: IdentityTokenContext, token: UserNameIdentityToken): Promise<void> {
-        if (!token.encryptionAlgorithm) {
+    /**
+     * Keeps the ephemeral key of an additional header of the server, for the secret of the next
+     * user identity token of `session`. The key must be signed with the certificate of the
+     * server: an error is returned for another key, and nothing is kept.
+     */
+    #takeServerEphemeralKey(session: ClientSessionImpl, additionalHeader: unknown): Error | null {
+        const key = readEcdhKey(additionalHeader);
+        if (!key || !this._secureChannel) {
+            return null;
+        }
+        if (!("publicKey" in key)) {
+            // the server gave a status in place of a key
+            session._serverEphemeralKey = null;
+            return null;
+        }
+        const securityPolicy = this._secureChannel.securityPolicy;
+        if (!verifySignedEphemeralKey(securityPolicy, key.publicKey, key.signature, session.serverCertificate)) {
+            session._serverEphemeralKey = null;
+            return new Error(
+                "BadSecurityChecksFailed: the ephemeral key of the server for the user identity token is not signed with the certificate of the server"
+            );
+        }
+        session._serverEphemeralKey = { securityPolicy, publicKey: key.publicKey };
+        return null;
+    }
+
+    async #assertServerFitForUserName(
+        context: IdentityTokenContext,
+        token: UserNameIdentityToken,
+        passwordIsProtected = false
+    ): Promise<void> {
+        if (!passwordIsProtected && !token.encryptionAlgorithm) {
             throw new Error(
                 "CLIENT: requireTrustedServerForUserName is set and the user name token would carry the password in clear text" +
                     " (the server gives no certificate, or its user token policy uses SecurityPolicy None)"
@@ -1433,6 +1563,18 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
                 case UserTokenType.UserName: {
                     const userName = userIdentityInfo.userName || "";
                     const password = userIdentityInfo.password || "";
+                    const policyWithKeyAgreement = keyAgreementPolicyOfUserNameToken(context);
+                    if (policyWithKeyAgreement) {
+                        createUserNameIdentityTokenWithKeyAgreement(context, policyWithKeyAgreement, userName, password)
+                            .then(async (token) => {
+                                if (this.requireTrustedServerForUserName) {
+                                    await this.#assertServerFitForUserName(context, token, true);
+                                }
+                                callback(null, { userIdentityToken: token, userTokenSignature });
+                            })
+                            .catch((err: Error) => callback(err));
+                        return;
+                    }
                     const userNameToken = createUserNameIdentityToken(context, userName, password);
                     if (this.requireTrustedServerForUserName) {
                         this.#assertServerFitForUserName(context, userNameToken).then(
