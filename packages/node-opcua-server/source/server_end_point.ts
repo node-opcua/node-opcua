@@ -141,10 +141,11 @@ export interface OPCUAServerEndPointOptions {
      * policies that the first one cannot serve: with an RSA key in
      * `certificateKeyPairProvider`, a provider with a key on an elliptic curve
      * here lets the endpoint offer a policy of `eccSecurityPolicies`. Each
-     * policy uses the first provider whose key is of its family, and that is
-     * the certificate of its endpoint descriptions. When several providers
-     * have a key of that family, a client can ask for another of them with
-     * the thumbprint of its certificate.
+     * policy uses the provider whose key is of its family, and that is the
+     * certificate of its endpoint descriptions. An endpoint has one provider
+     * at most for each family of key (RSA, elliptic curve): a second one is
+     * refused when the endpoint descriptions are made. The endpoint with no
+     * security shows the certificate with the RSA key when there is one.
      *
      * These providers stay for the life of the endpoint:
      * `setCertificateProvider` replaces the first one only.
@@ -564,10 +565,12 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
     }
 
     /**
-     * Returns the X509 DER form of the server certificate
+     * Returns the X509 DER form of the server certificate: the chain that a SecureChannel with
+     * no security uses. With a certificate for each family of key, it is the one with the RSA
+     * key, as in the endpoint description with no security.
      */
     public getCertificateChain(): Certificate[] {
-        return this.#certProvider.getCertificateChain();
+        return this.#providerForNoSecurity().getCertificateChain();
     }
 
     /**
@@ -634,7 +637,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
      */
     public getCombinedCertificate(securityPolicy?: SecurityPolicy): Certificate | undefined {
         // tolerant: a description is still given when a provider cannot give its key now
-        const provider = (securityPolicy && this.#providerForPolicy(securityPolicy, null, true)) || this.#certProvider;
+        const provider = this.#providerForPolicy(securityPolicy ?? SecurityPolicy.None, true) || this.#providerForNoSecurity();
         const chain = provider.getCertificateChain();
         if (chain.length === 0) return undefined;
         let combined = this.#combinedDerCache.get(provider);
@@ -644,6 +647,9 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         }
         return combined;
     }
+
+    /** the security policies that got no endpoint description and a warning: one warning for each */
+    readonly #policiesLeftOut = new Set<SecurityPolicy>();
 
     #allCertProviders(): ICertificateChainProvider[] {
         return [this.#certProvider, ...this.#additionalCertProviders];
@@ -664,22 +670,72 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
     }
 
     /**
-     * The provider that serves a security policy: the first one whose key is of the family of
-     * the policy, or among them the one whose certificate has `thumbprint`. The first provider
-     * serves the policy None. null when no provider has a key of that family.
+     * true when this endpoint has more than one certificate: one for each family of key.
+     * @internal
+     */
+    public hasSeveralCertificates(): boolean {
+        return this.#additionalCertProviders.length > 0;
+    }
+
+    /**
+     * The provider of the channels and of the endpoint description with no security: the one
+     * with an RSA key when there is one, because the user tokens of that endpoint are
+     * encrypted with RSA. The first provider when no provider shows an RSA key: this is also
+     * the answer when the first provider cannot give its key now, as before.
+     */
+    #providerForNoSecurity(): ICertificateChainProvider {
+        if (this.#additionalCertProviders.length === 0) {
+            return this.#certProvider;
+        }
+        for (const provider of this.#allCertProviders()) {
+            try {
+                if (this.#keyFamilyOf(provider) === "rsa") {
+                    return provider;
+                }
+            } catch (_err) {
+                // passed over: the first provider is the answer when no provider shows an RSA key
+            }
+        }
+        return this.#certProvider;
+    }
+
+    /**
+     * An endpoint has one certificate at most for each family of key: with two, the policy
+     * alone would not say which one a channel uses. A provider that cannot give its key now is
+     * not counted.
+     */
+    #assertOneProviderForEachKeyFamily(): void {
+        const seen = new Set<string>();
+        for (const provider of this.#allCertProviders()) {
+            let family: "rsa" | "ec";
+            try {
+                family = this.#keyFamilyOf(provider);
+            } catch (_err) {
+                continue;
+            }
+            if (seen.has(family)) {
+                const name = family === "ec" ? "a key on an elliptic curve" : "an RSA key";
+                throw new Error(
+                    `this endpoint has two certificates with ${name}: it takes one certificate at most for each family of key`
+                );
+            }
+            seen.add(family);
+        }
+    }
+
+    /**
+     * The provider that serves a security policy: the one whose key is of the family of the
+     * policy. The policy None has the provider of {@link #providerForNoSecurity}. null when no
+     * provider has a key of that family.
      *
      * A provider that cannot give its key is passed over. When no other provider serves the
      * policy, its error is thrown: it says more than "no certificate". With `tolerant` such a
      * provider is taken as before, with an RSA key, and nothing is thrown.
      */
-    #providerForPolicy(
-        securityPolicy: SecurityPolicy,
-        thumbprint: Buffer | null,
-        tolerant = false
-    ): ICertificateChainProvider | null {
+    #providerForPolicy(securityPolicy: SecurityPolicy, tolerant = false): ICertificateChainProvider | null {
         const cryptoFactory = securityPolicy === SecurityPolicy.None ? null : getCryptoFactory(securityPolicy);
         if (!cryptoFactory) {
-            return this.#certProvider;
+            return this.#providerForNoSecurity();
         }
         const family = getAsymmetricKeyType(cryptoFactory);
         let providerError: unknown;
@@ -691,15 +747,6 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
                 return tolerant && family === "rsa";
             }
         });
-        if (thumbprint && candidates.length > 1) {
-            const exact = candidates.find((provider) => {
-                const leaf = provider.getCertificateChain()[0];
-                return !!leaf && makeSHA1Thumbprint(leaf).equals(thumbprint);
-            });
-            if (exact) {
-                return exact;
-            }
-        }
         if (candidates.length === 0 && providerError !== undefined && !tolerant) {
             throw providerError;
         }
@@ -709,13 +756,15 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
     /**
      * The certificate chain and the key of this endpoint for a security policy, or null when
      * the endpoint has no certificate for it. The channel layer asks it when it has read the
-     * policy of an OpenSecureChannel request.
+     * policy of an OpenSecureChannel request. The policy alone chooses the certificate: the
+     * thumbprint that the request names is not used here, and the channel layer compares it
+     * with the certificate of this answer.
      */
     public getApplicationIdentity(
         securityPolicy: SecurityPolicy,
-        receiverCertificateThumbprint: Buffer | null
+        _receiverCertificateThumbprint: Buffer | null
     ): ApplicationIdentity | null {
-        const provider = this.#providerForPolicy(securityPolicy, receiverCertificateThumbprint);
+        const provider = this.#providerForPolicy(securityPolicy);
         if (!provider) {
             return null;
         }
@@ -729,7 +778,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
      * ONLY key access: raw private-key material never enters the endpoint.
      */
     public getKeyOperations(): IKeyOperations {
-        return getKeyOperationsFromProvider(this.#certProvider);
+        return getKeyOperationsFromProvider(this.#providerForNoSecurity());
     }
 
     /**
@@ -771,19 +820,16 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         if (securityMode !== MessageSecurityMode.None && securityPolicy === SecurityPolicy.None) {
             throw new Error(" invalid security ");
         }
+        this.#assertOneProviderForEachKeyFamily();
         // an endpoint is not made for a policy that it has no certificate for
         const cryptoFactory = securityPolicy === SecurityPolicy.None ? null : getCryptoFactory(securityPolicy);
-        if (cryptoFactory && getAsymmetricKeyType(cryptoFactory) !== "rsa" && !this.#providerForPolicy(securityPolicy, null)) {
+        if (cryptoFactory && getAsymmetricKeyType(cryptoFactory) !== "rsa" && !this.#providerForPolicy(securityPolicy)) {
             throw new Error(
                 `the security policy ${securityPolicy} needs a certificate with a key on an elliptic curve, and this endpoint has none`
             );
         }
         // tolerant: a provider that cannot give its key now is taken as before, with an RSA key
-        if (
-            cryptoFactory &&
-            getAsymmetricKeyType(cryptoFactory) === "rsa" &&
-            !this.#providerForPolicy(securityPolicy, null, true)
-        ) {
+        if (cryptoFactory && getAsymmetricKeyType(cryptoFactory) === "rsa" && !this.#providerForPolicy(securityPolicy, true)) {
             throw new Error(
                 `the security policy ${securityPolicy} needs a certificate with an RSA key, and this endpoint has none`
             );
@@ -809,28 +855,38 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         const userTokenTypes = options.userTokenTypes;
 
         // now build endpointUrl
-        this._endpoints.push(
-            _makeEndpointDescription(
-                {
-                    collection: this._policy_deduplicator,
-                    hostname,
-                    server: this.serverInfo,
+        const description = _makeEndpointDescription(
+            {
+                collection: this._policy_deduplicator,
+                hostname,
+                server: this.serverInfo,
 
-                    securityMode,
-                    securityPolicy,
+                securityMode,
+                securityPolicy,
 
-                    allowUnsecurePassword: options.allowUnsecurePassword,
-                    resourcePath: options.resourcePath,
+                allowUnsecurePassword: options.allowUnsecurePassword,
+                resourcePath: options.resourcePath,
 
-                    restricted: !!options.restricted,
-                    securityPolicies: options.securityPolicies || [],
+                restricted: !!options.restricted,
+                securityPolicies: options.securityPolicies || [],
 
-                    advertisedPort: options.advertisedPort,
-                    userTokenTypes
-                },
-                this
-            )
+                advertisedPort: options.advertisedPort,
+                userTokenTypes
+            },
+            this
         );
+        // A session needs a user token: an endpoint that offers none cannot be used, so it is
+        // not offered. For now a policy for a key on an elliptic curve has the anonymous token only.
+        if (cryptoFactory && getAsymmetricKeyType(cryptoFactory) === "ec" && (description.userIdentityTokens || []).length === 0) {
+            if (!this.#policiesLeftOut.has(securityPolicy)) {
+                this.#policiesLeftOut.add(securityPolicy);
+                warningLog(
+                    `[NODE-OPCUA-W42] no endpoint is offered for the security policy ${securityPolicy}: it has the anonymous user token only for now, and this endpoint does not allow that token`
+                );
+            }
+            return;
+        }
+        this._endpoints.push(description);
     }
 
     public addRestrictedEndpointDescription(options: EndpointDescriptionParams): void {
@@ -1880,22 +1936,24 @@ function _makeEndpointDescription(options: MakeEndpointDescriptionOptions, paren
                 registerIdentity3(UserTokenType.UserName, SecurityPolicy.Basic128Rsa15, "username_basic128Rsa15");
                 registerIdentity3(UserTokenType.UserName, SecurityPolicy.Basic256Sha256, "username_basic256Sha256");
             } else if (!policyIsForCurve) {
-                registerIdentity({
-                    policyId: u("usernamePassword"),
-                    tokenType: UserTokenType.UserName,
-                    issuedTokenType: null,
-                    issuerEndpointUrl: null,
-                    securityPolicyUri: null
-                });
-
-                registerIdentity({
-                    policyId: u("certificateX509"),
-                    tokenType: UserTokenType.Certificate,
-
-                    issuedTokenType: null,
-                    issuerEndpointUrl: null,
-                    securityPolicyUri: null
-                });
+                // A server with certificates for more than one family of key names the security
+                // policy in each of these token policies (OPC 10000-4, 7.40.5): an empty value
+                // would not say which certificate the token is for.
+                const tokenSecurityPolicy = parent.hasSeveralCertificates() ? options.securityPolicy : null;
+                for (const [tokenType, name] of [
+                    [UserTokenType.UserName, "usernamePassword"],
+                    [UserTokenType.Certificate, "certificateX509"]
+                ] as const) {
+                    if (options.userTokenTypes.indexOf(tokenType) >= 0) {
+                        userIdentityTokens.push({
+                            policyId: u(name),
+                            tokenType,
+                            issuedTokenType: null,
+                            issuerEndpointUrl: null,
+                            securityPolicyUri: tokenSecurityPolicy
+                        });
+                    }
+                }
             }
         }
 

@@ -53,6 +53,6 @@
         "source"
     ],
     "devDependencies": {
-        "node-opcua-pki": "7.2.1"
+        "node-opcua-pki": "7.3.0"
     }
 }

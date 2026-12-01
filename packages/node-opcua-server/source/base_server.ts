@@ -405,37 +405,53 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
                 if (checkFileExistsAndIsNotEmpty(this.certificateFile)) {
                     return;
                 }
-                const applicationUri = this.serverInfo.applicationUri || "<missing application uri>";
-                const fqdn = getFullyQualifiedDomainName();
-                const hostname = getHostname();
-                const dns = [...new Set([fqdn, hostname, ...this.getConfiguredHostnames()])].sort();
-
-                // Include both auto-detected IPs and explicitly configured IPs.
-                // Auto-detected IPs (getIpAddresses) are ephemeral — they depend on
-                // the current network state (WiFi, tethering, VPN, roaming) and may
-                // change between reboots. They are included here so that the initial
-                // certificate covers the current network configuration, but they are
-                // NOT checked by checkCertificateSAN() to avoid noisy warnings when
-                // the network changes. Only explicitly configured IPs (from
-                // alternateHostname / advertisedEndpoints) are checked at startup.
-                const ip = [...new Set([...getIpAddresses(), ...this.getConfiguredIPs()])].sort();
-
                 // Cast is safe: in the disk path, serverCertificateManager is
                 // always an OPCUACertificateManager.
                 const cm = this.serverCertificateManager as unknown as OPCUACertificateManager;
                 await cm.createSelfSignedCertificate({
-                    applicationUri,
-                    dns,
-                    ip,
-                    outputFile: this.certificateFile,
-
-                    subject: makeSubject(this.serverInfo.applicationName.text || "<missing application name>", hostname),
-
-                    startDate: new Date(),
-                    validity: 365 * 10 // 10 years
+                    ...this.makeDefaultCertificateParams(),
+                    outputFile: this.certificateFile
                 });
             });
         }
+    }
+
+    /**
+     * What the self-signed certificate that this server makes for itself holds: the
+     * ApplicationUri, the host names, the IP addresses, the subject and ten years of validity.
+     * @internal
+     */
+    protected makeDefaultCertificateParams(): {
+        applicationUri: string;
+        dns: string[];
+        ip: string[];
+        subject: string;
+        startDate: Date;
+        validity: number;
+    } {
+        const applicationUri = this.serverInfo.applicationUri || "<missing application uri>";
+        const fqdn = getFullyQualifiedDomainName();
+        const hostname = getHostname();
+        const dns = [...new Set([fqdn, hostname, ...this.getConfiguredHostnames()])].sort();
+
+        // Include both auto-detected IPs and explicitly configured IPs.
+        // Auto-detected IPs (getIpAddresses) are ephemeral — they depend on
+        // the current network state (WiFi, tethering, VPN, roaming) and may
+        // change between reboots. They are included here so that the initial
+        // certificate covers the current network configuration, but they are
+        // NOT checked by checkCertificateSAN() to avoid noisy warnings when
+        // the network changes. Only explicitly configured IPs (from
+        // alternateHostname / advertisedEndpoints) are checked at startup.
+        const ip = [...new Set([...getIpAddresses(), ...this.getConfiguredIPs()])].sort();
+
+        return {
+            applicationUri,
+            dns,
+            ip,
+            subject: makeSubject(this.serverInfo.applicationName.text || "<missing application name>", hostname),
+            startDate: new Date(),
+            validity: 365 * 10 // 10 years
+        };
     }
 
     public async initializeCM(): Promise<void> {

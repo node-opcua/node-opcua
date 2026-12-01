@@ -44,7 +44,7 @@
         "node-opcua-nodesets": "2.189.0",
         "node-opcua-numeric-range": "2.189.0",
         "node-opcua-object-registry": "2.186.7",
-        "node-opcua-pki": "7.2.1",
+        "node-opcua-pki": "7.3.0",
         "node-opcua-secure-channel": "2.189.0",
         "node-opcua-service-browse": "2.189.0",
         "node-opcua-service-call": "2.189.0",

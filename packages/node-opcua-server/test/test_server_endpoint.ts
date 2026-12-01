@@ -137,15 +137,84 @@ describe("OPCUAServerEndpoint with a certificate for each family of security pol
         endpoint.dispose();
     });
 
-    it("TC-4 with two certificates of one family, the thumbprint of the request says which one", async () => {
+    it("TC-4 two certificates of one family are refused, and the thumbprint of a request chooses nothing", async () => {
+        // Given an endpoint with two certificates on a curve
         const { endpoint, curves } = await makeEndpoint(2);
+
+        // Then the policy alone chooses the certificate: the first of its family
         const identityFor = (thumbprint: Buffer | null) =>
             endpoint.getApplicationIdentity(SecurityPolicy.ECC_nistP256, thumbprint)?.certificateChain[0];
+        should(identityFor(makeSHA1Thumbprint(curves[1].certificate))).eql(curves[0].certificate);
+        // and no endpoint description is made
+        should(() =>
+            endpoint.addEndpointDescription(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.ECC_nistP256, endpointOptions())
+        ).throw(/two certificates with a key on an elliptic curve/);
+        should(() => endpoint.addEndpointDescription(MessageSecurityMode.None, SecurityPolicy.None, endpointOptions())).throw(
+            /one certificate at most for each family of key/
+        );
+        endpoint.dispose();
+    });
 
-        should(identityFor(null)).eql(curves[0].certificate);
-        should(identityFor(makeSHA1Thumbprint(curves[1].certificate))).eql(curves[1].certificate);
-        // a thumbprint of no certificate of the endpoint gives the first one: the channel refuses it later
-        should(identityFor(Buffer.alloc(20, 1))).eql(curves[0].certificate);
+    it("TC-7 the endpoint with no security has the certificate with the RSA key, also when it is not the first", async () => {
+        // Given an endpoint whose first certificate is on a curve, and whose second has an RSA key
+        const first = await makeIdentityProvider(curve, "ecc-first");
+        const rsa = await makeIdentityProvider(2048, "rsa-second");
+        const endpoint = new OPCUAServerEndPoint({
+            port,
+            serverInfo: new ApplicationDescription({}),
+            certificateKeyPairProvider: first.provider,
+            additionalCertificateKeyPairProviders: [rsa.provider],
+            certificateManager
+        });
+        endpoint.addEndpointDescription(MessageSecurityMode.None, SecurityPolicy.None, endpointOptions());
+        endpoint.addEndpointDescription(MessageSecurityMode.Sign, SecurityPolicy.ECC_nistP256, endpointOptions());
+
+        // Then the description with no security, and a channel with no security, have the RSA certificate:
+        // the user tokens of that endpoint are encrypted with RSA
+        const noSecurity = endpoint.getEndpointDescription(MessageSecurityMode.None, SecurityPolicy.None, null);
+        should(noSecurity?.serverCertificate).eql(rsa.certificate);
+        should(endpoint.getApplicationIdentity(SecurityPolicy.None, null)?.certificateChain).eql([rsa.certificate]);
+        should(endpoint.getEndpointDescription(MessageSecurityMode.Sign, SecurityPolicy.ECC_nistP256, null)?.serverCertificate).eql(
+            first.certificate
+        );
+        endpoint.dispose();
+    });
+
+    it("TC-8 with a certificate for each family, a user token policy names the security policy of its endpoint", async () => {
+        const securityPolicyUriOf = (endpoint: OPCUAServerEndPoint, tokenType: UserTokenType) =>
+            (
+                endpoint.getEndpointDescription(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.Basic256Sha256, null)
+                    ?.userIdentityTokens || []
+            ).find((token) => token.tokenType === tokenType)?.securityPolicyUri;
+
+        // Given an endpoint with one certificate: the token policies name no security policy, as before
+        const one = await makeEndpoint(0);
+        one.endpoint.addEndpointDescription(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.Basic256Sha256, endpointOptions());
+        should(securityPolicyUriOf(one.endpoint, UserTokenType.UserName)).eql(null);
+        should(securityPolicyUriOf(one.endpoint, UserTokenType.Certificate)).eql(null);
+        one.endpoint.dispose();
+
+        // Given an endpoint with two certificates: each token policy with a secret or a signature names it
+        const two = await makeEndpoint(1);
+        two.endpoint.addEndpointDescription(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.Basic256Sha256, endpointOptions());
+        should(securityPolicyUriOf(two.endpoint, UserTokenType.UserName)).eql(SecurityPolicy.Basic256Sha256);
+        should(securityPolicyUriOf(two.endpoint, UserTokenType.Certificate)).eql(SecurityPolicy.Basic256Sha256);
+        should(securityPolicyUriOf(two.endpoint, UserTokenType.Anonymous)).eql(null);
+        two.endpoint.dispose();
+    });
+
+    it("TC-9 no endpoint is offered for ECC_nistP256 when the anonymous user token is not allowed", async () => {
+        const { endpoint } = await makeEndpoint(1);
+        const options = { ...endpointOptions(), userTokenTypes: [UserTokenType.UserName] };
+
+        // When the endpoint descriptions are added with no anonymous token
+        endpoint.addEndpointDescription(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.Basic256Sha256, options);
+        endpoint.addEndpointDescription(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.ECC_nistP256, options);
+
+        // Then the RSA policy has its endpoint, and the policy that has the anonymous token only has none
+        should(endpoint.endpointDescriptions().map((description) => description.securityPolicyUri)).eql([
+            SecurityPolicy.Basic256Sha256
+        ]);
         endpoint.dispose();
     });
 
