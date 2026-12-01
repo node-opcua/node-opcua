@@ -28,7 +28,7 @@ Some new features ship before they are complete. We mark such a feature as **Exp
 - We do not publish a security advisory and we do not request a CVE for it.
 - The release notes name the fix and credit the reporter, unless the reporter asks to stay anonymous. The fix is not silent.
 - Members of the NodeOPCUA Support Program receive the details in the next bulletin, because some of them test Experimental features.
-- If the same weakness also affects a feature that is not Experimental, or a default configuration, it is an ordinary weakness: it gets an advisory and a CVE.
+- If the same weakness also affects a feature that is not Experimental, or a default configuration, it is an ordinary weakness: it gets an advisory, and a CVE when the rule in [Public advisory](#4-public-advisory) applies.
 
 When a feature stops being Experimental, the release notes say so. From that release, the full policy applies to it.
 
@@ -92,7 +92,7 @@ On the day of the fixed release, we inform the members of the [NodeOPCUA Support
 
 ### 4. Public advisory
 
-We publish a GitHub security advisory **90 days after the member notification**. This gives members the time to update before the details are public. We request the CVE before that date; it stays reserved until we publish. The advisory gives the affected versions, the fixed version, the severity and the remediation steps. We credit the reporter, unless the reporter asks to stay anonymous.
+We publish a GitHub security advisory **90 days after the member notification**. This gives members the time to update before the details are public. We request a CVE for the advisory when the severity is Medium or higher, when the weakness is in a package that many users install directly (`node-opcua`, `node-opcua-server`, `node-opcua-client`, `node-opcua-pki`, `node-opcua-crypto`), or when the reporter asks for one. We request it before the publication date, and it stays reserved until we publish. Dependency scanners such as `npm audit` and Dependabot read the GitHub advisory, with or without a CVE. The advisory gives the affected versions, the fixed version, the severity and the remediation steps. We credit the reporter, unless the reporter asks to stay anonymous.
 
 ### Exceptions
 
