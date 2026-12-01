@@ -10,30 +10,35 @@ import chalk from "chalk";
 import { assert } from "node-opcua-assert";
 import { getDefaultCertificateManager, type OPCUACertificateManager } from "node-opcua-certificate-manager";
 import {
+    getEcKeyOperationsFromProvider,
     type ICertificateStore,
     InMemoryCertificateStore,
     type IOPCUASecureObjectOptions,
     makeApplicationUrn,
     makeSubject,
     OPCUASecureObject,
+    OpaqueCertificateKeyPairProvider,
     resolvePrivateKeyProviderIfNeeded
 } from "node-opcua-common";
 import { PrivateKeyPassphraseRequiredError } from "node-opcua-crypto";
-import { type Certificate, exploreCertificate, makeSHA1Thumbprint, split_der } from "node-opcua-crypto/web";
+import { type Certificate, exploreCertificate, type IKeyOperations, makeSHA1Thumbprint, split_der } from "node-opcua-crypto/web";
 import { installPeriodicClockAdjustment, periodicClockAdjustment, uninstallPeriodicClockAdjustment } from "node-opcua-date-time";
 import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
 import { getHostname } from "node-opcua-hostname";
 import type { IBasicTransportSettings, ResponseCallback } from "node-opcua-pseudo-session";
 import {
+    type ApplicationIdentity,
     ClientSecureChannelLayer,
     type ConnectionStrategy,
     type ConnectionStrategyOptions,
     coerceConnectionStrategy,
     coerceSecurityPolicy,
+    getAsymmetricKeyType,
+    getCryptoFactory,
     type PerformTransactionCallback,
     type Request as Request1,
     type Response as Response1,
-    type SecurityPolicy,
+    SecurityPolicy,
     type ServiceFaultAnnotatedError
 } from "node-opcua-secure-channel";
 import {
@@ -438,6 +443,16 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
     #holdsCertificateManagerReference = false;
     /** true when the caller supplied a certificateKeyPairProvider — the private-key resolution escape hatch. */
     #hasUserProvidedProvider = false;
+
+    /**
+     * The certificate chain and the key of this client for a security policy. It is there only
+     * when the client has a second certificate, for the family of key that its first certificate
+     * does not have: the SecureChannel then asks for the certificate of its policy. A client
+     * with one certificate has no such method, and nothing changes for it.
+     * Part of an Experimental feature: see `eccSecurityPolicies`.
+     * @internal
+     */
+    public getApplicationIdentity?: (securityPolicy: SecurityPolicy) => ApplicationIdentity | null;
 
     public isUnusable() {
         return (
@@ -1018,6 +1033,90 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         // withLock2 internally, so an outer withLock2 would cause a deadlock
         // on the same file-based mutex.
         await performCertificateSanityCheck(this, "client", this.clientCertificateManager, this._getBuiltApplicationUri());
+        await this.#prepareCertificateForSecurityPolicy();
+    }
+
+    /**
+     * The security policy of this client needs a certificate with a key of its family. When the
+     * certificate of the client has a key of the other family, the certificate store gets one
+     * more slot (`OPCUACertificateManager.ensureSlot`): a private key, and a self-signed
+     * certificate when the slot has no certificate. The trust list is the same for both.
+     *
+     * Nothing is made for a client that has its key from `certificateKeyPairProvider`, or that
+     * has a certificate store with no slots: the SecureChannel then says which key is missing.
+     */
+    async #prepareCertificateForSecurityPolicy(): Promise<void> {
+        this.getApplicationIdentity = undefined;
+        const cryptoFactory = this.securityPolicy === SecurityPolicy.None ? null : getCryptoFactory(this.securityPolicy);
+        const cm = this.clientCertificateManager as unknown as Partial<OPCUACertificateManager>;
+        if (
+            !cryptoFactory ||
+            this.#hasUserProvidedProvider ||
+            this.certificateFile === "<in-memory>" ||
+            this.certificateFile === "<unknown>" ||
+            typeof cm.ensureSlot !== "function" ||
+            typeof cm.getSlot !== "function"
+        ) {
+            return;
+        }
+        const family = getAsymmetricKeyType(cryptoFactory) === "ec" ? "ec" : "rsa";
+        let ownFamily: "rsa" | "ec" = "rsa";
+        try {
+            ownFamily = getEcKeyOperationsFromProvider(this.getProvider()) ? "ec" : "rsa";
+        } catch (_err) {
+            // a key that cannot be read now is taken as before, as an RSA key
+        }
+        if (family === ownFamily) {
+            return;
+        }
+        const slot =
+            family === "ec"
+                ? await cm.ensureSlot("EccNistP256")
+                : (cm.getSlot("RsaSha256") ?? cm.getSlot("RsaMin") ?? (await cm.ensureSlot("RsaSha256")));
+        if ((await slot.getStatus()) === "empty") {
+            await withLock({ fileToLock: `${slot.certificateFile}.mutex` }, async () => {
+                if ((await slot.getStatus()) !== "empty") {
+                    return;
+                }
+                const hostname = getHostname();
+                await slot.createSelfSignedCertificate({
+                    applicationUri: this._getBuiltApplicationUri(),
+                    dns: [hostname],
+                    subject: makeSubject(this.applicationName, hostname),
+                    startDate: new Date(),
+                    validity: 365 * 10 // 10 years
+                });
+                warningLog(
+                    `[NODE-OPCUA-W42] a self-signed ${slot.certificateType} certificate was made for this client: ${slot.certificateFile}`
+                );
+            });
+        }
+        // the operations of the key and not the key: this is also right for a slot whose key is
+        // not in this process (`keyOperations` of the slot)
+        const keyOperations = slot.getKeyOperations() as unknown as IKeyOperations;
+        const provider = new OpaqueCertificateKeyPairProvider({
+            certificateFile: slot.certificateFile,
+            keyOperations,
+            keyMetadata: await keyOperations.getKeyMetadata()
+        });
+        // the same checks as for the first certificate: the key, the dates, the ApplicationUri
+        await performCertificateSanityCheck(
+            provider as unknown as OPCUASecureObject,
+            "client",
+            this.clientCertificateManager,
+            this._getBuiltApplicationUri()
+        );
+        this.getApplicationIdentity = (securityPolicy: SecurityPolicy): ApplicationIdentity | null => {
+            const factory = securityPolicy === SecurityPolicy.None ? null : getCryptoFactory(securityPolicy);
+            if (factory && (getAsymmetricKeyType(factory) === "ec" ? "ec" : "rsa") === family) {
+                return { certificateChain: provider.getCertificateChain(), keyOperations: provider.getKeyOperations() };
+            }
+            // no security, and the family of the first certificate
+            return {
+                certificateChain: this.getCertificateChain(),
+                keyOperations: getEcKeyOperationsFromProvider(this.getProvider()) ?? this.getKeyOperations()
+            };
+        };
     }
 
     protected _internalState: InternalClientState = "uninitialized";
