@@ -85,6 +85,19 @@ export interface ObjectFactory {
 }
 
 /**
+ * The answer of {@link MessageBuilderOptions.onOpenSecureChannelHeader}.
+ * @internal node-opcua plumbing: may change in a minor release.
+ */
+export interface OpenSecureChannelKeyChoice {
+    /** the status to refuse the chunk with */
+    refuse?: StatusCode;
+    /** the key that decrypts the chunk of a policy with asymmetric encryption */
+    keyOperations?: IKeyOperations;
+    /** true to read the chunk of a policy that signs and does not encrypt */
+    acceptSignedOnly?: boolean;
+}
+
+/**
  * @internal node-opcua plumbing: may change in a minor release. Applications
  * configure security through OPCUAClient/OPCUAServer options, not here.
  */
@@ -105,6 +118,18 @@ export interface MessageBuilderOptions extends MessageBuilderBaseOptions {
      * a key on an elliptic curve runs on what a peer sends.
      */
     acceptSignedOnlyOpenSecureChannel?: boolean;
+    /**
+     * Called with the policy and the header of an OpenSecureChannel chunk,
+     * before the chunk is decrypted or verified. The owner chooses there the
+     * key that reads the chunk, for an application with a key for each family
+     * of policies. Its answer replaces `keyOperations` and
+     * `acceptSignedOnlyOpenSecureChannel`; with `refuse` the chunk is
+     * refused with that status.
+     */
+    onOpenSecureChannelHeader?: (
+        securityPolicy: SecurityPolicy,
+        securityHeader: AsymmetricAlgorithmSecurityHeader
+    ) => OpenSecureChannelKeyChoice;
     objectFactory?: ObjectFactory;
     signatureLength?: number;
     name: string;
@@ -242,7 +267,8 @@ export class MessageBuilder extends MessageBuilderBase {
     #previousSequenceNumber: number;
     readonly #derivedKeyProvider: IDerivedKeyProvider;
     #keyOperations: IKeyOperations | null;
-    readonly #acceptSignedOnlyOpenSecureChannel: boolean;
+    #acceptSignedOnlyOpenSecureChannel: boolean;
+    readonly #onOpenSecureChannelHeader: MessageBuilderOptions["onOpenSecureChannelHeader"];
 
     /**
      *
@@ -260,6 +286,7 @@ export class MessageBuilder extends MessageBuilderBase {
 
         this.#keyOperations = options.keyOperations || null;
         this.#acceptSignedOnlyOpenSecureChannel = options.acceptSignedOnlyOpenSecureChannel === true;
+        this.#onOpenSecureChannelHeader = options.onOpenSecureChannelHeader;
         this.securityPolicy = SecurityPolicy.Invalid; // not known yet, we will need to call setSecurity
         this.securityMode = options.securityMode || MessageSecurityMode.Invalid; // not known yet
         this.#objectFactory = options.objectFactory || defaultObjectFactory;
@@ -656,6 +683,19 @@ export class MessageBuilder extends MessageBuilderBase {
                 StatusCodes2.BadTcpInternalError,
                 ` Security Policy ${this.securityPolicy} is not implemented yet`
             );
+        }
+
+        if (this.#onOpenSecureChannelHeader) {
+            // the owner has a key for each family of policies: it gives the key of this policy
+            const choice = this.#onOpenSecureChannelHeader(this.securityPolicy, asymmetricAlgorithmSecurityHeader);
+            if (choice.refuse) {
+                return this._report_error(
+                    choice.refuse,
+                    `the security policy ${this.securityPolicy} is not available: ${choice.refuse.name}`
+                );
+            }
+            this.#keyOperations = choice.keyOperations || null;
+            this.#acceptSignedOnlyOpenSecureChannel = choice.acceptSignedOnly === true;
         }
 
         if (

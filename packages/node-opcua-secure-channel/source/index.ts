@@ -2,6 +2,7 @@
  * @module node-opcua-secure-channel
  */
 
+export * from "./application_identity.js";
 export * from "./client/client_secure_channel_layer.js";
 export * from "./common.js";
 export * from "./encoded_message_body.js";

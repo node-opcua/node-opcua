@@ -2,7 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { OPCUACertificateManager } from "node-opcua-certificate-manager";
 import { StaticCertificateChainProvider } from "node-opcua-common";
-import { combine_der, readCertificateChain } from "node-opcua-crypto";
+import {
+    CertificatePurpose,
+    combine_der,
+    convertPEMtoDER,
+    createSelfSignedCertificate,
+    generatePrivateKey,
+    isEcKeyOperations,
+    makePrivateKeyFromPem,
+    makeSHA1Thumbprint,
+    privateKeyToPEM,
+    readCertificateChain
+} from "node-opcua-crypto";
 import type { Certificate, PrivateKey } from "node-opcua-crypto/web";
 import { extractFullyQualifiedDomainName, getFullyQualifiedDomainName } from "node-opcua-hostname";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
@@ -30,6 +41,153 @@ function getOptions() {
     };
     return options;
 }
+
+/** a self-signed application certificate and its key, in a provider */
+async function makeIdentityProvider(algorithm: number | { type: "ec"; namedCurve: "prime256v1" }, name: string) {
+    const cryptoKey = await generatePrivateKey(algorithm as never);
+    const { privPem } = await privateKeyToPEM(cryptoKey);
+    const { cert } = await createSelfSignedCertificate({
+        privateKey: cryptoKey,
+        subject: `CN=endpoint-test-${name}`,
+        applicationUri: `urn:endpoint-test-${name}`,
+        purpose: CertificatePurpose.ForApplication
+    });
+    const certificate = convertPEMtoDER(cert);
+    return { certificate, provider: new StaticCertificateChainProvider([certificate], makePrivateKeyFromPem(privPem)) };
+}
+
+describe("OPCUAServerEndpoint with a certificate for each family of security policies", function (this: Mocha.Suite) {
+    const curve = { type: "ec" as const, namedCurve: "prime256v1" as const };
+    let certificateManager: OPCUACertificateManager;
+    before(async () => {
+        await extractFullyQualifiedDomainName();
+        certificateManager = new OPCUACertificateManager({});
+    });
+    after(() => {
+        certificateManager.dispose();
+    });
+
+    async function makeEndpoint(additional: number) {
+        const rsa = await makeIdentityProvider(2048, "rsa");
+        const curves = [];
+        for (let i = 0; i < additional; i++) {
+            curves.push(await makeIdentityProvider(curve, `ecc-${i}`));
+        }
+        const endpoint = new OPCUAServerEndPoint({
+            port,
+            serverInfo: new ApplicationDescription({}),
+            certificateKeyPairProvider: rsa.provider,
+            additionalCertificateKeyPairProviders: curves.map((identity) => identity.provider),
+            certificateManager
+        });
+        return { endpoint, rsa, curves };
+    }
+    const endpointOptions = () => ({
+        ...getOptions(),
+        securityPolicies: [SecurityPolicy.Basic256Sha256, SecurityPolicy.ECC_nistP256],
+        userTokenTypes: [UserTokenType.Anonymous, UserTokenType.UserName, UserTokenType.Certificate]
+    });
+
+    it("TC-1 each endpoint description gives the certificate of its policy", async () => {
+        const { endpoint, rsa, curves } = await makeEndpoint(1);
+        const options = endpointOptions();
+
+        endpoint.addEndpointDescription(MessageSecurityMode.None, SecurityPolicy.None, options);
+        endpoint.addEndpointDescription(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.Basic256Sha256, options);
+        endpoint.addEndpointDescription(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.ECC_nistP256, options);
+
+        const description = (mode: MessageSecurityMode, policy: SecurityPolicy) =>
+            endpoint.getEndpointDescription(mode, policy, null) as EndpointDescription;
+        should(description(MessageSecurityMode.None, SecurityPolicy.None).serverCertificate).eql(rsa.certificate);
+        should(description(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.Basic256Sha256).serverCertificate).eql(
+            rsa.certificate
+        );
+        should(description(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.ECC_nistP256).serverCertificate).eql(
+            curves[0].certificate
+        );
+        endpoint.dispose();
+    });
+
+    it("TC-2 an endpoint for ECC_nistP256 offers the anonymous user token only, for now", async () => {
+        const { endpoint } = await makeEndpoint(1);
+        const options = endpointOptions();
+
+        endpoint.addEndpointDescription(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.Basic256Sha256, options);
+        endpoint.addEndpointDescription(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.ECC_nistP256, options);
+
+        const tokenTypes = (policy: SecurityPolicy) =>
+            (endpoint.getEndpointDescription(MessageSecurityMode.SignAndEncrypt, policy, null)?.userIdentityTokens || []).map(
+                (token) => token.tokenType
+            );
+        should(tokenTypes(SecurityPolicy.ECC_nistP256)).eql([UserTokenType.Anonymous]);
+        should(tokenTypes(SecurityPolicy.Basic256Sha256)).containEql(UserTokenType.UserName);
+        endpoint.dispose();
+    });
+
+    it("TC-3 gives the certificate chain and the key of the family of a policy", async () => {
+        const { endpoint, rsa, curves } = await makeEndpoint(1);
+
+        const forRsa = endpoint.getApplicationIdentity(SecurityPolicy.Aes256_Sha256_RsaPss, null);
+        const forCurve = endpoint.getApplicationIdentity(SecurityPolicy.ECC_nistP256, null);
+
+        should(forRsa?.certificateChain).eql([rsa.certificate]);
+        should(isEcKeyOperations(forRsa?.keyOperations)).eql(false);
+        should(forCurve?.certificateChain).eql([curves[0].certificate]);
+        should(isEcKeyOperations(forCurve?.keyOperations)).eql(true);
+        endpoint.dispose();
+    });
+
+    it("TC-4 with two certificates of one family, the thumbprint of the request says which one", async () => {
+        const { endpoint, curves } = await makeEndpoint(2);
+        const identityFor = (thumbprint: Buffer | null) =>
+            endpoint.getApplicationIdentity(SecurityPolicy.ECC_nistP256, thumbprint)?.certificateChain[0];
+
+        should(identityFor(null)).eql(curves[0].certificate);
+        should(identityFor(makeSHA1Thumbprint(curves[1].certificate))).eql(curves[1].certificate);
+        // a thumbprint of no certificate of the endpoint gives the first one: the channel refuses it later
+        should(identityFor(Buffer.alloc(20, 1))).eql(curves[0].certificate);
+        endpoint.dispose();
+    });
+
+    it("TC-6 a provider that cannot give its key does not stop the other family, and its error is given for its own", async () => {
+        // Given an endpoint with an RSA provider, and a second provider whose key store is locked
+        const rsa = await makeIdentityProvider(2048, "rsa");
+        const locked = await makeIdentityProvider(curve, "locked");
+        locked.provider.getPrivateKey = () => {
+            throw new Error("the key store is locked");
+        };
+        const endpoint = new OPCUAServerEndPoint({
+            port,
+            serverInfo: new ApplicationDescription({}),
+            certificateKeyPairProvider: rsa.provider,
+            additionalCertificateKeyPairProviders: [locked.provider],
+            certificateManager
+        });
+
+        // Then an RSA policy is served by the RSA provider
+        should(endpoint.getApplicationIdentity(SecurityPolicy.Basic256Sha256, null)?.certificateChain[0]).eql(rsa.certificate);
+        // and the policy that only the locked provider can serve gives the error of that provider
+        should(() => endpoint.getApplicationIdentity(SecurityPolicy.ECC_nistP256, null)).throw(/the key store is locked/);
+        should(() =>
+            endpoint.addEndpointDescription(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.ECC_nistP256, endpointOptions())
+        ).throw(/the key store is locked/);
+        // and an endpoint description is still given
+        endpoint.addEndpointDescription(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.Basic256Sha256, endpointOptions());
+        const description = endpoint.getEndpointDescription(
+            MessageSecurityMode.SignAndEncrypt,
+            SecurityPolicy.Basic256Sha256,
+            null
+        );
+        should(description?.serverCertificate).eql(rsa.certificate);
+        endpoint.dispose();
+    });
+
+    it("TC-5 has no identity for ECC_nistP256 with an RSA certificate only", async () => {
+        const { endpoint } = await makeEndpoint(0);
+        should(endpoint.getApplicationIdentity(SecurityPolicy.ECC_nistP256, null)).eql(null);
+        endpoint.dispose();
+    });
+});
 
 describe("OPCUAServerEndpoint#addEndpointDescription", function (this: Mocha.Suite) {
     let server_endpoint: OPCUAServerEndPoint;
@@ -74,11 +232,11 @@ describe("OPCUAServerEndpoint#addEndpointDescription", function (this: Mocha.Sui
             server_endpoint.addEndpointDescription(MessageSecurityMode.None, SecurityPolicy.Basic128, options);
         }).throwError();
     });
-    it("should not accept to add an endpoint for a policy that a SecureChannel cannot be opened with yet", () => {
+    it("should not accept to add an endpoint for ECC_nistP256 when it has no certificate with a key on a curve", () => {
         const options = getOptions();
         should(() => {
             server_endpoint.addEndpointDescription(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.ECC_nistP256, options);
-        }).throw(/a SecureChannel cannot be opened with the security policy .*ECC_nistP256 yet/);
+        }).throw(/the security policy .*ECC_nistP256 needs a certificate with a key on an elliptic curve/);
     });
     it("should not accept  to add endpoint  MessageSecurityMode.Sign and SecurityPolicy.None", () => {
         const options = getOptions();

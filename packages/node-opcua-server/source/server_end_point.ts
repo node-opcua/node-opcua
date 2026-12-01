@@ -14,17 +14,11 @@ import {
     type ICertificateStore,
     StaticCertificateChainProvider
 } from "node-opcua-common";
-import {
-    type Certificate,
-    combine_der,
-    type IEcKeyOperations,
-    type IKeyOperations,
-    makeSHA1Thumbprint,
-    type PrivateKey
-} from "node-opcua-crypto/web";
+import { type Certificate, combine_der, type IKeyOperations, makeSHA1Thumbprint, type PrivateKey } from "node-opcua-crypto/web";
 import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
 import { getFullyQualifiedDomainName, resolveFullyQualifiedDomainName } from "node-opcua-hostname";
 import {
+    type ApplicationIdentity,
     fromURI,
     getAsymmetricKeyType,
     getCryptoFactory,
@@ -141,6 +135,22 @@ export interface OPCUAServerEndPointOptions {
      * server passes its own resolved/opaque/disk provider.
      */
     certificateKeyPairProvider: ICertificateChainProvider;
+
+    /**
+     * More certificate chains and keys of this endpoint, for the security
+     * policies that the first one cannot serve: with an RSA key in
+     * `certificateKeyPairProvider`, a provider with a key on an elliptic curve
+     * here lets the endpoint offer a policy of `eccSecurityPolicies`. Each
+     * policy uses the first provider whose key is of its family, and that is
+     * the certificate of its endpoint descriptions. When several providers
+     * have a key of that family, a client can ask for another of them with
+     * the thumbprint of its certificate.
+     *
+     * These providers stay for the life of the endpoint:
+     * `setCertificateProvider` replaces the first one only.
+     * Part of an Experimental feature: see `eccSecurityPolicies`.
+     */
+    additionalCertificateKeyPairProviders?: ICertificateChainProvider[];
 
     certificateManager: ICertificateStore;
 
@@ -425,12 +435,16 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
      * in the debugger's property list or JSON serialization.
      */
     #certProvider: ICertificateChainProvider;
+    /** the providers for the policies that the first one cannot serve */
+    #additionalCertProviders: ICertificateChainProvider[] = [];
     /**
-     * Combined DER cache — invalidated whenever the cert provider
-     * changes so that `EndpointDescription.serverCertificate`
+     * Combined DER cache, for each provider — invalidated whenever a cert
+     * provider changes so that `EndpointDescription.serverCertificate`
      * getters don't call `combine_der()` on every access.
      */
-    #combinedDerCache: Certificate | undefined;
+    readonly #combinedDerCache = new Map<ICertificateChainProvider, Certificate>();
+    /** the family of the key of each provider, kept until the certificates are invalidated */
+    readonly #keyFamilyCache = new Map<ICertificateChainProvider, "rsa" | "ec">();
     private _channels: { [key: string]: ServerSecureChannelLayer };
     private _server?: Server;
     private _endpoints: EndpointDescription[];
@@ -460,6 +474,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         assert(typeof this.port === "number");
 
         this.#certProvider = options.certificateKeyPairProvider;
+        this.#additionalCertProviders = [...(options.additionalCertificateKeyPairProviders || [])];
 
         this._channels = {};
 
@@ -490,7 +505,9 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
 
     public dispose(): void {
         this.#certProvider = new StaticCertificateChainProvider(emptyCertificateChain, emptyPrivateKey);
-        this.#combinedDerCache = undefined;
+        this.#additionalCertProviders = [];
+        this.#combinedDerCache.clear();
+        this.#keyFamilyCache.clear();
 
         assert(Object.keys(this._channels).length === 0, "OPCUAServerEndPoint channels must have been deleted");
 
@@ -566,7 +583,8 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
      */
     public setCertificateProvider(provider: ICertificateChainProvider): void {
         this.#certProvider = provider;
-        this.#combinedDerCache = undefined;
+        this.#combinedDerCache.clear();
+        this.#keyFamilyCache.clear();
     }
 
     /**
@@ -586,7 +604,8 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
      * will recompute the combined DER from the provider.
      */
     public invalidateCombinedDerCache(): void {
-        this.#combinedDerCache = undefined;
+        this.#combinedDerCache.clear();
+        this.#keyFamilyCache.clear();
     }
 
     /**
@@ -598,23 +617,111 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
      * and `invalidateCombinedDerCache()` separately.
      */
     public invalidateCertificates(): void {
-        this.#certProvider.invalidate();
-        this.#combinedDerCache = undefined;
+        for (const provider of this.#allCertProviders()) {
+            provider.invalidate();
+        }
+        this.#combinedDerCache.clear();
+        this.#keyFamilyCache.clear();
     }
 
     /**
      * Get the combined DER certificate (all certs concatenated)
-     * for use in EndpointDescription.serverCertificate.
+     * for use in EndpointDescription.serverCertificate: the chain of the
+     * provider that serves `securityPolicy`, and the chain of the first
+     * provider for the policy None or when no policy is given.
      * Cached internally; invalidated by provider changes.
      * @internal
      */
-    public getCombinedCertificate(): Certificate | undefined {
-        const chain = this.#certProvider.getCertificateChain();
+    public getCombinedCertificate(securityPolicy?: SecurityPolicy): Certificate | undefined {
+        // tolerant: a description is still given when a provider cannot give its key now
+        const provider = (securityPolicy && this.#providerForPolicy(securityPolicy, null, true)) || this.#certProvider;
+        const chain = provider.getCertificateChain();
         if (chain.length === 0) return undefined;
-        if (!this.#combinedDerCache) {
-            this.#combinedDerCache = combine_der(chain);
+        let combined = this.#combinedDerCache.get(provider);
+        if (!combined) {
+            combined = combine_der(chain);
+            this.#combinedDerCache.set(provider, combined);
         }
-        return this.#combinedDerCache;
+        return combined;
+    }
+
+    #allCertProviders(): ICertificateChainProvider[] {
+        return [this.#certProvider, ...this.#additionalCertProviders];
+    }
+
+    /**
+     * "ec" when the key of the provider is on an elliptic curve, and "rsa" for another key. The
+     * answer is kept until the certificates are invalidated. It throws the error of a provider
+     * that cannot give its key, and keeps no answer for it.
+     */
+    #keyFamilyOf(provider: ICertificateChainProvider): "rsa" | "ec" {
+        let family = this.#keyFamilyCache.get(provider);
+        if (!family) {
+            family = getEcKeyOperationsFromProvider(provider) ? "ec" : "rsa";
+            this.#keyFamilyCache.set(provider, family);
+        }
+        return family;
+    }
+
+    /**
+     * The provider that serves a security policy: the first one whose key is of the family of
+     * the policy, or among them the one whose certificate has `thumbprint`. The first provider
+     * serves the policy None. null when no provider has a key of that family.
+     *
+     * A provider that cannot give its key is passed over. When no other provider serves the
+     * policy, its error is thrown: it says more than "no certificate". With `tolerant` such a
+     * provider is taken as before, with an RSA key, and nothing is thrown.
+     */
+    #providerForPolicy(
+        securityPolicy: SecurityPolicy,
+        thumbprint: Buffer | null,
+        tolerant = false
+    ): ICertificateChainProvider | null {
+        const cryptoFactory = securityPolicy === SecurityPolicy.None ? null : getCryptoFactory(securityPolicy);
+        if (!cryptoFactory) {
+            return this.#certProvider;
+        }
+        const family = getAsymmetricKeyType(cryptoFactory);
+        let providerError: unknown;
+        const candidates = this.#allCertProviders().filter((provider) => {
+            try {
+                return this.#keyFamilyOf(provider) === family;
+            } catch (err) {
+                providerError ??= err;
+                return tolerant && family === "rsa";
+            }
+        });
+        if (thumbprint && candidates.length > 1) {
+            const exact = candidates.find((provider) => {
+                const leaf = provider.getCertificateChain()[0];
+                return !!leaf && makeSHA1Thumbprint(leaf).equals(thumbprint);
+            });
+            if (exact) {
+                return exact;
+            }
+        }
+        if (candidates.length === 0 && providerError !== undefined && !tolerant) {
+            throw providerError;
+        }
+        return candidates[0] || null;
+    }
+
+    /**
+     * The certificate chain and the key of this endpoint for a security policy, or null when
+     * the endpoint has no certificate for it. The channel layer asks it when it has read the
+     * policy of an OpenSecureChannel request.
+     */
+    public getApplicationIdentity(
+        securityPolicy: SecurityPolicy,
+        receiverCertificateThumbprint: Buffer | null
+    ): ApplicationIdentity | null {
+        const provider = this.#providerForPolicy(securityPolicy, receiverCertificateThumbprint);
+        if (!provider) {
+            return null;
+        }
+        // the key is read one time: a null answer here is a key that is not on a curve
+        const keyOperations = getEcKeyOperationsFromProvider(provider) ?? getKeyOperationsFromProvider(provider);
+        return { certificateChain: provider.getCertificateChain(), keyOperations };
     }
 
     /**
@@ -623,15 +730,6 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
      */
     public getKeyOperations(): IKeyOperations {
         return getKeyOperationsFromProvider(this.#certProvider);
-    }
-
-    /**
-     * The key of this endpoint as opaque operations when it is on an elliptic
-     * curve, and null when it is an RSA key. The channel layer asks it before
-     * {@link getKeyOperations}, which is for an RSA key only.
-     */
-    public getEcKeyOperations(): IEcKeyOperations | null {
-        return getEcKeyOperationsFromProvider(this.#certProvider);
     }
 
     /**
@@ -673,10 +771,12 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         if (securityMode !== MessageSecurityMode.None && securityPolicy === SecurityPolicy.None) {
             throw new Error(" invalid security ");
         }
-        // an endpoint is not made for a policy that the channel layer refuses
+        // an endpoint is not made for a policy that it has no certificate for
         const cryptoFactory = securityPolicy === SecurityPolicy.None ? null : getCryptoFactory(securityPolicy);
-        if (cryptoFactory && getAsymmetricKeyType(cryptoFactory) !== "rsa") {
-            throw new Error(`a SecureChannel cannot be opened with the security policy ${securityPolicy} yet`);
+        if (cryptoFactory && getAsymmetricKeyType(cryptoFactory) !== "rsa" && !this.#providerForPolicy(securityPolicy, null)) {
+            throw new Error(
+                `the security policy ${securityPolicy} needs a certificate with a key on an elliptic curve, and this endpoint has none`
+            );
         }
         //
 
@@ -1663,6 +1763,7 @@ function estimateSecurityLevel(securityMode: MessageSecurityMode, securityPolicy
         case SecurityPolicy.Basic256Rsa15:
             return 4 + offset;
         case SecurityPolicy.Aes128_Sha256_RsaOaep:
+        case SecurityPolicy.ECC_nistP256:
             return 5 + offset;
         case SecurityPolicy.Basic256Sha256:
             return 6 + offset;
@@ -1685,6 +1786,10 @@ function _makeEndpointDescription(options: MakeEndpointDescriptionOptions, paren
     assert(Number.isFinite(options.securityLevel), "expecting a valid securityLevel");
 
     const securityPolicyUri = toURI(options.securityPolicy);
+    const endpointCryptoFactory = options.securityPolicy === SecurityPolicy.None ? null : getCryptoFactory(options.securityPolicy);
+    // The user tokens of a policy for a key on an elliptic curve are not there yet: such an
+    // endpoint offers the anonymous token only.
+    const policyIsForCurve = !!endpointCryptoFactory && getAsymmetricKeyType(endpointCryptoFactory) === "ec";
 
     const userIdentityTokens: UserTokenPolicyOptions[] = [];
 
@@ -1764,7 +1869,7 @@ function _makeEndpointDescription(options: MakeEndpointDescriptionOptions, paren
                 registerIdentity3(UserTokenType.UserName, SecurityPolicy.Basic256, "username_basic256");
                 registerIdentity3(UserTokenType.UserName, SecurityPolicy.Basic128Rsa15, "username_basic128Rsa15");
                 registerIdentity3(UserTokenType.UserName, SecurityPolicy.Basic256Sha256, "username_basic256Sha256");
-            } else {
+            } else if (!policyIsForCurve) {
                 registerIdentity({
                     policyId: u("usernamePassword"),
                     tokenType: UserTokenType.UserName,
@@ -1816,7 +1921,7 @@ function _makeEndpointDescription(options: MakeEndpointDescriptionOptions, paren
     // This ensures GetEndpoints always returns the current chain,
     // whether the provider is static or disk-based.
     Object.defineProperty(endpoint, "serverCertificate", {
-        get: () => parent.getCombinedCertificate(),
+        get: () => parent.getCombinedCertificate(options.securityPolicy),
         configurable: true
     });
 

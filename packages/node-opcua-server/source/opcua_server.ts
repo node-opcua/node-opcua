@@ -69,6 +69,7 @@ import {
     coerceSecurityPolicy,
     computeSignature,
     computeSignatureAsync,
+    eccSecurityPolicies,
     forgetEncodedNodesToWrite,
     fromURI,
     getCryptoFactory,
@@ -201,6 +202,17 @@ import type { ServerSession } from "./server_session.js";
 import type { CreateMonitoredItemHook, DeleteMonitoredItemHook, Subscription } from "./server_subscription.js";
 import { makeUserManager, type UAUserManagerBase, type UserManagerOptions } from "./user_manager.js";
 import { bindRoleSet } from "./user_manager_ua.js";
+
+/**
+ * The channel layers open a SecureChannel with the policies of `eccSecurityPolicies`, and the
+ * signatures of a session are not there for them: a server says so, and it makes no endpoint.
+ */
+function refuseSecurityPolicyWithNoSession(securityPolicies: (SecurityPolicy | string)[] | undefined): void {
+    const refused = (securityPolicies || []).map(coerceSecurityPolicy).find((policy) => eccSecurityPolicies.includes(policy));
+    if (refused) {
+        throw new Error(`a session cannot be created with the security policy ${refused} yet`);
+    }
+}
 
 function isSubscriptionIdInvalid(subscriptionId: number): boolean {
     return subscriptionId < 0 || subscriptionId >= 0xffffffff;
@@ -2076,6 +2088,11 @@ export abstract class OPCUAServerCore<
         // adjust securityPolicies if any
         if (options.securityPolicies) {
             options.securityPolicies = options.securityPolicies.map(coerceSecurityPolicy);
+        }
+        // said at construction, and not when the endpoints are made at initialize()
+        refuseSecurityPolicyWithNoSession(options.securityPolicies);
+        for (const endpointOptions of [...(options.endpoints || []), ...(options.alternateEndpoints || [])]) {
+            refuseSecurityPolicyWithNoSession(endpointOptions.securityPolicies);
         }
 
         /**
@@ -5046,6 +5063,7 @@ export abstract class OPCUAServerCore<
         if (!endpointOptions) {
             throw new Error("internal error");
         }
+        refuseSecurityPolicyWithNoSession(endpointOptions.securityPolicies);
         const hostname = getFullyQualifiedDomainName();
         endpointOptions.hostname = endpointOptions.hostname || hostname;
         endpointOptions.port = endpointOptions.port === undefined ? 26543 : endpointOptions.port;

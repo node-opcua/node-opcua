@@ -572,7 +572,7 @@ describe("a server whose key is on the curve, and the policy ECC_nistP256", () =
             getKeyOperations: () => {
                 throw new Error("the key of this server is not an RSA key");
             },
-            getEcKeyOperations: () => ecOps(server),
+            getApplicationIdentity: () => ({ certificateChain: [server.certificate], keyOperations: ecOps(server) }),
             getEndpointDescription: () => ({})
         } as unknown as ServerSecureChannelParent;
         const transportPair = new TransportPairDirect();
@@ -652,7 +652,7 @@ describe("a server whose key is on the curve, and a later OpenSecureChannel requ
             getKeyOperations: () => {
                 throw new Error("the key of this server is not an RSA key");
             },
-            getEcKeyOperations: () => ecOps(server),
+            getApplicationIdentity: () => ({ certificateChain: [server.certificate], keyOperations: ecOps(server) }),
             getEndpointDescription: () => ({})
         } as unknown as ServerSecureChannelParent;
         const transportPair = new TransportPairDirect();
