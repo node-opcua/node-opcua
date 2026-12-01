@@ -8,6 +8,7 @@ import type { Socket } from "node:net";
 import chalk from "chalk";
 import { assert } from "node-opcua-assert";
 import { getPartialCertificateChain, type ICertificateStore } from "node-opcua-common";
+import type { EcKeyMetadata, EphemeralEcKey, IEcKeyOperations } from "node-opcua-crypto";
 import {
     type Certificate,
     combine_der,
@@ -43,20 +44,22 @@ import {
 } from "node-opcua-transport";
 import { get_clock_tick, randomBytes } from "node-opcua-utils";
 import { getThumbprint, type Request, type Response } from "../common.js";
+import { computeSecureChannelKeys, makeSecureChannelNonce } from "../key_agreement.js";
 import { toCryptoKeyObject } from "../key_object.js";
 import { MessageBuilder, type ObjectFactory } from "../message_builder.js";
 import { type ChunkMessageParameters, MessageChunker } from "../message_chunker.js";
 import type { SecurityHeader } from "../secure_message_chunk_manager.js";
 import {
     coerceSecurityPolicy,
-    computeDerivedKeys,
     type DerivedKeys1,
     fromURI,
+    getAsymmetricKeyType,
     getCryptoFactory,
     getOptionsForSymmetricSignAndEncrypt,
     getSecureChannelNonceLength,
     getSignParams,
     makeOpenSecureChannelSecurityOptions,
+    reportEccSecurityPolicyIsExperimental,
     type SecureMessageData,
     SecurityPolicy
 } from "../security_policy.js";
@@ -104,6 +107,14 @@ export interface ServerSecureChannelParent {
     getCertificateChain(): Certificate[];
 
     getKeyOperations(): IKeyOperations;
+
+    /**
+     * The key of the application as opaque operations when that key is on an
+     * elliptic curve, and null when it is not. A parent that does not have the
+     * method has an RSA key. Part of an Experimental feature: see
+     * `eccSecurityPolicies`.
+     */
+    getEcKeyOperations?(): IEcKeyOperations | null;
 
     getEndpointDescription(
         securityMode: MessageSecurityMode,
@@ -604,6 +615,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
         // the server has already rotated away from)
         this.#boundCertificateChain = null;
         this.#boundKeyOperations = null;
+        this.#boundEcKeyOperations = undefined;
 
         if (this.#messageBuilder) {
             this.#messageBuilder.dispose();
@@ -686,7 +698,11 @@ export class ServerSecureChannelLayer extends EventEmitter {
     /** The key-operations object this channel is bound to (same pinning rule as `#boundCertificateChain`). */
     #boundKeyOperations: IKeyOperations | null = null;
     /** resolved before the OPN response when the provider is asynchronous-only (HSM/KMS). */
-    #cachedKeyMetadata: KeyMetadata | null = null;
+    #cachedKeyMetadata: KeyMetadata | EcKeyMetadata | null = null;
+    /** the operations of a key on a curve this channel is bound to: undefined until the parent is asked, null for another key */
+    #boundEcKeyOperations: IEcKeyOperations | null | undefined = undefined;
+    /** the ephemeral key whose public half is the nonce of the response in progress */
+    #ephemeralKey: EphemeralEcKey | null = null;
 
     /**
      * The channel's key as an opaque sign/decrypt object, pinned on first
@@ -820,7 +836,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
         // its key facts resolved before the OPN response is built — the
         // chunker needs the signature length up front
         if (msgType === "OPN" && this.securityMode !== MessageSecurityMode.None && !this.#cachedKeyMetadata) {
-            const keyOperations = this.#parent ? this.getKeyOperations() : null;
+            const keyOperations = this.#_ecKeyOperations() ?? (this.#parent ? this.getKeyOperations() : null);
             if (keyOperations && typeof keyOperations.getKeyMetadataSync !== "function") {
                 keyOperations.getKeyMetadata().then(
                     (keyMetadata) => {
@@ -1029,7 +1045,10 @@ export class ServerSecureChannelLayer extends EventEmitter {
         let statusCode = await this.certificateManager.checkCertificate(certificate);
         if (statusCode.isGood()) {
             const certInfo = exploreCertificate(certificate);
-            if (!certInfo.tbsCertificate.extensions?.keyUsage?.dataEncipherment) {
+            // a key on an elliptic curve signs and does not encrypt: OPC 10000-6, 6.2.2 asks it for
+            // digitalSignature only
+            const keyIsOnCurve = certInfo.tbsCertificate.subjectPublicKeyInfo.keyType === "ec";
+            if (!keyIsOnCurve && !certInfo.tbsCertificate.extensions?.keyUsage?.dataEncipherment) {
                 return StatusCodes.BadCertificateUseNotAllowed;
             }
             if (!certInfo.tbsCertificate.extensions?.keyUsage?.digitalSignature) {
@@ -1047,6 +1066,45 @@ export class ServerSecureChannelLayer extends EventEmitter {
         return statusCode;
     }
 
+    /**
+     * The operations of the private key of this server when it is on an elliptic curve, pinned on
+     * first access as {@link getKeyOperations} is, and null for another key.
+     */
+    #_ecKeyOperations(): IEcKeyOperations | null {
+        if (this.#boundEcKeyOperations === undefined) {
+            this.#boundEcKeyOperations = this.#parent?.getEcKeyOperations?.() ?? null;
+        }
+        return this.#boundEcKeyOperations;
+    }
+
+    /** true when the private key of this server is on an elliptic curve */
+    #_keyIsOnCurve(): boolean {
+        return this.#_ecKeyOperations() !== null;
+    }
+
+    /**
+     * Good for a policy that a SecureChannel can be opened with by this server: the policy None,
+     * an RSA policy when its key is an RSA key, or a policy for a key on an elliptic curve when
+     * its key is on a curve.
+     */
+    #_checkSecurityPolicy(securityPolicy: SecurityPolicy): StatusCode {
+        const status = isValidSecurityPolicy(securityPolicy);
+        if (securityPolicy === SecurityPolicy.Invalid || securityPolicy === SecurityPolicy.None) {
+            return status;
+        }
+        const cryptoFactory = getCryptoFactory(securityPolicy);
+        const policyIsForCurve = !!cryptoFactory && getAsymmetricKeyType(cryptoFactory) === "ec";
+        if (status.isGood()) {
+            // a key on a curve cannot decrypt the OpenSecureChannel message of an RSA policy
+            return !policyIsForCurve && this.#_keyIsOnCurve() ? StatusCodes.BadSecurityPolicyRejected : status;
+        }
+        if (policyIsForCurve && this.#_keyIsOnCurve()) {
+            reportEccSecurityPolicyIsExperimental();
+            return StatusCodes.Good;
+        }
+        return status;
+    }
+
     #_build_message_builder() {
         // use to receive client requests
         this.#messageBuilder = new MessageBuilder(this.#tokenStack.clientKeyProvider(), {
@@ -1055,7 +1113,10 @@ export class ServerSecureChannelLayer extends EventEmitter {
             // the channel-pinned key operations: the decrypt key must stay
             // the pair this channel was created with, across rotation
             // (parent-less channels — some tests — get none, like before)
-            keyOperations: this.#parent ? this.getKeyOperations() : undefined,
+            // A server whose private key is on an elliptic curve reads an OpenSecureChannel message
+            // that is signed and not encrypted, and it has nothing to decrypt one with.
+            keyOperations: this.#parent && !this.#_keyIsOnCurve() ? this.getKeyOperations() : undefined,
+            acceptSignedOnlyOpenSecureChannel: this.#_keyIsOnCurve(),
             maxChunkSize: this.#transport.receiveBufferSize,
             maxChunkCount: this.#transport.maxChunkCount,
             maxMessageSize: this.#transport.maxMessageSize
@@ -1335,7 +1396,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
             : SecurityPolicy.Invalid;
 
         // check security header
-        const securityPolicyStatus: StatusCode = isValidSecurityPolicy(securityPolicy);
+        const securityPolicyStatus: StatusCode = this.#_checkSecurityPolicy(securityPolicy);
         if (securityPolicyStatus !== StatusCodes.Good) {
             description = ` Unsupported securityPolicyUri ${asymmetricSecurityHeader.securityPolicyUri}`;
             return this.#_on_OpenSecureChannelRequestError(securityPolicyStatus, description, message);
@@ -1430,12 +1491,13 @@ export class ServerSecureChannelLayer extends EventEmitter {
 
     #_get_security_options_for_OPN(): SecureMessageData | null {
         // The OpenSecureChannel Messages are signed and encrypted if the SecurityMode is
-        // not None(even  if the SecurityMode is Sign).
+        // not None(even  if the SecurityMode is Sign). With a policy that has no asymmetric
+        // encryption they are signed only.
         if (this.securityMode === MessageSecurityMode.None) {
             return null;
         }
 
-        const keyOperations = this.getKeyOperations();
+        const keyOperations = this.#_ecKeyOperations() ?? this.getKeyOperations();
         /* c8 ignore next */
         if (!this.#messageBuilder) {
             throw new Error("invalid or missing message builder : necessary to sign");
@@ -1447,6 +1509,10 @@ export class ServerSecureChannelLayer extends EventEmitter {
         /* c8 ignore next */
         if (!cryptoFactory) {
             throw new Error("Internal Error: ServerSecureChannelLayer must have a crypto strategy");
+        }
+        if (getAsymmetricKeyType(cryptoFactory) === "ec") {
+            // send_response resolves the metadata of an asynchronous-only provider before building the OPN response
+            return makeOpenSecureChannelSecurityOptions(cryptoFactory, keyOperations, null, this.#cachedKeyMetadata);
         }
         // a factory with no signParams is refused before the key of the client is looked at, as before
         getSignParams(cryptoFactory);
@@ -1532,8 +1598,10 @@ export class ServerSecureChannelLayer extends EventEmitter {
                         if (!err) {
                             if (keyPem) {
                                 this.#clientCertificate = clientCertificate;
-                                this.#clientPublicKey = toCryptoKeyObject(createPublicKey(keyPem));
-                                this.#clientPublicKeyLength = rsaLengthPublicKey(keyPem);
+                                const clientPublicKey = createPublicKey(keyPem);
+                                this.#clientPublicKey = toCryptoKeyObject(clientPublicKey);
+                                this.#clientPublicKeyLength =
+                                    clientPublicKey.asymmetricKeyType === "rsa" ? rsaLengthPublicKey(keyPem) : 0;
                             }
                             callback(null, statusCode);
                         } else {
@@ -1684,7 +1752,13 @@ export class ServerSecureChannelLayer extends EventEmitter {
             //    serverNonce shall be generated for each time a SecureChannel is renewed.
             //    This parameter shall have a length equal to key size used for the symmetric
             //    encryption algorithm that is identified by the securityPolicyUri.
-            return randomBytes((cryptoFactory && getSecureChannelNonceLength(cryptoFactory)) || 0);
+            if (!cryptoFactory) {
+                return randomBytes(0);
+            }
+            // random bytes, or the public key of a new ephemeral key that is used for the keys just after
+            const { nonce, ephemeralKey } = makeSecureChannelNonce(cryptoFactory);
+            this.#ephemeralKey = ephemeralKey;
+            return nonce;
         }
         return null;
     }
@@ -1699,7 +1773,9 @@ export class ServerSecureChannelLayer extends EventEmitter {
             if (!cryptoFactory) {
                 throw new Error("Internal Error");
             }
-            return computeDerivedKeys(cryptoFactory, serverNonce, clientNonce);
+            const ephemeralKey = this.#ephemeralKey;
+            this.#ephemeralKey = null;
+            return computeSecureChannelKeys(cryptoFactory, this.securityMode, ephemeralKey, clientNonce, serverNonce, clientNonce);
         }
         return null;
     }
@@ -1750,7 +1826,17 @@ export class ServerSecureChannelLayer extends EventEmitter {
             }
 
             const serverNonce = this.#_make_serverNonce();
-            const derivedKeys = this.#_make_derivedKeys(serverNonce, request.clientNonce);
+            let derivedKeys: DerivedKeys1 | null;
+            try {
+                derivedKeys = this.#_make_derivedKeys(serverNonce, request.clientNonce);
+            } catch (err) {
+                // the nonce of the client is not a public key of the curve of the policy
+                return this.#_on_OpenSecureChannelRequestError(
+                    StatusCodes.BadNonceInvalid,
+                    `invalid nonce: ${(err as Error).message}`,
+                    messageRequest
+                );
+            }
             const securityToken: ChannelSecurityToken = this.#_prepare_security_token(request, derivedKeys);
             const response: Response = new OpenSecureChannelResponse({
                 responseHeader: { serviceResult: StatusCodes.Good },
@@ -1837,6 +1923,32 @@ export class ServerSecureChannelLayer extends EventEmitter {
         this.#_bytesRead_before = this.bytesRead;
         this.#_bytesWritten_before = this.bytesWritten;
     }
+    /**
+     * A later OpenSecureChannel request renews the token of the channel. It comes from the
+     * application that opened the channel: it has the security mode of the channel and it is
+     * signed with the certificate of that client (OPC 10000-4, 5.5.2). The MessageBuilder already
+     * refuses another policy than the policy of the channel.
+     * @returns the reason to refuse the request, or null
+     */
+    #_checkRenewalRequest(request: OpenSecureChannelRequest, securityHeader: SecurityHeader): string | null {
+        if (request.requestType !== SecurityTokenRequestType.Renew) {
+            return "an open channel takes a request to renew its token only";
+        }
+        if (request.securityMode !== this.securityMode) {
+            return "the security mode of the renewal is not the security mode of the channel";
+        }
+        if (this.securityMode === MessageSecurityMode.None) {
+            return null;
+        }
+        const sender = securityHeader instanceof AsymmetricAlgorithmSecurityHeader ? securityHeader.senderCertificate : null;
+        const senderLeaf = sender && sender.length > 0 ? split_der(sender)[0] : null;
+        const clientLeaf = this.#clientCertificate ? split_der(this.#clientCertificate)[0] : null;
+        if (!senderLeaf || !clientLeaf || !senderLeaf.equals(clientLeaf)) {
+            return "the renewal is not signed with the certificate of the client of the channel";
+        }
+        return null;
+    }
+
     #_on_common_message(request: Request, msgType: string, securityHeader: SecurityHeader, requestId: number, channelId: number) {
         /* c8 ignore next */
         if (doTraceServerMessage) {
@@ -1860,6 +1972,11 @@ export class ServerSecureChannelLayer extends EventEmitter {
             this.close();
         } else if (msgType === "OPN" && request.schema.name === "OpenSecureChannelRequest") {
             // intercept client request to renew security Token
+            const refusal = this.#_checkRenewalRequest(request as OpenSecureChannelRequest, securityHeader);
+            if (refusal) {
+                this.#_on_OpenSecureChannelRequestError(StatusCodes.BadSecurityChecksFailed, refusal, message);
+                return;
+            }
             this.emit("openSecureChannelRequest", request);
             this.#_handle_OpenSecureChannelRequest(message);
         } else {
