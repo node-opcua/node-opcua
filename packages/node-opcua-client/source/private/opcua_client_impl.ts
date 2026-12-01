@@ -248,6 +248,38 @@ function createAnonymousIdentityToken(context: IdentityTokenContext): AnonymousI
     return new AnonymousIdentityToken({ policyId: userTokenPolicy.policyId });
 }
 
+/**
+ * The user certificate token policy of the endpoint for `certificate`. A server with more than
+ * one family of key has one such policy for each: the one whose security policy signs with the
+ * key of the certificate is taken, an RSA key or a key on an elliptic curve. The first one is
+ * taken when none fits, as before.
+ */
+function findUserCertificateTokenPolicy(
+    endpoint: EndpointDescription,
+    certificate: Certificate,
+    channelSecurityPolicy: SecurityPolicy
+): UserTokenPolicy | null {
+    const candidates = (endpoint.userIdentityTokens || []).filter((token) => token.tokenType === UserTokenType.Certificate);
+    if (candidates.length > 1) {
+        let keyIsOnCurve: boolean;
+        try {
+            keyIsOnCurve = exploreCertificate(certificate).tbsCertificate.subjectPublicKeyInfo.keyType === "ec";
+        } catch {
+            return findUserTokenPolicy(endpoint, UserTokenType.Certificate);
+        }
+        for (const candidate of candidates) {
+            let securityPolicy = fromURI(candidate.securityPolicyUri);
+            if (securityPolicy === SecurityPolicy.Invalid) {
+                securityPolicy = channelSecurityPolicy;
+            }
+            if (eccSecurityPolicies.includes(securityPolicy) === keyIsOnCurve) {
+                return candidate;
+            }
+        }
+    }
+    return findUserTokenPolicy(endpoint, UserTokenType.Certificate);
+}
+
 interface X509TokenAndSignature {
     userIdentityToken: X509IdentityToken;
     userTokenSignature: SignatureDataOptions;
@@ -267,7 +299,7 @@ async function createX509IdentityToken(
 ): Promise<X509TokenAndSignature> {
     const endpoint = context.endpoint;
     assert(endpoint instanceof EndpointDescription);
-    const userTokenPolicy = findUserTokenPolicy(endpoint, UserTokenType.Certificate);
+    const userTokenPolicy = findUserCertificateTokenPolicy(endpoint, certificate, context.securityPolicy);
     /* c8 ignore next */
     if (!userTokenPolicy) {
         throw makeMissingUserTokenPolicyError(endpoint, "Certificate (X509)", UserTokenType.Certificate);

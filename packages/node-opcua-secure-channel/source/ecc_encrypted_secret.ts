@@ -60,7 +60,12 @@ function cryptoFactoryWithKeyAgreement(securityPolicy: SecurityPolicy): CryptoFa
     return cryptoFactory as ReturnType<typeof cryptoFactoryWithKeyAgreement>;
 }
 
-/** true when a secret for `securityPolicy` is an `EccEncryptedSecret` */
+/**
+ * true when a secret for `securityPolicy` is an `EccEncryptedSecret`
+ *
+ * @unstable The shape of this function can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+ */
 export function usesEccEncryptedSecret(securityPolicy: SecurityPolicy): boolean {
     const cryptoFactory = getCryptoFactory(securityPolicy);
     return !!cryptoFactory && getAsymmetricKeyType(cryptoFactory) === "ec" && !!cryptoFactory.ephemeralKeyCurve;
@@ -81,6 +86,9 @@ export interface SignedEphemeralKey {
 /**
  * Makes a new ephemeral key for `securityPolicy` and signs its public key with the key of the
  * application certificate (`EphemeralKeyType`, OPC 10000-4, 7.15).
+ *
+ * @unstable The shape of this function can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
  */
 export async function makeSignedEphemeralKey(
     securityPolicy: SecurityPolicy,
@@ -95,6 +103,9 @@ export async function makeSignedEphemeralKey(
 /**
  * true when `signature` is the signature of `publicKey` by the key of `certificate`, with the
  * algorithm of `securityPolicy`.
+ *
+ * @unstable The shape of this function can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
  */
 export function verifySignedEphemeralKey(
     securityPolicy: SecurityPolicy,
@@ -169,6 +180,9 @@ export interface MakeEccEncryptedSecretOptions {
 /**
  * Makes an `EccEncryptedSecret`: the value of the `password` of a UserNameIdentityToken for a
  * SecurityPolicy with a key on an elliptic curve.
+ *
+ * @unstable The shape of this function can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
  */
 export async function makeEccEncryptedSecret(options: MakeEccEncryptedSecretOptions): Promise<Buffer> {
     const cryptoFactory = cryptoFactoryWithKeyAgreement(options.securityPolicy);
@@ -275,6 +289,9 @@ class Reader {
  * Reads an `EccEncryptedSecret`. The signature is checked before anything is decrypted, then the
  * two public keys, the nonce and the padding. The secret is given only when all of them are
  * correct.
+ *
+ * @unstable The shape of this function can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
  */
 export function readEccEncryptedSecret(
     encryptedSecret: Buffer,
@@ -314,15 +331,13 @@ export function readEccEncryptedSecret(
     const certificate = reader.byteString();
     const signingTime = reader.bytes(8);
     const keyDataLength = reader.uint16();
-    const keyDataStart = reader.offset;
     const senderPublicKey = reader.byteString();
     const receiverPublicKey = reader.byteString();
     if (!securityPolicyUri || !certificate || !signingTime || keyDataLength === null || !senderPublicKey || !receiverPublicKey) {
         return invalid("the secret is too short");
     }
-    if (reader.offset - keyDataStart !== keyDataLength) {
-        return invalid("the length of the key data is wrong");
-    }
+    // KeyDataLength is not checked: the two public keys say their own length, and all of it is
+    // signed. Another stack can count this redundant field in another way.
     if (securityPolicyUri.toString("utf-8") !== options.securityPolicy) {
         return invalid("the secret is for another security policy", StatusCodes.BadSecurityPolicyRejected);
     }
@@ -408,14 +423,24 @@ function additionalParameter(additionalHeader: unknown, name: string): Variant |
     return parameter?.value ?? null;
 }
 
-/** The additional header of a request: the SecurityPolicy that the client plans for its user identity token. */
+/**
+ * The additional header of a request: the SecurityPolicy that the client plans for its user identity token.
+ *
+ * @unstable The shape of this function can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+ */
 export function makeEcdhPolicyUriHeader(securityPolicy: SecurityPolicy): AdditionalParametersType {
     return new AdditionalParametersType({
         parameters: [{ key: { name: ecdhPolicyUriName }, value: { dataType: DataType.String, value: securityPolicy } }]
     });
 }
 
-/** The `ECDHPolicyUri` of the additional header of a request, or null when the header has none. */
+/**
+ * The `ECDHPolicyUri` of the additional header of a request, or null when the header has none.
+ *
+ * @unstable The shape of this function can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+ */
 export function readEcdhPolicyUri(additionalHeader: unknown): string | null {
     const value = additionalParameter(additionalHeader, ecdhPolicyUriName);
     return value && value.dataType === DataType.String && typeof value.value === "string" ? value.value : null;
@@ -424,6 +449,9 @@ export function readEcdhPolicyUri(additionalHeader: unknown): string | null {
 /**
  * The additional header of a response: the signed ephemeral key of the server, or the status
  * that says why the server gives none.
+ *
+ * @unstable The shape of this function can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
  */
 export function makeEcdhKeyHeader(key: { publicKey: Buffer; signature: Buffer } | StatusCode): AdditionalParametersType {
     const value =
@@ -439,6 +467,9 @@ export function makeEcdhKeyHeader(key: { publicKey: Buffer; signature: Buffer } 
 /**
  * The `ECDHKey` of the additional header of a response: the key and its signature, the status
  * that the server gave in place of a key, or null when the header has none.
+ *
+ * @unstable The shape of this function can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
  */
 export function readEcdhKey(additionalHeader: unknown): { publicKey: Buffer; signature: Buffer } | StatusCode | null {
     const value = additionalParameter(additionalHeader, ecdhKeyName);

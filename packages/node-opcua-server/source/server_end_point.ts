@@ -1826,6 +1826,13 @@ function estimateSecurityLevel(securityMode: MessageSecurityMode, securityPolicy
             return 1;
     }
 }
+/** the RSA policies that a user certificate token policy of an endpoint for a curve can name, the first that the server has */
+const userCertificateRsaPolicies = [
+    SecurityPolicy.Basic256Sha256,
+    SecurityPolicy.Aes256_Sha256_RsaPss,
+    SecurityPolicy.Aes128_Sha256_RsaOaep
+];
+
 /**
  * @private
  */
@@ -1941,6 +1948,21 @@ function _makeEndpointDescription(options: MakeEndpointDescriptionOptions, paren
                             securityPolicyUri: tokenSecurityPolicy
                         });
                     }
+                }
+                // A distinct user certificate policy for each family of key that the server has
+                // (OPC 10000-4, 7.40.5): a user certificate with an RSA key signs with an RSA policy
+                // of this server, also on an endpoint for a key on an elliptic curve.
+                const rsaPolicyForUserCertificate = policyIsForCurve
+                    ? userCertificateRsaPolicies.find((policy) => options.securityPolicies.includes(policy))
+                    : undefined;
+                if (rsaPolicyForUserCertificate && options.userTokenTypes.indexOf(UserTokenType.Certificate) >= 0) {
+                    userIdentityTokens.push({
+                        policyId: u("certificateX509_rsa"),
+                        tokenType: UserTokenType.Certificate,
+                        issuedTokenType: null,
+                        issuerEndpointUrl: null,
+                        securityPolicyUri: rsaPolicyForUserCertificate
+                    });
                 }
             }
         }

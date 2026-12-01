@@ -102,14 +102,18 @@
     `securityPolicies: [Basic256Sha256, ECC_nistP256]` starts with no other option, and it no
     longer stops with "the security policy ... needs a certificate ...". That message stays for a
     server that has its key from `certificateKeyPairProvider`. `OPCUACertificateManager` takes the option `slots` of node-opcua-pki,
-    for a slot with its own key source.
+    for a slot with its own key source. (#1931)
+  - **behaviour change** server (experimental): a server whose certificate cannot serve a policy
+    of its `securityPolicies` makes a second certificate and starts. It stopped with "the security
+    policy ... needs a certificate ...". (#1931)
   - server (experimental): rules of an `OPCUAServerEndPoint` with more than one certificate. It
     takes one certificate at most for each family of key (RSA, elliptic curve), and it refuses a
     second one when an endpoint description is added: the security policy alone says which
     certificate a SecureChannel uses, and the thumbprint of the request chooses nothing. The
     endpoint with no security has the certificate with the RSA key. On an endpoint with a
     security policy, the user token policies for a user name and for a user certificate name
-    that security policy (OPC 10000-4, 7.40.5); with one certificate they name none, as before.
+    that security policy (OPC 10000-4, 7.40.5); with one certificate they name none, as
+    before. (#1931)
   - server, client (experimental): a user name with a password, and a user certificate, on a
     session with a policy of `eccSecurityPolicies`. An endpoint for such a policy offers the user
     token types of the server (`userTokenTypes`, `allowAnonymous`), and its user name and user
@@ -121,13 +125,20 @@
     no password when it has no such key. The server reads the secret only when it is signed
     with the certificate of the client of the SecureChannel, and is for its last ephemeral key
     and its last nonce. A user certificate signs with ECDSA, so its key is on a curve of the
-    policy: a user certificate with an RSA key is refused by the client, with a message. An
-    issued token is not there for these policies.
-  - secure-channel (experimental): new functions for that secret, `makeEccEncryptedSecret`,
+    policy. When the server also has an RSA policy, the endpoint has a second user certificate
+    token policy that names it, for a user certificate with an RSA key (OPC 10000-4, 7.40.5),
+    and the client takes the token policy of the key of the user certificate. An issued token
+    is not there for these policies. The server gives no ephemeral key when the client names a
+    policy with no key agreement in `ECDHPolicyUri`, and the request goes on. (#1931)
+  - **behaviour change** server (experimental): an endpoint for a policy of
+    `eccSecurityPolicies` offers the user name and the user certificate token policies. It
+    offered the anonymous token only. (#1931)
+  - secure-channel (unstable): new functions for that secret, `makeEccEncryptedSecret`,
     `readEccEncryptedSecret`, `makeSignedEphemeralKey`, `verifySignedEphemeralKey`,
     `usesEccEncryptedSecret`, and for the two names of the additional header,
-    `makeEcdhPolicyUriHeader`, `readEcdhPolicyUri`, `makeEcdhKeyHeader`, `readEcdhKey`.
-  - dependencies: node-opcua-pki 7.3.0. See its release notes.
+    `makeEcdhPolicyUriHeader`, `readEcdhPolicyUri`, `makeEcdhKeyHeader`, `readEcdhKey`. They are
+    Unstable APIs of `EXPERIMENTAL.md`: their shape can change in any release. (#1931)
+  - dependencies: node-opcua-pki 7.3.0. See its release notes. (#1931)
   - secure-channel, client (experimental): a parent of a `ClientSecureChannelLayer` gives the
     certificate chain and the key of the policy of the channel with the new optional method
     `getApplicationIdentity(securityPolicy)`. The channel does not open when the application has
@@ -144,7 +155,11 @@
     ActivateSession and the secret of a user name token use the certificate and the key of the
     SecureChannel. A client with one certificate for its policy does not change. A client that
     has its key from `certificateKeyPairProvider` gets no second certificate: it still stops
-    with "... needs a private key on an elliptic curve ...".
+    with "... needs a private key on an elliptic curve ...". (#1931)
+  - **behaviour change** client (experimental): a client whose certificate cannot serve its
+    `securityPolicy` writes a new private key and a certificate in its certificate store when it
+    connects, before it knows that the server has that policy, and then connects. It stopped
+    with a message and wrote nothing. (#1931)
   - secure-channel: on an open channel, a server takes a later OpenSecureChannel request only when
     it asks to renew the token, with the security mode of the channel, and when it is signed with
     the certificate of the client that opened the channel. It answers `BadSecurityChecksFailed`
