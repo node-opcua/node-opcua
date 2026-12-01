@@ -740,6 +740,16 @@ export class ServerSecureChannelLayer extends EventEmitter {
     }
 
     /**
+     * The key that signs for the application on this channel: the key of the certificate that
+     * {@link getCertificateChain} gives. It is a key on an elliptic curve when the policy of the
+     * channel is for such a key, and the RSA key of {@link getKeyOperations} for another policy.
+     * @internal node-opcua plumbing: may change in a minor release.
+     */
+    public getIdentityKeyOperations(): IKeyOperations | IEcKeyOperations {
+        return this.#_ecKeyOperations() ?? this.getKeyOperations();
+    }
+
+    /**
      *  This intialize the transport layer (TCP) used by this secure channel
      *
      *  the function will also wait for the Hello Message from the client.

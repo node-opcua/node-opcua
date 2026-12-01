@@ -9,6 +9,7 @@ import chalk from "chalk";
 import { assert } from "node-opcua-assert";
 import type { LocaleId } from "node-opcua-basic-types";
 import { DataTypeExtractStrategy } from "node-opcua-client-dynamic-extension-object";
+import { getEcKeyOperationsFromProvider } from "node-opcua-common";
 import {
     type Certificate,
     combine_der,
@@ -29,6 +30,7 @@ import { readNamespaceArray } from "node-opcua-pseudo-session";
 import {
     type ClientSecureChannelLayer,
     computeSignatureAsync,
+    eccSecurityPolicies,
     fromURI,
     getCryptoFactory,
     hasAsymmetricEncryption,
@@ -1333,13 +1335,26 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
      *
      * @private
      */
-    private computeClientSignature(channel: ClientSecureChannelLayer, serverCertificate: Buffer, serverNonce: Nonce | undefined) {
+    private async computeClientSignature(
+        channel: ClientSecureChannelLayer,
+        serverCertificate: Buffer,
+        serverNonce: Nonce | undefined
+    ) {
         // through the opaque key-operations path: works whether the client's
         // application instance key is local or HSM/KMS-held
-        return computeSignatureAsync(
+        // a policy for a key on an elliptic curve signs with the key of the client on a curve
+        const policyIsForCurve = eccSecurityPolicies.includes(channel.securityPolicy);
+        const key = policyIsForCurve ? getEcKeyOperationsFromProvider(this.getProvider()) : this.getKeyOperations();
+        if (policyIsForCurve && !key) {
+            // no key is not "nothing to sign" here: the request would go with no signature
+            throw new Error(
+                `the security policy ${channel.securityPolicy} needs a private key on an elliptic curve to sign the session, and the key of the client is not on a curve`
+            );
+        }
+        return await computeSignatureAsync(
             serverCertificate,
             serverNonce || Buffer.alloc(0),
-            this.getKeyOperations(),
+            key,
             channel.securityPolicy,
             this.signServerCertificateChain ? "chain" : "leaf"
         );

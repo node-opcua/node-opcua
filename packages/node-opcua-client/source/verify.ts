@@ -104,9 +104,19 @@ export function verifyIsOPCUAValidCertificate(
                 `certificateFile         = ${certificateFile}\n`
         );
     }
+    // a key on an elliptic curve signs and does not encrypt: OPC 10000-6, 6.2.2 asks it for
+    // digitalSignature, and its strength is the curve, which the security policy checks
+    const keyIsOnCurve = certificateInfo.tbsCertificate.subjectPublicKeyInfo.keyType === "ec";
     const keyUsage = certificateInfo.tbsCertificate.extensions?.keyUsage;
     if (!keyUsage) {
         warningLog(`[NODE-OPCUA-W15] The certificate keyUsage is missing\ncertificateFile = ${certificateFile}`);
+    } else if (keyIsOnCurve) {
+        if (!keyUsage.digitalSignature) {
+            warningLog(
+                `[NODE-OPCUA-W16] The certificate keyUsage must include digitalSignature.\n` +
+                    `certificateFile = ${certificateFile}`
+            );
+        }
     } else {
         // spec says that certificate shall include digitalSignature, nonRepudiation, keyEncipherment and dataEncipherment.
         // Other key uses are allowed.
@@ -135,7 +145,9 @@ export function verifyIsOPCUAValidCertificate(
     }
 
     const keyLengthInBits = certificateInfo.tbsCertificate.subjectPublicKeyInfo.keyLength * 8;
-    if (keyLengthInBits < 1024) {
+    if (keyIsOnCurve) {
+        // no RSA key length to check
+    } else if (keyLengthInBits < 1024) {
         errorLog(
             `[NODE-OPCUA-W19] The public key length shall be greater than or equal to 1024 bits. key length is ${keyLengthInBits}.\n` +
                 `see https://reference.opcfoundation.org/v104/GDS/docs/7.6.3/\n` +
@@ -182,9 +194,11 @@ export async function performCertificateSanityCheck(
             );
         }
         // verify that the certificate provided has the right key length ( at least 2048)
-        const privateKeyInfo = explorePrivateKey(privateKey);
-        const keyLengthInBits = privateKeyInfo.modulus.length * 8;
-        if (keyLengthInBits <= 1024) {
+        // a key on an elliptic curve has no modulus: the security policy says which curves it takes
+        // (the certificate and the private key match: the certificate says what the key is)
+        const keyIsOnCurve = exploreCertificate(certificate).tbsCertificate.subjectPublicKeyInfo.keyType === "ec";
+        const keyLengthInBits = keyIsOnCurve ? 0 : explorePrivateKey(privateKey).modulus.length * 8;
+        if (keyLengthInBits > 0 && keyLengthInBits <= 1024) {
             warningLog(
                 `[NODE-OPCUA-W04] The public/private key pair uses a key length which is equal or lower than 1024 bits. ( key length was ${keyLengthInBits} )\n` +
                     `OPCUA version 1.04 requires that security key length are greater or equal to 2048 bits.\n` +

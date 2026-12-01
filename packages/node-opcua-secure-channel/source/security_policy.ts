@@ -16,7 +16,7 @@ import {
 } from "node:crypto";
 import { assert } from "node-opcua-assert";
 import type { EncryptBufferFunc, SignBufferAsyncFunc, SignBufferFunc } from "node-opcua-chunkmanager";
-import { verifyEcdsaSignature } from "node-opcua-crypto";
+import { ecKeyOperationsFromPrivateKey, verifyEcdsaSignature } from "node-opcua-crypto";
 import {
     type AsymmetricDecryptParams,
     type AsymmetricSignParams,
@@ -985,6 +985,10 @@ export function computeSignature(
     // ... and signing the resulting sequence of bytes.
     const signature = cryptoFactory.asymmetricSign(dataToSign, receiverPrivateKey);
 
+    if (getAsymmetricKeyType(cryptoFactory) === "ec") {
+        // the algorithm is null for these policies (OPC 10000-4 §7.36)
+        return new SignatureData({ signature });
+    }
     return new SignatureData({
         // A string containing the URI of the algorithm.
         // The URI string values are defined as part of the security profiles specified in Part 7.
@@ -1036,11 +1040,15 @@ export function getDecryptParams(cryptoFactory: CryptoFactory): AsymmetricDecryp
  * `signedCertificate` picks what is signed when `senderCertificate` is a chain:
  * its leaf (the default, what OPC 10000-4 §6.1.8 recommends) or the whole
  * chain as given, the legacy calculation some deployed applications still use.
+ *
+ * With a policy for a key on an elliptic curve the signature is an ECDSA
+ * signature, the key is a key on a curve of the policy, and the algorithm of
+ * the SignatureData is null (OPC 10000-4 §7.36).
  */
 export async function computeSignatureAsync(
     senderCertificate: Buffer | null,
     senderNonce: Nonce | null,
-    receiverKey: PrivateKey | IKeyOperations | null,
+    receiverKey: PrivateKey | IKeyOperations | IEcKeyOperations | null,
     securityPolicy: SecurityPolicy,
     signedCertificate: SignedCertificatePart = "leaf"
 ): Promise<SignatureData | undefined> {
@@ -1057,6 +1065,12 @@ export async function computeSignatureAsync(
     const signedBytes = signedCertificate === "chain" ? senderCertificate : split_der(senderCertificate)[0];
     const dataToSign = Buffer.concat([signedBytes, senderNonce]);
 
+    if (getAsymmetricKeyType(cryptoFactory) === "ec") {
+        return new SignatureData({ signature: await ecdsaSignWithKey(cryptoFactory, dataToSign, receiverKey) });
+    }
+    if (isEcKeyOperations(receiverKey) || (!isKeyOperations(receiverKey) && isPrivateKeyOnCurve(receiverKey))) {
+        throw new Error(`the policy ${securityPolicy} signs with an RSA key, and the key is on an elliptic curve`);
+    }
     const keyOperations = isKeyOperations(receiverKey) ? receiverKey : keyOperationsFromPrivateKey(receiverKey);
     const signature = await keyOperations.sign(dataToSign, getSignParams(cryptoFactory));
 
@@ -1064,6 +1078,48 @@ export async function computeSignatureAsync(
         algorithm: cryptoFactory.asymmetricSignatureAlgorithm,
         signature
     });
+}
+
+function isPrivateKeyOnCurve(privateKey: PrivateKey): boolean {
+    try {
+        ecKeyOperationsFromPrivateKey(privateKey);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** An ECDSA signature of a policy for a key on an elliptic curve, with a key on a curve of that policy. */
+async function ecdsaSignWithKey(
+    cryptoFactory: CryptoFactory,
+    dataToSign: Buffer,
+    key: PrivateKey | IKeyOperations | IEcKeyOperations
+): Promise<Buffer> {
+    const securityPolicy = cryptoFactory.securityPolicy;
+    const ecdsaSignParams = cryptoFactory.ecdsaSignParams;
+    if (!ecdsaSignParams) {
+        throw new Error(`Internal Error: the policy ${securityPolicy} does not declare ecdsaSignParams`);
+    }
+    let keyOperations: IEcKeyOperations | null = null;
+    if (isEcKeyOperations(key)) {
+        keyOperations = key;
+    } else if (!isKeyOperations(key)) {
+        try {
+            keyOperations = ecKeyOperationsFromPrivateKey(key);
+        } catch {
+            // not a key on an elliptic curve
+        }
+    }
+    if (!keyOperations) {
+        throw new Error(`the policy ${securityPolicy} signs with a private key on an elliptic curve`);
+    }
+    const { namedCurve } = await keyOperations.getKeyMetadata();
+    if (!cryptoFactory.certificateCurves?.includes(namedCurve)) {
+        throw new Error(
+            `the private key is on the curve ${namedCurve}, and the policy ${securityPolicy} takes a key on ${cryptoFactory.certificateCurves?.join(", ")}`
+        );
+    }
+    return await keyOperations.sign(dataToSign, ecdsaSignParams);
 }
 
 /**

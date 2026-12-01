@@ -65,10 +65,22 @@
     HKDF; each renewal uses new ephemeral keys. It is optional and off by default: a client uses it
     only when it is asked for that policy, a server only when its private key is on a curve, and a
     warning is made one time for each process when it starts. The client takes the answer of the
-    server only when it is signed with the certificate of the server that it asked for. An
-    `OPCUAServer` makes no endpoint for these policies yet, and the signatures of a session are
-    not there for them: `connect` of an `OPCUAClient` answers
-    `a session cannot be created with the security policy` and sends nothing. (#1924)
+    server only when it is signed with the certificate of the server that it asked for. (#1924)
+  - server, client (experimental): a session on a SecureChannel with a policy of
+    `eccSecurityPolicies`, with the anonymous user token. An `OPCUAServer` and an `OPCUAClient`
+    whose one certificate has a key on a curve of the policy (`certificateFile`,
+    `privateKeyFile`) take `SecurityPolicy.ECC_nistP256` in `securityPolicies` and in
+    `securityPolicy`. The signatures of CreateSession and ActivateSession are ECDSA signatures,
+    with no algorithm name in the `SignatureData`, and the server gives the certificate of the
+    SecureChannel in CreateSession. `computeSignatureAsync` takes the operations of a key on a
+    curve. A user name, a user certificate and an issued token are not there yet for these
+    policies: an endpoint for them offers the anonymous token only. A server does not start when
+    it has no certificate for a policy of its `securityPolicies`: "the security policy ... needs
+    a certificate with an RSA key, and this endpoint has none", or "... with a key on an elliptic
+    curve ...". The start-up checks of the application certificate do not ask a certificate on a
+    curve for the key usages and the key length of an RSA certificate. A server whose one
+    certificate has a key on a curve registers to a discovery server only with a policy of
+    `eccSecurityPolicies` or with no security. (#1928)
   - secure-channel, server (experimental): an application can have a certificate for each family of
     security policies, one with an RSA key and one with a key on an elliptic curve. A parent of a
     `ServerSecureChannelLayer` gives the certificate chain and the key of a policy with the new
@@ -79,9 +91,7 @@
     takes more providers in the new option `additionalCertificateKeyPairProviders`: each endpoint
     description then gives the certificate of its policy, and an endpoint for a policy of
     `eccSecurityPolicies` can be added. It offers the anonymous user token only for now. An
-    `OPCUAServer` has no option for a second certificate yet, and it refuses a policy of
-    `eccSecurityPolicies` in its `securityPolicies` when it is made: "a session cannot be created
-    with the security policy ... yet". (#1924, #1927)
+    `OPCUAServer` has no option for a second certificate yet. (#1924, #1927)
   - secure-channel, client (experimental): a parent of a `ClientSecureChannelLayer` gives the
     certificate chain and the key of the policy of the channel with the new optional method
     `getApplicationIdentity(securityPolicy)`. The channel does not open when the application has

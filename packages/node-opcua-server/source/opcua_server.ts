@@ -203,17 +203,6 @@ import type { CreateMonitoredItemHook, DeleteMonitoredItemHook, Subscription } f
 import { makeUserManager, type UAUserManagerBase, type UserManagerOptions } from "./user_manager.js";
 import { bindRoleSet } from "./user_manager_ua.js";
 
-/**
- * The channel layers open a SecureChannel with the policies of `eccSecurityPolicies`, and the
- * signatures of a session are not there for them: a server says so, and it makes no endpoint.
- */
-function refuseSecurityPolicyWithNoSession(securityPolicies: (SecurityPolicy | string)[] | undefined): void {
-    const refused = (securityPolicies || []).map(coerceSecurityPolicy).find((policy) => eccSecurityPolicies.includes(policy));
-    if (refused) {
-        throw new Error(`a session cannot be created with the security policy ${refused} yet`);
-    }
-}
-
 function isSubscriptionIdInvalid(subscriptionId: number): boolean {
     return subscriptionId < 0 || subscriptionId >= 0xffffffff;
 }
@@ -2089,11 +2078,6 @@ export abstract class OPCUAServerCore<
         if (options.securityPolicies) {
             options.securityPolicies = options.securityPolicies.map(coerceSecurityPolicy);
         }
-        // said at construction, and not when the endpoints are made at initialize()
-        refuseSecurityPolicyWithNoSession(options.securityPolicies);
-        for (const endpointOptions of [...(options.endpoints || []), ...(options.alternateEndpoints || [])]) {
-            refuseSecurityPolicyWithNoSession(endpointOptions.securityPolicies);
-        }
 
         /**
          * @property maxConnectionsPerEndpoint
@@ -2611,7 +2595,12 @@ export abstract class OPCUAServerCore<
         if (isOverridden) {
             return this.computeServerSignature(channel, clientCertificate, clientNonce);
         }
-        return await computeSignatureAsync(clientCertificate, clientNonce, channel.getKeyOperations(), channel.securityPolicy);
+        return await computeSignatureAsync(
+            clientCertificate,
+            clientNonce,
+            channel.getIdentityKeyOperations(),
+            channel.securityPolicy
+        );
     }
 
     /**
@@ -2628,7 +2617,7 @@ export abstract class OPCUAServerCore<
         const clientCertificate = channel.clientCertificate;
         const securityPolicy = channel.securityPolicy;
         const result = verifySignature(
-            this.#signedServerCertificate(),
+            this.#signedServerCertificate(channel),
             session.nonce,
             clientSignature,
             clientCertificate,
@@ -2642,8 +2631,18 @@ export abstract class OPCUAServerCore<
      * as the whole chain the endpoints advertise: verifySignature() tries the
      * leaf first, then this chain (OPC 10000-4 §6.1.8).
      */
-    #signedServerCertificate(): Buffer {
-        return combine_der(this.getCertificateChain());
+    #signedServerCertificate(channel: ServerSecureChannelLayer): Buffer {
+        return combine_der(this.#applicationCertificateChain(channel));
+    }
+
+    /**
+     * The certificate chain of this server for a session on `channel`. With a policy for a key
+     * on an elliptic curve it is the chain of the channel: the certificate of a session is the
+     * one that the SecureChannel was opened with (OPC 10000-4 §5.7.2). With another policy it
+     * is the chain of the server, as before.
+     */
+    #applicationCertificateChain(channel: ServerSecureChannelLayer): Certificate[] {
+        return eccSecurityPolicies.includes(channel.securityPolicy) ? channel.getCertificateChain() : this.getCertificateChain();
     }
 
     protected isValidUserNameIdentityToken(
@@ -2730,7 +2729,7 @@ export abstract class OPCUAServerCore<
         assert(userTokenSignature.signature instanceof Buffer, "expecting userTokenSignature to be a Buffer");
 
         // verify proof of possession by checking certificate signature & server nonce correctness
-        if (!verifySignature(this.#signedServerCertificate(), nonce, userTokenSignature, certificate, securityPolicy)) {
+        if (!verifySignature(this.#signedServerCertificate(channel), nonce, userTokenSignature, certificate, securityPolicy)) {
             callback(null, StatusCodes.BadUserSignatureInvalid);
             return;
         }
@@ -3122,7 +3121,7 @@ export abstract class OPCUAServerCore<
 
         session._attach_channel(channel);
 
-        const certificateChain = this.getCertificateChain();
+        const certificateChain = this.#applicationCertificateChain(channel);
         const serverCertificateChain = this.sendCertificateChainInCreateSession ? certificateChain : certificateChain.slice(0, 1);
 
         const hasEncryption = true;
@@ -5063,7 +5062,6 @@ export abstract class OPCUAServerCore<
         if (!endpointOptions) {
             throw new Error("internal error");
         }
-        refuseSecurityPolicyWithNoSession(endpointOptions.securityPolicies);
         const hostname = getFullyQualifiedDomainName();
         endpointOptions.hostname = endpointOptions.hostname || hostname;
         endpointOptions.port = endpointOptions.port === undefined ? 26543 : endpointOptions.port;
