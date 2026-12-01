@@ -34,6 +34,15 @@ Its API documentation carries the `unstable` tag.
 | --- | --- |
 | A server's own AliasNames store | implement the `IAliasStore` interface |
 | The options of an OpenSecureChannel message, for a transport of your own | call `makeOpenSecureChannelSecurityOptions` |
+| The secret of a user identity token for a SecurityPolicy with a key on an elliptic curve: make it | call `makeEccEncryptedSecret` |
+| The same secret: read it | call `readEccEncryptedSecret` |
+| The test that a SecurityPolicy has such a secret | call `usesEccEncryptedSecret` |
+| The signed ephemeral key that the receiver of such a secret gives: make it | call `makeSignedEphemeralKey` |
+| The same ephemeral key: check its signature | call `verifySignedEphemeralKey` |
+| The `ECDHPolicyUri` of the additional header of a session request: make it | call `makeEcdhPolicyUriHeader` |
+| The same `ECDHPolicyUri`: read it | call `readEcdhPolicyUri` |
+| The `ECDHKey` of the additional header of a session response: make it | call `makeEcdhKeyHeader` |
+| The same `ECDHKey`: read it | call `readEcdhKey` |
 
 ## How to find these from the code
 

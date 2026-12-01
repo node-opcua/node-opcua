@@ -125,7 +125,13 @@ describe("OPCUAServerEndpoint with a certificate for each family of security pol
         should(policyOf(UserTokenType.UserName)).eql(SecurityPolicy.ECC_nistP256);
         should(policyOf(UserTokenType.Certificate)).eql(SecurityPolicy.ECC_nistP256);
         should(policyOf(UserTokenType.Anonymous)).eql(null);
-        should((tokens || []).length).eql(3);
+        // and a second user certificate policy is for a user certificate with an RSA key: it names an
+        // RSA policy that the server has (OPC 10000-4, 7.40.5)
+        const userCertificatePolicies = (tokens || [])
+            .filter((token) => token.tokenType === UserTokenType.Certificate)
+            .map((token) => token.securityPolicyUri);
+        should(userCertificatePolicies).eql([SecurityPolicy.ECC_nistP256, SecurityPolicy.Basic256Sha256]);
+        should((tokens || []).length).eql(4);
         endpoint.dispose();
     });
 

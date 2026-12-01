@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import {
     AttributeIds,
+    DataType,
+    DiskCertificateKeyPairProvider,
     type EndpointDescription,
     MessageSecurityMode,
     nodesets,
@@ -22,6 +24,7 @@ import {
     privateKeyToPEM,
     split_der
 } from "node-opcua-crypto";
+import { getStructureTypeConstructor } from "node-opcua-factory";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import should from "should";
 import "mocha";
@@ -454,18 +457,159 @@ describe("a server with an RSA certificate and a certificate on a curve (experim
         should(error?.message).match(/BadIdentityTokenRejected/);
     });
 
-    it("TWO-13 a user certificate with an RSA key cannot sign for ECC_nistP256: the client says so", async () => {
+    it("TWO-13 a user certificate with an RSA key opens a session on a channel with ECC_nistP256", async () => {
+        // the endpoint has a second user certificate policy, with an RSA policy of the server
         const user = await makeUser(2048, "rsa-user");
         await userCertificateManager.trustCertificate(user.certificateData);
+        const state = await withClient(await curveClientOptions("client-user-rsa"), (client) =>
+            readServerState(client, { type: UserTokenType.Certificate, ...user })
+        );
+        should(state).eql(0);
+    });
+
+    it("TWO-17 a client with the default check of the endpoint connects with ECC_nistP256", async () => {
+        // every other test here sets endpointMustExist to false: this one has the default, and the
+        // URL that the server gives
+        const store = new OPCUACertificateManager({
+            rootFolder: `${tmpFolder}/client-default-endpoint-pki`,
+            automaticallyAcceptUnknownCertificate: true
+        });
+        const client = OPCUAClient.create({
+            clientCertificateManager: store,
+            connectionStrategy: { maxRetry: 0 },
+            securityMode: MessageSecurityMode.SignAndEncrypt,
+            securityPolicy: SecurityPolicy.ECC_nistP256
+        });
+        try {
+            await client.connect(server.getEndpointUrl());
+            should(await readServerState(client, { type: UserTokenType.UserName, userName: "user1", password: "password1" })).eql(
+                0
+            );
+        } finally {
+            await client.disconnect();
+            store.dispose();
+        }
+    });
+
+    it("TWO-18 a client that has its key from certificateKeyPairProvider gets no second certificate", async () => {
+        // Given a client with an RSA certificate in a provider of its own, that asks for ECC_nistP256
+        const cryptoKey = await generatePrivateKey(2048 as never);
+        const { privPem } = await privateKeyToPEM(cryptoKey);
+        const { cert } = await createSelfSignedCertificate({
+            privateKey: cryptoKey,
+            subject: "CN=client-own-provider",
+            applicationUri: "urn:ecc-two-certificates-test:client-own-provider",
+            purpose: CertificatePurpose.ForApplication
+        });
+        fs.writeFileSync(`${tmpFolder}/own_provider_certificate.pem`, cert);
+        fs.writeFileSync(`${tmpFolder}/own_provider_private_key.pem`, privPem);
+        const store = new OPCUACertificateManager({
+            rootFolder: `${tmpFolder}/client-own-provider-pki`,
+            automaticallyAcceptUnknownCertificate: true
+        });
+        const client = OPCUAClient.create({
+            applicationUri: "urn:ecc-two-certificates-test:client-own-provider",
+            clientCertificateManager: store,
+            certificateKeyPairProvider: new DiskCertificateKeyPairProvider(
+                `${tmpFolder}/own_provider_certificate.pem`,
+                `${tmpFolder}/own_provider_private_key.pem`
+            ),
+            connectionStrategy: { maxRetry: 0 },
+            endpointMustExist: false,
+            securityMode: MessageSecurityMode.SignAndEncrypt,
+            securityPolicy: SecurityPolicy.ECC_nistP256
+        });
         let error: Error | undefined;
         try {
-            await withClient(await curveClientOptions("client-user-rsa"), (client) =>
-                readServerState(client, { type: UserTokenType.Certificate, ...user })
-            );
+            await client.connect(endpointUrl);
         } catch (err) {
             error = err as Error;
+        } finally {
+            await client.disconnect();
         }
-        should(error?.message).match(/signs with a private key on an elliptic curve/);
+        // Then it stops with the message of before, and its store gets no slot
+        should(error?.message).match(/needs a private key on an elliptic curve/);
+        should(store.getSlot("EccNistP256")).eql(undefined);
+        store.dispose();
+    });
+
+    it("TWO-19 a client whose last ActivateSession answer was lost gets a new session at the next reconnection", async () => {
+        const curveOptions = await curveClientOptions("client-lost-answer");
+        const client = OPCUAClient.create({
+            clientCertificateManager,
+            endpointMustExist: false,
+            ...curveOptions,
+            connectionStrategy: { maxRetry: 20, initialDelay: 100, maxDelay: 500 }
+        });
+        await client.connect(endpointUrl);
+        try {
+            const user1 = { type: UserTokenType.UserName as const, userName: "user1", password: "password1" };
+            const session = await client.createSession(user1);
+            const internal = session as unknown as { _serverEphemeralKey: unknown };
+            // Given a session whose client has the ephemeral key of before the last ActivateSession:
+            // the server gave a new one, as when the answer is lost
+            const keyOfBefore = internal._serverEphemeralKey;
+            should((await session.changeUser(user1)).isGood()).eql(true);
+            should(internal._serverEphemeralKey).not.eql(keyOfBefore);
+            internal._serverEphemeralKey = keyOfBefore;
+            const sessionIdOfBefore = session.sessionId.toString();
+
+            // When the connection breaks
+            const restored = new Promise<void>((resolve) => session.once("session_restored", () => resolve()));
+            const socket = (
+                client as unknown as { _secureChannel: { getTransport(): { _socket: import("node:net").Socket } } }
+            )._secureChannel.getTransport()._socket;
+            socket.end();
+            socket.destroy();
+            socket.emit("error", new Error("ECONNRESET"));
+            await restored;
+
+            // Then the session cannot be activated again with the key of before, and the client
+            // makes a new session with the same user
+            should(session.sessionId.toString()).not.eql(sessionIdOfBefore);
+            const dataValue = await session.read({ nodeId: "i=2259", attributeId: AttributeIds.Value });
+            should(dataValue.statusCode.isGood()).eql(true);
+            await session.close();
+        } finally {
+            await client.disconnect();
+        }
+    });
+
+    it("TWO-20 an ECDHPolicyUri that names an RSA policy does not stop an ActivateSession on an RSA channel", async () => {
+        const client = OPCUAClient.create({
+            clientCertificateManager,
+            connectionStrategy: { maxRetry: 0 },
+            endpointMustExist: false,
+            securityMode: MessageSecurityMode.SignAndEncrypt,
+            securityPolicy: SecurityPolicy.Basic256Sha256
+        });
+        // Given a client that names the policy of its channel in the additional header of each
+        // ActivateSession, as a client of another stack can do
+        const internal = client as unknown as {
+            performMessageTransaction: (request: { requestHeader: { additionalHeader: unknown } }, callback: unknown) => void;
+        };
+        const performMessageTransaction = internal.performMessageTransaction.bind(client);
+        internal.performMessageTransaction = (request, callback) => {
+            if (request.constructor.name === "ActivateSessionRequest") {
+                request.requestHeader.additionalHeader = new (getStructureTypeConstructor("AdditionalParametersType"))({
+                    parameters: [
+                        {
+                            key: { name: "ECDHPolicyUri" },
+                            value: { dataType: DataType.String, value: SecurityPolicy.Basic256Sha256 }
+                        }
+                    ]
+                });
+            }
+            performMessageTransaction(request, callback);
+        };
+        await client.connect(endpointUrl);
+        try {
+            should(await readServerState(client, { type: UserTokenType.UserName, userName: "user1", password: "password1" })).eql(
+                0
+            );
+        } finally {
+            await client.disconnect();
+        }
     });
 
     describe("a client with a certificate for each family of key", () => {

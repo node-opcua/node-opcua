@@ -3499,7 +3499,7 @@ export abstract class OPCUAServerCore<
         // reject the request instead of letting createAnonymousIdentityToken throw
         // (which would end as a ServiceFault BadInternalError with no audit event).
         // OPC 10000-6, 6.8.2: an ECDHPolicyUri that this server cannot give a key for stops the request
-        const requestedEcdhPolicy = readEcdhPolicyUri(request.requestHeader.additionalHeader);
+        const requestedEcdhPolicy = this.#requestedKeyAgreementPolicy(request.requestHeader.additionalHeader);
         if (requestedEcdhPolicy !== null && !this.#canGiveUserTokenKey(channel, requestedEcdhPolicy)) {
             rejectConnection(this, StatusCodes.BadSecurityPolicyRejected);
             return;
@@ -3612,6 +3612,16 @@ export abstract class OPCUAServerCore<
         );
     }
 
+    /**
+     * The `ECDHPolicyUri` of the additional header of a request, when it names a policy with a
+     * key agreement. null for no value, and for a value that names another policy: the server
+     * has no ephemeral key to give for it, and a request with such a value goes on as before.
+     */
+    #requestedKeyAgreementPolicy(additionalHeader: unknown): string | null {
+        const requested = readEcdhPolicyUri(additionalHeader);
+        return requested !== null && usesEccEncryptedSecret(requested as SecurityPolicy) ? requested : null;
+    }
+
     /** true when this server gives an ephemeral key for `securityPolicy` on `channel`: the policy of the channel, with a key agreement */
     #canGiveUserTokenKey(channel: ServerSecureChannelLayer, securityPolicy: string): boolean {
         return securityPolicy === channel.securityPolicy && usesEccEncryptedSecret(channel.securityPolicy);
@@ -3620,17 +3630,25 @@ export abstract class OPCUAServerCore<
     /**
      * The additional header of a CreateSession response: a new ephemeral key for the secret of
      * the user identity token, signed with the certificate of the channel (OPC 10000-6, 6.8.2).
-     * The client asks with `ECDHPolicyUri`; a client that asks nothing on a channel with a
-     * policy for a key on an elliptic curve gets the key of that policy. null when there is
-     * nothing to give.
+     * The client asks with `ECDHPolicyUri`. A client that asks nothing gets the key of the
+     * policy of its channel when its endpoint has a user name token that needs it. null when
+     * there is nothing to give: no key is made, and nothing is signed, for a session that
+     * cannot use it.
      */
     async #userTokenKeyOfCreateSession(
         channel: ServerSecureChannelLayer,
         session: ServerSession,
         request: CreateSessionRequest
     ): Promise<ReturnType<typeof makeEcdhKeyHeader> | null> {
-        const requested = readEcdhPolicyUri(request.requestHeader.additionalHeader);
-        const securityPolicy = requested ?? (usesEccEncryptedSecret(channel.securityPolicy) ? channel.securityPolicy : null);
+        const requested = this.#requestedKeyAgreementPolicy(request.requestHeader.additionalHeader);
+        const endpointTakesSecret =
+            usesEccEncryptedSecret(channel.securityPolicy) &&
+            (session.endpoint?.userIdentityTokens || []).some(
+                (token) =>
+                    token.tokenType === UserTokenType.UserName &&
+                    usesEccEncryptedSecret(adjustSecurityPolicy(channel, token.securityPolicyUri))
+            );
+        const securityPolicy = requested ?? (endpointTakesSecret ? channel.securityPolicy : null);
         if (securityPolicy === null) {
             return null;
         }
