@@ -90,8 +90,31 @@
     with no such method has one certificate with an RSA key, as before. An `OPCUAServerEndPoint`
     takes more providers in the new option `additionalCertificateKeyPairProviders`: each endpoint
     description then gives the certificate of its policy, and an endpoint for a policy of
-    `eccSecurityPolicies` can be added. It offers the anonymous user token only for now. An
-    `OPCUAServer` has no option for a second certificate yet. (#1924, #1927)
+    `eccSecurityPolicies` can be added. It offers the anonymous user token only for now.
+    (#1924, #1927)
+  - server, certificate-manager (experimental): an `OPCUAServer` has a certificate for each family
+    of its `securityPolicies`, in one certificate store with one trust list. When a policy needs a
+    key that the certificate of the server does not have, the server adds a slot to its
+    `serverCertificateManager` (`ensureSlot` of node-opcua-pki 7.3.0): a private key in
+    `own/ecc-nistP256/` for `SecurityPolicy.ECC_nistP256`, and a self-signed certificate with the
+    ApplicationUri, the host names and the validity of the first one. It logs `NODE-OPCUA-W41`
+    when it makes that certificate, and it uses the same files when it starts again. A server
+    whose own certificate is on a curve gets an RSA certificate in the same way. So a server with
+    `securityPolicies: [Basic256Sha256, ECC_nistP256]` starts with no other option, and it no
+    longer stops with "the security policy ... needs a certificate ...". That message stays for a
+    server that has its key from `certificateKeyPairProvider`. `OPCUACertificateManager` takes the option `slots` of node-opcua-pki,
+    for a slot with its own key source.
+  - server (experimental): rules of an `OPCUAServerEndPoint` with more than one certificate. It
+    takes one certificate at most for each family of key (RSA, elliptic curve), and it refuses a
+    second one when an endpoint description is added: the security policy alone says which
+    certificate a SecureChannel uses, and the thumbprint of the request chooses nothing. The
+    endpoint with no security has the certificate with the RSA key. On an endpoint with a
+    security policy, the user token policies for a user name and for a user certificate name
+    that security policy (OPC 10000-4, 7.40.5); with one certificate they name none, as before.
+    A policy of `eccSecurityPolicies` has the anonymous user token only for now. So when the
+    anonymous token is not allowed (`allowAnonymous: false`), no endpoint is offered for that
+    policy: the server starts with its other endpoints and logs `NODE-OPCUA-W42`.
+  - dependencies: node-opcua-pki 7.3.0. See its release notes.
   - secure-channel, client (experimental): a parent of a `ClientSecureChannelLayer` gives the
     certificate chain and the key of the policy of the channel with the new optional method
     `getApplicationIdentity(securityPolicy)`. The channel does not open when the application has

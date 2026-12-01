@@ -188,7 +188,7 @@ describe("a session on a SecureChannel with ECC_nistP256 (experimental)", functi
         should(error?.message).match(/needs a private key on an elliptic curve/);
     });
 
-    it("ECS-5 a server whose certificate has an RSA key does not start with ECC_nistP256", async () => {
+    it("ECS-5 a server whose certificate has an RSA key gets a certificate on the curve for ECC_nistP256", async () => {
         // the default certificate of a server has an RSA key
         const rsaCertificateManager = new OPCUACertificateManager({
             rootFolder: `${tmpFolder}/rsa-server-pki`,
@@ -200,37 +200,38 @@ describe("a session on a SecureChannel with ECC_nistP256 (experimental)", functi
             serverCertificateManager: rsaCertificateManager,
             securityPolicies: [SecurityPolicy.ECC_nistP256]
         });
-        let error: Error | undefined;
         try {
             await rsaServer.initialize();
-        } catch (err) {
-            error = err as Error;
+            // Then its certificate store has one more slot, with a self-signed certificate
+            should(await rsaCertificateManager.getSlot("EccNistP256")?.getStatus()).eql("selfSigned");
         } finally {
             await rsaServer.shutdown();
             rsaCertificateManager.dispose();
         }
-        should(error?.message).match(/ECC_nistP256 needs a certificate with a key on an elliptic curve/);
     });
 
-    it("ECS-6 a server whose certificate has a key on a curve does not start with an RSA policy", async () => {
+    it("ECS-6 a server whose certificate has a key on a curve gets an RSA certificate for an RSA policy", async () => {
+        const curveCertificateManager = new OPCUACertificateManager({
+            rootFolder: `${tmpFolder}/curve-server-pki`,
+            automaticallyAcceptUnknownCertificate: true
+        });
         const curveServer = new OPCUAServer({
             port: portOfCurveServer,
             nodeset_filename: [nodesets.standard],
             serverInfo: { applicationUri: serverIdentity.applicationUri },
             certificateFile: serverIdentity.certificateFile,
             privateKeyFile: serverIdentity.privateKeyFile,
-            serverCertificateManager,
+            serverCertificateManager: curveCertificateManager,
             securityPolicies: [SecurityPolicy.Basic256Sha256]
         });
-        let error: Error | undefined;
         try {
             await curveServer.initialize();
-        } catch (err) {
-            error = err as Error;
+            // Then the RSA key that the store always had has a self-signed certificate
+            should(await curveCertificateManager.getSlot("RsaSha256")?.getStatus()).eql("selfSigned");
         } finally {
             await curveServer.shutdown();
+            curveCertificateManager.dispose();
         }
-        should(error?.message).match(/Basic256Sha256 needs a certificate with an RSA key/);
     });
 
     it("ECS-2 the endpoints of the server give its certificate on the curve and the anonymous token only", async () => {

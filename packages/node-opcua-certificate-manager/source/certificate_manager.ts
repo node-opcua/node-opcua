@@ -15,6 +15,7 @@ import { ObjectRegistry } from "node-opcua-object-registry";
 import {
     CertificateManager,
     type CertificateManagerOptions,
+    type CertificateSlotOptions,
     type IKeyOperations,
     type PrivateKeyAlgorithm,
     type PrivateKeyPassphrase,
@@ -246,6 +247,20 @@ export interface OPCUACertificateManagerOptions {
      * @defaultValue undefined
      */
     keyOperations?: IKeyOperations;
+
+    /**
+     * More private keys of this store, one for each certificate type (a "slot"),
+     * next to the key that the store always had: for example
+     * `[{ certificateType: "EccNistP256" }]`. The trust list is for all of them.
+     * See `slots` in node-opcua-pki. A server adds the slot that its security
+     * policies need by itself: this option is for a slot with its own key source
+     * (`privateKeyPassphrase`, `privateKeyProvider`, `keyOperations`).
+     *
+     * Experimental, as a key on an elliptic curve is: see EXPERIMENTAL.md.
+     *
+     * @defaultValue undefined (one key)
+     */
+    slots?: CertificateSlotOptions[];
 }
 
 export class OPCUACertificateManager extends CertificateManager implements ICertificateManager, ICertificateStore {
@@ -297,7 +312,8 @@ export class OPCUACertificateManager extends CertificateManager implements ICert
             disableFileWatchers: options.disableFileWatchers,
             privateKeyPassphrase: options.privateKeyPassphrase,
             privateKeyProvider: options.privateKeyProvider,
-            keyOperations: options.keyOperations
+            keyOperations: options.keyOperations,
+            ...(options.slots ? { slots: options.slots } : {})
         };
         super(_options);
         if (options.keyAlgorithm?.type === "ec") {

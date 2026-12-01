@@ -1128,8 +1128,8 @@ importers:
         specifier: 2.186.7
         version: link:../node-opcua-object-registry
       node-opcua-pki:
-        specifier: 7.2.1
-        version: 7.2.1
+        specifier: 7.3.0
+        version: 7.3.0
       node-opcua-status-code:
         specifier: 2.189.0
         version: link:../node-opcua-status-code
@@ -1235,8 +1235,8 @@ importers:
         specifier: 2.186.7
         version: link:../node-opcua-object-registry
       node-opcua-pki:
-        specifier: 7.2.1
-        version: 7.2.1
+        specifier: 7.3.0
+        version: 7.3.0
       node-opcua-pseudo-session:
         specifier: 2.189.0
         version: link:../node-opcua-pseudo-session
@@ -1816,8 +1816,8 @@ importers:
         specifier: 2.189.0
         version: link:../node-opcua-nodeset-machinery-result
       node-opcua-pki:
-        specifier: 7.2.1
-        version: 7.2.1
+        specifier: 7.3.0
+        version: 7.3.0
       node-opcua-server:
         specifier: 2.189.0
         version: link:../node-opcua-server
@@ -3695,8 +3695,8 @@ importers:
         specifier: 2.189.0
         version: link:../node-opcua-packet-analyzer
       node-opcua-pki:
-        specifier: 7.2.1
-        version: 7.2.1
+        specifier: 7.3.0
+        version: 7.3.0
       node-opcua-server-configuration:
         specifier: 2.189.0
         version: link:../node-opcua-server-configuration
@@ -3934,8 +3934,8 @@ importers:
         specifier: 2.186.7
         version: link:../node-opcua-object-registry
       node-opcua-pki:
-        specifier: 7.2.1
-        version: 7.2.1
+        specifier: 7.3.0
+        version: 7.3.0
       node-opcua-secure-channel:
         specifier: 2.189.0
         version: link:../node-opcua-secure-channel
@@ -4076,8 +4076,8 @@ importers:
         specifier: 2.189.0
         version: link:../node-opcua-nodeid
       node-opcua-pki:
-        specifier: 7.2.1
-        version: 7.2.1
+        specifier: 7.3.0
+        version: 7.3.0
       node-opcua-pseudo-session:
         specifier: 2.189.0
         version: link:../node-opcua-pseudo-session
@@ -4171,8 +4171,8 @@ importers:
         version: 4.4.0
     devDependencies:
       node-opcua-pki:
-        specifier: 7.2.1
-        version: 7.2.1
+        specifier: 7.3.0
+        version: 7.3.0
 
   packages/node-opcua-service-browse:
     dependencies:
@@ -6442,6 +6442,10 @@ packages:
     resolution: {integrity: sha512-Lw+NKH6gkMugLMVgJXYNMN/hXaqDS8rBd/m2w9au5ZmvrYmcHb1ntecA3t0FS6Y9aTLfocKGt5xfEb4p8TsNiQ==}
     hasBin: true
 
+  node-opcua-pki@7.3.0:
+    resolution: {integrity: sha512-R6CdFyvEj3nEiMaMJteaxi2UAeSVxIkM4cl/HFaKyqviRRA7vfktor5tb+bl0SJ58L2yqzdk+j24inwp1pssIg==}
+    hasBin: true
+
   node-xml@1.0.2:
     resolution: {integrity: sha512-gVuB6EgkzcLmz0P4xxU+Zas2L3Hs0uLwWWub2XKWiIllvyr82qKLzLApr/H/a+I/QLUvVoa52NDN127c/yfyZw==}
     engines: {node: '>=0.1.93'}
@@ -8291,6 +8295,21 @@ snapshots:
       sshpk: 1.18.0
 
   node-opcua-pki@7.2.1:
+    dependencies:
+      '@ster5/global-mutex': 3.3.0
+      byline: 5.0.0
+      chalk: 6.0.1
+      chokidar: 4.0.3
+      command-line-args: 6.0.2
+      command-line-usage: 7.0.4
+      node-opcua-crypto: 6.6.0
+      yauzl: 3.4.0
+    transitivePeerDependencies:
+      - '@75lb/nature'
+      - node-opcua-crypto-web
+      - proper-lockfile
+
+  node-opcua-pki@7.3.0:
     dependencies:
       '@ster5/global-mutex': 3.3.0
       byline: 5.0.0

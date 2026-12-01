@@ -1,0 +1,360 @@
+import fs from "node:fs";
+import {
+    AttributeIds,
+    type EndpointDescription,
+    MessageSecurityMode,
+    nodesets,
+    OPCUACertificateManager,
+    OPCUAClient,
+    type OPCUAClientOptions,
+    OPCUAServer,
+    SecurityPolicy,
+    type UserIdentityInfo,
+    UserTokenType
+} from "node-opcua";
+import {
+    CertificatePurpose,
+    createSelfSignedCertificate,
+    exploreCertificate,
+    generatePrivateKey,
+    privateKeyToPEM,
+    split_der
+} from "node-opcua-crypto";
+import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
+import should from "should";
+import "mocha";
+import { scratch } from "../../test_helpers/paths.js";
+
+const port = 2614;
+const portOfSecondServer = 2615;
+const portOfServerWithNoAnonymous = 2616;
+const portOfCurveServer = 2617;
+const portOfCurveOnlyServer = 2618;
+
+const userManager = {
+    isValidUser(userName: string, password: string) {
+        return userName === "user1" && password === "password1";
+    }
+};
+
+/** the family of the key of the first certificate of an endpoint description: "rsa" or "ec" */
+function keyTypeOf(endpoint: EndpointDescription): string {
+    const leaf = split_der(endpoint.serverCertificate as Buffer)[0];
+    return exploreCertificate(leaf).tbsCertificate.subjectPublicKeyInfo.keyType ?? "";
+}
+
+/** a self-signed application certificate with a key on the curve P-256, in two files of `folder` */
+async function makeCurveIdentity(folder: string, name: string) {
+    const applicationUri = `urn:ecc-two-certificates-test:${name}`;
+    const cryptoKey = await generatePrivateKey({ type: "ec", namedCurve: "prime256v1" } as never);
+    const { privPem } = await privateKeyToPEM(cryptoKey);
+    const { cert } = await createSelfSignedCertificate({
+        privateKey: cryptoKey,
+        subject: `CN=ecc-two-certificates-test-${name}`,
+        applicationUri,
+        purpose: CertificatePurpose.ForApplication
+    });
+    const certificateFile = `${folder}/${name}_certificate.pem`;
+    const privateKeyFile = `${folder}/${name}_private_key.pem`;
+    fs.writeFileSync(certificateFile, cert);
+    fs.writeFileSync(privateKeyFile, privPem);
+    return { applicationUri, certificateFile, privateKeyFile };
+}
+
+describe("a server with an RSA certificate and a certificate on a curve (experimental)", function (this: Mocha.Suite) {
+    this.timeout(120 * 1000);
+
+    const tmpFolder = scratch("tmp_ecc_two_certificates");
+    const endpointUrl = `opc.tcp://localhost:${port}`;
+    let server: OPCUAServer;
+    let serverCertificateManager: OPCUACertificateManager;
+    let clientCertificateManager: OPCUACertificateManager;
+
+    before(async () => {
+        fs.rmSync(tmpFolder, { recursive: true, force: true });
+        fs.mkdirSync(tmpFolder, { recursive: true });
+        serverCertificateManager = new OPCUACertificateManager({
+            rootFolder: `${tmpFolder}/server-pki`,
+            automaticallyAcceptUnknownCertificate: true
+        });
+        clientCertificateManager = new OPCUACertificateManager({
+            rootFolder: `${tmpFolder}/client-pki`,
+            automaticallyAcceptUnknownCertificate: true
+        });
+        // Given a server with its default certificate (an RSA key), that is asked for an RSA policy
+        // and for ECC_nistP256: the options name no second certificate
+        server = new OPCUAServer({
+            port,
+            nodeset_filename: [nodesets.standard],
+            serverCertificateManager,
+            userManager,
+            securityPolicies: [SecurityPolicy.Basic256Sha256, SecurityPolicy.ECC_nistP256]
+        });
+        await server.initialize();
+        await server.start();
+    });
+    after(async () => {
+        await server.shutdown();
+        serverCertificateManager.dispose();
+        clientCertificateManager.dispose();
+    });
+
+    async function withClient<T>(options: OPCUAClientOptions, action: (client: OPCUAClient) => Promise<T>): Promise<T> {
+        const client = OPCUAClient.create({
+            clientCertificateManager,
+            connectionStrategy: { maxRetry: 0 },
+            endpointMustExist: false,
+            ...options
+        });
+        await client.connect(endpointUrl);
+        try {
+            return await action(client);
+        } finally {
+            await client.disconnect();
+        }
+    }
+    async function readServerState(client: OPCUAClient, userIdentity: UserIdentityInfo): Promise<number> {
+        const session = await client.createSession(userIdentity);
+        try {
+            const dataValue = await session.read({ nodeId: "i=2259", attributeId: AttributeIds.Value });
+            should(dataValue.statusCode.isGood()).eql(true);
+            return dataValue.value.value as number;
+        } finally {
+            await session.close();
+        }
+    }
+    async function curveClientOptions(name: string): Promise<OPCUAClientOptions> {
+        const identity = await makeCurveIdentity(tmpFolder, name);
+        return {
+            applicationUri: identity.applicationUri,
+            certificateFile: identity.certificateFile,
+            privateKeyFile: identity.privateKeyFile,
+            securityMode: MessageSecurityMode.SignAndEncrypt,
+            securityPolicy: SecurityPolicy.ECC_nistP256
+        };
+    }
+
+    it("TWO-1 the server makes a slot, a key and a certificate for ECC_nistP256 in its certificate store", async () => {
+        // Then the store has a slot for the certificate type, with a self-signed certificate
+        const slot = serverCertificateManager.getSlot("EccNistP256");
+        should(slot?.isDefault).eql(false);
+        should(await slot?.getStatus()).eql("selfSigned");
+        should(fs.existsSync(`${tmpFolder}/server-pki/own/ecc-nistP256/private/private_key.pem`)).eql(true);
+        // and the RSA key of the store did not move
+        should(fs.existsSync(`${tmpFolder}/server-pki/own/private/private_key.pem`)).eql(true);
+
+        // and each endpoint description has the certificate of its policy
+        const endpoints = await withClient({}, (client) => client.getEndpoints());
+        const keyTypesOf = (policy: SecurityPolicy) => [
+            ...new Set(endpoints.filter((endpoint) => endpoint.securityPolicyUri === policy).map(keyTypeOf))
+        ];
+        should(keyTypesOf(SecurityPolicy.ECC_nistP256)).eql(["ec"]);
+        should(keyTypesOf(SecurityPolicy.Basic256Sha256)).eql(["rsa"]);
+        should(keyTypesOf(SecurityPolicy.None)).eql(["rsa"]);
+    });
+
+    it("TWO-2 a client with an RSA key and a client with a key on the curve have a session at the same time", async () => {
+        const curveOptions = await curveClientOptions("client-same-time");
+        const states = await withClient(
+            { securityMode: MessageSecurityMode.SignAndEncrypt, securityPolicy: SecurityPolicy.Basic256Sha256 },
+            (rsaClient) =>
+                withClient(curveOptions, async (curveClient) => {
+                    const rsaSession = await rsaClient.createSession({ type: UserTokenType.Anonymous });
+                    const curveSession = await curveClient.createSession({ type: UserTokenType.Anonymous });
+                    try {
+                        const read = { nodeId: "i=2259", attributeId: AttributeIds.Value };
+                        return [(await rsaSession.read(read)).value.value, (await curveSession.read(read)).value.value];
+                    } finally {
+                        await rsaSession.close();
+                        await curveSession.close();
+                    }
+                })
+        );
+        should(states).eql([0, 0]);
+    });
+
+    it("TWO-3 a user name and a password work on a channel with an RSA policy", async () => {
+        // the user token policy of this endpoint names Basic256Sha256: the password goes with RSA
+        const state = await withClient(
+            { securityMode: MessageSecurityMode.SignAndEncrypt, securityPolicy: SecurityPolicy.Basic256Sha256 },
+            (client) => readServerState(client, { type: UserTokenType.UserName, userName: "user1", password: "password1" })
+        );
+        should(state).eql(0);
+    });
+
+    it("TWO-4 a user name and a password work on a channel with no security: the password goes with the RSA certificate", async () => {
+        const state = await withClient({}, (client) =>
+            readServerState(client, { type: UserTokenType.UserName, userName: "user1", password: "password1" })
+        );
+        should(state).eql(0);
+    });
+
+    it("TWO-5 a wrong password is refused on a channel with no security", async () => {
+        let error: Error | undefined;
+        try {
+            await withClient({}, (client) =>
+                readServerState(client, { type: UserTokenType.UserName, userName: "user1", password: "wrong" })
+            );
+        } catch (err) {
+            error = err as Error;
+        }
+        should(error?.message).match(/BadUserAccessDenied|BadIdentityTokenRejected/);
+    });
+
+    it("TWO-6 the endpoint for ECC_nistP256 offers the anonymous user token only, for now", async () => {
+        const curveOptions = await curveClientOptions("client-username");
+        let error: Error | undefined;
+        try {
+            await withClient(curveOptions, (client) =>
+                readServerState(client, { type: UserTokenType.UserName, userName: "user1", password: "password1" })
+            );
+        } catch (err) {
+            error = err as Error;
+        }
+        should(error?.message).match(/only accepts: Anonymous/);
+    });
+
+    it("TWO-7 a second server on the same certificate store uses the same two certificates", async () => {
+        const certificatesOfFirst = (await withClient({}, (client) => client.getEndpoints())).map((e) => e.serverCertificate);
+        // a server disposes its certificate store when it stops: the second one has its own object
+        // for the same folder, as a server that starts again has
+        const sameStore = new OPCUACertificateManager({
+            rootFolder: `${tmpFolder}/server-pki`,
+            automaticallyAcceptUnknownCertificate: true
+        });
+        const second = new OPCUAServer({
+            port: portOfSecondServer,
+            nodeset_filename: [nodesets.standard],
+            serverCertificateManager: sameStore,
+            securityPolicies: [SecurityPolicy.Basic256Sha256, SecurityPolicy.ECC_nistP256]
+        });
+        try {
+            await second.initialize();
+            const certificatesOfSecond = second.endpoints.flatMap((endpoint) =>
+                endpoint.endpointDescriptions().map((description) => description.serverCertificate)
+            );
+            should(certificatesOfSecond.length).be.greaterThan(0);
+            for (const certificate of certificatesOfSecond) {
+                should(certificatesOfFirst.some((other) => !!other && !!certificate && other.equals(certificate))).eql(true);
+            }
+        } finally {
+            await second.shutdown();
+            sameStore.dispose();
+        }
+    });
+
+    it("TWO-8 a server that does not allow the anonymous token starts, and offers no endpoint for ECC_nistP256", async () => {
+        const strictCertificateManager = new OPCUACertificateManager({
+            rootFolder: `${tmpFolder}/strict-server-pki`,
+            automaticallyAcceptUnknownCertificate: true
+        });
+        const strict = new OPCUAServer({
+            port: portOfServerWithNoAnonymous,
+            nodeset_filename: [nodesets.standard],
+            serverCertificateManager: strictCertificateManager,
+            userManager,
+            allowAnonymous: false,
+            securityPolicies: [SecurityPolicy.Basic256Sha256, SecurityPolicy.ECC_nistP256]
+        });
+        try {
+            await strict.initialize();
+            const policies = new Set(
+                strict.endpoints.flatMap((endpoint) => endpoint.endpointDescriptions()).map((d) => d.securityPolicyUri)
+            );
+            // Then the RSA endpoints are there, with the user name token, and no ECC endpoint is
+            should(policies.has(SecurityPolicy.Basic256Sha256)).eql(true);
+            should(policies.has(SecurityPolicy.ECC_nistP256)).eql(false);
+        } finally {
+            await strict.shutdown();
+            strictCertificateManager.dispose();
+        }
+    });
+
+    it("TWO-9 a server whose own certificate is on a curve gets its RSA certificate from the store", async () => {
+        // Given a server with a certificate on a curve in two files, that is also asked for an RSA policy
+        const curveCertificateManager = new OPCUACertificateManager({
+            rootFolder: `${tmpFolder}/curve-server-pki`,
+            automaticallyAcceptUnknownCertificate: true
+        });
+        const identity = await makeCurveIdentity(tmpFolder, "curve-server");
+        const curveServer = new OPCUAServer({
+            port: portOfCurveServer,
+            nodeset_filename: [nodesets.standard],
+            serverInfo: { applicationUri: identity.applicationUri },
+            certificateFile: identity.certificateFile,
+            privateKeyFile: identity.privateKeyFile,
+            serverCertificateManager: curveCertificateManager,
+            userManager,
+            securityPolicies: [SecurityPolicy.Basic256Sha256, SecurityPolicy.ECC_nistP256]
+        });
+        try {
+            await curveServer.initialize();
+            const descriptions = curveServer.endpoints.flatMap((endpoint) => endpoint.endpointDescriptions());
+            const keyTypesOf = (policy: SecurityPolicy) => [
+                ...new Set(descriptions.filter((d) => d.securityPolicyUri === policy).map(keyTypeOf))
+            ];
+            // Then each policy has the certificate of its family, and no security has the RSA one
+            should(keyTypesOf(SecurityPolicy.ECC_nistP256)).eql(["ec"]);
+            should(keyTypesOf(SecurityPolicy.Basic256Sha256)).eql(["rsa"]);
+            should(keyTypesOf(SecurityPolicy.None)).eql(["rsa"]);
+
+            // and a password on a channel with no security is read with the key of that RSA certificate
+            await curveServer.start();
+            const client = OPCUAClient.create({
+                clientCertificateManager,
+                connectionStrategy: { maxRetry: 0 },
+                endpointMustExist: false
+            });
+            await client.connect(`opc.tcp://localhost:${portOfCurveServer}`);
+            try {
+                const state = await readServerState(client, {
+                    type: UserTokenType.UserName,
+                    userName: "user1",
+                    password: "password1"
+                });
+                should(state).eql(0);
+            } finally {
+                await client.disconnect();
+            }
+        } finally {
+            await curveServer.shutdown();
+            curveCertificateManager.dispose();
+        }
+    });
+
+    it("TWO-10 a server with one certificate, on a curve, has a session on a channel with no security", async () => {
+        // Given a server that is asked for ECC_nistP256 only: it gets no RSA certificate
+        const curveOnlyCertificateManager = new OPCUACertificateManager({
+            rootFolder: `${tmpFolder}/curve-only-server-pki`,
+            automaticallyAcceptUnknownCertificate: true
+        });
+        const identity = await makeCurveIdentity(tmpFolder, "curve-only-server");
+        const curveOnlyServer = new OPCUAServer({
+            port: portOfCurveOnlyServer,
+            nodeset_filename: [nodesets.standard],
+            serverInfo: { applicationUri: identity.applicationUri },
+            certificateFile: identity.certificateFile,
+            privateKeyFile: identity.privateKeyFile,
+            serverCertificateManager: curveOnlyCertificateManager,
+            securityPolicies: [SecurityPolicy.ECC_nistP256]
+        });
+        try {
+            await curveOnlyServer.initialize();
+            await curveOnlyServer.start();
+            const client = OPCUAClient.create({
+                clientCertificateManager,
+                connectionStrategy: { maxRetry: 0 },
+                endpointMustExist: false
+            });
+            await client.connect(`opc.tcp://localhost:${portOfCurveOnlyServer}`);
+            try {
+                should(await readServerState(client, { type: UserTokenType.Anonymous })).eql(0);
+            } finally {
+                await client.disconnect();
+            }
+        } finally {
+            await curveOnlyServer.shutdown();
+            curveOnlyCertificateManager.dispose();
+        }
+    });
+});

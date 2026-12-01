@@ -3,6 +3,7 @@
  */
 
 import { callbackify, types } from "node:util";
+import { withLock } from "@ster5/global-mutex";
 import chalk from "chalk";
 import {
     type EventTypeLike,
@@ -42,13 +43,24 @@ import { assert } from "node-opcua-assert";
 import type { ByteString, UAString } from "node-opcua-basic-types";
 import { BinaryStream } from "node-opcua-binary-stream";
 import { getDefaultCertificateManager, type OPCUACertificateManager } from "node-opcua-certificate-manager";
+import { performCertificateSanityCheck } from "node-opcua-client";
 import {
     DiskCertificateKeyPairProvider,
+    getEcKeyOperationsFromProvider,
+    type ICertificateChainProvider,
+    type OPCUASecureObject,
     OpaqueCertificateKeyPairProvider,
     ResolvedCertificateKeyPairProvider,
     ServerState
 } from "node-opcua-common";
-import { type Certificate, combine_der, exploreCertificate, makeSHA1Thumbprint, type Nonce } from "node-opcua-crypto/web";
+import {
+    type Certificate,
+    combine_der,
+    exploreCertificate,
+    type IKeyOperations,
+    makeSHA1Thumbprint,
+    type Nonce
+} from "node-opcua-crypto/web";
 import {
     AttributeIds,
     DiagnosticInfo,
@@ -71,6 +83,7 @@ import {
     computeSignatureAsync,
     forgetEncodedNodesToWrite,
     fromURI,
+    getAsymmetricKeyType,
     getCryptoFactory,
     MAX_NONCE_LENGTH,
     type Message,
@@ -2594,6 +2607,11 @@ export abstract class OPCUAServerCore<
         if (isOverridden) {
             return this.computeServerSignature(channel, clientCertificate, clientNonce);
         }
+        if (channel.securityPolicy === SecurityPolicy.None) {
+            // no signature with no security: the key is not asked for. A channel with no security
+            // has no key of its own, and the key of its endpoint can be on an elliptic curve.
+            return undefined;
+        }
         return await computeSignatureAsync(
             clientCertificate,
             clientNonce,
@@ -5033,6 +5051,7 @@ export abstract class OPCUAServerCore<
             certificateManager: this.serverCertificateManager,
 
             certificateKeyPairProvider: endpointProvider,
+            additionalCertificateKeyPairProviders: this.#additionalCertificateProviders,
 
             defaultSecureTokenLifetime: serverOptions.defaultSecureTokenLifetime || 600000,
             timeout: serverOptions.timeout || 3 * 60 * 1000,
@@ -5120,6 +5139,104 @@ export abstract class OPCUAServerCore<
     public async initializeCM(): Promise<void> {
         await super.initializeCM();
         await this.userCertificateManager.initialize();
+        await this.#prepareCertificateForEachKeyFamily();
+    }
+
+    /**
+     * The certificates of this server for the families of key that its first certificate does
+     * not serve: one provider for each. The endpoints take them.
+     */
+    #additionalCertificateProviders: ICertificateChainProvider[] = [];
+
+    /** the families of key ("rsa", "ec") of the security policies that the options ask for */
+    #keyFamiliesOfConfiguredPolicies(): Set<"rsa" | "ec"> {
+        const options = this.options;
+        const lists: (SecurityPolicy[] | undefined)[] = [...(options.endpoints || []), ...(options.alternateEndpoints || [])].map(
+            (endpointOptions) => endpointOptions.securityPolicies
+        );
+        if (!options.endpoints) {
+            lists.push(options.securityPolicies);
+        }
+        const families = new Set<"rsa" | "ec">();
+        for (const list of lists) {
+            if (!list) {
+                // the default list has policies for an RSA key only
+                families.add("rsa");
+                continue;
+            }
+            for (const policy of list.map(coerceSecurityPolicy)) {
+                const cryptoFactory = policy === SecurityPolicy.None ? null : getCryptoFactory(policy);
+                if (cryptoFactory) {
+                    families.add(getAsymmetricKeyType(cryptoFactory) === "ec" ? "ec" : "rsa");
+                }
+            }
+        }
+        return families;
+    }
+
+    /**
+     * A security policy needs a certificate with a key of its family. When the certificate of
+     * this server has a key of the other family, the certificate store gets one more slot
+     * (`OPCUACertificateManager.ensureSlot`): a private key, and a self-signed certificate
+     * when the slot has no certificate. The trust list is the same for both certificates.
+     *
+     * Nothing is made for a server that has its key from `certificateKeyPairProvider`, or that
+     * has a certificate store with no slots: the endpoint then says which certificate is missing.
+     */
+    async #prepareCertificateForEachKeyFamily(): Promise<void> {
+        this.#additionalCertificateProviders = [];
+        const cm = this.serverCertificateManager as unknown as Partial<OPCUACertificateManager>;
+        if (
+            this.options.certificateKeyPairProvider ||
+            this.certificateFile === "<in-memory>" ||
+            this.certificateFile === "<unknown>" ||
+            typeof cm.ensureSlot !== "function" ||
+            typeof cm.getSlot !== "function"
+        ) {
+            return;
+        }
+        let firstFamily: "rsa" | "ec" = "rsa";
+        try {
+            firstFamily = getEcKeyOperationsFromProvider(this.getProvider()) ? "ec" : "rsa";
+        } catch (_err) {
+            // a key that cannot be read now is taken as before, as an RSA key
+        }
+        for (const family of this.#keyFamiliesOfConfiguredPolicies()) {
+            if (family === firstFamily) {
+                continue;
+            }
+            const slot =
+                family === "ec"
+                    ? await cm.ensureSlot("EccNistP256")
+                    : (cm.getSlot("RsaSha256") ?? cm.getSlot("RsaMin") ?? (await cm.ensureSlot("RsaSha256")));
+            if ((await slot.getStatus()) === "empty") {
+                await withLock({ fileToLock: `${slot.certificateFile}.mutex` }, async () => {
+                    if ((await slot.getStatus()) !== "empty") {
+                        return;
+                    }
+                    await slot.createSelfSignedCertificate(this.makeDefaultCertificateParams());
+                    warningLog(
+                        `[NODE-OPCUA-W41] a self-signed ${slot.certificateType} certificate was made for this server: ${slot.certificateFile}`
+                    );
+                });
+            }
+            // The endpoint has the operations of the key and not the key: this is also right for a
+            // slot whose key is not in this process (`keyOperations` of the slot).
+            const keyOperations = slot.getKeyOperations() as unknown as IKeyOperations;
+            const provider = new OpaqueCertificateKeyPairProvider({
+                certificateFile: slot.certificateFile,
+                keyOperations,
+                keyMetadata: await keyOperations.getKeyMetadata()
+            });
+            // the same checks as for the first certificate: the key, the dates, the ApplicationUri
+            await performCertificateSanityCheck(
+                provider as unknown as OPCUASecureObject,
+                "server",
+                this.serverCertificateManager,
+                this.serverInfo.applicationUri || ""
+            );
+            this.#additionalCertificateProviders.push(provider);
+        }
     }
 
     /** the engine the services run on, created once the endpoints can be described */
