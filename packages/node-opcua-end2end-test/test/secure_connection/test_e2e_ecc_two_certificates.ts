@@ -9,11 +9,13 @@ import {
     type OPCUAClientOptions,
     OPCUAServer,
     SecurityPolicy,
+    StatusCodes,
     type UserIdentityInfo,
     UserTokenType
 } from "node-opcua";
 import {
     CertificatePurpose,
+    convertPEMtoDER,
     createSelfSignedCertificate,
     exploreCertificate,
     generatePrivateKey,
@@ -69,6 +71,19 @@ describe("a server with an RSA certificate and a certificate on a curve (experim
     let server: OPCUAServer;
     let serverCertificateManager: OPCUACertificateManager;
     let clientCertificateManager: OPCUACertificateManager;
+    let userCertificateManager: OPCUACertificateManager;
+
+    /** a self-signed certificate of a user, and its private key in PEM */
+    async function makeUser(algorithm: number | { type: "ec"; namedCurve: "prime256v1" }, name: string) {
+        const cryptoKey = await generatePrivateKey(algorithm as never);
+        const { privPem } = await privateKeyToPEM(cryptoKey);
+        const { cert } = await createSelfSignedCertificate({
+            privateKey: cryptoKey,
+            subject: `CN=${name}`,
+            purpose: CertificatePurpose.ForUserAuthentication
+        });
+        return { certificateData: convertPEMtoDER(cert), privateKey: privPem };
+    }
 
     before(async () => {
         fs.rmSync(tmpFolder, { recursive: true, force: true });
@@ -81,12 +96,14 @@ describe("a server with an RSA certificate and a certificate on a curve (experim
             rootFolder: `${tmpFolder}/client-pki`,
             automaticallyAcceptUnknownCertificate: true
         });
+        userCertificateManager = new OPCUACertificateManager({ rootFolder: `${tmpFolder}/user-pki` });
         // Given a server with its default certificate (an RSA key), that is asked for an RSA policy
         // and for ECC_nistP256: the options name no second certificate
         server = new OPCUAServer({
             port,
             nodeset_filename: [nodesets.standard],
             serverCertificateManager,
+            userCertificateManager,
             userManager,
             securityPolicies: [SecurityPolicy.Basic256Sha256, SecurityPolicy.ECC_nistP256]
         });
@@ -97,6 +114,7 @@ describe("a server with an RSA certificate and a certificate on a curve (experim
         await server.shutdown();
         serverCertificateManager.dispose();
         clientCertificateManager.dispose();
+        userCertificateManager.dispose();
     });
 
     async function withClient<T>(options: OPCUAClientOptions, action: (client: OPCUAClient) => Promise<T>): Promise<T> {
@@ -201,17 +219,53 @@ describe("a server with an RSA certificate and a certificate on a curve (experim
         should(error?.message).match(/BadUserAccessDenied|BadIdentityTokenRejected/);
     });
 
-    it("TWO-6 the endpoint for ECC_nistP256 offers the anonymous user token only, for now", async () => {
-        const curveOptions = await curveClientOptions("client-username");
-        let error: Error | undefined;
-        try {
-            await withClient(curveOptions, (client) =>
+    for (const securityMode of [MessageSecurityMode.Sign, MessageSecurityMode.SignAndEncrypt]) {
+        it(`TWO-6 a user name and a password work on a channel with ECC_nistP256: ${MessageSecurityMode[securityMode]}`, async () => {
+            const curveOptions = { ...(await curveClientOptions(`client-username-${securityMode}`)), securityMode };
+            const state = await withClient(curveOptions, (client) =>
                 readServerState(client, { type: UserTokenType.UserName, userName: "user1", password: "password1" })
             );
-        } catch (err) {
-            error = err as Error;
-        }
-        should(error?.message).match(/only accepts: Anonymous/);
+            should(state).eql(0);
+        });
+    }
+
+    it("TWO-6b a wrong password is refused on a channel with ECC_nistP256, and the next good one is taken", async () => {
+        const curveOptions = await curveClientOptions("client-wrong-password");
+        await withClient(curveOptions, async (client) => {
+            let error: Error | undefined;
+            try {
+                await readServerState(client, { type: UserTokenType.UserName, userName: "user1", password: "wrong" });
+            } catch (err) {
+                error = err as Error;
+            }
+            should(error?.message).match(/BadUserAccessDenied/);
+            should(await readServerState(client, { type: UserTokenType.UserName, userName: "user1", password: "password1" })).eql(
+                0
+            );
+        });
+    });
+
+    it("TWO-6c the user of a session changes three times: each ActivateSession has a new ephemeral key", async () => {
+        const curveOptions = await curveClientOptions("client-change-user");
+        await withClient(curveOptions, async (client) => {
+            const session = await client.createSession({ type: UserTokenType.UserName, userName: "user1", password: "password1" });
+            try {
+                const read = async () => (await session.read({ nodeId: "i=2259", attributeId: AttributeIds.Value })).value.value;
+                const user1 = { type: UserTokenType.UserName as const, userName: "user1", password: "password1" };
+                // When the same user name is given again, then anonymous, then the user name again
+                should((await session.changeUser(user1)).isGood()).eql(true);
+                should((await session.changeUser({ type: UserTokenType.Anonymous })).isGood()).eql(true);
+                should((await session.changeUser(user1)).isGood()).eql(true);
+                should(await read()).eql(0);
+                // and a wrong password after that is refused: the session keeps its user
+                should(await session.changeUser({ ...user1, password: "wrong" })).eql(StatusCodes.BadUserAccessDenied);
+                should(await read()).eql(0);
+                // and the good password is taken again, with the ephemeral key that was not accepted
+                should((await session.changeUser(user1)).isGood()).eql(true);
+            } finally {
+                await session.close();
+            }
+        });
     });
 
     it("TWO-7 a second server on the same certificate store uses the same two certificates", async () => {
@@ -243,7 +297,7 @@ describe("a server with an RSA certificate and a certificate on a curve (experim
         }
     });
 
-    it("TWO-8 a server that does not allow the anonymous token starts, and offers no endpoint for ECC_nistP256", async () => {
+    it("TWO-8 a server that does not allow the anonymous token has sessions with a user name on ECC_nistP256", async () => {
         const strictCertificateManager = new OPCUACertificateManager({
             rootFolder: `${tmpFolder}/strict-server-pki`,
             automaticallyAcceptUnknownCertificate: true
@@ -258,12 +312,30 @@ describe("a server with an RSA certificate and a certificate on a curve (experim
         });
         try {
             await strict.initialize();
-            const policies = new Set(
-                strict.endpoints.flatMap((endpoint) => endpoint.endpointDescriptions()).map((d) => d.securityPolicyUri)
-            );
-            // Then the RSA endpoints are there, with the user name token, and no ECC endpoint is
-            should(policies.has(SecurityPolicy.Basic256Sha256)).eql(true);
-            should(policies.has(SecurityPolicy.ECC_nistP256)).eql(false);
+            await strict.start();
+            const client = OPCUAClient.create({
+                clientCertificateManager,
+                connectionStrategy: { maxRetry: 0 },
+                endpointMustExist: false,
+                ...(await curveClientOptions("client-strict"))
+            });
+            await client.connect(`opc.tcp://localhost:${portOfServerWithNoAnonymous}`);
+            try {
+                // Then a user name works
+                should(
+                    await readServerState(client, { type: UserTokenType.UserName, userName: "user1", password: "password1" })
+                ).eql(0);
+                // and the anonymous token is not offered
+                let error: Error | undefined;
+                try {
+                    await readServerState(client, { type: UserTokenType.Anonymous });
+                } catch (err) {
+                    error = err as Error;
+                }
+                should(error?.message).match(/only accepts/);
+            } finally {
+                await client.disconnect();
+            }
         } finally {
             await strict.shutdown();
             strictCertificateManager.dispose();
@@ -356,5 +428,43 @@ describe("a server with an RSA certificate and a certificate on a curve (experim
             await curveOnlyServer.shutdown();
             curveOnlyCertificateManager.dispose();
         }
+    });
+
+    it("TWO-11 a user certificate with a key on the curve opens a session on a channel with ECC_nistP256", async () => {
+        // Given a user certificate on the curve P-256 that the server trusts
+        const user = await makeUser({ type: "ec", namedCurve: "prime256v1" }, "ecc-user");
+        await userCertificateManager.trustCertificate(user.certificateData);
+
+        const state = await withClient(await curveClientOptions("client-user-certificate"), (client) =>
+            readServerState(client, { type: UserTokenType.Certificate, ...user })
+        );
+        should(state).eql(0);
+    });
+
+    it("TWO-12 a user certificate that the server does not trust is refused on a channel with ECC_nistP256", async () => {
+        const user = await makeUser({ type: "ec", namedCurve: "prime256v1" }, "ecc-user-unknown");
+        let error: Error | undefined;
+        try {
+            await withClient(await curveClientOptions("client-user-unknown"), (client) =>
+                readServerState(client, { type: UserTokenType.Certificate, ...user })
+            );
+        } catch (err) {
+            error = err as Error;
+        }
+        should(error?.message).match(/BadIdentityTokenRejected/);
+    });
+
+    it("TWO-13 a user certificate with an RSA key cannot sign for ECC_nistP256: the client says so", async () => {
+        const user = await makeUser(2048, "rsa-user");
+        await userCertificateManager.trustCertificate(user.certificateData);
+        let error: Error | undefined;
+        try {
+            await withClient(await curveClientOptions("client-user-rsa"), (client) =>
+                readServerState(client, { type: UserTokenType.Certificate, ...user })
+            );
+        } catch (err) {
+            error = err as Error;
+        }
+        should(error?.message).match(/signs with a private key on an elliptic curve/);
     });
 });

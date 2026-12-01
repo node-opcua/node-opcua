@@ -28,6 +28,7 @@ import {
     type SessionSecurityDiagnosticsDataType,
     SubscriptionDiagnosticsDataType
 } from "node-opcua-common";
+import type { EphemeralEcKey } from "node-opcua-crypto";
 import type { Certificate } from "node-opcua-crypto/web";
 import { NodeClass, QualifiedName } from "node-opcua-data-model";
 import { checkDebugFlag, make_debugLog, make_errorLog } from "node-opcua-debug";
@@ -178,6 +179,14 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
     public subscriptionDiagnosticsArray?: UADynamicVariableArray<SubscriptionDiagnosticsDataType>;
     public channel?: ServerSecureChannelLayer;
     public nonce?: Buffer;
+    /**
+     * The ephemeral key that the server gave to the client of this session, for the secret of
+     * its next user identity token with a SecurityPolicy for a key on an elliptic curve
+     * (OPC 10000-6, 6.8.2). `used` is true when a secret was read with it: a successful
+     * ActivateSession then replaces it.
+     * @internal
+     */
+    public userTokenEphemeralKey?: { securityPolicy: string; ephemeralKey: EphemeralEcKey; used: boolean } | null;
     public userIdentityToken?: UserIdentityToken;
     /**
      * The localeIds of the Session's last successful ActivateSession, most preferred first;

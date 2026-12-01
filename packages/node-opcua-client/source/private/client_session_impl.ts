@@ -235,6 +235,12 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
     public userIdentityInfo?: UserIdentityInfo;
     public name = "";
     public serverNonce?: Nonce;
+    /**
+     * The ephemeral key that the server gave for the secret of the next user identity token of
+     * this session, with a SecurityPolicy for a key on an elliptic curve (OPC 10000-6, 6.8.2).
+     * @internal
+     */
+    public _serverEphemeralKey?: { securityPolicy: string; publicKey: Buffer } | null;
     public serverSignature?: SignatureData; // todo : remove ?
     public serverEndpoints: EndpointDescription[] = [];
     public lastActivateSessionStatusCode: StatusCode = StatusCodes.Good;

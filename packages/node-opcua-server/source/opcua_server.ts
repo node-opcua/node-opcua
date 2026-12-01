@@ -88,12 +88,17 @@ import {
     MAX_NONCE_LENGTH,
     type Message,
     MessageSecurityMode,
+    makeEcdhKeyHeader,
+    makeSignedEphemeralKey,
     nonceAlreadyBeenUsed,
     type Request,
     type Response,
+    readEccEncryptedSecret,
+    readEcdhPolicyUri,
     SecurityPolicy,
     type ServerSecureChannelLayer,
     type SignatureData,
+    usesEccEncryptedSecret,
     verifySignature
 } from "node-opcua-secure-channel";
 import { BrowseNextRequest, BrowseNextResponse, BrowseRequest, BrowseResponse } from "node-opcua-service-browse";
@@ -2686,8 +2691,11 @@ export abstract class OPCUAServerCore<
             return;
         }
 
+        // a policy for a key on an elliptic curve has no asymmetric encryption: the password is an
+        // EccEncryptedSecret, and the token names no encryption algorithm
+        const secretIsFromKeyAgreement = usesEccEncryptedSecret(securityPolicy);
         /* c8 ignore next */
-        if (userIdentityToken.encryptionAlgorithm !== cryptoFactory.asymmetricEncryptionAlgorithm) {
+        if (!secretIsFromKeyAgreement && userIdentityToken.encryptionAlgorithm !== cryptoFactory.asymmetricEncryptionAlgorithm) {
             errorLog("invalid encryptionAlgorithm");
             errorLog("userTokenPolicy", userTokenPolicy.toString());
             errorLog("userTokenPolicy", userIdentityToken.toString());
@@ -2900,6 +2908,36 @@ export abstract class OPCUAServerCore<
         /* c8 ignore next */
         if (!cryptoFactory) {
             callback(new Error(" Unsupported security Policy"));
+            return;
+        }
+
+        if (usesEccEncryptedSecret(securityPolicy)) {
+            // the password is an EccEncryptedSecret for the ephemeral key that this server gave
+            const key = session.userTokenEphemeralKey;
+            const clientCertificate = channel.clientCertificate;
+            if (!key || key.securityPolicy !== securityPolicy || !clientCertificate) {
+                callback(null, false, StatusCodes.BadIdentityTokenInvalid);
+                return;
+            }
+            let result: ReturnType<typeof readEccEncryptedSecret>;
+            try {
+                result = readEccEncryptedSecret(initialPassword, {
+                    securityPolicy,
+                    receiverEphemeralKey: key.ephemeralKey,
+                    senderCertificate: clientCertificate,
+                    expectedNonce: serverNonce
+                });
+            } catch (_err) {
+                result = { statusCode: StatusCodes.BadIdentityTokenInvalid };
+            }
+            if (!result.secret) {
+                // c8 ignore next
+                doDebug && debugLog("the secret of the user name token is refused:", result.reason);
+                callback(null, false, result.statusCode);
+                return;
+            }
+            key.used = true;
+            validateUser(result.secret.toString("utf-8"));
             return;
         }
 
@@ -3152,6 +3190,7 @@ export abstract class OPCUAServerCore<
         // asynchronous (the server's key may be HSM/KMS-held), so it is
         // computed before the response object is assembled
         const serverSignature = await this.computeServerSignatureAsync(channel, request.clientCertificate, request.clientNonce);
+        const userTokenKeyHeader = await this.#userTokenKeyOfCreateSession(channel, session, request);
 
         const response = new CreateSessionResponse({
             // A identifier which uniquely identifies the session.
@@ -3204,6 +3243,9 @@ export abstract class OPCUAServerCore<
             // The value zero indicates that this parameter is not used.
             maxRequestMessageSize: 0x4000000
         });
+        if (userTokenKeyHeader) {
+            response.responseHeader.additionalHeader = userTokenKeyHeader;
+        }
 
         this.emit("create_session", session);
 
@@ -3456,6 +3498,13 @@ export abstract class OPCUAServerCore<
         // When the endpoint does not advertise Anonymous, the token is not valid for it:
         // reject the request instead of letting createAnonymousIdentityToken throw
         // (which would end as a ServiceFault BadInternalError with no audit event).
+        // OPC 10000-6, 6.8.2: an ECDHPolicyUri that this server cannot give a key for stops the request
+        const requestedEcdhPolicy = readEcdhPolicyUri(request.requestHeader.additionalHeader);
+        if (requestedEcdhPolicy !== null && !this.#canGiveUserTokenKey(channel, requestedEcdhPolicy)) {
+            rejectConnection(this, StatusCodes.BadSecurityPolicyRejected);
+            return;
+        }
+
         if (!request.userIdentityToken) {
             if (!findUserTokenPolicy(endpoint, UserTokenType.Anonymous)) {
                 rejectConnection(this, StatusCodes.BadIdentityTokenInvalid);
@@ -3547,15 +3596,85 @@ export abstract class OPCUAServerCore<
 
                                 session.resendMonitoredItemInitialValues();
                             };
-                            const recorded = this.recordActivation(session);
-                            if (recorded) {
-                                recorded.then(answer, answer);
+                            const pending = [
+                                this.recordActivation(session),
+                                this.#renewUserTokenKey(channel, session, requestedEcdhPolicy, response)
+                            ].filter((promise): promise is Promise<void> => !!promise);
+                            if (pending.length > 0) {
+                                Promise.allSettled(pending).then(answer);
                             } else {
                                 answer();
                             }
                         }
                     }
                 );
+            }
+        );
+    }
+
+    /** true when this server gives an ephemeral key for `securityPolicy` on `channel`: the policy of the channel, with a key agreement */
+    #canGiveUserTokenKey(channel: ServerSecureChannelLayer, securityPolicy: string): boolean {
+        return securityPolicy === channel.securityPolicy && usesEccEncryptedSecret(channel.securityPolicy);
+    }
+
+    /**
+     * The additional header of a CreateSession response: a new ephemeral key for the secret of
+     * the user identity token, signed with the certificate of the channel (OPC 10000-6, 6.8.2).
+     * The client asks with `ECDHPolicyUri`; a client that asks nothing on a channel with a
+     * policy for a key on an elliptic curve gets the key of that policy. null when there is
+     * nothing to give.
+     */
+    async #userTokenKeyOfCreateSession(
+        channel: ServerSecureChannelLayer,
+        session: ServerSession,
+        request: CreateSessionRequest
+    ): Promise<ReturnType<typeof makeEcdhKeyHeader> | null> {
+        const requested = readEcdhPolicyUri(request.requestHeader.additionalHeader);
+        const securityPolicy = requested ?? (usesEccEncryptedSecret(channel.securityPolicy) ? channel.securityPolicy : null);
+        if (securityPolicy === null) {
+            return null;
+        }
+        if (!this.#canGiveUserTokenKey(channel, securityPolicy)) {
+            return makeEcdhKeyHeader(StatusCodes.BadSecurityPolicyRejected);
+        }
+        try {
+            const key = await makeSignedEphemeralKey(channel.securityPolicy, channel.getIdentityKeyOperations());
+            session.userTokenEphemeralKey = { securityPolicy, ephemeralKey: key.ephemeralKey, used: false };
+            return makeEcdhKeyHeader(key);
+        } catch (err) {
+            warningLog("the ephemeral key for the user identity token could not be made:", (err as Error).message);
+            return makeEcdhKeyHeader(StatusCodes.BadInternalError);
+        }
+    }
+
+    /**
+     * After a successful ActivateSession: the server gives a new ephemeral key when the client
+     * asked for one, or when the earlier key was used in this request. A key that was used is
+     * not taken again (OPC 10000-6, 6.8.2). Nothing to do, and nothing to wait for, in the
+     * other cases.
+     */
+    #renewUserTokenKey(
+        channel: ServerSecureChannelLayer,
+        session: ServerSession,
+        requestedPolicy: string | null,
+        response: ActivateSessionResponse
+    ): Promise<void> | undefined {
+        const current = session.userTokenEphemeralKey;
+        if (current?.used) {
+            session.userTokenEphemeralKey = null;
+        }
+        const securityPolicy = requestedPolicy ?? (current?.used ? current.securityPolicy : null);
+        if (securityPolicy === null || !this.#canGiveUserTokenKey(channel, securityPolicy)) {
+            return undefined;
+        }
+        return makeSignedEphemeralKey(channel.securityPolicy, channel.getIdentityKeyOperations()).then(
+            (key) => {
+                session.userTokenEphemeralKey = { securityPolicy, ephemeralKey: key.ephemeralKey, used: false };
+                response.responseHeader.additionalHeader = makeEcdhKeyHeader(key);
+            },
+            (err: Error) => {
+                // the session is active with no key: the client asks for one with its next ActivateSession
+                warningLog("the ephemeral key for the user identity token could not be made:", err.message);
             }
         );
     }
