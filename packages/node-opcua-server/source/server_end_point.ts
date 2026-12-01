@@ -778,6 +778,16 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
                 `the security policy ${securityPolicy} needs a certificate with a key on an elliptic curve, and this endpoint has none`
             );
         }
+        // tolerant: a provider that cannot give its key now is taken as before, with an RSA key
+        if (
+            cryptoFactory &&
+            getAsymmetricKeyType(cryptoFactory) === "rsa" &&
+            !this.#providerForPolicy(securityPolicy, null, true)
+        ) {
+            throw new Error(
+                `the security policy ${securityPolicy} needs a certificate with an RSA key, and this endpoint has none`
+            );
+        }
         //
 
         // resource Path is a string added at the end of the url such as "/UA/Server"

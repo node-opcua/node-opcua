@@ -30,7 +30,6 @@ import {
     type ConnectionStrategyOptions,
     coerceConnectionStrategy,
     coerceSecurityPolicy,
-    eccSecurityPolicies,
     type PerformTransactionCallback,
     type Request as Request1,
     type Response as Response1,
@@ -1068,13 +1067,6 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
             return;
         }
         assert(typeof endpointUrl === "string" && endpointUrl.length > 0);
-
-        // The channel layers open a SecureChannel with these policies, and the signatures of a
-        // session are not there for them: the client says so now, and it sends nothing.
-        if (this.securityMode !== MessageSecurityMode.None && eccSecurityPolicies.includes(this.securityPolicy)) {
-            callback(new Error(`a session cannot be created with the security policy ${this.securityPolicy} yet`));
-            return;
-        }
 
         // c8 ignore next
         if (this._internalState !== "disconnected") {
