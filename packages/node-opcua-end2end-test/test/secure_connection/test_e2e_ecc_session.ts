@@ -169,24 +169,31 @@ describe("a session on a SecureChannel with ECC_nistP256 (experimental)", functi
         }
     });
 
-    it("ECS-4 a client whose certificate has an RSA key cannot open a channel with ECC_nistP256", async () => {
+    it("ECS-4 a client whose certificate has an RSA key gets a certificate on the curve for ECC_nistP256", async () => {
         // the default certificate of a client has an RSA key
+        const rsaClientStore = new OPCUACertificateManager({
+            rootFolder: `${tmpFolder}/rsa-client-pki`,
+            automaticallyAcceptUnknownCertificate: true
+        });
         const client = OPCUAClient.create({
-            clientCertificateManager,
+            clientCertificateManager: rsaClientStore,
             connectionStrategy: { maxRetry: 0 },
             endpointMustExist: false,
             securityMode: MessageSecurityMode.SignAndEncrypt,
             securityPolicy: SecurityPolicy.ECC_nistP256
         });
-        let error: Error | undefined;
         try {
             await client.connect(`opc.tcp://localhost:${port}`);
-        } catch (err) {
-            error = err as Error;
+            const session = await client.createSession({ type: UserTokenType.Anonymous });
+            const dataValue = await session.read({ nodeId: "i=2259", attributeId: AttributeIds.Value });
+            await session.close();
+            should(dataValue.statusCode.isGood()).eql(true);
+            // Then its certificate store has one more slot, with a self-signed certificate
+            should(await rsaClientStore.getSlot("EccNistP256")?.getStatus()).eql("selfSigned");
         } finally {
             await client.disconnect();
+            rsaClientStore.dispose();
         }
-        should(error?.message).match(/needs a private key on an elliptic curve/);
     });
 
     it("ECS-5 a server whose certificate has an RSA key gets a certificate on the curve for ECC_nistP256", async () => {

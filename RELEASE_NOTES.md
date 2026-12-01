@@ -132,8 +132,19 @@
     certificate chain and the key of the policy of the channel with the new optional method
     `getApplicationIdentity(securityPolicy)`. The channel does not open when the application has
     no certificate for its policy: "the client has no certificate for the security policy ...". A
-    parent with no such method has one certificate, as before. An `OPCUAClient` has no option for
-    a second certificate yet. (#1927)
+    parent with no such method has one certificate, as before. (#1927)
+  - client (experimental): an `OPCUAClient` has a certificate for the family of its
+    `securityPolicy`. When the policy needs a key that the certificate of the client does not
+    have, the client adds a slot to its `clientCertificateManager` (`ensureSlot` of
+    node-opcua-pki 7.3.0) and makes a self-signed certificate there, with its ApplicationUri. It
+    logs `NODE-OPCUA-W42` when it makes that certificate, and it uses the same files at the next
+    connection. So a client with its default certificate connects with
+    `securityPolicy: SecurityPolicy.ECC_nistP256` and no other option, and a client whose own
+    certificate is on a curve connects with an RSA policy. CreateSession, the signature of
+    ActivateSession and the secret of a user name token use the certificate and the key of the
+    SecureChannel. A client with one certificate for its policy does not change. A client that
+    has its key from `certificateKeyPairProvider` gets no second certificate: it still stops
+    with "... needs a private key on an elliptic curve ...".
   - secure-channel: on an open channel, a server takes a later OpenSecureChannel request only when
     it asks to renew the token, with the security mode of the channel, and when it is signed with
     the certificate of the client that opened the channel. It answers `BadSecurityChecksFailed`

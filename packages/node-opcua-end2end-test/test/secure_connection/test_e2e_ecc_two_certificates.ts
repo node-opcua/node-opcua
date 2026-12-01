@@ -467,4 +467,71 @@ describe("a server with an RSA certificate and a certificate on a curve (experim
         }
         should(error?.message).match(/signs with a private key on an elliptic curve/);
     });
+
+    describe("a client with a certificate for each family of key", () => {
+        let twoCertificatesStore: OPCUACertificateManager;
+        before(() => {
+            twoCertificatesStore = new OPCUACertificateManager({
+                rootFolder: `${tmpFolder}/client-two-certificates-pki`,
+                automaticallyAcceptUnknownCertificate: true
+            });
+        });
+        after(() => {
+            twoCertificatesStore.dispose();
+        });
+
+        it("TWO-14 a client with its default certificate (an RSA key) has a session with ECC_nistP256", async () => {
+            // Given a client that names no certificate: its default one has an RSA key
+            const states = await withClient(
+                {
+                    clientCertificateManager: twoCertificatesStore,
+                    securityMode: MessageSecurityMode.SignAndEncrypt,
+                    securityPolicy: SecurityPolicy.ECC_nistP256
+                },
+                async (client) => [
+                    await readServerState(client, { type: UserTokenType.Anonymous }),
+                    await readServerState(client, { type: UserTokenType.UserName, userName: "user1", password: "password1" })
+                ]
+            );
+            should(states).eql([0, 0]);
+            // Then its certificate store has a slot with a self-signed certificate on the curve
+            should(await twoCertificatesStore.getSlot("EccNistP256")?.getStatus()).eql("selfSigned");
+            should(fs.existsSync(`${tmpFolder}/client-two-certificates-pki/own/ecc-nistP256/private/private_key.pem`)).eql(true);
+        });
+
+        it("TWO-15 the same client store serves an RSA policy and no security with its RSA certificate", async () => {
+            for (const options of [
+                { securityMode: MessageSecurityMode.SignAndEncrypt, securityPolicy: SecurityPolicy.Basic256Sha256 },
+                {}
+            ]) {
+                const state = await withClient({ clientCertificateManager: twoCertificatesStore, ...options }, (client) =>
+                    readServerState(client, { type: UserTokenType.UserName, userName: "user1", password: "password1" })
+                );
+                should(state).eql(0);
+            }
+        });
+
+        it("TWO-16 a client whose own certificate is on a curve has a session with an RSA policy", async () => {
+            const curveStore = new OPCUACertificateManager({
+                rootFolder: `${tmpFolder}/client-curve-first-pki`,
+                automaticallyAcceptUnknownCertificate: true
+            });
+            try {
+                const curveOptions = await curveClientOptions("client-curve-first");
+                const state = await withClient(
+                    {
+                        ...curveOptions,
+                        clientCertificateManager: curveStore,
+                        securityMode: MessageSecurityMode.SignAndEncrypt,
+                        securityPolicy: SecurityPolicy.Basic256Sha256
+                    },
+                    (client) => readServerState(client, { type: UserTokenType.UserName, userName: "user1", password: "password1" })
+                );
+                should(state).eql(0);
+                should(await curveStore.getSlot("RsaSha256")?.getStatus()).eql("selfSigned");
+            } finally {
+                curveStore.dispose();
+            }
+        });
+    });
 });

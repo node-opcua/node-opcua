@@ -17,6 +17,7 @@ import {
     extractPublicKeyFromCertificateSync,
     type IEcKeyOperations,
     type IKeyOperations,
+    isEcKeyOperations,
     makePrivateKeyFromPem,
     type Nonce,
     type PrivateKey,
@@ -977,7 +978,8 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
         const sessionName = session.name;
 
         const request = new CreateSessionRequest({
-            clientCertificate: this.getCertificate(),
+            // the certificate of the SecureChannel: a client can have one for each family of key
+            clientCertificate: this._secureChannel?.getCertificate() ?? this.getCertificate(),
             clientDescription: applicationDescription,
             clientNonce: this.clientNonce,
             endpointUrl: this.endpointUrl,
@@ -1151,7 +1153,8 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
             serverCertificate,
             serverNonce: serverNonce as Buffer, // please check this !
             serverEphemeralKey: session._serverEphemeralKey,
-            applicationKeyOnCurve: () => getEcKeyOperationsFromProvider(this.getProvider()),
+            applicationKeyOnCurve: () =>
+                this.#keyOnCurveForPolicy((this._secureChannel as ClientSecureChannelLayer).securityPolicy),
             ephemeralKeyIsUsed: () => {
                 ephemeralKeyIsUsed = true;
             }
@@ -1444,7 +1447,9 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
         // application instance key is local or HSM/KMS-held
         // a policy for a key on an elliptic curve signs with the key of the client on a curve
         const policyIsForCurve = eccSecurityPolicies.includes(channel.securityPolicy);
-        const key = policyIsForCurve ? getEcKeyOperationsFromProvider(this.getProvider()) : this.getKeyOperations();
+        const key = policyIsForCurve
+            ? this.#keyOnCurveForPolicy(channel.securityPolicy)
+            : this.#rsaKeyForPolicy(channel.securityPolicy);
         if (policyIsForCurve && !key) {
             // no key is not "nothing to sign" here: the request would go with no signature
             throw new Error(
@@ -1459,6 +1464,27 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
             this.signServerCertificateChain ? "chain" : "leaf"
         );
     }
+    /**
+     * The key of this client on an elliptic curve for a security policy, or null when it has
+     * none: the key of the certificate of that policy, for a client with two certificates.
+     */
+    #keyOnCurveForPolicy(securityPolicy: SecurityPolicy): IEcKeyOperations | null {
+        const identity = this.getApplicationIdentity?.(securityPolicy);
+        if (identity) {
+            return isEcKeyOperations(identity.keyOperations) ? identity.keyOperations : null;
+        }
+        return getEcKeyOperationsFromProvider(this.getProvider());
+    }
+
+    /** the RSA key of this client for a security policy: the twin of {@link #keyOnCurveForPolicy} */
+    #rsaKeyForPolicy(securityPolicy: SecurityPolicy): IKeyOperations {
+        const identity = this.getApplicationIdentity?.(securityPolicy);
+        if (identity && !isEcKeyOperations(identity.keyOperations)) {
+            return identity.keyOperations;
+        }
+        return this.getKeyOperations();
+    }
+
     /**
      * requireTrustedServerForUserName: the password goes only encrypted, and only to a server
      * whose CreateSession certificate passes the client certificate manager
