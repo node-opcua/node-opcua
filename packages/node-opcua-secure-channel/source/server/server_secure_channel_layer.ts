@@ -8,7 +8,7 @@ import type { Socket } from "node:net";
 import chalk from "chalk";
 import { assert } from "node-opcua-assert";
 import { getPartialCertificateChain, type ICertificateStore } from "node-opcua-common";
-import type { EcKeyMetadata, EphemeralEcKey, IEcKeyOperations } from "node-opcua-crypto";
+import { type EcKeyMetadata, type EphemeralEcKey, type IEcKeyOperations, isEcKeyOperations } from "node-opcua-crypto";
 import {
     type Certificate,
     combine_der,
@@ -43,10 +43,11 @@ import {
     StatusCodes2
 } from "node-opcua-transport";
 import { get_clock_tick, randomBytes } from "node-opcua-utils";
+import type { ApplicationIdentity } from "../application_identity.js";
 import { getThumbprint, type Request, type Response } from "../common.js";
 import { computeSecureChannelKeys, makeSecureChannelNonce } from "../key_agreement.js";
 import { toCryptoKeyObject } from "../key_object.js";
-import { MessageBuilder, type ObjectFactory } from "../message_builder.js";
+import { MessageBuilder, type ObjectFactory, type OpenSecureChannelKeyChoice } from "../message_builder.js";
 import { type ChunkMessageParameters, MessageChunker } from "../message_chunker.js";
 import type { SecurityHeader } from "../secure_message_chunk_manager.js";
 import {
@@ -109,12 +110,25 @@ export interface ServerSecureChannelParent {
     getKeyOperations(): IKeyOperations;
 
     /**
-     * The key of the application as opaque operations when that key is on an
-     * elliptic curve, and null when it is not. A parent that does not have the
-     * method has an RSA key. Part of an Experimental feature: see
-     * `eccSecurityPolicies`.
+     * The identity of the application for a security policy: the certificate
+     * chain and the key that go with it, or null when the application has no
+     * certificate for that policy. An application can have one certificate
+     * with an RSA key and one with a key on an elliptic curve; the channel
+     * asks when it has read the policy of the OpenSecureChannel request, and
+     * keeps the answer for its whole life.
+     *
+     * `receiverCertificateThumbprint` is the thumbprint that the client put in
+     * its request. When several certificates fit the policy, the one with that
+     * thumbprint is the one to give.
+     *
+     * A parent that does not have the method has one certificate with an RSA
+     * key, given by {@link getCertificateChain} and {@link getKeyOperations}.
+     * Part of an Experimental feature: see `eccSecurityPolicies`.
      */
-    getEcKeyOperations?(): IEcKeyOperations | null;
+    getApplicationIdentity?(
+        securityPolicy: SecurityPolicy,
+        receiverCertificateThumbprint: Buffer | null
+    ): ApplicationIdentity | null;
 
     getEndpointDescription(
         securityMode: MessageSecurityMode,
@@ -615,7 +629,8 @@ export class ServerSecureChannelLayer extends EventEmitter {
         // the server has already rotated away from)
         this.#boundCertificateChain = null;
         this.#boundKeyOperations = null;
-        this.#boundEcKeyOperations = undefined;
+        this.#boundEcKeyOperations = null;
+        this.#boundIdentity = null;
 
         if (this.#messageBuilder) {
             this.#messageBuilder.dispose();
@@ -699,8 +714,10 @@ export class ServerSecureChannelLayer extends EventEmitter {
     #boundKeyOperations: IKeyOperations | null = null;
     /** resolved before the OPN response when the provider is asynchronous-only (HSM/KMS). */
     #cachedKeyMetadata: KeyMetadata | EcKeyMetadata | null = null;
-    /** the operations of a key on a curve this channel is bound to: undefined until the parent is asked, null for another key */
-    #boundEcKeyOperations: IEcKeyOperations | null | undefined = undefined;
+    /** the operations of a key on a curve this channel is bound to, and null for another key */
+    #boundEcKeyOperations: IEcKeyOperations | null = null;
+    /** the identity for the policy of this channel, when the parent gives one for each policy */
+    #boundIdentity: ApplicationIdentity | null = null;
     /** the ephemeral key whose public half is the nonce of the response in progress */
     #ephemeralKey: EphemeralEcKey | null = null;
 
@@ -1067,17 +1084,54 @@ export class ServerSecureChannelLayer extends EventEmitter {
     }
 
     /**
-     * The operations of the private key of this server when it is on an elliptic curve, pinned on
-     * first access as {@link getKeyOperations} is, and null for another key.
+     * The operations of the private key of this channel when it is on an elliptic curve, and null
+     * for another key, or before the identity of the channel is known.
      */
     #_ecKeyOperations(): IEcKeyOperations | null {
-        if (this.#boundEcKeyOperations === undefined) {
-            this.#boundEcKeyOperations = this.#parent?.getEcKeyOperations?.() ?? null;
-        }
         return this.#boundEcKeyOperations;
     }
 
-    /** true when the private key of this server is on an elliptic curve */
+    /**
+     * Asks the parent for the identity of the policy of the OpenSecureChannel request, one time:
+     * the channel keeps its certificate chain and its key for its whole life (see the note on
+     * `#boundCertificateChain`).
+     */
+    #_bindIdentity(securityPolicy: SecurityPolicy, receiverCertificateThumbprint: Buffer | null): ApplicationIdentity | null {
+        if (!this.#boundIdentity) {
+            const identity = this.#parent?.getApplicationIdentity?.(securityPolicy, receiverCertificateThumbprint) ?? null;
+            if (!identity) {
+                return null;
+            }
+            this.#boundIdentity = identity;
+            this.#boundCertificateChain = identity.certificateChain;
+            if (isEcKeyOperations(identity.keyOperations)) {
+                this.#boundEcKeyOperations = identity.keyOperations;
+            } else {
+                this.#boundKeyOperations = identity.keyOperations;
+            }
+        }
+        return this.#boundIdentity;
+    }
+
+    /**
+     * The key that reads an OpenSecureChannel chunk of `securityPolicy`, for a parent that has an
+     * identity for each policy. The family of the key is the family of the policy, or the chunk
+     * is refused.
+     */
+    #_keyChoiceForOpenSecureChannel(
+        securityPolicy: SecurityPolicy,
+        securityHeader: AsymmetricAlgorithmSecurityHeader
+    ): OpenSecureChannelKeyChoice {
+        const cryptoFactory = getCryptoFactory(securityPolicy);
+        const policyIsForCurve = !!cryptoFactory && getAsymmetricKeyType(cryptoFactory) === "ec";
+        const identity = this.#_bindIdentity(securityPolicy, securityHeader.receiverCertificateThumbprint || null);
+        if (!identity || isEcKeyOperations(identity.keyOperations) !== policyIsForCurve) {
+            return { refuse: StatusCodes.BadSecurityPolicyRejected };
+        }
+        return isEcKeyOperations(identity.keyOperations) ? { acceptSignedOnly: true } : { keyOperations: identity.keyOperations };
+    }
+
+    /** true when the private key of this channel is on an elliptic curve */
     #_keyIsOnCurve(): boolean {
         return this.#_ecKeyOperations() !== null;
     }
@@ -1106,6 +1160,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
     }
 
     #_build_message_builder() {
+        const identityByPolicy = typeof this.#parent?.getApplicationIdentity === "function";
         // use to receive client requests
         this.#messageBuilder = new MessageBuilder(this.#tokenStack.clientKeyProvider(), {
             name: "server",
@@ -1113,10 +1168,13 @@ export class ServerSecureChannelLayer extends EventEmitter {
             // the channel-pinned key operations: the decrypt key must stay
             // the pair this channel was created with, across rotation
             // (parent-less channels — some tests — get none, like before)
-            // A server whose private key is on an elliptic curve reads an OpenSecureChannel message
-            // that is signed and not encrypted, and it has nothing to decrypt one with.
-            keyOperations: this.#parent && !this.#_keyIsOnCurve() ? this.getKeyOperations() : undefined,
-            acceptSignedOnlyOpenSecureChannel: this.#_keyIsOnCurve(),
+            // A parent with an identity for each policy gives the key when the policy of the
+            // OpenSecureChannel request is read: a key on an elliptic curve reads a message that is
+            // signed and not encrypted.
+            keyOperations: this.#parent && !identityByPolicy ? this.getKeyOperations() : undefined,
+            onOpenSecureChannelHeader: identityByPolicy
+                ? (securityPolicy, securityHeader) => this.#_keyChoiceForOpenSecureChannel(securityPolicy, securityHeader)
+                : undefined,
             maxChunkSize: this.#transport.receiveBufferSize,
             maxChunkCount: this.#transport.maxChunkCount,
             maxMessageSize: this.#transport.maxMessageSize

@@ -46,6 +46,7 @@ import {
 import {
     ClientSecureChannelLayer,
     type ClientSecureChannelParent,
+    getAsymmetricKeyType,
     getCryptoFactory,
     getThumbprint,
     MessageSecurityMode,
@@ -83,7 +84,19 @@ interface TestParam {
     serverCertificate?: Certificate;
     clientCertificate?: Certificate;
     serverPrivateKey: PrivateKey;
+    /** a second certificate of the server, for the policies that the first one cannot serve */
+    serverSecondCertificate?: Certificate;
+    serverSecondPrivateKey?: PrivateKey;
+    /** true for a server that gives its identity by policy also when it has RSA keys only */
+    serverIdentityByPolicy?: boolean;
     clientPrivateKey: PrivateKey;
+    /** a second certificate of the client, for the policies that the first one cannot serve */
+    clientSecondCertificate?: Certificate;
+    clientSecondPrivateKey?: PrivateKey;
+    /** true for a client that gives its identity by policy also when it has one certificate */
+    clientIdentityByPolicy?: boolean;
+    /** the error of a client that cannot give its identity */
+    clientIdentityError?: Error;
     shouldFailAtClientConnection?: boolean;
     /** called with the error of the client when the connection fails as expected */
     onClientConnectionError?: (err: Error) => void;
@@ -92,6 +105,8 @@ interface TestParam {
      * with: the server then takes the request as its own, and answers with its own certificate.
      */
     serverCertificateForClient?: Certificate;
+    /** called with the channel of the server when the client has opened it */
+    onServerChannel?: (channel: ServerSecureChannelLayer) => void;
     /** called with the request and the response of each OpenSecureChannel exchange */
     onOpenSecureChannel?: (request: Message["request"], response: Response) => void;
 }
@@ -172,10 +187,35 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
 
             getKeyOperations: (): IKeyOperations => {
                 return keyOperationsOf(param.serverPrivateKey);
-            },
-
-            getEcKeyOperations: () => ecKeyOperationsOf(param.serverPrivateKey)
+            }
         };
+        // the certificates of the server, and the one that serves a policy: the first whose key
+        // is of the family of the policy
+        const serverIdentities = [
+            { certificate: param.serverCertificate, privateKey: param.serverPrivateKey },
+            { certificate: param.serverSecondCertificate, privateKey: param.serverSecondPrivateKey as PrivateKey }
+        ];
+        const isForCurve = (securityPolicy: SecurityPolicy) => {
+            const cryptoFactory = getCryptoFactory(securityPolicy);
+            return !!cryptoFactory && getAsymmetricKeyType(cryptoFactory) === "ec";
+        };
+        const serverIdentityOf = (securityPolicy: SecurityPolicy) =>
+            serverIdentities.find(
+                ({ certificate, privateKey }) =>
+                    !!certificate && !!privateKey && !!ecKeyOperationsOf(privateKey) === isForCurve(securityPolicy)
+            );
+        if (param.serverIdentityByPolicy || serverIdentities.some(({ privateKey }) => !!ecKeyOperationsOf(privateKey))) {
+            // a parent with no such method is a server with one certificate and an RSA key
+            parentS.getApplicationIdentity = (securityPolicy) => {
+                const identity = serverIdentityOf(securityPolicy);
+                return identity?.certificate
+                    ? {
+                          certificateChain: [identity.certificate],
+                          keyOperations: ecKeyOperationsOf(identity.privateKey) ?? keyOperationsOf(identity.privateKey)
+                      }
+                    : null;
+            };
+        }
 
         const serverSChannel: ServerSecureChannelLayer = new ServerSecureChannelLayer({
             defaultSecureTokenLifetime: 0,
@@ -255,6 +295,28 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
                 return param.clientPrivateKey;
             }
         };
+        if (param.clientIdentityByPolicy || param.clientSecondCertificate) {
+            // a parent with no such method is a client with one certificate
+            const clientIdentities = [
+                { certificate: param.clientCertificate, privateKey: param.clientPrivateKey },
+                { certificate: param.clientSecondCertificate, privateKey: param.clientSecondPrivateKey as PrivateKey }
+            ];
+            parentC.getApplicationIdentity = (securityPolicy) => {
+                if (param.clientIdentityError) {
+                    throw param.clientIdentityError;
+                }
+                const identity = clientIdentities.find(
+                    ({ certificate, privateKey }) =>
+                        !!certificate && !!privateKey && !!ecKeyOperationsOf(privateKey) === isForCurve(securityPolicy)
+                );
+                return identity?.certificate
+                    ? {
+                          certificateChain: [identity.certificate],
+                          keyOperations: ecKeyOperationsOf(identity.privateKey) ?? keyOperationsOf(identity.privateKey)
+                      }
+                    : null;
+            };
+        }
 
         const clientChannel = new ClientSecureChannelLayer({
             connectionStrategy: {
@@ -267,7 +329,8 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
             parent: parentC,
             securityMode: param.securityMode,
             securityPolicy: param.securityPolicy,
-            serverCertificate: param.serverCertificateForClient ?? param.serverCertificate,
+            serverCertificate:
+                param.serverCertificateForClient ?? serverIdentityOf(param.securityPolicy)?.certificate ?? param.serverCertificate,
             transportTimeout: 0,
             transportSettings: {
                 maxChunkCount: 1000,
@@ -290,6 +353,9 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
             // await certMan.trustCertificate(param.serverCertificate);
         }
 
+        if (param.clientSecondCertificate) {
+            await serverSChannel.certificateManager.trustCertificate(param.clientSecondCertificate);
+        }
         if (param.clientCertificate) {
             await serverSChannel.certificateManager.trustCertificate(param.clientCertificate);
 
@@ -322,6 +388,9 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
         doDebug && console.log("simulateOpenSecureChannel");
 
         await simulateOpenSecureChannel();
+        if (!param.shouldFailAtClientConnection) {
+            param.onServerChannel?.(serverSChannel);
+        }
         doDebug && console.log("simulateOpenSecureChannel: done ");
 
         let errorCounter = 0;
@@ -482,6 +551,168 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
         // Then the client opens no channel
         should(error?.message).match(/the answer is not signed with the certificate of the server/);
     });
+
+    for (const securityPolicy of [SecurityPolicy.Basic256Sha256, SecurityPolicy.ECC_nistP256]) {
+        it(`RR-2C a server with an RSA certificate and a certificate on the curve opens a channel with ${securityPolicy.split("#")[1]}`, async () => {
+            // Given a server with two certificates, and a client whose key is of the family of the policy
+            const forCurve = securityPolicy === SecurityPolicy.ECC_nistP256;
+            const serverRsa = await makeIdentity(null, "two-rsa-server");
+            const serverEc = await makeIdentity("prime256v1", "two-ecc-server");
+            const client = await makeIdentity(forCurve ? "prime256v1" : null, "two-client");
+            const serverCertificates: Buffer[] = [];
+
+            // When the client opens a channel, exchanges a message and renews the token
+            await performTest({
+                securityMode: MessageSecurityMode.SignAndEncrypt,
+                securityPolicy,
+                clientCertificate: client.certificate,
+                clientPrivateKey: client.privateKey,
+                serverCertificate: serverRsa.certificate,
+                serverPrivateKey: serverRsa.privateKey,
+                serverSecondCertificate: serverEc.certificate,
+                serverSecondPrivateKey: serverEc.privateKey,
+                onServerChannel: (channel) => serverCertificates.push(channel.getCertificate())
+            });
+
+            // Then the channel of the server used the certificate of the family of the policy
+            const expected = forCurve ? serverEc.certificate : serverRsa.certificate;
+            should(serverCertificates.some((certificate) => certificate.equals(expected))).eql(true);
+            const other = forCurve ? serverRsa.certificate : serverEc.certificate;
+            should(serverCertificates.some((certificate) => certificate.equals(other))).eql(false);
+        });
+    }
+
+    it("RR-2D a server whose only certificate is on a curve refuses an RSA policy with BadSecurityPolicyRejected", async () => {
+        const client = await makeIdentity(null, "rsa-client");
+        const serverEc = await makeIdentity("prime256v1", "ecc-only-server");
+        // the client needs an RSA certificate of the server to encrypt its request
+        const expectedByClient = await makeIdentity(null, "rsa-expected-server");
+        let error: Error | undefined;
+
+        await performTest({
+            securityMode: MessageSecurityMode.SignAndEncrypt,
+            securityPolicy: SecurityPolicy.Basic256Sha256,
+            clientCertificate: client.certificate,
+            clientPrivateKey: client.privateKey,
+            serverCertificate: serverEc.certificate,
+            serverPrivateKey: serverEc.privateKey,
+            serverCertificateForClient: expectedByClient.certificate,
+            shouldFailAtClientConnection: true,
+            onClientConnectionError: (err) => {
+                error = err;
+            }
+        });
+
+        should(error?.message).match(/BadSecurityPolicyRejected/);
+    });
+
+    it("RR-2E a server whose only certificate has an RSA key refuses ECC_nistP256 with BadSecurityPolicyRejected", async () => {
+        const client = await makeIdentity("prime256v1", "ecc-client");
+        const serverRsa = await makeIdentity(null, "rsa-only-server");
+        let error: Error | undefined;
+
+        await performTest({
+            securityMode: MessageSecurityMode.SignAndEncrypt,
+            securityPolicy: SecurityPolicy.ECC_nistP256,
+            clientCertificate: client.certificate,
+            clientPrivateKey: client.privateKey,
+            serverCertificate: serverRsa.certificate,
+            serverPrivateKey: serverRsa.privateKey,
+            serverIdentityByPolicy: true,
+            shouldFailAtClientConnection: true,
+            onClientConnectionError: (err) => {
+                error = err;
+            }
+        });
+
+        should(error?.message).match(/BadSecurityPolicyRejected/);
+    });
+
+    for (const securityPolicy of [SecurityPolicy.Basic256Sha256, SecurityPolicy.ECC_nistP256]) {
+        it(`RR-2F a client with an RSA certificate and a certificate on the curve opens a channel with ${securityPolicy.split("#")[1]}`, async () => {
+            // Given a client and a server that each have two certificates
+            const forCurve = securityPolicy === SecurityPolicy.ECC_nistP256;
+            const serverRsa = await makeIdentity(null, "two-rsa-server");
+            const serverEc = await makeIdentity("prime256v1", "two-ecc-server");
+            const clientRsa = await makeIdentity(null, "two-rsa-client");
+            const clientEc = await makeIdentity("prime256v1", "two-ecc-client");
+            const clientCertificates: (Buffer | null)[] = [];
+
+            // When the client opens a channel, exchanges a message and renews the token
+            await performTest({
+                securityMode: MessageSecurityMode.SignAndEncrypt,
+                securityPolicy,
+                clientCertificate: clientRsa.certificate,
+                clientPrivateKey: clientRsa.privateKey,
+                clientSecondCertificate: clientEc.certificate,
+                clientSecondPrivateKey: clientEc.privateKey,
+                serverCertificate: serverRsa.certificate,
+                serverPrivateKey: serverRsa.privateKey,
+                serverSecondCertificate: serverEc.certificate,
+                serverSecondPrivateKey: serverEc.privateKey,
+                onServerChannel: (channel) => clientCertificates.push(channel.clientCertificate)
+            });
+
+            // Then the server saw the certificate of the client that is of the family of the policy
+            const expected = forCurve ? clientEc.certificate : clientRsa.certificate;
+            should(clientCertificates.length).be.greaterThan(0);
+            for (const certificate of clientCertificates) {
+                should(certificate?.equals(expected)).eql(true);
+            }
+        });
+    }
+
+    for (const securityPolicy of [SecurityPolicy.Basic256Sha256, SecurityPolicy.ECC_nistP256]) {
+        it(`RR-2G a client with no certificate for ${securityPolicy.split("#")[1]} is refused by the client itself`, async () => {
+            // Given a client that gives its identity by policy, with a certificate of the other family
+            const forCurve = securityPolicy === SecurityPolicy.ECC_nistP256;
+            const server = await makeIdentity(forCurve ? "prime256v1" : null, "one-server");
+            const client = await makeIdentity(forCurve ? null : "prime256v1", "other-family-client");
+            let error: Error | undefined;
+
+            await performTest({
+                securityMode: MessageSecurityMode.SignAndEncrypt,
+                securityPolicy,
+                clientCertificate: client.certificate,
+                clientPrivateKey: client.privateKey,
+                clientIdentityByPolicy: true,
+                serverCertificate: server.certificate,
+                serverPrivateKey: server.privateKey,
+                shouldFailAtClientConnection: true,
+                onClientConnectionError: (err) => {
+                    error = err;
+                }
+            });
+
+            should(error?.message).match(/the client has no certificate for the security policy/);
+        });
+    }
+
+    for (const securityPolicy of [SecurityPolicy.Basic256Sha256, SecurityPolicy.ECC_nistP256]) {
+        it(`RR-2H a client that cannot give its identity for ${securityPolicy.split("#")[1]} reports the error of its parent`, async () => {
+            const forCurve = securityPolicy === SecurityPolicy.ECC_nistP256;
+            const server = await makeIdentity(forCurve ? "prime256v1" : null, "one-server");
+            const client = await makeIdentity(forCurve ? "prime256v1" : null, "failing-client");
+            let error: Error | undefined;
+
+            await performTest({
+                securityMode: MessageSecurityMode.SignAndEncrypt,
+                securityPolicy,
+                clientCertificate: client.certificate,
+                clientPrivateKey: client.privateKey,
+                clientIdentityByPolicy: true,
+                clientIdentityError: new Error("the key store of the client is locked"),
+                serverCertificate: server.certificate,
+                serverPrivateKey: server.privateKey,
+                shouldFailAtClientConnection: true,
+                onClientConnectionError: (err) => {
+                    error = err;
+                }
+            });
+
+            should(error?.message).eql("the key store of the client is locked");
+        });
+    }
 
     it("RR-005 the nonces of the client and of the server have the secureChannelNonceLength of the policy", async () => {
         // Given a policy whose nonce length is not the length of its symmetric key

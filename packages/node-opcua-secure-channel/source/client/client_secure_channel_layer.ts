@@ -11,7 +11,7 @@ import { assert } from "node-opcua-assert";
 import { BinaryStream } from "node-opcua-binary-stream";
 import { readMessageHeader, verify_message_chunk } from "node-opcua-chunkmanager";
 import { getKeyOperationsFromProvider, getPartialCertificateChain } from "node-opcua-common";
-import type { EcKeyMetadata, EphemeralEcKey, IEcKeyOperations } from "node-opcua-crypto";
+import { type EcKeyMetadata, type EphemeralEcKey, type IEcKeyOperations, isEcKeyOperations } from "node-opcua-crypto";
 import {
     type Certificate,
     combine_der,
@@ -41,6 +41,7 @@ import {
     type TransportSettingsOptions
 } from "node-opcua-transport";
 import { get_clock_tick, timestamp } from "node-opcua-utils";
+import type { ApplicationIdentity } from "../application_identity.js";
 import {
     extractFirstCertificateInChain,
     getThumbprint,
@@ -232,6 +233,15 @@ export interface ClientSecureChannelParent extends ICertificateKeyPairProvider {
     getCertificateChain(): Certificate[];
 
     getPrivateKey(): PrivateKey;
+
+    /**
+     * The certificate chain and the key that the application uses with a security policy, for
+     * an application that has more than one certificate: one with an RSA key and one with a
+     * key on an elliptic curve. null when the application has no certificate for the policy.
+     *
+     * A parent with no such method has one certificate, which the three methods above give.
+     */
+    getApplicationIdentity?(securityPolicy: SecurityPolicy): ApplicationIdentity | null;
 }
 
 /***
@@ -563,6 +573,10 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         if (!this.#parent) {
             return null;
         }
+        if (this.#_identityIsByPolicy()) {
+            const keyOperations = this.#_identityOfPolicyOrNull()?.keyOperations;
+            return keyOperations && !isEcKeyOperations(keyOperations) ? keyOperations : null;
+        }
         try {
             return getKeyOperationsFromProvider(this.#parent);
         } catch {
@@ -584,14 +598,50 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         if (getAsymmetricKeyType(cryptoFactory) !== "ec") {
             return this.getKeyOperations();
         }
+        if (this.#_identityIsByPolicy()) {
+            const keyOperations = this.#_identityOfPolicy()?.keyOperations;
+            return keyOperations && isEcKeyOperations(keyOperations) ? keyOperations : null;
+        }
         return this.#parent ? ecKeyOperationsOfProvider(this.#parent) : null;
     }
 
+    /** true when the parent has a certificate for each family of security policies */
+    #_identityIsByPolicy(): boolean {
+        return typeof this.#parent?.getApplicationIdentity === "function";
+    }
+
+    /**
+     * The identity that the parent has for the policy of this channel. The parent is asked each
+     * time, as for its one certificate: the channel follows a new certificate of the application.
+     * It throws the error of a parent that cannot give its identity.
+     */
+    #_identityOfPolicy(): ApplicationIdentity | null {
+        return this.#parent?.getApplicationIdentity?.(this.securityPolicy) ?? null;
+    }
+
+    /**
+     * As {@link #_identityOfPolicy}, and null for a parent that cannot give its identity: create()
+     * reports the error of the parent, and the paths after it fail with their own clear error.
+     */
+    #_identityOfPolicyOrNull(): ApplicationIdentity | null {
+        try {
+            return this.#_identityOfPolicy();
+        } catch {
+            return null;
+        }
+    }
+
     public getCertificateChain(): Certificate[] {
+        if (this.#_identityIsByPolicy()) {
+            return this.#_identityOfPolicyOrNull()?.certificateChain ?? [];
+        }
         return this.#parent ? this.#parent.getCertificateChain() : [];
     }
 
     public getCertificate(): Certificate | null {
+        if (this.#_identityIsByPolicy()) {
+            return this.#_identityOfPolicyOrNull()?.certificateChain[0] ?? null;
+        }
         return this.#parent ? this.#parent.getCertificate() : null;
     }
     public toJSON(): Record<string, string | number | boolean | undefined> {
@@ -676,6 +726,21 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
 
         if (this.securityMode !== MessageSecurityMode.None) {
             const cryptoFactory = getCryptoFactory(this.securityPolicy);
+            if (cryptoFactory && this.#_identityIsByPolicy()) {
+                let hasKeyOfPolicy: boolean;
+                try {
+                    // asked here first, so that the error of the parent is the error of create()
+                    this.#_identityOfPolicy();
+                    hasKeyOfPolicy = !!this.#_keyOperationsOfPolicy(cryptoFactory);
+                } catch (err) {
+                    wrapperCallback(err as Error);
+                    return;
+                }
+                if (!hasKeyOfPolicy) {
+                    wrapperCallback(new Error(`the client has no certificate for the security policy ${this.securityPolicy}`));
+                    return;
+                }
+            }
             if (cryptoFactory && getAsymmetricKeyType(cryptoFactory) === "ec") {
                 reportEccSecurityPolicyIsExperimental();
                 let keyOperationsOfPolicy: IKeyOperations | IEcKeyOperations | null;

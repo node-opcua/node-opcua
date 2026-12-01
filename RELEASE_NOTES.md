@@ -69,10 +69,25 @@
     `OPCUAServer` makes no endpoint for these policies yet, and the signatures of a session are
     not there for them: `connect` of an `OPCUAClient` answers
     `a session cannot be created with the security policy` and sends nothing. (#1924)
-  - secure-channel, server: a parent of a `ServerSecureChannelLayer` gives the operations of a
-    private key on an elliptic curve with the new optional method `getEcKeyOperations`, and
-    `OPCUAServerEndPoint` has it. A server whose key is on a curve answers
-    `BadSecurityPolicyRejected` to a client that asks for an RSA policy. (#1924)
+  - secure-channel, server (experimental): an application can have a certificate for each family of
+    security policies, one with an RSA key and one with a key on an elliptic curve. A parent of a
+    `ServerSecureChannelLayer` gives the certificate chain and the key of a policy with the new
+    optional method `getApplicationIdentity(securityPolicy, receiverCertificateThumbprint)`. The
+    channel asks when it has read the policy of the OpenSecureChannel request, and it answers
+    `BadSecurityPolicyRejected` when the application has no certificate for that policy. A parent
+    with no such method has one certificate with an RSA key, as before. An `OPCUAServerEndPoint`
+    takes more providers in the new option `additionalCertificateKeyPairProviders`: each endpoint
+    description then gives the certificate of its policy, and an endpoint for a policy of
+    `eccSecurityPolicies` can be added. It offers the anonymous user token only for now. An
+    `OPCUAServer` has no option for a second certificate yet, and it refuses a policy of
+    `eccSecurityPolicies` in its `securityPolicies` when it is made: "a session cannot be created
+    with the security policy ... yet". (#1924, #1927)
+  - secure-channel, client (experimental): a parent of a `ClientSecureChannelLayer` gives the
+    certificate chain and the key of the policy of the channel with the new optional method
+    `getApplicationIdentity(securityPolicy)`. The channel does not open when the application has
+    no certificate for its policy: "the client has no certificate for the security policy ...". A
+    parent with no such method has one certificate, as before. An `OPCUAClient` has no option for
+    a second certificate yet. (#1927)
   - secure-channel: on an open channel, a server takes a later OpenSecureChannel request only when
     it asks to renew the token, with the security mode of the channel, and when it is signed with
     the certificate of the client that opened the channel. It answers `BadSecurityChecksFailed`
