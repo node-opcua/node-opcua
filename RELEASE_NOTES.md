@@ -57,10 +57,32 @@
   - secure-channel: the table of policies has `SecurityPolicy.ECC_nistP256`. Its OpenSecureChannel
     message can be made, and read by a `MessageBuilder` created with the new option
     `acceptSignedOnlyOpenSecureChannel`: it is signed with ECDSA on the curve nistP256 and it is not
-    encrypted, whatever the security mode. A client and a server do not open a SecureChannel with
-    this policy yet, and they do not set the option: the client answers
-    `a SecureChannel cannot be opened with the security policy`, a server refuses to make an
-    endpoint for it with the same message, and it refuses the message of a peer. (#1923)
+    encrypted, whatever the security mode. (#1923)
+  - secure-channel (experimental): a `ClientSecureChannelLayer` and a `ServerSecureChannelLayer`
+    open a SecureChannel with a policy of `eccSecurityPolicies`, such as
+    `SecurityPolicy.ECC_nistP256`, when the private key of each side is on the curve. The nonce of
+    each side is the public key of an ephemeral key, and the keys of the channel come from ECDH and
+    HKDF; each renewal uses new ephemeral keys. It is optional and off by default: a client uses it
+    only when it is asked for that policy, a server only when its private key is on a curve, and a
+    warning is made one time for each process when it starts. The client takes the answer of the
+    server only when it is signed with the certificate of the server that it asked for. An
+    `OPCUAServer` makes no endpoint for these policies yet, and the signatures of a session are
+    not there for them: `connect` of an `OPCUAClient` answers
+    `a session cannot be created with the security policy` and sends nothing. (#1924)
+  - secure-channel, server: a parent of a `ServerSecureChannelLayer` gives the operations of a
+    private key on an elliptic curve with the new optional method `getEcKeyOperations`, and
+    `OPCUAServerEndPoint` has it. A server whose key is on a curve answers
+    `BadSecurityPolicyRejected` to a client that asks for an RSA policy. (#1924)
+  - secure-channel: on an open channel, a server takes a later OpenSecureChannel request only when
+    it asks to renew the token, with the security mode of the channel, and when it is signed with
+    the certificate of the client that opened the channel. It answers `BadSecurityChecksFailed`
+    to another request and ends the channel. This is for every policy. (#1924)
+  - common: new function `getEcKeyOperationsFromProvider` gives the key of a certificate key-pair
+    provider as an `IEcKeyOperations` when that key is on an elliptic curve, and null when it is not.
+    It throws the error of a provider that cannot give its key. (#1924)
+  - secure-channel: a server accepts a client certificate whose key is on an elliptic curve with the
+    key usage `digitalSignature` and no `dataEncipherment`, as OPC 10000-6, 6.2.2 says. A
+    certificate with an RSA key needs both, as before. (#1924)
   - secure-channel: a `MessageBuilder` answers `BadSecurityChecksFailed` for an OpenSecureChannel
     chunk whose header names a policy that is not known. It answered `BadTcpInternalError`. It also
     accepts the sequence number that follows the largest one, below 1024 for the five RSA policies,

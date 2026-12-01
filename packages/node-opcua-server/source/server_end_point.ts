@@ -8,12 +8,20 @@ import chalk from "chalk";
 
 import { assert } from "node-opcua-assert";
 import {
+    getEcKeyOperationsFromProvider,
     getKeyOperationsFromProvider,
     type ICertificateChainProvider,
     type ICertificateStore,
     StaticCertificateChainProvider
 } from "node-opcua-common";
-import { type Certificate, combine_der, type IKeyOperations, makeSHA1Thumbprint, type PrivateKey } from "node-opcua-crypto/web";
+import {
+    type Certificate,
+    combine_der,
+    type IEcKeyOperations,
+    type IKeyOperations,
+    makeSHA1Thumbprint,
+    type PrivateKey
+} from "node-opcua-crypto/web";
 import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
 import { getFullyQualifiedDomainName, resolveFullyQualifiedDomainName } from "node-opcua-hostname";
 import {
@@ -615,6 +623,15 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
      */
     public getKeyOperations(): IKeyOperations {
         return getKeyOperationsFromProvider(this.#certProvider);
+    }
+
+    /**
+     * The key of this endpoint as opaque operations when it is on an elliptic
+     * curve, and null when it is an RSA key. The channel layer asks it before
+     * {@link getKeyOperations}, which is for an RSA key only.
+     */
+    public getEcKeyOperations(): IEcKeyOperations | null {
+        return getEcKeyOperationsFromProvider(this.#certProvider);
     }
 
     /**

@@ -21,6 +21,7 @@ A feature is Experimental when all of these are true:
 | --- | --- |
 | Compact address space | the `compactAddressSpace` option of `OPCUAServer` |
 | Front-thread engine (front threads and session workers) | the `FrontThreadEngine` class |
+| A SecureChannel with a SecurityPolicy for a key on an elliptic curve | ask a `ClientSecureChannelLayer` for a policy of `eccSecurityPolicies`, such as `SecurityPolicy.ECC_nistP256`; a `ServerSecureChannelLayer` whose private key is on a curve then accepts it |
 | A certificate store with a private key on an elliptic curve | the `keyAlgorithm` option of `OPCUACertificateManager`, with an `EllipticCurveKeyAlgorithm`: `{ type: "ec", namedCurve }` |
 
 ## Unstable APIs

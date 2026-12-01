@@ -7,9 +7,17 @@ import chalk from "chalk";
 import { OPCUACertificateManager } from "node-opcua-certificate-manager";
 import {
     type Certificate,
+    CertificatePurpose,
+    convertPEMtoDER,
+    createSelfSignedCertificate,
+    ecKeyOperationsFromPrivateKey,
+    generatePrivateKey,
+    getPrivateKeyType,
     type IKeyOperations,
     keyOperationsFromPrivateKey,
+    makePrivateKeyFromPem,
     type PrivateKey,
+    privateKeyToPEM,
     readCertificateChain,
     readCertificateRevocationList,
     readPrivateKey,
@@ -50,6 +58,23 @@ const invalidTestPrivateKey = null as unknown as PrivateKey;
 const keyOperationsOf = (privateKey: PrivateKey): IKeyOperations =>
     privateKey ? keyOperationsFromPrivateKey(privateKey) : (null as unknown as IKeyOperations);
 
+// a server whose private key is on an elliptic curve gives the operations of that key apart
+const ecKeyOperationsOf = (privateKey: PrivateKey) =>
+    privateKey && getPrivateKeyType(privateKey) === "ec" ? ecKeyOperationsFromPrivateKey(privateKey) : null;
+
+/** a self-signed application certificate with a private key on a curve, or an RSA key of 2048 bits */
+async function makeIdentity(namedCurve: "prime256v1" | "secp384r1" | null, name: string) {
+    const cryptoKey = await generatePrivateKey((namedCurve ? { type: "ec", namedCurve } : 2048) as never);
+    const { privPem } = await privateKeyToPEM(cryptoKey);
+    const { cert } = await createSelfSignedCertificate({
+        privateKey: cryptoKey,
+        subject: `CN=handshake-test-${name}`,
+        applicationUri: `urn:handshake-test-${name}`,
+        purpose: CertificatePurpose.ForApplication
+    });
+    return { privateKey: makePrivateKeyFromPem(privPem), certificate: convertPEMtoDER(cert) };
+}
+
 const doDebug = false;
 
 interface TestParam {
@@ -60,6 +85,13 @@ interface TestParam {
     serverPrivateKey: PrivateKey;
     clientPrivateKey: PrivateKey;
     shouldFailAtClientConnection?: boolean;
+    /** called with the error of the client when the connection fails as expected */
+    onClientConnectionError?: (err: Error) => void;
+    /**
+     * The certificate that the client asks for, when it is not the one that the server signs
+     * with: the server then takes the request as its own, and answers with its own certificate.
+     */
+    serverCertificateForClient?: Certificate;
     /** called with the request and the response of each OpenSecureChannel exchange */
     onOpenSecureChannel?: (request: Message["request"], response: Response) => void;
 }
@@ -140,7 +172,9 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
 
             getKeyOperations: (): IKeyOperations => {
                 return keyOperationsOf(param.serverPrivateKey);
-            }
+            },
+
+            getEcKeyOperations: () => ecKeyOperationsOf(param.serverPrivateKey)
         };
 
         const serverSChannel: ServerSecureChannelLayer = new ServerSecureChannelLayer({
@@ -149,6 +183,11 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
             parent: parentS,
             timeout: 0
         });
+        if (param.serverCertificateForClient) {
+            // the receiver thumbprint of the request is compared with this certificate
+            const expected = param.serverCertificateForClient;
+            serverSChannel.getCertificate = () => expected;
+        }
         const s = serverSChannel.send_response;
         serverSChannel.send_response = function (
             this: ServerSecureChannelLayer,
@@ -170,6 +209,7 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
                         if (!err) {
                             return reject(new Error(" Should have failed here !"));
                         }
+                        param.onClientConnectionError?.(err);
                         resolve();
                     } else {
                         err ? reject(err) : setImmediate(() => resolve());
@@ -227,7 +267,7 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
             parent: parentC,
             securityMode: param.securityMode,
             securityPolicy: param.securityPolicy,
-            serverCertificate: param.serverCertificate,
+            serverCertificate: param.serverCertificateForClient ?? param.serverCertificate,
             transportTimeout: 0,
             transportSettings: {
                 maxChunkCount: 1000,
@@ -298,7 +338,7 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
             }
         }
 
-        if (param.securityMode !== MessageSecurityMode.None) {
+        if (param.securityMode !== MessageSecurityMode.None && !param.shouldFailAtClientConnection) {
             doDebug && console.log("Wait for token renewal");
             await new Promise<void>((resolve, _reject) => {
                 clientChannel.once("security_token_renewed", () => {
@@ -378,6 +418,69 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
     });
     it("RR-002 client & server channel  - with security ", async () => {
         await performTest1(2048, 2048, MessageSecurityMode.Sign, SecurityPolicy.Basic256);
+    });
+
+    for (const securityMode of [MessageSecurityMode.Sign, MessageSecurityMode.SignAndEncrypt]) {
+        it(`RR-ECC a client and a server open a channel with ECC_nistP256, exchange and renew: ${MessageSecurityMode[securityMode]}`, async () => {
+            // Given a client and a server whose private keys are on nistP256
+            const client = await makeIdentity("prime256v1", "ecc-client");
+            const server = await makeIdentity("prime256v1", "ecc-server");
+            const nonces: { client: Buffer; server: Buffer }[] = [];
+
+            // When they open a channel, exchange a message, renew the token and exchange a message again
+            await performTest({
+                securityMode,
+                securityPolicy: SecurityPolicy.ECC_nistP256,
+                clientCertificate: client.certificate,
+                clientPrivateKey: client.privateKey,
+                serverCertificate: server.certificate,
+                serverPrivateKey: server.privateKey,
+                onOpenSecureChannel: (request, response) => {
+                    nonces.push({
+                        client: (request as OpenSecureChannelRequest).clientNonce as Buffer,
+                        server: (response as OpenSecureChannelResponse).serverNonce as Buffer
+                    });
+                }
+            });
+
+            // Then each exchange of OpenSecureChannel carried two public keys of 64 bytes, and the
+            // renewal used new ones
+            should(nonces.length).be.greaterThanOrEqual(2);
+            for (const nonce of nonces) {
+                should(nonce.client.length).eql(64);
+                should(nonce.server.length).eql(64);
+            }
+            should(nonces[0].client.equals(nonces[1].client)).eql(false);
+            should(nonces[0].server.equals(nonces[1].server)).eql(false);
+        });
+    }
+
+    it("RR-ECC a client refuses an answer that is signed with another certificate than the certificate of the server", async () => {
+        // Given a client that asks for the server "ecc-server", and a peer with another
+        // certificate on the curve that answers in its place
+        const client = await makeIdentity("prime256v1", "ecc-client");
+        const server = await makeIdentity("prime256v1", "ecc-server");
+        const other = await makeIdentity("prime256v1", "ecc-other");
+        let error: Error | undefined;
+
+        // When the peer answers the OpenSecureChannel request with its own certificate and a
+        // correct signature for that certificate
+        await performTest({
+            securityMode: MessageSecurityMode.SignAndEncrypt,
+            securityPolicy: SecurityPolicy.ECC_nistP256,
+            clientCertificate: client.certificate,
+            clientPrivateKey: client.privateKey,
+            serverCertificate: other.certificate,
+            serverPrivateKey: other.privateKey,
+            serverCertificateForClient: server.certificate,
+            shouldFailAtClientConnection: true,
+            onClientConnectionError: (err) => {
+                error = err;
+            }
+        });
+
+        // Then the client opens no channel
+        should(error?.message).match(/the answer is not signed with the certificate of the server/);
     });
 
     it("RR-005 the nonces of the client and of the server have the secureChannelNonceLength of the policy", async () => {

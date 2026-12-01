@@ -41,6 +41,12 @@ import {
     type ServerSecureChannelParent,
     usesLegacySequenceNumbers
 } from "../source/index.js";
+import {
+    checkOpenSecureChannelAnswerHeader,
+    computeSecureChannelKeys,
+    makeSecureChannelNonce,
+    usesKeyAgreement
+} from "../source/key_agreement.js";
 import type { ChunkMessageParameters } from "../source/message_chunker.js";
 import { SecureChunkWriter } from "../source/secure_chunk_writer.js";
 import { SequenceNumberGenerator } from "../source/sequence_number_generator.js";
@@ -411,6 +417,87 @@ describe("the OpenSecureChannel message of ECC_nistP256", () => {
     });
 });
 
+describe("the nonce and the keys of a channel", () => {
+    it("ECC-K1 an RSA policy has a random nonce and derives its keys from the two nonces, as before", () => {
+        const cryptoFactory = getCryptoFactory(SecurityPolicy.Basic256Sha256) as CryptoFactory;
+        should(usesKeyAgreement(cryptoFactory)).eql(false);
+
+        const client = makeSecureChannelNonce(cryptoFactory);
+        const server = makeSecureChannelNonce(cryptoFactory);
+        should(client.ephemeralKey).eql(null);
+        should(client.nonce.length).eql(32);
+        should(client.nonce.equals(server.nonce)).eql(false);
+
+        const mode = MessageSecurityMode.SignAndEncrypt;
+        const keys = computeSecureChannelKeys(cryptoFactory, mode, null, server.nonce, server.nonce, client.nonce);
+        should(keys).eql(computeDerivedKeys(cryptoFactory, server.nonce, client.nonce));
+    });
+
+    it("ECC-K2 the two sides of ECC_nistP256 get the same keys, from two ephemeral keys", () => {
+        const cryptoFactory = factory();
+        should(usesKeyAgreement(cryptoFactory)).eql(true);
+        const client = makeSecureChannelNonce(cryptoFactory);
+        const server = makeSecureChannelNonce(cryptoFactory);
+        should(client.nonce.length).eql(64);
+        should(client.nonce.equals(client.ephemeralKey?.publicKey as Buffer)).eql(true);
+
+        const mode = MessageSecurityMode.SignAndEncrypt;
+        const onClient = computeSecureChannelKeys(
+            cryptoFactory,
+            mode,
+            client.ephemeralKey,
+            server.nonce,
+            server.nonce,
+            client.nonce
+        );
+        const onServer = computeSecureChannelKeys(
+            cryptoFactory,
+            mode,
+            server.ephemeralKey,
+            client.nonce,
+            server.nonce,
+            client.nonce
+        );
+
+        should(onClient).eql(onServer);
+        // AES-128-CBC and HMAC-SHA256: a signing key of 32 bytes, an encrypting key and a vector of 16
+        should(onClient.derivedClientKeys?.signingKey.length).eql(32);
+        should(onClient.derivedClientKeys?.encryptingKey.length).eql(16);
+        should(onClient.derivedClientKeys?.initializationVector.length).eql(16);
+        // the keys of the two directions are not the same
+        should(onClient.derivedClientKeys?.signingKey.equals(onClient.derivedServerKeys?.signingKey as Buffer)).eql(false);
+    });
+
+    it("ECC-K3 with the mode Sign, only the signing key is derived, and it is another key", () => {
+        const cryptoFactory = factory();
+        const client = makeSecureChannelNonce(cryptoFactory);
+        const server = makeSecureChannelNonce(cryptoFactory);
+        const derive = (mode: MessageSecurityMode) =>
+            computeSecureChannelKeys(cryptoFactory, mode, client.ephemeralKey, server.nonce, server.nonce, client.nonce);
+
+        const signOnly = derive(MessageSecurityMode.Sign);
+        should(signOnly.derivedClientKeys?.signingKey.length).eql(32);
+        should(signOnly.derivedClientKeys?.encryptingKey.length).eql(0);
+        should(signOnly.derivedClientKeys?.encryptingKeyLength).eql(0);
+        should(signOnly.derivedClientKeys?.initializationVector.length).eql(0);
+        // the length of the key data is in the salt of the derivation
+        const both = derive(MessageSecurityMode.SignAndEncrypt);
+        should(signOnly.derivedClientKeys?.signingKey.equals(both.derivedClientKeys?.signingKey as Buffer)).eql(false);
+    });
+
+    it("ECC-K4 a nonce of the peer that is not a public key of the curve is refused", () => {
+        const cryptoFactory = factory();
+        const { ephemeralKey, nonce } = makeSecureChannelNonce(cryptoFactory);
+        const mode = MessageSecurityMode.SignAndEncrypt;
+
+        for (const peerNonce of [Buffer.alloc(64, 1), Buffer.alloc(32, 1), Buffer.alloc(64)]) {
+            should(() => computeSecureChannelKeys(cryptoFactory, mode, ephemeralKey, peerNonce, peerNonce, nonce)).throw();
+        }
+        // and a policy with a key agreement needs the ephemeral key
+        should(() => computeSecureChannelKeys(cryptoFactory, mode, null, nonce, nonce, nonce)).throw(/has no ephemeral key/);
+    });
+});
+
 describe("a server and the policy ECC_nistP256", () => {
     it("ECC-V1 a server layer opens no channel for an OpenSecureChannel chunk of the policy", async () => {
         // Given a server layer after HEL and ACK
@@ -473,11 +560,229 @@ describe("a server and the policy ECC_nistP256", () => {
     });
 });
 
+describe("a server whose key is on the curve, and the policy ECC_nistP256", () => {
+    it("ECC-V2 refuses a client nonce that is not a public key of the curve, with BadNonceInvalid", async () => {
+        // Given a server layer whose private key is on nistP256, after HEL and ACK
+        const server = await makeIdentity({ type: "ec", namedCurve: "prime256v1" }, "server");
+        const client = await makeIdentity({ type: "ec", namedCurve: "prime256v1" }, "client");
+        const parent = {
+            certificateManager: { checkCertificate: async () => StatusCodes.Good },
+            getCertificate: () => server.certificate,
+            getCertificateChain: () => [server.certificate],
+            getKeyOperations: () => {
+                throw new Error("the key of this server is not an RSA key");
+            },
+            getEcKeyOperations: () => ecOps(server),
+            getEndpointDescription: () => ({})
+        } as unknown as ServerSecureChannelParent;
+        const transportPair = new TransportPairDirect();
+        const serverSecureChannel = new ServerSecureChannelLayer({ parent, timeout: 1000 });
+        const fromServer: Buffer[] = [];
+        transportPair.client.on("data", (data: Buffer) => fromServer.push(Buffer.from(data)));
+        const initialised = new Promise<void>((resolve, reject) => {
+            serverSecureChannel.init(transportPair.server, (err) => (err ? reject(err) : resolve()));
+        });
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        transportPair.client.write(helloMessage1);
+        await initialised;
+
+        // When a client sends a correct OpenSecureChannel chunk whose nonce has the length of a
+        // public key, and is not a point of the curve
+        const security = makeOpenSecureChannelSecurityOptions(factory(), ecOps(client), null, null);
+        const chunker = new MessageChunker({ securityMode: MessageSecurityMode.SignAndEncrypt });
+        const { chunks } = await chunkWithChunker(
+            chunker,
+            "OPN",
+            {
+                channelId: 0,
+                securityHeader: new AsymmetricAlgorithmSecurityHeader({
+                    securityPolicyUri: policy,
+                    senderCertificate: client.certificate,
+                    receiverCertificateThumbprint: makeSHA1Thumbprint(server.certificate)
+                }),
+                securityOptions: { channelId: 0, chunkSize, requestId: 1, sequenceHeaderSize: 0, ...security }
+            },
+            new OpenSecureChannelRequest({
+                clientProtocolVersion: 0,
+                requestType: SecurityTokenRequestType.Issue,
+                securityMode: MessageSecurityMode.SignAndEncrypt,
+                clientNonce: Buffer.alloc(64, 0x3c),
+                requestedLifetime: 600000
+            })
+        );
+        for (const chunk of chunks) {
+            transportPair.client.write(chunk);
+        }
+
+        // Then the server answers with a fault that says BadNonceInvalid: the fault is signed and
+        // not encrypted, so its text can be read in the chunk
+        const start = Date.now();
+        while (!fromServer.some((data) => data.includes("BadNonceInvalid"))) {
+            if (Date.now() - start > 5000) {
+                throw new Error("the server did not answer BadNonceInvalid");
+            }
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        should(serverSecureChannel.isOpened).eql(false);
+
+        await new Promise<void>((resolve) => {
+            serverSecureChannel.close(() => {
+                serverSecureChannel.dispose();
+                resolve();
+            });
+        });
+    });
+});
+
+describe("a server whose key is on the curve, and a later OpenSecureChannel request on an open channel", () => {
+    /**
+     * Opens a channel by hand as `client`, then sends a second OpenSecureChannel request that is
+     * signed by `second`. Gives the text of what the server sent after the first answer.
+     */
+    async function openThenSendSecondRequest(
+        client: Identity,
+        second: Identity,
+        requestType: SecurityTokenRequestType
+    ): Promise<{ answers: Buffer[]; text: string }> {
+        const server = await makeIdentity({ type: "ec", namedCurve: "prime256v1" }, "server");
+        const parent = {
+            certificateManager: { checkCertificate: async () => StatusCodes.Good },
+            getCertificate: () => server.certificate,
+            getCertificateChain: () => [server.certificate],
+            getKeyOperations: () => {
+                throw new Error("the key of this server is not an RSA key");
+            },
+            getEcKeyOperations: () => ecOps(server),
+            getEndpointDescription: () => ({})
+        } as unknown as ServerSecureChannelParent;
+        const transportPair = new TransportPairDirect();
+        const serverSecureChannel = new ServerSecureChannelLayer({ parent, timeout: 1000 });
+        const fromServer: Buffer[] = [];
+        transportPair.client.on("data", (data: Buffer) => fromServer.push(Buffer.from(data)));
+        const initialised = new Promise<void>((resolve, reject) => {
+            serverSecureChannel.init(transportPair.server, (err) => (err ? reject(err) : resolve()));
+        });
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        transportPair.client.write(helloMessage1);
+        await initialised;
+
+        const opnAnswers = () => fromServer.filter((data) => data.subarray(0, 3).toString("latin1") === "OPN");
+        const waitForAnswers = async (count: number) => {
+            const start = Date.now();
+            while (opnAnswers().length < count) {
+                if (Date.now() - start > 5000) {
+                    throw new Error(`the server sent ${opnAnswers().length} OpenSecureChannel answers, expected ${count}`);
+                }
+                await new Promise((resolve) => setTimeout(resolve, 20));
+            }
+        };
+        // one chunker for the two requests: the sequence numbers follow each other
+        const chunker = new MessageChunker({ securityMode: MessageSecurityMode.SignAndEncrypt });
+        const send = async (sender: Identity, channel: number, requestId: number, type: SecurityTokenRequestType) => {
+            const security = makeOpenSecureChannelSecurityOptions(factory(), ecOps(sender), null, null);
+            const { chunks } = await chunkWithChunker(
+                chunker,
+                "OPN",
+                {
+                    channelId: channel,
+                    securityHeader: new AsymmetricAlgorithmSecurityHeader({
+                        securityPolicyUri: policy,
+                        senderCertificate: sender.certificate,
+                        receiverCertificateThumbprint: makeSHA1Thumbprint(server.certificate)
+                    }),
+                    securityOptions: { channelId: channel, chunkSize, requestId, sequenceHeaderSize: 0, ...security }
+                },
+                new OpenSecureChannelRequest({
+                    clientProtocolVersion: 0,
+                    requestType: type,
+                    securityMode: MessageSecurityMode.SignAndEncrypt,
+                    clientNonce: makeSecureChannelNonce(factory()).nonce,
+                    requestedLifetime: 600000
+                })
+            );
+            for (const chunk of chunks) {
+                transportPair.client.write(chunk);
+            }
+        };
+
+        // the client opens the channel
+        await send(client, 0, 1, SecurityTokenRequestType.Issue);
+        await waitForAnswers(1);
+        should(serverSecureChannel.isOpened).eql(true);
+        const openedChannelId = opnAnswers()[0].readUInt32LE(8);
+
+        // then a second request comes on the same connection
+        await send(second, openedChannelId, 2, requestType);
+        await waitForAnswers(2);
+        const answers = opnAnswers().slice(1);
+
+        await new Promise<void>((resolve) => {
+            serverSecureChannel.close(() => {
+                serverSecureChannel.dispose();
+                resolve();
+            });
+        });
+        // an OpenSecureChannel answer of the policy is not encrypted: the text of a fault can be read
+        return { answers, text: Buffer.concat(answers).toString("latin1") };
+    }
+
+    it("ECC-R1 the client of the channel renews its token", async () => {
+        const client = await makeIdentity({ type: "ec", namedCurve: "prime256v1" }, "client");
+
+        const { answers, text } = await openThenSendSecondRequest(client, client, SecurityTokenRequestType.Renew);
+
+        should(answers.length).eql(1);
+        should(text).not.match(/Bad[A-Z]/);
+    });
+
+    it("ECC-R2 a renewal that is signed with another certificate on the curve is refused", async () => {
+        const client = await makeIdentity({ type: "ec", namedCurve: "prime256v1" }, "client");
+        const other = await makeIdentity({ type: "ec", namedCurve: "prime256v1" }, "other");
+
+        const { text } = await openThenSendSecondRequest(client, other, SecurityTokenRequestType.Renew);
+
+        should(text).match(/BadSecurityChecksFailed/);
+        should(text).match(/the renewal is not signed with the certificate of the client of the channel/);
+    });
+
+    it("ECC-R3 a second request that asks for a new channel is refused", async () => {
+        const client = await makeIdentity({ type: "ec", namedCurve: "prime256v1" }, "client");
+
+        const { text } = await openThenSendSecondRequest(client, client, SecurityTokenRequestType.Issue);
+
+        should(text).match(/BadSecurityChecksFailed/);
+        should(text).match(/an open channel takes a request to renew its token only/);
+    });
+});
+
+describe("the header of the answer to an OpenSecureChannel request of ECC_nistP256", () => {
+    it("ECC-A1 is correct only with the certificate of the server and the thumbprint of the client", async () => {
+        const server = await makeIdentity({ type: "ec", namedCurve: "prime256v1" }, "server");
+        const client = await makeIdentity({ type: "ec", namedCurve: "prime256v1" }, "client");
+        const other = await makeIdentity({ type: "ec", namedCurve: "prime256v1" }, "other");
+        const header = (sender: Identity, receiver: Identity | null) =>
+            new AsymmetricAlgorithmSecurityHeader({
+                securityPolicyUri: policy,
+                senderCertificate: sender.certificate,
+                receiverCertificateThumbprint: receiver ? makeSHA1Thumbprint(receiver.certificate) : null
+            });
+        const check = (securityHeader: unknown) =>
+            checkOpenSecureChannelAnswerHeader(securityHeader, server.certificate, client.certificate);
+
+        should(check(header(server, client))).eql(null);
+        should(check(header(other, client))).match(/not signed with the certificate of the server/);
+        should(check(header(server, other))).match(/does not name the certificate of this client/);
+        should(check(header(server, null))).match(/does not name the certificate of this client/);
+        should(check(new SymmetricAlgorithmSecurityHeader({ tokenId: 1 }))).match(/no asymmetric security header/);
+        // a client that was given no server certificate accepts no answer
+        should(checkOpenSecureChannelAnswerHeader(header(server, client), null, client.certificate)).match(/not signed/);
+    });
+});
+
 describe("a client and the policy ECC_nistP256", () => {
-    it("ECC-L1 a client does not open a SecureChannel with the policy yet, and it sends nothing", async () => {
-        // the OpenSecureChannel message of the policy can be made and read; the rest of the handshake
-        // is not there, so the client refuses before it connects
-        const identity = await makeIdentity({ type: "ec", namedCurve: "prime256v1" }, "client");
+    it("ECC-L1 a client whose private key is an RSA key opens no SecureChannel with the policy, and it sends nothing", async () => {
+        // the policy signs with a key on its curve: the client refuses before it connects
+        const identity = await makeIdentity(2048, "client");
         const clientChannel = new ClientSecureChannelLayer({
             connectionStrategy: { maxDelay: 100, maxRetry: 0 },
             parent: {
@@ -499,7 +804,7 @@ describe("a client and the policy ECC_nistP256", () => {
             clientChannel.create("opc.tcp://localhost:1", (e?: Error) => resolve(e));
         });
 
-        should(err?.message).match(/a SecureChannel cannot be opened with the security policy .*ECC_nistP256 yet/);
+        should(err?.message).match(/the security policy .*ECC_nistP256 needs a private key on an elliptic curve/);
         should(sent).eql(0);
         clientChannel.dispose();
     });

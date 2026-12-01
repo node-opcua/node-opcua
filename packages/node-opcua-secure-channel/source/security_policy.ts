@@ -148,9 +148,10 @@ export enum SecurityPolicy {
     Aes256_Sha256_RsaPss = "http://opcfoundation.org/UA/SecurityPolicy#Aes256_Sha256_RsaPss",
     /**
      * ECDSA and ECDH on the curve nistP256, then AES-128-CBC and HMAC-SHA256.
-     * A client and a server do not open a SecureChannel with it yet: only its
-     * OpenSecureChannel message can be made and read. The signatures of a
-     * session are not there yet for it: `computeSignatureAsync` throws.
+     * It is one of {@link eccSecurityPolicies}, which are Experimental: see
+     * EXPERIMENTAL.md. The two channel layers open a SecureChannel with it when
+     * the private key of each side is on the curve. The signatures of a session
+     * are not there yet for it: `computeSignatureAsync` throws.
      */
     ECC_nistP256 = "http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256",
     PubSub_Aes128_CTR = "http://opcfoundation.org/UA/SecurityPolicy#PubSub_Aes128_CTR",
@@ -500,10 +501,8 @@ export interface CryptoFactory {
      * policy. A factory that does not say it is for RSA keys: read it with
      * {@link getAsymmetricKeyType}.
      *
-     * For `"ec"` the OpenSecureChannel message can be made and read, with
-     * {@link CryptoFactory.ecdsaSignParams} and
-     * {@link CryptoFactory.certificateCurves}. A client and a server do not
-     * open a SecureChannel with such a policy yet.
+     * For `"ec"` the policy also gives {@link CryptoFactory.ecdsaSignParams}
+     * and {@link CryptoFactory.certificateCurves}.
      */
     asymmetricKeyType?: "rsa" | "ec";
     /**
@@ -545,6 +544,16 @@ export interface CryptoFactory {
      * read it with {@link usesLegacySequenceNumbers}.
      */
     legacySequenceNumbers?: boolean;
+    /**
+     * The curve of the ephemeral key of each side, with its OpenSSL name, for
+     * a policy whose channel keys come from a key agreement: the nonce is
+     * then the public key of that ephemeral key, and the keys come from ECDH
+     * and HKDF (OPC 10000-6, 6.8.1). A factory that does not give it derives
+     * the keys from the two nonces.
+     */
+    ephemeralKeyCurve?: string;
+    /** The hash of the HKDF of a policy that gives {@link CryptoFactory.ephemeralKeyCurve}. */
+    keyDerivationHash?: "SHA-256" | "SHA-384";
 }
 
 /** The family of the key of an application certificate under the policy of `cryptoFactory`. */
@@ -852,6 +861,8 @@ const _ECC_nistP256: CryptoFactory = {
     // the nonce is the public key of an ephemeral key on the curve: x then y
     secureChannelNonceLength: 64,
     legacySequenceNumbers: false,
+    ephemeralKeyCurve: "prime256v1",
+    keyDerivationHash: "SHA-256",
     // an application certificate is on the curve of the policy
     certificateCurves: ["prime256v1"],
     ecdsaSignParams: { hash: "SHA-256" },
@@ -888,6 +899,38 @@ const _ECC_nistP256: CryptoFactory = {
 
     sha1or256: "SHA256"
 };
+
+/**
+ * The SecurityPolicies for an application whose private key is on an elliptic curve. The
+ * OpenSecureChannel message is signed with ECDSA, and the keys of the channel come from two
+ * ephemeral keys, with ECDH and HKDF.
+ *
+ * Experimental: off by default, and the API can change. A SecureChannel uses one of them only
+ * when it is asked for by name, and a warning is logged one time for each process. See
+ * EXPERIMENTAL.md for what the status means, and SECURITY.md for how a report is handled.
+ *
+ * The client and server channel layers open a SecureChannel with these policies. An
+ * `OPCUAServer` has no endpoint for them yet, and the signatures of a session are not there.
+ *
+ * @experimental
+ */
+export const eccSecurityPolicies: readonly SecurityPolicy[] = [SecurityPolicy.ECC_nistP256];
+
+let eccSecurityPolicyReported = false;
+/**
+ * Log, one time for each process, that a SecureChannel of a policy for a key on an elliptic
+ * curve is experimental.
+ * @internal
+ */
+export function reportEccSecurityPolicyIsExperimental(): void {
+    if (eccSecurityPolicyReported) {
+        return;
+    }
+    eccSecurityPolicyReported = true;
+    warningLog(
+        "a SecureChannel with a SecurityPolicy for a key on an elliptic curve (eccSecurityPolicies, such as ECC_nistP256) is experimental: do not use it in production where security matters, see EXPERIMENTAL.md"
+    );
+}
 
 export function getCryptoFactory(securityPolicy: SecurityPolicy): CryptoFactory | null {
     switch (securityPolicy) {
