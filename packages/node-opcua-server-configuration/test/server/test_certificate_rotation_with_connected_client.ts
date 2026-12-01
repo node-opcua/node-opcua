@@ -33,8 +33,6 @@
 import fs from "node:fs";
 import os, { hostname } from "node:os";
 import path from "node:path";
-
-import "should";
 import { makeRoles } from "node-opcua-address-space";
 import { CertificateManager, OPCUACertificateManager } from "node-opcua-certificate-manager";
 import {
@@ -43,6 +41,7 @@ import {
     makeApplicationUrn,
     OPCUAClient,
     SecurityPolicy,
+    StatusCodes,
     type UserIdentityInfoUserName
 } from "node-opcua-client";
 import { convertPEMtoDER, makeSHA1Thumbprint, readCertificateChain, split_der } from "node-opcua-crypto";
@@ -53,6 +52,7 @@ import type { CertificateAuthority } from "node-opcua-pki";
 import { OPCUAServer } from "node-opcua-server";
 import { UserTokenType } from "node-opcua-types";
 import { randomBytes } from "node-opcua-utils";
+import should from "should";
 import {
     ClientPushCertificateManagement,
     type InstallPushCertificateManagementOnServerOptions,
@@ -344,6 +344,20 @@ describe("Certificate rotation with a connected client (CA-chain trust)", functi
             );
             session.sessionId.toString().should.eql(sessionIdBefore.toString(), "same session throughout — nothing was recreated");
             await readServerTime(session);
+
+            // --- a second ActivateSession on the old channel works: the client signs the
+            //     certificate that this channel was opened with (OPC 10000-4 §5.7.2)
+            const changeUserStatus = await session.changeUser(adminIdentity);
+            should(changeUserStatus).eql(StatusCodes.Good);
+            await readServerTime(session);
+
+            // --- and so does a new CreateSession on it: the response carries the certificate
+            //     of the channel, signed with the key of that certificate
+            const sessionOnOldChannel = await client.createSession(adminIdentity);
+            await readServerTime(sessionOnOldChannel);
+            await sessionOnOldChannel.close();
+            should(lostCount).eql(0);
+            should(server.currentChannelCount).eql(1);
 
             // --- meanwhile a NEW client connecting now gets the NEW
             //     certificate (accepted via the already-trusted CA + CRL).

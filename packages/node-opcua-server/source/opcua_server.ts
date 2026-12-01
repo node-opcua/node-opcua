@@ -69,7 +69,6 @@ import {
     coerceSecurityPolicy,
     computeSignature,
     computeSignatureAsync,
-    eccSecurityPolicies,
     forgetEncodedNodesToWrite,
     fromURI,
     getCryptoFactory,
@@ -2628,21 +2627,22 @@ export abstract class OPCUAServerCore<
 
     /**
      * The server certificate a client or user token signs with the server nonce,
-     * as the whole chain the endpoints advertise: verifySignature() tries the
-     * leaf first, then this chain (OPC 10000-4 §6.1.8).
+     * as the whole chain of the channel: verifySignature() tries the leaf first,
+     * then this chain (OPC 10000-4 §6.1.8).
      */
     #signedServerCertificate(channel: ServerSecureChannelLayer): Buffer {
         return combine_der(this.#applicationCertificateChain(channel));
     }
 
     /**
-     * The certificate chain of this server for a session on `channel`. With a policy for a key
-     * on an elliptic curve it is the chain of the channel: the certificate of a session is the
-     * one that the SecureChannel was opened with (OPC 10000-4 §5.7.2). With another policy it
-     * is the chain of the server, as before.
+     * The certificate chain of this server for a session on `channel`: the chain of the
+     * channel, for every security policy. The certificate of a session is the one that the
+     * SecureChannel was opened with (OPC 10000-4 §5.7.2), also after the server has installed
+     * a new certificate. A channel with the policy None takes the chain of its endpoint at the
+     * first use, and keeps it.
      */
     #applicationCertificateChain(channel: ServerSecureChannelLayer): Certificate[] {
-        return eccSecurityPolicies.includes(channel.securityPolicy) ? channel.getCertificateChain() : this.getCertificateChain();
+        return channel.getCertificateChain();
     }
 
     protected isValidUserNameIdentityToken(

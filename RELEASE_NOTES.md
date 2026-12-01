@@ -121,6 +121,11 @@
     `null` for a policy that does not encrypt. It is an Unstable API of `EXPERIMENTAL.md`. (#1923)
   - dependencies: node-opcua-crypto 6.6.0 and node-opcua-pki 7.2.1. See their release notes for the
     changes between 6.5.0 and 6.6.0, and between 7.2.0 and 7.2.1. (#1923)
+  - server: on a SecureChannel that stays open after a new server certificate is installed
+    (`closeChannelsOnApplyChanges: false`), `ActivateSession` and `CreateSession` use the
+    certificate that the channel was opened with, for every security policy. Before, a second
+    `ActivateSession` on such a channel (for example `changeUser`) answered
+    `BadApplicationSignatureInvalid`, and `CreateSession` sent the new certificate. (#1929)
 
 ## Release 2.189.0
 
