@@ -21,7 +21,7 @@ import {
     resolvePrivateKeyProviderIfNeeded
 } from "node-opcua-common";
 import { PrivateKeyPassphraseRequiredError } from "node-opcua-crypto";
-import { exploreCertificate } from "node-opcua-crypto/web";
+import { type Certificate, exploreCertificate } from "node-opcua-crypto/web";
 import { coerceLocalizedText, coerceLocalizedTextStrict } from "node-opcua-data-model";
 import { installPeriodicClockAdjustment, uninstallPeriodicClockAdjustment } from "node-opcua-date-time";
 import { checkDebugFlag, displayTraceFromThisProjectOnly, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
@@ -517,9 +517,10 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
      *
      * @internal
      */
-    private _checkOwnCertificateChainCompleteness(): void {
+    protected _checkOwnCertificateChainCompleteness(certificateChain?: Certificate[], certificateFile?: string): void {
         try {
-            const chain = this.getCertificateChain();
+            const chain = certificateChain ?? this.getCertificateChain();
+            const file = certificateFile ?? this.certificateFile;
             if (chain.length === 0) return;
 
             // Self-signed certificates don't need a chain
@@ -541,7 +542,7 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
                     `Clients may reject the connection with BadCertificateChainIncomplete. ` +
                     `(authorityKeyIdentifier: ${akid}). ` +
                     `To fix this, ensure the issuer CA certificate chain is appended ` +
-                    `to ${this.certificateFile}, or re-provision the certificate ` +
+                    `to ${file}, or re-provision the certificate ` +
                     `using the GDS UpdateCertificate workflow.`
             );
         } catch (err) {
@@ -576,9 +577,11 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
      * creation time — this is fine because it captures the network
      * state at that moment. But the *mismatch warning* only fires
      * for things the user explicitly asked for.
+     *
+     * @param certificate the certificate to check; the first certificate of the server when omitted
      */
-    public checkCertificateSAN(): string[] {
-        const certDer = this.getCertificate();
+    public checkCertificateSAN(certificate?: Certificate): string[] {
+        const certDer = certificate ?? this.getCertificate();
         const info = exploreCertificate(certDer);
         const sanDns: string[] = info.tbsCertificate.extensions?.subjectAltName?.dNSName || [];
         const sanIpsHex: string[] = info.tbsCertificate.extensions?.subjectAltName?.iPAddress || [];
@@ -633,14 +636,25 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
         }
     }
 
-    private _checkCertificateSanMismatch(): void {
+    /**
+     * Warn (NODE-OPCUA-W26) when the certificate does not cover the configured host names.
+     * With no argument it checks the first certificate of the server. With `certificate` and
+     * `certificateFile` it checks another certificate, such as the second certificate of the
+     * server (experimental): the first certificate is made again with
+     * regenerateSelfSignedCertificate(), the other one is made again at the next start when
+     * its file is removed.
+     */
+    protected _checkCertificateSanMismatch(certificate?: Certificate, certificateFile?: string): void {
         try {
-            const missing = this.checkCertificateSAN();
+            const missing = this.checkCertificateSAN(certificate);
             if (missing.length > 0) {
+                const remedy = certificateFile
+                    ? `The certificate file ${certificateFile} can be removed: the server makes it again at its next start.`
+                    : "Use server.regenerateSelfSignedCertificate() to fix this.";
                 warningLog(
                     `[NODE-OPCUA-W26] Certificate SAN is missing the following configured hostnames/IPs: ${missing.join(", ")}. ` +
                         "Clients with strict certificate validation may reject connections for these entries. " +
-                        "Use server.regenerateSelfSignedCertificate() to fix this."
+                        remedy
                 );
             }
         } catch (_err) {

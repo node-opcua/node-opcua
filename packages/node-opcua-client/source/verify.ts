@@ -5,7 +5,6 @@ import { PrivateKeyUnavailableError } from "node-opcua-crypto";
 import {
     type Certificate,
     exploreCertificate,
-    explorePrivateKey,
     extractPublicKeyFromCertificateSync,
     type PrivateKey,
     publicKeyAndPrivateKeyMatches
@@ -162,6 +161,15 @@ export function verifyIsOPCUAValidCertificate(
     }
 }
 
+/**
+ * The length in bits of the RSA key of a certificate, or 0 for a key on an elliptic curve
+ * (a curve has no such length: the security policy says which curves it takes).
+ */
+export function rsaKeyLengthInBitsOfCertificate(certificate: Certificate): number {
+    const info = exploreCertificate(certificate).tbsCertificate.subjectPublicKeyInfo;
+    return info.keyType === "ec" ? 0 : info.keyLength * 8;
+}
+
 export async function performCertificateSanityCheck(
     secureObject: OPCUASecureObject,
     serverOrClient: "server" | "client",
@@ -193,18 +201,17 @@ export async function performCertificateSanityCheck(
                 "[NODE-OPCUA-E01] Configuration error : the certificate and the private key do not match ! please fix your configuration"
             );
         }
-        // verify that the certificate provided has the right key length ( at least 2048)
-        // a key on an elliptic curve has no modulus: the security policy says which curves it takes
-        // (the certificate and the private key match: the certificate says what the key is)
-        const keyIsOnCurve = exploreCertificate(certificate).tbsCertificate.subjectPublicKeyInfo.keyType === "ec";
-        const keyLengthInBits = keyIsOnCurve ? 0 : explorePrivateKey(privateKey).modulus.length * 8;
-        if (keyLengthInBits > 0 && keyLengthInBits <= 1024) {
-            warningLog(
-                `[NODE-OPCUA-W04] The public/private key pair uses a key length which is equal or lower than 1024 bits. ( key length was ${keyLengthInBits} )\n` +
-                    `OPCUA version 1.04 requires that security key length are greater or equal to 2048 bits.\n` +
-                    `The ${serverOrClient} is operating at risk.                                             `
-            );
-        }
+    }
+    // verify that the certificate provided has the right key length ( at least 2048)
+    // The certificate and the key match (checked above): the certificate says what the key is,
+    // also when the process cannot read the key.
+    const keyLengthInBits = rsaKeyLengthInBitsOfCertificate(certificate);
+    if (keyLengthInBits > 0 && keyLengthInBits <= 1024) {
+        warningLog(
+            `[NODE-OPCUA-W04] The public/private key pair uses a key length which is equal or lower than 1024 bits. ( key length was ${keyLengthInBits} )\n` +
+                `OPCUA version 1.04 requires that security key length are greater or equal to 2048 bits.\n` +
+                `The ${serverOrClient} is operating at risk.                                             `
+        );
     }
 
     const options = {
