@@ -637,6 +637,24 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
     }
 
     /**
+     * What the operator must do when the SAN lacks configured names. It is a method of its
+     * own so that a test can read the text without the logger: the logger stops after 100
+     * warnings from one place, and the whole-repository test run passes that limit before
+     * the test runs.
+     *
+     * @internal
+     */
+    protected _certificateSanRemedy(certificate?: Certificate, certificateFile?: string): string {
+        if (!certificateFile) {
+            return "Use server.regenerateSelfSignedCertificate() to fix this.";
+        }
+        if (isSelfSignedCertificate(certificate ?? this.getCertificate())) {
+            return `The certificate file ${certificateFile} can be removed: the server makes it again at its next start.`;
+        }
+        return `The certificate of the file ${certificateFile} must be issued again with the missing names.`;
+    }
+
+    /**
      * Warn (NODE-OPCUA-W26) when the certificate does not cover the configured host names.
      * With no argument it checks the first certificate of the server. With `certificate` and
      * `certificateFile` it checks another certificate, such as the second certificate of the
@@ -648,14 +666,7 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
         try {
             const missing = this.checkCertificateSAN(certificate);
             if (missing.length > 0) {
-                let remedy: string;
-                if (!certificateFile) {
-                    remedy = "Use server.regenerateSelfSignedCertificate() to fix this.";
-                } else if (isSelfSignedCertificate(certificate ?? this.getCertificate())) {
-                    remedy = `The certificate file ${certificateFile} can be removed: the server makes it again at its next start.`;
-                } else {
-                    remedy = `The certificate of the file ${certificateFile} must be issued again with the missing names.`;
-                }
+                const remedy = this._certificateSanRemedy(certificate, certificateFile);
                 warningLog(
                     `[NODE-OPCUA-W26] Certificate SAN is missing the following configured hostnames/IPs: ${missing.join(", ")}. ` +
                         "Clients with strict certificate validation may reject connections for these entries. " +
