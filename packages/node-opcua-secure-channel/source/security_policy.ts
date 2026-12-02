@@ -460,6 +460,10 @@ export interface CryptoFactory {
     symmetricKeyLength: number;
     derivedEncryptionKeyLength: number;
     derivedSignatureKeyLength: number;
+    /**
+     * The length of the derived initialization vector: 16 for AES-CBC, where it is the cipher block,
+     * and 12 for AES-GCM, where the cipher block is 16.
+     */
     encryptingBlockSize: number;
     signatureLength: number;
 
