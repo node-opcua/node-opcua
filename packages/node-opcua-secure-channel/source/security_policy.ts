@@ -155,7 +155,7 @@ export enum SecurityPolicy {
      * It is one of {@link eccSecurityPolicies}, which are Experimental: see
      * EXPERIMENTAL.md. The two channel layers open a SecureChannel with it when
      * the private key of each side is on the curve. The signatures of a session
-     * are not there yet for it: `computeSignatureAsync` throws.
+     * are ECDSA signatures: see `computeSignatureAsync`.
      */
     ECC_nistP256 = "http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256",
     /**
@@ -1022,7 +1022,8 @@ const _ECC_nistP256_ChaChaPoly: CryptoFactory = {
  * EXPERIMENTAL.md for what the status means, and SECURITY.md for how a report is handled.
  *
  * The client and server channel layers open a SecureChannel with these policies. An
- * `OPCUAServer` has no endpoint for them yet, and the signatures of a session are not there.
+ * `OPCUAServer` offers an endpoint for one of them when its option `securityPolicies` names it,
+ * with sessions, and user name and user certificate tokens.
  *
  * @experimental
  */
