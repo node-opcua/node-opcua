@@ -27,7 +27,7 @@ import {
 import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 import { AdditionalParametersType, EphemeralKeyType } from "node-opcua-types";
 import { DataType, Variant } from "node-opcua-variant";
-import { aeadOpen, aeadSeal, aeadTagLength } from "./aead_chunk.js";
+import { type AeadAlgorithm, aeadOpen, aeadSeal, aeadTagLength, isAeadAlgorithm } from "./aead_chunk.js";
 import {
     type CryptoFactory,
     ecdsaSignatureLengthOfCertificate,
@@ -154,7 +154,7 @@ function paddingBlockSize(cryptoFactory: CryptoFactory): number {
     return usesAuthenticatedEncryption(cryptoFactory) ? aeadPaddingBlockSize : cryptoFactory.encryptingBlockSize;
 }
 
-/** The length of the initialization vector of a secret: 12 bytes for AES-GCM, 16 for AES-CBC. */
+/** The length of the initialization vector of a secret: 12 bytes for AES-GCM and ChaCha20-Poly1305, 16 for AES-CBC. */
 function initializationVectorLength(cryptoFactory: CryptoFactory): number {
     return cryptoFactory.encryptingBlockSize;
 }
@@ -162,6 +162,15 @@ function initializationVectorLength(cryptoFactory: CryptoFactory): number {
 /** The length of the authentication tag that follows the payload, and 0 when the policy has none. */
 function authenticationTagLength(cryptoFactory: CryptoFactory): number {
     return usesAuthenticatedEncryption(cryptoFactory) ? aeadTagLength : 0;
+}
+
+/** The algorithm of authenticated encryption of a policy whose secret has a tag. */
+function aeadAlgorithmOf(cryptoFactory: CryptoFactory): AeadAlgorithm {
+    const algorithm = cryptoFactory.symmetricEncryptionAlgorithm;
+    if (!isAeadAlgorithm(algorithm)) {
+        throw new Error(`the security policy ${cryptoFactory.securityPolicy} has no algorithm of authenticated encryption`);
+    }
+    return algorithm;
 }
 
 /** The key and the initialization vector of a secret (OPC 10000-6, 6.8.3). */
@@ -261,7 +270,13 @@ export async function makeEccEncryptedSecret(options: MakeEccEncryptedSecretOpti
         let encryptedPayload: Buffer;
         if (tagLength > 0) {
             // authenticated encryption: the headers are the additional data, and the tag follows the payload
-            const { ciphertext, tag } = aeadSeal(encryptingKey, initializationVector, header, payload);
+            const { ciphertext, tag } = aeadSeal(
+                aeadAlgorithmOf(cryptoFactory),
+                encryptingKey,
+                initializationVector,
+                header,
+                payload
+            );
             encryptedPayload = Buffer.concat([ciphertext, tag]);
         } else {
             const cipher = createCipheriv(cryptoFactory.symmetricEncryptionAlgorithm, encryptingKey, initializationVector);
@@ -438,6 +453,7 @@ export function readEccEncryptedSecret(
             // authenticated encryption: the headers are the additional data, and a wrong tag is refused
             payload =
                 aeadOpen(
+                    aeadAlgorithmOf(cryptoFactory),
                     encryptingKey,
                     initializationVector,
                     encryptedSecret.subarray(0, headerLength),
