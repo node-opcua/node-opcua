@@ -242,6 +242,12 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
      */
     public _clientNonce?: Buffer;
     /**
+     * The certificate that the client sent in the CreateSession of this session. The user
+     * certificate signature that is bound to the SecureChannel hashes it.
+     * @internal
+     */
+    public _clientCertificate?: Buffer;
+    /**
      * The ephemeral key that the server gave for the secret of the next user identity token of
      * this session, with a SecurityPolicy for a key on an elliptic curve (OPC 10000-6, 6.8.2).
      * @internal

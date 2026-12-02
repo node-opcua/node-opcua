@@ -31,6 +31,7 @@ import type { NodeId } from "node-opcua-nodeid";
 import { readNamespaceArray } from "node-opcua-pseudo-session";
 import {
     type ClientSecureChannelLayer,
+    type CryptoFactory,
     computeSignatureAsync,
     eccSecurityPolicies,
     fromURI,
@@ -241,14 +242,23 @@ interface IdentityTokenContext {
     applicationKeyOnCurve?: () => IEcKeyOperations | null;
     /** called when the ephemeral key of the server is in a token: the server takes it one time */
     ephemeralKeyIsUsed?: () => void;
-    /** what the signature of a user certificate is bound to, for a channel with SecureChannelEnhancements */
-    channelBound?: {
-        channelThumbprint: Buffer;
-        clientNonce: Buffer;
-        serverChannelCertificate: Certificate | null | undefined;
-        clientChannelCertificate: Certificate | null | undefined;
-        clientCertificate: Certificate | null | undefined;
-    } | null;
+    /**
+     * What the signature of a user certificate is bound to: null for a channel whose policy has no
+     * SecureChannelEnhancements. It throws when the channel has them and a value is missing.
+     */
+    channelBound?: () => ChannelBoundContext | null;
+}
+
+/** What the signatures of a session are bound to (OPC 10000-4, 6.1.8). */
+interface ChannelBoundContext {
+    cryptoFactory: CryptoFactory;
+    channelThumbprint: Buffer;
+    /** the nonce of the client in CreateSession */
+    clientNonce: Buffer;
+    serverChannelCertificate: Certificate | null | undefined;
+    clientChannelCertificate: Certificate | null | undefined;
+    /** the certificate that the CreateSession request sent */
+    clientCertificate: Certificate | null | undefined;
 }
 
 function createAnonymousIdentityToken(context: IdentityTokenContext): AnonymousIdentityToken {
@@ -370,15 +380,16 @@ async function createX509IdentityToken(
 
     // OPC 10000-4, 6.1.8: the signature is bound to the SecureChannel when the channel and the
     // policy of the user token policy both have the SecureChannelEnhancements
-    if (context.channelBound && usesChannelBoundSignatures(cryptoFactory)) {
+    const channelBound = usesChannelBoundSignatures(cryptoFactory) ? (context.channelBound?.() ?? null) : null;
+    if (channelBound) {
         const dataToSign = makeUserTokenSignatureData(cryptoFactory, {
-            channelThumbprint: context.channelBound.channelThumbprint,
+            channelThumbprint: channelBound.channelThumbprint,
             serverNonce,
             serverCertificate,
-            serverChannelCertificate: context.channelBound.serverChannelCertificate,
-            clientCertificate: context.channelBound.clientCertificate,
-            clientChannelCertificate: context.channelBound.clientChannelCertificate,
-            clientNonce: context.channelBound.clientNonce
+            serverChannelCertificate: channelBound.serverChannelCertificate,
+            clientCertificate: channelBound.clientCertificate,
+            clientChannelCertificate: channelBound.clientChannelCertificate,
+            clientNonce: channelBound.clientNonce
         });
         const userTokenSignature = (await signChannelBoundData(cryptoFactory, dataToSign, userKey)) as SignatureDataOptions;
         return { userIdentityToken, userTokenSignature };
@@ -1123,6 +1134,7 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
             if (request.clientNonce) {
                 session._clientNonce = request.clientNonce;
             }
+            session._clientCertificate = request.clientCertificate;
             session.name = request.sessionName || "";
             session.sessionId = response.sessionId;
             session.authenticationToken = response.authenticationToken;
@@ -1224,7 +1236,7 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
             ephemeralKeyIsUsed: () => {
                 ephemeralKeyIsUsed = true;
             },
-            channelBound: this.#channelBoundContext(this._secureChannel as ClientSecureChannelLayer, session)
+            channelBound: () => this.#channelBoundContext(this._secureChannel as ClientSecureChannelLayer, session)
         };
         let ephemeralKeyIsUsed = false;
 
@@ -1532,27 +1544,18 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
                 `the security policy ${channel.securityPolicy} needs a private key on an elliptic curve to sign the session, and the key of the client is not on a curve`
             );
         }
-        const cryptoFactory = getCryptoFactory(channel.securityPolicy);
-        if (cryptoFactory && key && usesChannelBoundSignatures(cryptoFactory)) {
+        const channelBound = key ? this.#channelBoundContext(channel, session) : null;
+        if (key && channelBound) {
             // OPC 10000-4, 6.1.8: the signature is bound to the SecureChannel
-            const clientNonce = session?._clientNonce;
-            const channelThumbprint = channel.channelThumbprint;
-            if (!clientNonce || !channelThumbprint) {
-                throw new Error(
-                    `the security policy ${channel.securityPolicy} needs the nonce of CreateSession and the ChannelThumbprint to sign the session`
-                );
-            }
-            const dataToSign = makeClientSignatureData(cryptoFactory, {
-                channelThumbprint,
+            const dataToSign = makeClientSignatureData(channelBound.cryptoFactory, {
+                channelThumbprint: channelBound.channelThumbprint,
                 serverNonce: serverNonce || Buffer.alloc(0),
                 serverCertificate,
-                serverChannelCertificate: Array.isArray(this.serverCertificate)
-                    ? this.serverCertificate[0]
-                    : this.serverCertificate,
-                clientChannelCertificate: channel.getCertificate(),
-                clientNonce
+                serverChannelCertificate: channelBound.serverChannelCertificate,
+                clientChannelCertificate: channelBound.clientChannelCertificate,
+                clientNonce: channelBound.clientNonce
             });
-            return await signChannelBoundData(cryptoFactory, dataToSign, key);
+            return await signChannelBoundData(channelBound.cryptoFactory, dataToSign, key);
         }
         return await computeSignatureAsync(
             serverCertificate,
@@ -1564,23 +1567,28 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
     }
     /**
      * What the signatures of a session are bound to (OPC 10000-4, 6.1.8), and null when the policy
-     * of the channel has the earlier calculation or the session has not the values yet.
+     * of the channel has the earlier calculation. It throws when the policy has the binding and the
+     * session has not the nonce of CreateSession, or the channel has no ChannelThumbprint.
      */
-    #channelBoundContext(channel: ClientSecureChannelLayer, session: ClientSessionImpl): IdentityTokenContext["channelBound"] {
+    #channelBoundContext(channel: ClientSecureChannelLayer, session?: ClientSessionImpl): ChannelBoundContext | null {
         const cryptoFactory = getCryptoFactory(channel.securityPolicy);
-        const clientNonce = session._clientNonce;
-        const channelThumbprint = channel.channelThumbprint;
-        if (!cryptoFactory || !usesChannelBoundSignatures(cryptoFactory) || !clientNonce || !channelThumbprint) {
+        if (!cryptoFactory || !usesChannelBoundSignatures(cryptoFactory)) {
             return null;
         }
-        const clientChannelCertificate = channel.getCertificate();
+        const clientNonce = session?._clientNonce;
+        const channelThumbprint = channel.channelThumbprint;
+        if (!clientNonce || !channelThumbprint) {
+            throw new Error(
+                `the security policy ${channel.securityPolicy} needs the nonce of CreateSession and the ChannelThumbprint to sign the session`
+            );
+        }
         return {
+            cryptoFactory,
             channelThumbprint,
             clientNonce,
             serverChannelCertificate: Array.isArray(this.serverCertificate) ? this.serverCertificate[0] : this.serverCertificate,
-            clientChannelCertificate,
-            // CreateSession sends the certificate of the channel as the certificate of the client
-            clientCertificate: clientChannelCertificate
+            clientChannelCertificate: channel.getCertificate(),
+            clientCertificate: session?._clientCertificate
         };
     }
     /**

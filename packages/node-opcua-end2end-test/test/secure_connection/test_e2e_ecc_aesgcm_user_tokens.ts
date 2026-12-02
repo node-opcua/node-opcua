@@ -16,8 +16,12 @@ import {
     CertificatePurpose,
     convertPEMtoDER,
     createSelfSignedCertificate,
+    ecKeyOperationsFromPrivateKey,
     generatePrivateKey,
-    privateKeyToPEM
+    keyOperationsFromPrivateKey,
+    makePrivateKeyFromPem,
+    privateKeyToPEM,
+    split_der
 } from "node-opcua-crypto";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import should from "should";
@@ -61,6 +65,34 @@ async function makeUser(algorithm: number | { type: "ec"; namedCurve: "prime256v
         purpose: CertificatePurpose.ForUserAuthentication
     });
     return { certificateData: convertPEMtoDER(cert), privateKey: privPem };
+}
+
+/**
+ * The key of a user, wrapped so that a test sees the bytes that the client signs and can change them
+ * before they are signed. The signature is made with the right key.
+ */
+function spyOnUserKey(privateKeyPem: string, onKeyOnCurve: boolean, change?: (data: Buffer) => Buffer) {
+    const privateKey = makePrivateKeyFromPem(privateKeyPem);
+    const keyOperations = onKeyOnCurve ? ecKeyOperationsFromPrivateKey(privateKey) : keyOperationsFromPrivateKey(privateKey);
+    const signed: Buffer[] = [];
+    const proxy = new Proxy(keyOperations, {
+        get(target, property) {
+            if (property === "sign") {
+                return async (data: Uint8Array, params: unknown) => {
+                    signed.push(Buffer.from(data));
+                    const changed = change ? change(Buffer.from(data)) : data;
+                    return await (target as unknown as { sign(d: Uint8Array, p: unknown): Promise<Buffer> }).sign(changed, params);
+                };
+            }
+            // no synchronous form: the test sees each signature
+            if (property === "signSync") {
+                return undefined;
+            }
+            const value = Reflect.get(target, property);
+            return typeof value === "function" ? value.bind(target) : value;
+        }
+    });
+    return { keyOperations: proxy as unknown as import("node-opcua-crypto").IKeyOperations, signed };
 }
 const curve = { type: "ec" as const, namedCurve: "prime256v1" as const };
 
@@ -211,15 +243,84 @@ describe("user identity tokens on a SecureChannel with ECC_nistP256_AesGcm (expe
         });
     }
 
-    it("AGU-6 a user certificate with an RSA key opens a session", async () => {
+    /** the leaf of the certificate that the server gives for the policy: the one that a legacy signature starts with */
+    async function serverCertificateOfPolicy(): Promise<Buffer> {
+        const client = OPCUAClient.create({
+            clientCertificateManager,
+            connectionStrategy: { maxRetry: 0 },
+            endpointMustExist: false
+        });
+        await client.connect(endpointUrl);
+        try {
+            const endpoint = (await client.getEndpoints()).find(
+                (candidate) => candidate.securityPolicyUri === SecurityPolicy.ECC_nistP256_AesGcm
+            );
+            return split_der(endpoint?.serverCertificate as Buffer)[0];
+        } finally {
+            await client.disconnect();
+        }
+    }
+
+    it("AGU-6 a user certificate with an RSA key opens a session, and signs the certificate of the server and its nonce", async () => {
+        // OPC 10000-4, 6.1.8: the policy of the user token policy decides. The RSA policy of the user
+        // certificate has no SecureChannelEnhancements, so the data is ServerCertificate | ServerNonce.
         const user = await makeUser(2048, "rsa-user");
         await userCertificateManager.trustCertificate(user.certificateData);
+        const { keyOperations, signed } = spyOnUserKey(user.privateKey, false);
         const state = await readServerState("user-certificate-rsa", MessageSecurityMode.SignAndEncrypt, {
             type: UserTokenType.Certificate,
-            ...user
+            certificateData: user.certificateData,
+            keyOperations
         });
         should(state).eql(0);
+        const serverCertificate = await serverCertificateOfPolicy();
+        should(signed.length).eql(1);
+        should(signed[0].subarray(0, serverCertificate.length)).eql(serverCertificate);
+        should(signed[0].length).eql(serverCertificate.length + 32);
     });
+
+    it("AGU-10 a user certificate with a key on the curve signs the data bound to the SecureChannel", async () => {
+        // OPC 10000-4, 6.1.8, Table 101: ChannelThumbprint (64) | ServerNonce (32) | four hashes (4 x 32) | ClientNonce (32)
+        const user = await makeUser(curve, "ecc-user-layout");
+        await userCertificateManager.trustCertificate(user.certificateData);
+        const { keyOperations, signed } = spyOnUserKey(user.privateKey, true);
+        const state = await readServerState("user-certificate-layout", MessageSecurityMode.SignAndEncrypt, {
+            type: UserTokenType.Certificate,
+            certificateData: user.certificateData,
+            keyOperations
+        });
+        should(state).eql(0);
+        should(signed.length).eql(1);
+        should(signed[0].length).eql(64 + 32 + 4 * 32 + 32);
+        const serverCertificate = await serverCertificateOfPolicy();
+        should(signed[0].subarray(0, serverCertificate.length).equals(serverCertificate)).eql(false);
+    });
+
+    // the signature is made with the right key, over data that another channel or another session would give
+    const wrongBindings: [string, (data: Buffer) => Buffer][] = [
+        ["the ChannelThumbprint", (data) => Buffer.concat([Buffer.alloc(64, 0x5a), data.subarray(64)])],
+        ["the nonce of the server", (data) => Buffer.concat([data.subarray(0, 64), Buffer.alloc(32, 0x5a), data.subarray(96)])],
+        ["the nonce of the client", (data) => Buffer.concat([data.subarray(0, data.length - 32), Buffer.alloc(32, 0x5a)])],
+        [
+            "the hash of the certificate of the client",
+            (data) => Buffer.concat([data.subarray(0, 96 + 64), Buffer.alloc(32, 0x5a), data.subarray(96 + 96)])
+        ]
+    ];
+    for (const [index, [name, change]] of wrongBindings.entries()) {
+        it(`AGU-11 a user signature made over another value for ${name} is refused, with the right key`, async () => {
+            const user = await makeUser(curve, `ecc-user-binding-${index}`);
+            await userCertificateManager.trustCertificate(user.certificateData);
+            const { keyOperations } = spyOnUserKey(user.privateKey, true, change);
+            const message = await errorOf(() =>
+                readServerState(`user-binding-${index}`, MessageSecurityMode.SignAndEncrypt, {
+                    type: UserTokenType.Certificate,
+                    certificateData: user.certificateData,
+                    keyOperations
+                })
+            );
+            should(message).match(/BadUserSignatureInvalid/);
+        });
+    }
 
     it("AGU-7 the user changes on the same session, each time with a new ephemeral key of the server", async () => {
         await withSession(

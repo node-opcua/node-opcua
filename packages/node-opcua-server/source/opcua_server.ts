@@ -2618,10 +2618,8 @@ export abstract class OPCUAServerCore<
         if (channelBound) {
             // OPC 10000-4, 6.1.8: the signature is bound to the SecureChannel
             const dataToSign = makeServerSignatureData(channelBound.cryptoFactory, {
-                channelThumbprint: channelBound.channelThumbprint,
+                ...channelBound,
                 clientNonce,
-                serverChannelCertificate: channel.getCertificate(),
-                clientChannelCertificate: channelBound.clientChannelCertificate,
                 serverNonce: serverNonce ?? Buffer.alloc(0)
             });
             return await signChannelBoundData(channelBound.cryptoFactory, dataToSign, channel.getIdentityKeyOperations());
@@ -2664,11 +2662,8 @@ export abstract class OPCUAServerCore<
                 return false;
             }
             const dataToVerify = makeClientSignatureData(channelBound.cryptoFactory, {
-                channelThumbprint: channelBound.channelThumbprint,
+                ...channelBound,
                 serverNonce: session.nonce ?? Buffer.alloc(0),
-                serverCertificate: this.#applicationCertificateChain(channel)[0],
-                serverChannelCertificate: channel.getCertificate(),
-                clientChannelCertificate: channelBound.clientChannelCertificate,
                 clientNonce
             });
             return verifyChannelBoundData(channelBound.cryptoFactory, dataToVerify, clientSignature, clientCertificate);
@@ -2690,6 +2685,8 @@ export abstract class OPCUAServerCore<
     #channelBoundSignatureContext(channel: ServerSecureChannelLayer): {
         cryptoFactory: NonNullable<ReturnType<typeof getCryptoFactory>>;
         channelThumbprint: Buffer;
+        serverCertificate: Certificate | undefined;
+        serverChannelCertificate: Certificate | null;
         clientChannelCertificate: Certificate | null;
     } | null {
         if (channel.securityPolicy === SecurityPolicy.None) {
@@ -2703,7 +2700,13 @@ export abstract class OPCUAServerCore<
         if (!channelThumbprint) {
             throw new Error(`the channel of the policy ${channel.securityPolicy} has no ChannelThumbprint`);
         }
-        return { cryptoFactory, channelThumbprint, clientChannelCertificate: channel.clientCertificate };
+        return {
+            cryptoFactory,
+            channelThumbprint,
+            serverCertificate: this.#applicationCertificateChain(channel)[0],
+            serverChannelCertificate: channel.getCertificate(),
+            clientChannelCertificate: channel.clientCertificate
+        };
     }
 
     /**
@@ -2789,12 +2792,10 @@ export abstract class OPCUAServerCore<
                 return false;
             }
             const dataToVerify = makeUserTokenSignatureData(tokenCryptoFactory, {
-                channelThumbprint: channelBound.channelThumbprint,
+                ...channelBound,
                 serverNonce,
-                serverCertificate: this.#applicationCertificateChain(channel)[0],
-                serverChannelCertificate: channel.getCertificate(),
-                clientCertificate: channel.clientCertificate,
-                clientChannelCertificate: channelBound.clientChannelCertificate,
+                // the hash uses the certificate of CreateSession
+                clientCertificate: session.createSessionClientCertificate,
                 clientNonce
             });
             return verifyChannelBoundData(tokenCryptoFactory, dataToVerify, userTokenSignature, userCertificate);
@@ -3289,6 +3290,7 @@ export abstract class OPCUAServerCore<
         // asynchronous (the server's key may be HSM/KMS-held), so it is
         // computed before the response object is assembled
         session.clientNonce = request.clientNonce;
+        session.createSessionClientCertificate = request.clientCertificate;
         const serverSignature = await this.computeServerSignatureAsync(
             channel,
             request.clientCertificate,

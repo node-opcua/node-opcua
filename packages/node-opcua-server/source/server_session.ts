@@ -186,6 +186,12 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
      */
     public clientNonce?: Buffer;
     /**
+     * The certificate that the client sent in the CreateSession of this session. The user
+     * certificate signature that is bound to the SecureChannel hashes it.
+     * @internal
+     */
+    public createSessionClientCertificate?: Buffer;
+    /**
      * The ephemeral key that the server gave to the client of this session, for the secret of
      * its next user identity token with a SecurityPolicy for a key on an elliptic curve
      * (OPC 10000-6, 6.8.2). `used` is true when a secret was read with it: a successful
