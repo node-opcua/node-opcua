@@ -538,7 +538,7 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
             const akid = leafInfo.tbsCertificate.extensions?.authorityKeyIdentifier?.keyIdentifier ?? "?";
             warningLog(
                 `[NODE-OPCUA-W60] Server certificate "${cn}" is CA-signed ` +
-                    `but certificate.pem contains only the leaf certificate. ` +
+                    `but ${path.basename(file)} contains only the leaf certificate. ` +
                     `Clients may reject the connection with BadCertificateChainIncomplete. ` +
                     `(authorityKeyIdentifier: ${akid}). ` +
                     `To fix this, ensure the issuer CA certificate chain is appended ` +
@@ -641,16 +641,21 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
      * With no argument it checks the first certificate of the server. With `certificate` and
      * `certificateFile` it checks another certificate, such as the second certificate of the
      * server (experimental): the first certificate is made again with
-     * regenerateSelfSignedCertificate(), the other one is made again at the next start when
-     * its file is removed.
+     * regenerateSelfSignedCertificate(). The other one is made again at the next start when its
+     * file is removed, but only a self-signed certificate: a CA-signed one must be issued again.
      */
     protected _checkCertificateSanMismatch(certificate?: Certificate, certificateFile?: string): void {
         try {
             const missing = this.checkCertificateSAN(certificate);
             if (missing.length > 0) {
-                const remedy = certificateFile
-                    ? `The certificate file ${certificateFile} can be removed: the server makes it again at its next start.`
-                    : "Use server.regenerateSelfSignedCertificate() to fix this.";
+                let remedy: string;
+                if (!certificateFile) {
+                    remedy = "Use server.regenerateSelfSignedCertificate() to fix this.";
+                } else if (isSelfSignedCertificate(certificate ?? this.getCertificate())) {
+                    remedy = `The certificate file ${certificateFile} can be removed: the server makes it again at its next start.`;
+                } else {
+                    remedy = `The certificate of the file ${certificateFile} must be issued again with the missing names.`;
+                }
                 warningLog(
                     `[NODE-OPCUA-W26] Certificate SAN is missing the following configured hostnames/IPs: ${missing.join(", ")}. ` +
                         "Clients with strict certificate validation may reject connections for these entries. " +

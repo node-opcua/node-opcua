@@ -1,7 +1,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { type ICertificateStore, type OPCUASecureObject, OpaqueCertificateKeyPairProvider } from "node-opcua-common";
+import {
+    type ICertificateStore,
+    type OPCUASecureObject,
+    OpaqueCertificateKeyPairProvider,
+    StaticCertificateChainProvider
+} from "node-opcua-common";
 import {
     CertificatePurpose,
     convertPEMtoDER,
@@ -52,6 +57,40 @@ describe("key length of the certificate of an application", function (this: Moch
         it("gives 0 for a key on the curve prime256v1", async () => {
             const { certificate } = await makeIdentity({ type: "ec", namedCurve: "prime256v1" }, "ec256");
             should(rsaKeyLengthInBitsOfCertificate(certificate)).eql(0);
+        });
+    });
+
+    describe("performCertificateSanityCheck with a key that the process can read", () => {
+        const certificateStore = { verifyCertificate: async () => "Good" } as unknown as ICertificateStore;
+
+        async function w04Warnings(modulusLength: number, name: string): Promise<string[]> {
+            const { certificate, privateKey } = await makeIdentity(modulusLength, name);
+            const provider = new StaticCertificateChainProvider([certificate], privateKey);
+            const spy = sinon.spy();
+            messageLogger.on("warningMessage", spy);
+            try {
+                await performCertificateSanityCheck(
+                    provider as unknown as OPCUASecureObject,
+                    "server",
+                    certificateStore,
+                    `urn:key-length-${name}`
+                );
+            } finally {
+                messageLogger.removeListener("warningMessage", spy);
+            }
+            return spy
+                .getCalls()
+                .map((call) => String(call.args[0]))
+                .filter((message) => message.includes("NODE-OPCUA-W04"));
+        }
+
+        it("logs NODE-OPCUA-W04 for a key of 1024 bits", async () => {
+            const warnings = await w04Warnings(1024, "readable1024");
+            should(warnings.length).eql(1);
+            should(warnings[0]).match(/key length was 1024 \)/);
+        });
+        it("logs nothing about the key length for a key of 2048 bits", async () => {
+            should(await w04Warnings(2048, "readable2048")).eql([]);
         });
     });
 
