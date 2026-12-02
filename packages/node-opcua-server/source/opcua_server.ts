@@ -5372,6 +5372,9 @@ export abstract class OPCUAServerCore<
                 this.serverCertificateManager,
                 this.serverInfo.applicationUri || ""
             );
+            // and the host names and the chain, as for the first certificate
+            this._checkCertificateSanMismatch(provider.getCertificate(), slot.certificateFile);
+            this._checkOwnCertificateChainCompleteness(provider.getCertificateChain(), slot.certificateFile);
             this.#additionalCertificateProviders.push(provider);
         }
     }
