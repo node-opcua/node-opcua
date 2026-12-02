@@ -162,12 +162,13 @@ export function verifyIsOPCUAValidCertificate(
 }
 
 /**
- * The length in bits of the RSA key of a certificate, or 0 for a key on an elliptic curve
- * (a curve has no such length: the security policy says which curves it takes).
+ * The length in bits of the RSA key of a certificate, or 0 for a key that is not an RSA key
+ * (a key on an elliptic curve, or an Ed25519 key, has no such length). A reader that does not
+ * give the key type is taken to read an RSA key.
  */
 export function rsaKeyLengthInBitsOfCertificate(certificate: Certificate): number {
     const info = exploreCertificate(certificate).tbsCertificate.subjectPublicKeyInfo;
-    return info.keyType === "ec" ? 0 : info.keyLength * 8;
+    return info.keyType === "rsa" || info.keyType === undefined ? info.keyLength * 8 : 0;
 }
 
 export async function performCertificateSanityCheck(

@@ -1,9 +1,11 @@
 ## Unreleased
 
-  - server, client (experimental): the second certificate of a server gets the host name check
-    (`NODE-OPCUA-W26`) and the chain check of the first one. The key length warning
-    `NODE-OPCUA-W04` is now given also when the process cannot read the private key (a second
-    certificate, or a key behind key operations). It uses the key length of the certificate. (#1935)
+  - server (experimental): the second certificate of a server gets the host name check
+    (`NODE-OPCUA-W26`) and the chain check (`NODE-OPCUA-W60`) of the first one. (#1935)
+  - **behaviour change** client, server: the key length warning `NODE-OPCUA-W04` is now given also
+    when the process cannot read the private key (a key behind key operations, or the second
+    certificate): the length comes from the certificate. An application whose key is of 1024 bits
+    or less and is not readable gets this warning at start where it got none. (#1935)
   - certificate-manager: new option `keyAlgorithm` on `OPCUACertificateManager` says which private key
     the store generates. `{ type: "rsa", modulusLength }` is the default, with 2048 bits. `keySize` is
     its earlier form: it still works and is deprecated. The two options cannot be given together. The
