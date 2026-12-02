@@ -3,7 +3,7 @@
   - client, server (experimental): user name and user certificate tokens with `ECC_nistP256_AesGcm`.
     The password is an `EccEncryptedSecret` with AES-128-GCM, and the signature of a user
     certificate is bound to the SecureChannel. The endpoints of the policy offer these tokens, also
-    when the server does not allow anonymous sessions.
+    when the server does not allow anonymous sessions. (#1937)
   - client, server (experimental): the SecurityPolicy `ECC_nistP256_AesGcm` for a SecureChannel and
     an anonymous session. It uses AES-128-GCM for the messages and the SecureChannelEnhancements.
     Turn it on in `securityPolicies` of the server. (#1936)
