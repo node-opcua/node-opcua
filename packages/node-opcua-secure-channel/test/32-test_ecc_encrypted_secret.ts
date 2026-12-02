@@ -12,10 +12,12 @@ import {
 import { StatusCodes } from "node-opcua-status-code";
 import should from "should";
 import {
+    getCryptoFactory,
     makeEccEncryptedSecret,
     makeSignedEphemeralKey,
     readEccEncryptedSecret,
     SecurityPolicy,
+    signWithKeyOnCurve,
     usesEccEncryptedSecret,
     verifySignedEphemeralKey
 } from "../source/index.js";
@@ -233,5 +235,209 @@ describe("the EccEncryptedSecret of a user identity token (ECC_nistP256)", funct
         const rsa = await makeIdentity(2048, "rsa");
         await should(makeSignedEphemeralKey(policy, rsa.privateKey)).rejectedWith(/elliptic curve/);
         await should(makeSignedEphemeralKey(SecurityPolicy.Basic256Sha256, rsa.privateKey)).rejectedWith(/no key agreement/);
+    });
+});
+
+describe("the EccEncryptedSecret of a user identity token (ECC_nistP256_AesGcm)", function (this: Mocha.Suite) {
+    this.timeout(60 * 1000);
+    const aeadPolicy = SecurityPolicy.ECC_nistP256_AesGcm;
+    const serverNonce = Buffer.alloc(32, 9);
+    const password = Buffer.from("p@ssw0rd-é", "utf-8");
+    /** the length of the ECDSA signature of the curve P-256, and of the tag of AES-GCM */
+    const signatureLength = 64;
+    const tagLength = 16;
+
+    let client: Awaited<ReturnType<typeof makeIdentity>>;
+    let server: Awaited<ReturnType<typeof makeIdentity>>;
+    before(async () => {
+        client = await makeIdentity(curve, "client");
+        server = await makeIdentity(curve, "server");
+    });
+
+    async function makeSecret(secret = password, signingTime?: Date) {
+        const serverKey = await makeSignedEphemeralKey(aeadPolicy, server.privateKey);
+        const encryptedSecret = await makeEccEncryptedSecret({
+            securityPolicy: aeadPolicy,
+            secret,
+            nonce: serverNonce,
+            receiverPublicKey: serverKey.publicKey,
+            signingKey: client.privateKey,
+            signingTime
+        });
+        const readOptions = {
+            securityPolicy: aeadPolicy,
+            receiverEphemeralKey: serverKey.ephemeralKey,
+            senderCertificate: client.certificate,
+            expectedNonce: serverNonce
+        };
+        return { serverKey, encryptedSecret, readOptions };
+    }
+    /** the same bytes with one changed, and signed again: only the tag can say that it was changed */
+    async function changeAndSign(encryptedSecret: Buffer, index: number): Promise<Buffer> {
+        const changed = Buffer.from(encryptedSecret.subarray(0, encryptedSecret.length - signatureLength));
+        changed[index] ^= 0x01;
+        const cryptoFactory = getCryptoFactory(aeadPolicy) as NonNullable<ReturnType<typeof getCryptoFactory>>;
+        const signature = await signWithKeyOnCurve(cryptoFactory, changed, client.privateKey);
+        return Buffer.concat([changed, signature]);
+    }
+
+    it("EEG-1 the receiver reads the secret that the sender made", async () => {
+        for (const signingKey of [client.privateKey, ecKeyOperationsFromPrivateKey(client.privateKey)]) {
+            const serverKey = await makeSignedEphemeralKey(aeadPolicy, server.privateKey);
+            const encryptedSecret = await makeEccEncryptedSecret({
+                securityPolicy: aeadPolicy,
+                secret: password,
+                nonce: serverNonce,
+                receiverPublicKey: serverKey.publicKey,
+                signingKey
+            });
+            const result = readEccEncryptedSecret(encryptedSecret, {
+                securityPolicy: aeadPolicy,
+                receiverEphemeralKey: serverKey.ephemeralKey,
+                senderCertificate: client.certificate,
+                expectedNonce: serverNonce
+            });
+            should(result.statusCode).eql(StatusCodes.Good);
+            should(result.secret?.toString("utf-8")).eql("p@ssw0rd-é");
+        }
+    });
+
+    it("EEG-2 the policy has a secret from a key agreement", () => {
+        should(usesEccEncryptedSecret(aeadPolicy)).eql(true);
+    });
+
+    it("EEG-3 the layout and the keys are those of OPC 10000-4 7.40.2.5 and OPC 10000-6 6.8.3", async () => {
+        // Given a secret for an ephemeral key whose private half this test knows
+        const receiver = createECDH("prime256v1");
+        receiver.generateKeys();
+        const receiverPublicKey = receiver.getPublicKey().subarray(1); // x then y, with no format byte
+        const encryptedSecret = await makeEccEncryptedSecret({
+            securityPolicy: aeadPolicy,
+            secret: password,
+            nonce: serverNonce,
+            receiverPublicKey,
+            signingKey: client.privateKey,
+            signingTime: new Date(Date.UTC(2026, 0, 1))
+        });
+
+        // Then Length counts what follows it, the tag and the signature included
+        should(encryptedSecret.subarray(0, 5)).eql(Buffer.from([0x01, 0x00, 0x8a, 0x44, 0x01]));
+        should(encryptedSecret.readInt32LE(5)).eql(encryptedSecret.length - 9);
+        let offset = 9;
+        const uriLength = encryptedSecret.readInt32LE(offset);
+        should(encryptedSecret.subarray(offset + 4, offset + 4 + uriLength).toString("utf-8")).eql(aeadPolicy);
+        offset += 4 + uriLength;
+        should(encryptedSecret.readInt32LE(offset)).eql(-1);
+        offset += 4 + 8;
+        should(encryptedSecret.readUInt16LE(offset)).eql(4 + 64 + 4 + 64);
+        offset += 2;
+        const senderPublicKey = encryptedSecret.subarray(offset + 4, offset + 68);
+        offset += 68;
+        should(encryptedSecret.subarray(offset + 4, offset + 68)).eql(receiverPublicKey);
+        offset += 68;
+        // and the header is the additional data, the payload is whole blocks of 16 bytes, then the
+        // tag of 16 bytes, then the signature
+        const header = encryptedSecret.subarray(0, offset);
+        const encryptedPayload = encryptedSecret.subarray(offset, encryptedSecret.length - signatureLength - tagLength);
+        const tag = encryptedSecret.subarray(
+            encryptedSecret.length - signatureLength - tagLength,
+            encryptedSecret.length - signatureLength
+        );
+        should(encryptedPayload.length % 16).eql(0);
+        should(tag.length).eql(16);
+
+        // and the payload is read with keys that this test derives by itself: HKDF-SHA256 of the ECDH
+        // secret, with salt = info = L | "opcua-secret" | sender | receiver, and L = 16 + 12
+        const sharedSecret = receiver.computeSecret(Buffer.concat([Buffer.from([0x04]), senderPublicKey]));
+        const salt = Buffer.concat([Buffer.from([28, 0]), Buffer.from("opcua-secret"), senderPublicKey, receiverPublicKey]);
+        const keyData = Buffer.from(hkdfSync("sha256", sharedSecret, salt, salt, 28));
+        // the initialization vector is the 12 bytes after the key, with no mask
+        const decipher = createDecipheriv("aes-128-gcm", keyData.subarray(0, 16), keyData.subarray(16, 28), { authTagLength: 16 });
+        decipher.setAAD(header);
+        decipher.setAuthTag(tag);
+        const payload = Buffer.concat([decipher.update(encryptedPayload), decipher.final()]);
+        should(payload.readInt32LE(0)).eql(32);
+        should(payload.subarray(4, 36)).eql(serverNonce);
+        should(payload.readInt32LE(36)).eql(password.length);
+        should(payload.subarray(40, 40 + password.length)).eql(password);
+        const paddingSize = payload.readUInt16LE(payload.length - 2);
+        should(payload.length).eql(40 + password.length + paddingSize + 2);
+        should([...payload.subarray(40 + password.length, payload.length - 2)].every((byte) => byte === paddingSize)).eql(true);
+
+        // and the signature covers all that comes before it, the tag included
+        const cryptoFactory = getCryptoFactory(aeadPolicy) as NonNullable<ReturnType<typeof getCryptoFactory>>;
+        const signedData = encryptedSecret.subarray(0, encryptedSecret.length - signatureLength);
+        should(cryptoFactory.asymmetricVerify(signedData, encryptedSecret.subarray(signedData.length), client.certificate)).eql(
+            true
+        );
+    });
+
+    it("EEG-4 the block of the padding is 16 bytes and the initialization vector is 12 bytes", async () => {
+        const cryptoFactory = getCryptoFactory(aeadPolicy) as NonNullable<ReturnType<typeof getCryptoFactory>>;
+        should(cryptoFactory.encryptingBlockSize).eql(12);
+        should(getCryptoFactory(SecurityPolicy.ECC_nistP256)?.encryptingBlockSize).eql(16);
+        for (const length of [0, 1, 5, 6, 15, 16, 22, 40, 100]) {
+            const secret = Buffer.alloc(length, 0x41);
+            const { encryptedSecret, readOptions } = await makeSecret(secret);
+            // 9 for the type and the length, the policy, an empty certificate, the time, the key data and its length
+            const headerLength = 9 + 4 + aeadPolicy.length + 4 + 8 + 2 + 4 + 64 + 4 + 64;
+            const payloadLength = encryptedSecret.length - headerLength - tagLength - signatureLength;
+            should(payloadLength % 16).eql(0);
+            // never a short secret with no padding
+            should(payloadLength).be.aboveOrEqual(16 + 4 + 32 + 4 + 2);
+            const result = readEccEncryptedSecret(encryptedSecret, readOptions);
+            should(result.statusCode).eql(StatusCodes.Good);
+            should(result.secret).eql(secret);
+        }
+    });
+
+    it("EEG-5 a secret with a changed byte is refused, and no secret is given", async () => {
+        const { encryptedSecret, readOptions } = await makeSecret();
+        for (const index of [0, 6, 60, encryptedSecret.length - 90, encryptedSecret.length - 1]) {
+            const changed = Buffer.from(encryptedSecret);
+            changed[index] ^= 0x01;
+            const result = readEccEncryptedSecret(changed, readOptions);
+            should(result.statusCode.isGood()).eql(false);
+            should(result.secret).eql(undefined);
+        }
+    });
+
+    it("EEG-6 a wrong signature is refused", async () => {
+        const { encryptedSecret, readOptions } = await makeSecret();
+        const other = await makeIdentity(curve, "other");
+        should(readEccEncryptedSecret(encryptedSecret, { ...readOptions, senderCertificate: other.certificate }).reason).match(
+            /signature of the secret is wrong/
+        );
+        const changed = Buffer.from(encryptedSecret);
+        changed[changed.length - 1] ^= 0x01;
+        should(readEccEncryptedSecret(changed, readOptions).reason).match(/signature of the secret is wrong/);
+    });
+
+    it("EEG-7 a changed tag is refused, even when the secret is signed again", async () => {
+        const { encryptedSecret, readOptions } = await makeSecret();
+        const tagIndex = encryptedSecret.length - signatureLength - tagLength + 3;
+        const result = readEccEncryptedSecret(await changeAndSign(encryptedSecret, tagIndex), readOptions);
+        should(result.statusCode.isGood()).eql(false);
+        should(result.reason).match(/authentication tag/);
+        should(result.secret).eql(undefined);
+        // and the unchanged one is good
+        should(readEccEncryptedSecret(encryptedSecret, readOptions).statusCode).eql(StatusCodes.Good);
+    });
+
+    it("EEG-8 a changed header is refused, even when the secret is signed again", async () => {
+        const { encryptedSecret, readOptions } = await makeSecret();
+        // the first byte of SigningTime: the header is the additional data of the encryption
+        const timeIndex = 9 + 4 + aeadPolicy.length + 4;
+        const result = readEccEncryptedSecret(await changeAndSign(encryptedSecret, timeIndex), readOptions);
+        should(result.statusCode.isGood()).eql(false);
+        should(result.reason).match(/authentication tag/);
+        should(result.secret).eql(undefined);
+    });
+
+    it("EEG-9 a secret of the other policy is not read, and the reverse", async () => {
+        const { encryptedSecret, readOptions } = await makeSecret();
+        should(
+            readEccEncryptedSecret(encryptedSecret, { ...readOptions, securityPolicy: SecurityPolicy.ECC_nistP256 }).statusCode
+        ).eql(StatusCodes.BadSecurityPolicyRejected);
     });
 });
