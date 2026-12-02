@@ -39,6 +39,7 @@ import {
     makeClientSignatureData,
     makeEccEncryptedSecret,
     makeEcdhPolicyUriHeader,
+    makeUserTokenSignatureData,
     readEcdhKey,
     SecurityPolicy,
     signChannelBoundData,
@@ -240,6 +241,14 @@ interface IdentityTokenContext {
     applicationKeyOnCurve?: () => IEcKeyOperations | null;
     /** called when the ephemeral key of the server is in a token: the server takes it one time */
     ephemeralKeyIsUsed?: () => void;
+    /** what the signature of a user certificate is bound to, for a channel with SecureChannelEnhancements */
+    channelBound?: {
+        channelThumbprint: Buffer;
+        clientNonce: Buffer;
+        serverChannelCertificate: Certificate | null | undefined;
+        clientChannelCertificate: Certificate | null | undefined;
+        clientCertificate: Certificate | null | undefined;
+    } | null;
 }
 
 function createAnonymousIdentityToken(context: IdentityTokenContext): AnonymousIdentityToken {
@@ -358,6 +367,22 @@ async function createX509IdentityToken(
      * ActivateSession if required by the SecurityPolicy. The Server should specify a SecurityPolicy for
      * the UserTokenPolicy if the SecureChannel has a SecurityPolicy of None.
      */
+
+    // OPC 10000-4, 6.1.8: the signature is bound to the SecureChannel when the channel and the
+    // policy of the user token policy both have the SecureChannelEnhancements
+    if (context.channelBound && usesChannelBoundSignatures(cryptoFactory)) {
+        const dataToSign = makeUserTokenSignatureData(cryptoFactory, {
+            channelThumbprint: context.channelBound.channelThumbprint,
+            serverNonce,
+            serverCertificate,
+            serverChannelCertificate: context.channelBound.serverChannelCertificate,
+            clientCertificate: context.channelBound.clientCertificate,
+            clientChannelCertificate: context.channelBound.clientChannelCertificate,
+            clientNonce: context.channelBound.clientNonce
+        });
+        const userTokenSignature = (await signChannelBoundData(cryptoFactory, dataToSign, userKey)) as SignatureDataOptions;
+        return { userIdentityToken, userTokenSignature };
+    }
 
     // now create the proof of possession, by creating a signature
     // The data to sign is created by appending the last serverNonce to the serverCertificate
@@ -1198,7 +1223,8 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
                 this.#keyOnCurveForPolicy((this._secureChannel as ClientSecureChannelLayer).securityPolicy),
             ephemeralKeyIsUsed: () => {
                 ephemeralKeyIsUsed = true;
-            }
+            },
+            channelBound: this.#channelBoundContext(this._secureChannel as ClientSecureChannelLayer, session)
         };
         let ephemeralKeyIsUsed = false;
 
@@ -1535,6 +1561,27 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
             channel.securityPolicy,
             this.signServerCertificateChain ? "chain" : "leaf"
         );
+    }
+    /**
+     * What the signatures of a session are bound to (OPC 10000-4, 6.1.8), and null when the policy
+     * of the channel has the earlier calculation or the session has not the values yet.
+     */
+    #channelBoundContext(channel: ClientSecureChannelLayer, session: ClientSessionImpl): IdentityTokenContext["channelBound"] {
+        const cryptoFactory = getCryptoFactory(channel.securityPolicy);
+        const clientNonce = session._clientNonce;
+        const channelThumbprint = channel.channelThumbprint;
+        if (!cryptoFactory || !usesChannelBoundSignatures(cryptoFactory) || !clientNonce || !channelThumbprint) {
+            return null;
+        }
+        const clientChannelCertificate = channel.getCertificate();
+        return {
+            channelThumbprint,
+            clientNonce,
+            serverChannelCertificate: Array.isArray(this.serverCertificate) ? this.serverCertificate[0] : this.serverCertificate,
+            clientChannelCertificate,
+            // CreateSession sends the certificate of the channel as the certificate of the client
+            clientCertificate: clientChannelCertificate
+        };
     }
     /**
      * The key of this client on an elliptic curve for a security policy, or null when it has
