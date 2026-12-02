@@ -612,6 +612,55 @@ describe("a server with an RSA certificate and a certificate on a curve (experim
         }
     });
 
+    it("TWO-21 the client names its policy in ECDHPolicyUri in each ActivateSession on a channel with ECC_nistP256", async () => {
+        // a server can give its next ephemeral key only when the client asks for it (OPC 10000-6, 6.8.2)
+        const namedPolicies: (string | undefined)[] = [];
+        const spy = (client: OPCUAClient) => {
+            const internal = client as unknown as {
+                performMessageTransaction: (
+                    request: {
+                        requestHeader: {
+                            additionalHeader: { parameters?: { key: { name: string }; value: { value: string } }[] } | null;
+                        };
+                    },
+                    callback: unknown
+                ) => void;
+            };
+            const performMessageTransaction = internal.performMessageTransaction.bind(client);
+            internal.performMessageTransaction = (request, callback) => {
+                if (request.constructor.name === "ActivateSessionRequest") {
+                    const parameter = (request.requestHeader.additionalHeader?.parameters || []).find(
+                        (entry) => entry.key.name === "ECDHPolicyUri"
+                    );
+                    namedPolicies.push(parameter?.value.value);
+                }
+                performMessageTransaction(request, callback);
+            };
+        };
+        const user1 = { type: UserTokenType.UserName as const, userName: "user1", password: "password1" };
+
+        // Given a client on a channel with ECC_nistP256: two ActivateSession, each names the policy
+        await withClient(await curveClientOptions("client-names-policy"), async (client) => {
+            spy(client);
+            const session = await client.createSession(user1);
+            should((await session.changeUser(user1)).isGood()).eql(true);
+            await session.close();
+        });
+        should(namedPolicies).eql([SecurityPolicy.ECC_nistP256, SecurityPolicy.ECC_nistP256]);
+
+        // and a client on a channel with an RSA policy names nothing, as before
+        namedPolicies.length = 0;
+        await withClient(
+            { securityMode: MessageSecurityMode.SignAndEncrypt, securityPolicy: SecurityPolicy.Basic256Sha256 },
+            async (client) => {
+                spy(client);
+                const session = await client.createSession(user1);
+                await session.close();
+            }
+        );
+        should(namedPolicies).eql([undefined]);
+    });
+
     describe("a client with a certificate for each family of key", () => {
         let twoCertificatesStore: OPCUACertificateManager;
         before(() => {

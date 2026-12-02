@@ -156,6 +156,11 @@
     SecureChannel. A client with one certificate for its policy does not change. A client that
     has its key from `certificateKeyPairProvider` gets no second certificate: it still stops
     with "... needs a private key on an elliptic curve ...". (#1931)
+  - client (experimental): on a SecureChannel with a policy of `eccSecurityPolicies`, the client
+    names that policy in `ECDHPolicyUri` in the additional header of each ActivateSession, as it
+    does in CreateSession. A server can give its next ephemeral key only when the client asks:
+    the second ActivateSession of a session with a user name was refused by the client, "the
+    server gave no ephemeral key", with a server that gives a key on request only.
   - **behaviour change** client (experimental): a client whose certificate cannot serve its
     `securityPolicy` writes a new private key and a certificate in its certificate store when it
     connects, before it knows that the server has that policy, and then connects. It stopped

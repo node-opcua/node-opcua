@@ -1270,6 +1270,13 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
             });
 
             request.requestHeader.authenticationToken = session.authenticationToken as NodeId;
+            // OPC 10000-6, 6.8.2: the client names the policy in each ActivateSession too, so that
+            // the server gives the ephemeral key for the next one. A server can give a new key
+            // only when it is asked.
+            const channelPolicy = (this._secureChannel as ClientSecureChannelLayer).securityPolicy;
+            if (usesEccEncryptedSecret(channelPolicy)) {
+                request.requestHeader.additionalHeader = makeEcdhPolicyUriHeader(channelPolicy);
+            }
             session.lastRequestSentTime = new Date();
 
             this.performMessageTransaction(request, (err1: Error | null, response?: Response) => {
