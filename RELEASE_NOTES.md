@@ -3,7 +3,7 @@
   - client, server (experimental): the SecurityPolicy `ECC_nistP256_AesGcm` for a SecureChannel and
     an anonymous session. It uses AES-128-GCM for the messages and the SecureChannelEnhancements.
     Turn it on in `securityPolicies` of the server. User name and certificate tokens are not
-    offered on its endpoints.
+    offered on its endpoints. (#1936)
   - server (experimental): the second certificate of a server gets the host name check
     (`NODE-OPCUA-W26`) and the chain check (`NODE-OPCUA-W60`) of the first one. (#1935)
   - **behaviour change** client, server: the key length warning `NODE-OPCUA-W04` is now given also
