@@ -48,6 +48,8 @@ Its API documentation carries the `unstable` tag.
 | The bytes that the server signs in CreateSession, for such a policy | call `makeServerSignatureData` |
 | The values that the client signs in ActivateSession, for such a policy | use `ClientSignatureInputs` |
 | The bytes that the client signs in ActivateSession, for such a policy | call `makeClientSignatureData` |
+| The values that the user certificate signs in ActivateSession, for such a policy | use `UserTokenSignatureInputs` |
+| The bytes that the user certificate signs in ActivateSession, for such a policy | call `makeUserTokenSignatureData` |
 | The test that a policy binds the signatures of a session to the channel | call `usesChannelBoundSignatures` |
 | The signature of a session bound to the channel: make it | call `signChannelBoundData` |
 | The same signature: check it | call `verifyChannelBoundData` |
