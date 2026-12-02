@@ -9,6 +9,7 @@ import { decodeExpandedNodeId, decodeString } from "node-opcua-basic-types";
 import { BinaryStream } from "node-opcua-binary-stream";
 import { SequenceHeader } from "node-opcua-chunkmanager";
 import {
+    type DerivedKeys,
     decryptBufferWithDerivedKeys,
     type IKeyOperations,
     makeSHA1Thumbprint,
@@ -28,6 +29,7 @@ import {
 import { decodeStatusCode, type StatusCode, StatusCodes } from "node-opcua-status-code";
 import { doTraceChunk, MessageBuilderBase, type MessageBuilderBaseOptions, StatusCodes2 } from "node-opcua-transport";
 import { timestamp } from "node-opcua-utils";
+import { isAuthenticatedEncryptionKeys, openChunk } from "./aead_chunk.js";
 import { retainEncodedBody } from "./encoded_message_body.js";
 
 import { retainEncodedNodesToWrite } from "./encoded_nodes_to_write.js";
@@ -38,6 +40,7 @@ import {
     asymmetricDecryptWithKeyOpsSync,
     type CryptoFactory,
     coerceSecurityPolicy,
+    ecdsaSignatureLengthOfCertificate,
     fromURI,
     getAsymmetricKeyType,
     getCryptoFactory,
@@ -256,6 +259,17 @@ export class MessageBuilder extends MessageBuilderBase {
     public securityPolicy: SecurityPolicy;
     public securityMode: MessageSecurityMode;
     public securityHeader?: SecurityHeader;
+    /**
+     * The signature of the last OpenSecureChannel chunk that was read and verified. A policy with
+     * SecureChannelEnhancements uses the signature of the first request and of the first response
+     * (OPC 10000-6, 6.7.5).
+     */
+    public openSecureChannelSignature: Buffer | null = null;
+    /**
+     * Bytes that the signature of the next OpenSecureChannel chunk covers after the bytes of the
+     * chunk: the signature of the first request, for the first response. They are used one time.
+     */
+    public openSecureChannelSignedSuffix: Buffer | null = null;
 
     protected id: string;
     /**
@@ -809,12 +823,12 @@ export class MessageBuilder extends MessageBuilderBase {
     ): boolean {
         const chunk = binaryStream.buffer;
 
+        const suffix = this.openSecureChannelSignedSuffix;
+        this.openSecureChannelSignedSuffix = null;
         // the verification of the policy: RSA, or ECDSA for a key on a curve
-        const { signatureLength, signatureIsOK } = cryptoFactory.asymmetricVerifyChunk(
-            cryptoFactory,
-            chunk,
-            asymmetricAlgorithmSecurityHeader.senderCertificate
-        );
+        const { signatureLength, signatureIsOK } = suffix
+            ? this.#_verifyOpenSecureChannelWithSuffix(cryptoFactory, chunk, asymmetricAlgorithmSecurityHeader, suffix)
+            : cryptoFactory.asymmetricVerifyChunk(cryptoFactory, chunk, asymmetricAlgorithmSecurityHeader.senderCertificate);
 
         if (!signatureIsOK) {
             /* c8 ignore next */
@@ -827,6 +841,8 @@ export class MessageBuilder extends MessageBuilderBase {
             );
         }
 
+        this.openSecureChannelSignature = Buffer.from(chunk.subarray(chunk.length - signatureLength));
+
         // remove signature
         binaryStream.buffer = reduceLength(binaryStream.buffer, signatureLength);
 
@@ -836,6 +852,33 @@ export class MessageBuilder extends MessageBuilderBase {
         }
 
         return true; // success
+    }
+
+    /**
+     * the verification of a chunk whose signature covers the bytes of the chunk and then `suffix`:
+     * the first OpenSecureChannel response of a policy with SecureChannelEnhancements
+     */
+    #_verifyOpenSecureChannelWithSuffix(
+        cryptoFactory: CryptoFactory,
+        chunk: Buffer,
+        securityHeader: AsymmetricAlgorithmSecurityHeader,
+        suffix: Buffer
+    ): { signatureLength: number; signatureIsOK: boolean } {
+        const signatureLength = ecdsaSignatureLengthOfCertificate(cryptoFactory, securityHeader.senderCertificate);
+        if (!signatureLength || chunk.length <= signatureLength) {
+            return { signatureLength: 0, signatureIsOK: false };
+        }
+        try {
+            const signedBytes = Buffer.concat([chunk.subarray(0, chunk.length - signatureLength), suffix]);
+            const signatureIsOK = cryptoFactory.asymmetricVerify(
+                signedBytes,
+                chunk.subarray(chunk.length - signatureLength),
+                securityHeader.senderCertificate
+            );
+            return { signatureLength, signatureIsOK };
+        } catch {
+            return { signatureLength, signatureIsOK: false };
+        }
     }
 
     #_decrypt_MSG(binaryStream: BinaryStream): boolean {
@@ -859,6 +902,10 @@ export class MessageBuilder extends MessageBuilderBase {
                 StatusCodes2.BadSecureChannelTokenUnknown,
                 `Security token data for token ${symmetricAlgorithmSecurityHeader.tokenId} doesn't exist`
             );
+        }
+
+        if (isAuthenticatedEncryptionKeys(derivedKeys)) {
+            return this.#_open_MSG(binaryStream, derivedKeys);
         }
 
         // We shall decrypt it with the receiver private key.
@@ -902,6 +949,25 @@ export class MessageBuilder extends MessageBuilderBase {
         }
         binaryStream.buffer = chunk.subarray(0, end);
 
+        return true;
+    }
+
+    /**
+     * A chunk of a policy with authenticated encryption: the tag is checked with the keys of the TokenId
+     * of the chunk and the number of the last chunk received (the initialization vector of the chunk
+     * is made with it), then the tag is removed. There is no padding.
+     */
+    #_open_MSG(binaryStream: BinaryStream, derivedKeys: DerivedKeys): boolean {
+        const chunk = binaryStream.buffer;
+        // the last chunk received in this direction, the one of the OpenSecureChannel for the first message
+        const previous = this.#previousSequenceNumber === -1 ? 0 : this.#previousSequenceNumber;
+        if (!openChunk(chunk, derivedKeys, this.securityMode === MessageSecurityMode.SignAndEncrypt, previous)) {
+            return this._report_error(
+                StatusCodes2.BadTcpInternalError,
+                "_decrypt_MSG : Sign and Encrypt (authenticated encryption) : Invalid packet tag"
+            );
+        }
+        binaryStream.buffer = chunk.subarray(0, chunk.length - derivedKeys.signatureLength);
         return true;
     }
 

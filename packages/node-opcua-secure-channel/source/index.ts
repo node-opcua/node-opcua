@@ -3,6 +3,7 @@
  */
 
 export * from "./application_identity.js";
+export * from "./channel_bound_signature.js";
 export * from "./client/client_secure_channel_layer.js";
 export * from "./common.js";
 export * from "./ecc_encrypted_secret.js";

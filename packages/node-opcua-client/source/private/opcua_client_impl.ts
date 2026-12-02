@@ -36,11 +36,14 @@ import {
     fromURI,
     getCryptoFactory,
     hasAsymmetricEncryption,
+    makeClientSignatureData,
     makeEccEncryptedSecret,
     makeEcdhPolicyUriHeader,
     readEcdhKey,
     SecurityPolicy,
+    signChannelBoundData,
     toCryptoKeyObject,
+    usesChannelBoundSignatures,
     usesEccEncryptedSecret,
     verifySignedEphemeralKey
 } from "node-opcua-secure-channel";
@@ -119,6 +122,9 @@ function sameLeafCertificate(a: Buffer | null | undefined, b: Buffer): boolean {
         return false;
     }
 }
+
+/** the nonce that the client sent in the CreateSession of each session: the signatures bound to the channel use it */
+const clientNonceOfSession = new WeakMap<object, Buffer>();
 
 function validateServerNonce(serverNonce: Nonce | null): boolean {
     return !(serverNonce && serverNonce.length < 32) || (serverNonce && serverNonce.length === 0);
@@ -1078,7 +1084,10 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
                 clientCertificate: request.clientCertificate,
                 clientNonce: request.clientNonce,
                 serverCertificate: response.serverCertificate,
-                serverSignature: response.serverSignature
+                serverSignature: response.serverSignature,
+                channelThumbprint: this._secureChannel.channelThumbprint,
+                clientChannelCertificate: request.clientCertificate,
+                serverNonce: response.serverNonce
             });
             if (signatureStatus.isNotGood()) {
                 const reason =
@@ -1089,6 +1098,9 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
                 return callback(new Error(`${signatureStatus.toString()}: ${reason}`));
             }
 
+            if (request.clientNonce) {
+                clientNonceOfSession.set(session, request.clientNonce);
+            }
             session.name = request.sessionName || "";
             session.sessionId = response.sessionId;
             session.authenticationToken = response.authenticationToken;
@@ -1208,7 +1220,8 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
                     (await this.computeClientSignature(
                         this._secureChannel as ClientSecureChannelLayer,
                         serverCertificate,
-                        serverNonce
+                        serverNonce,
+                        session
                     )) || undefined;
             } catch (signatureError) {
                 session._client = _old_client;
@@ -1480,7 +1493,8 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
     private async computeClientSignature(
         channel: ClientSecureChannelLayer,
         serverCertificate: Buffer,
-        serverNonce: Nonce | undefined
+        serverNonce: Nonce | undefined,
+        session?: ClientSessionImpl
     ) {
         // through the opaque key-operations path: works whether the client's
         // application instance key is local or HSM/KMS-held
@@ -1494,6 +1508,28 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
             throw new Error(
                 `the security policy ${channel.securityPolicy} needs a private key on an elliptic curve to sign the session, and the key of the client is not on a curve`
             );
+        }
+        const cryptoFactory = getCryptoFactory(channel.securityPolicy);
+        if (cryptoFactory && key && usesChannelBoundSignatures(cryptoFactory)) {
+            // OPC 10000-4, 6.1.8: the signature is bound to the SecureChannel
+            const clientNonce = session ? clientNonceOfSession.get(session) : undefined;
+            const channelThumbprint = channel.channelThumbprint;
+            if (!clientNonce || !channelThumbprint) {
+                throw new Error(
+                    `the security policy ${channel.securityPolicy} needs the nonce of CreateSession and the ChannelThumbprint to sign the session`
+                );
+            }
+            const dataToSign = makeClientSignatureData(cryptoFactory, {
+                channelThumbprint,
+                serverNonce: serverNonce || Buffer.alloc(0),
+                serverCertificate,
+                serverChannelCertificate: Array.isArray(this.serverCertificate)
+                    ? this.serverCertificate[0]
+                    : this.serverCertificate,
+                clientChannelCertificate: channel.getCertificate(),
+                clientNonce
+            });
+            return await signChannelBoundData(cryptoFactory, dataToSign, key);
         }
         return await computeSignatureAsync(
             serverCertificate,

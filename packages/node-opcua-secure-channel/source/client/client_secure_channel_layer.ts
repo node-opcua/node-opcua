@@ -54,7 +54,8 @@ import {
     checkOpenSecureChannelAnswerHeader,
     computeSecureChannelKeys,
     ecKeyOperationsOfProvider,
-    makeSecureChannelNonce
+    makeSecureChannelNonce,
+    type SecureChannelKeys
 } from "../key_agreement.js";
 import { toCryptoKeyObject } from "../key_object.js";
 import { MessageBuilder } from "../message_builder.js";
@@ -64,16 +65,17 @@ import type { SecurityHeader } from "../secure_message_chunk_manager.js";
 import {
     type CryptoFactory,
     coerceSecurityPolicy,
-    type DerivedKeys1,
     getAsymmetricKeyType,
     getCryptoFactory,
     getOptionsForSymmetricSignAndEncrypt,
     getSignParams,
     makeOpenSecureChannelSecurityOptions,
+    type OpenSecureChannelSigning,
     reportEccSecurityPolicyIsExperimental,
     type SecureMessageData,
     SecurityPolicy,
-    toURI
+    toURI,
+    usesSecureChannelEnhancements
 } from "../security_policy.js";
 import {
     AsymmetricAlgorithmSecurityHeader,
@@ -393,6 +395,17 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
      * may be in the middle of the backoff connection process.
      *
      */
+    /**
+     * The ChannelThumbprint (OPC 10000-6, 6.7.5): the signature of the first OpenSecureChannel
+     * response, for a policy with SecureChannelEnhancements. It is null with another policy, and
+     * before the channel is open.
+     *
+     * @unstable
+     */
+    public get channelThumbprint(): Buffer | null {
+        return this.#channelThumbprint;
+    }
+
     public get isConnecting(): boolean {
         return !!this.__call;
     }
@@ -459,6 +472,10 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
     #_isDisconnecting = false;
 
     #tokenStack: TokenStack;
+    /** the input key material of the keys of the current token, for a policy with SecureChannelEnhancements */
+    #currentIkm: Buffer | null = null;
+    /** the signature of the first OpenSecureChannel response, kept for the life of the channel */
+    #channelThumbprint: Buffer | null = null;
     constructor(options: ClientSecureChannelLayerOptions) {
         super();
 
@@ -1563,7 +1580,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
 
                 const serverNonce = openSecureChannelResponse.serverNonce;
 
-                let derivedKeys: DerivedKeys1 | null = null;
+                let derivedKeys: SecureChannelKeys | null = null;
                 if (this.securityMode !== MessageSecurityMode.None) {
                     // verify that server nonce if provided is at least 32 bytes long
 
@@ -1595,7 +1612,8 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                             ephemeralKey,
                             serverNonce as Buffer,
                             serverNonce as Buffer,
-                            clientNonce as Buffer
+                            clientNonce as Buffer,
+                            isInitial ? null : this.#currentIkm
                         );
                     } catch (err) {
                         warningLog(" client : server nonce is invalid !", (err as Error).message);
@@ -1607,6 +1625,14 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                     }
                 }
 
+                if (derivedKeys) {
+                    this.#currentIkm = derivedKeys.ikm ?? null;
+                    const cryptoFactory = getCryptoFactory(this.securityPolicy);
+                    if (isInitial && cryptoFactory && usesSecureChannelEnhancements(cryptoFactory)) {
+                        // the signature of the first response, kept for the life of the channel
+                        this.#channelThumbprint = this.#messageBuilder?.openSecureChannelSignature ?? null;
+                    }
+                }
                 this.#tokenStack.pushNewToken(securityToken, derivedKeys);
                 this.emit("security_token_created", securityToken);
                 this.#_install_security_token_watchdog(securityToken);
@@ -2223,7 +2249,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         }
     }
 
-    #_get_security_options_for_OPN(): SecureMessageData | null {
+    #_get_security_options_for_OPN(request?: Request): SecureMessageData | null {
         // The OpenSecureChannel Messages are signed and encrypted if the SecurityMode is
         // not None(even  if the SecurityMode is Sign). With a policy that has no asymmetric
         // encryption they are signed only.
@@ -2243,7 +2269,13 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
             throw new Error("invalid or missing key operations : necessary to sign");
         }
         if (getAsymmetricKeyType(cryptoFactory) === "ec") {
-            return makeOpenSecureChannelSecurityOptions(cryptoFactory, keyOperations, null, this.#cachedKeyMetadata);
+            return makeOpenSecureChannelSecurityOptions(
+                cryptoFactory,
+                keyOperations,
+                null,
+                this.#cachedKeyMetadata,
+                this.#_openSecureChannelSigning(cryptoFactory, request)
+            );
         }
         // a factory with no signParams is refused before the key of the receiver is looked at, as before
         getSignParams(cryptoFactory);
@@ -2254,6 +2286,27 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         }
         // create() resolves the metadata of an asynchronous-only provider before the first OPN
         return makeOpenSecureChannelSecurityOptions(cryptoFactory, keyOperations, this.#receiverPublicKey, this.#cachedKeyMetadata);
+    }
+
+    /**
+     * With SecureChannelEnhancements, the signature of the first request is what the first response
+     * signs after its own bytes (OPC 10000-6, 6.7.5): the builder is told when the request is signed,
+     * before the response can come.
+     */
+    #_openSecureChannelSigning(cryptoFactory: CryptoFactory, request?: Request): OpenSecureChannelSigning | undefined {
+        if (!usesSecureChannelEnhancements(cryptoFactory) || !(request instanceof OpenSecureChannelRequest)) {
+            return undefined;
+        }
+        if (request.requestType !== SecurityTokenRequestType.Issue) {
+            return undefined;
+        }
+        return {
+            onSignature: (signature) => {
+                if (this.#messageBuilder) {
+                    this.#messageBuilder.openSecureChannelSignedSuffix = Buffer.from(signature);
+                }
+            }
+        };
     }
 
     #_get_security_options_for_MSG(tokenId: number): SecureMessageData | null {
@@ -2271,10 +2324,13 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         return options;
     }
 
-    #_get_security_options(msgType: string): { securityHeader: SecurityHeader; securityOptions: SecureMessageData | null } {
+    #_get_security_options(
+        msgType: string,
+        request?: Request
+    ): { securityHeader: SecurityHeader; securityOptions: SecureMessageData | null } {
         if (msgType === "OPN") {
             const securityHeader = this.#_construct_asymmetric_security_header();
-            const securityOptions = this.#_get_security_options_for_OPN();
+            const securityOptions = this.#_get_security_options_for_OPN(request);
             return {
                 securityHeader,
                 securityOptions
@@ -2298,7 +2354,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
             }
             return 0;
         };
-        const { securityOptions, securityHeader } = this.#_get_security_options(msgType);
+        const { securityOptions, securityHeader } = this.#_get_security_options(msgType, request);
 
         const requestId = request.requestHeader.requestHandle;
 
