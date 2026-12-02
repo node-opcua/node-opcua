@@ -922,20 +922,7 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
 
         (this as unknown as OPCUABaseServer<OPCUABaseServerEvents>).emit("request", request, channel);
 
-        try {
-            // handler must be named _on_ActionRequest()
-            const handler = (this as unknown as Record<string, unknown>)[`_on_${request.schema.name}`];
-            if (typeof handler === "function") {
-                handler.call(this, message, channel);
-            } else {
-                errMessage = `[NODE-OPCUA-W07] Unsupported Service : ${request.schema.name}`;
-                warningLog(errMessage);
-                // c8 ignore next
-                doDebug && debugLog(chalk.red.bold(errMessage));
-                response = makeServiceFault(StatusCodes.BadServiceUnsupported, [errMessage]);
-                channel.send_response("MSG", response, message, emptyCallback);
-            }
-        } catch (err) {
+        const sendFaultForError = (err: unknown): void => {
             /* c8 ignore next */
             const errMessage1 = `[NODE-OPCUA-W08] EXCEPTION CAUGHT WHILE PROCESSING REQUEST !! ${request.schema.name}`;
             warningLog(chalk.red.bold(errMessage1));
@@ -953,6 +940,33 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
             response = makeServiceFault(StatusCodes.BadInternalError, additional_messages);
 
             channel.send_response("MSG", response, message, emptyCallback);
+        };
+
+        try {
+            // handler must be named _on_ActionRequest()
+            const handler = (this as unknown as Record<string, unknown>)[`_on_${request.schema.name}`];
+            if (typeof handler === "function") {
+                const result = handler.call(this, message, channel);
+                // an asynchronous handler reports its failure as a rejected promise
+                if (result && typeof (result as Promise<unknown>).then === "function") {
+                    (result as Promise<unknown>).then(undefined, (err: unknown) => {
+                        try {
+                            sendFaultForError(err);
+                        } catch (err1) {
+                            warningLog("cannot send the ServiceFault for", request.schema.name, (err1 as Error).message);
+                        }
+                    });
+                }
+            } else {
+                errMessage = `[NODE-OPCUA-W07] Unsupported Service : ${request.schema.name}`;
+                warningLog(errMessage);
+                // c8 ignore next
+                doDebug && debugLog(chalk.red.bold(errMessage));
+                response = makeServiceFault(StatusCodes.BadServiceUnsupported, [errMessage]);
+                channel.send_response("MSG", response, message, emptyCallback);
+            }
+        } catch (err) {
+            sendFaultForError(err);
         }
     }
 
