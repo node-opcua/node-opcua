@@ -92,6 +92,7 @@ import {
     makeEcdhKeyHeader,
     makeServerSignatureData,
     makeSignedEphemeralKey,
+    makeUserTokenSignatureData,
     nonceAlreadyBeenUsed,
     type Request,
     type Response,
@@ -2768,6 +2769,45 @@ export abstract class OPCUAServerCore<
         callback(null, StatusCodes.Good);
     }
 
+    /**
+     * Checks the signature of a user certificate. It is bound to the SecureChannel (OPC 10000-4, 6.1.8)
+     * when the channel and the policy of the user token policy both have the SecureChannelEnhancements.
+     */
+    #verifyUserTokenSignature(
+        channel: ServerSecureChannelLayer,
+        session: ServerSession,
+        tokenCryptoFactory: NonNullable<ReturnType<typeof getCryptoFactory>>,
+        tokenSecurityPolicy: SecurityPolicy,
+        serverNonce: Nonce,
+        userTokenSignature: SignatureData,
+        userCertificate: Certificate
+    ): boolean {
+        const channelBound = this.#channelBoundSignatureContext(channel);
+        if (channelBound && usesChannelBoundSignatures(tokenCryptoFactory)) {
+            const clientNonce = session.clientNonce;
+            if (!clientNonce) {
+                return false;
+            }
+            const dataToVerify = makeUserTokenSignatureData(tokenCryptoFactory, {
+                channelThumbprint: channelBound.channelThumbprint,
+                serverNonce,
+                serverCertificate: this.#applicationCertificateChain(channel)[0],
+                serverChannelCertificate: channel.getCertificate(),
+                clientCertificate: channel.clientCertificate,
+                clientChannelCertificate: channelBound.clientChannelCertificate,
+                clientNonce
+            });
+            return verifyChannelBoundData(tokenCryptoFactory, dataToVerify, userTokenSignature, userCertificate);
+        }
+        return verifySignature(
+            this.#signedServerCertificate(channel),
+            serverNonce,
+            userTokenSignature,
+            userCertificate,
+            tokenSecurityPolicy
+        );
+    }
+
     protected isValidX509IdentityToken(
         channel: ServerSecureChannelLayer,
         session: ServerSession,
@@ -2812,7 +2852,9 @@ export abstract class OPCUAServerCore<
         assert(userTokenSignature.signature instanceof Buffer, "expecting userTokenSignature to be a Buffer");
 
         // verify proof of possession by checking certificate signature & server nonce correctness
-        if (!verifySignature(this.#signedServerCertificate(channel), nonce, userTokenSignature, certificate, securityPolicy)) {
+        if (
+            !this.#verifyUserTokenSignature(channel, session, cryptoFactory, securityPolicy, nonce, userTokenSignature, certificate)
+        ) {
             callback(null, StatusCodes.BadUserSignatureInvalid);
             return;
         }

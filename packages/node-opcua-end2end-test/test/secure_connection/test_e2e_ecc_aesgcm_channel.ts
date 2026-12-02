@@ -227,7 +227,7 @@ describe("a session on a SecureChannel with ECC_nistP256_AesGcm (experimental)",
         }
     });
 
-    it("AESGCM-6 the endpoint of the policy has the anonymous token policy only", async () => {
+    it("AESGCM-6 the endpoint of the policy names the policy in its user name and certificate tokens", async () => {
         const client = makeClient({});
         await client.connect(endpointUrl);
         try {
@@ -235,14 +235,17 @@ describe("a session on a SecureChannel with ECC_nistP256_AesGcm (experimental)",
             const ofPolicy = endpoints.filter((endpoint) => endpoint.securityPolicyUri === SecurityPolicy.ECC_nistP256_AesGcm);
             should(ofPolicy.length).eql(2);
             for (const endpoint of ofPolicy) {
-                should((endpoint.userIdentityTokens || []).map((policy) => policy.tokenType)).eql([UserTokenType.Anonymous]);
+                const tokens = endpoint.userIdentityTokens || [];
+                should(tokens.some((policy) => policy.tokenType === UserTokenType.Anonymous)).eql(true);
+                const userName = tokens.find((policy) => policy.tokenType === UserTokenType.UserName);
+                should(userName?.securityPolicyUri).eql(SecurityPolicy.ECC_nistP256_AesGcm);
             }
         } finally {
             await client.disconnect();
         }
     });
 
-    it("AESGCM-7 a server that does not allow anonymous sessions does not offer the policy", async () => {
+    it("AESGCM-7 a server that does not allow anonymous sessions offers the policy with no anonymous token", async () => {
         const strictCertificateManager = new OPCUACertificateManager({
             rootFolder: `${tmpFolder}/strict-server-pki`,
             automaticallyAcceptUnknownCertificate: true
@@ -261,8 +264,13 @@ describe("a session on a SecureChannel with ECC_nistP256_AesGcm (experimental)",
             await client.connect(`opc.tcp://localhost:${portOfServerWithNoAnonymous}`);
             try {
                 const endpoints = await client.getEndpoints();
-                should(endpoints.some((endpoint) => endpoint.securityPolicyUri === SecurityPolicy.ECC_nistP256_AesGcm)).eql(false);
-                should(endpoints.some((endpoint) => endpoint.securityPolicyUri === SecurityPolicy.Basic256Sha256)).eql(true);
+                const ofPolicy = endpoints.filter((endpoint) => endpoint.securityPolicyUri === SecurityPolicy.ECC_nistP256_AesGcm);
+                should(ofPolicy.length).eql(2);
+                for (const endpoint of ofPolicy) {
+                    should((endpoint.userIdentityTokens || []).some((policy) => policy.tokenType === UserTokenType.Anonymous)).eql(
+                        false
+                    );
+                }
             } finally {
                 await client.disconnect();
             }

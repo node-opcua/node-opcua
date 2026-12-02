@@ -99,6 +99,45 @@ export function makeClientSignatureData(cryptoFactory: CryptoFactory, inputs: Cl
     ]);
 }
 
+/** The values of the signature of the user certificate in ActivateSession.
+ *
+ * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+ */
+export interface UserTokenSignatureInputs {
+    channelThumbprint: Buffer;
+    /** the nonce of the server that the last CreateSession or ActivateSession response gave */
+    serverNonce: Buffer;
+    /** the application certificate of the server, in the CreateSession response */
+    serverCertificate: Certificate | null | undefined;
+    serverChannelCertificate: Certificate | null | undefined;
+    /** the application certificate of the client, in CreateSession */
+    clientCertificate: Certificate | null | undefined;
+    clientChannelCertificate: Certificate | null | undefined;
+    /** the nonce of the client in CreateSession */
+    clientNonce: Buffer;
+}
+
+/**
+ * The bytes that the user certificate signs in ActivateSession (OPC 10000-4, 6.1.8, Table 101):
+ * `ChannelThumbprint | ServerNonce | HASH(ServerCertificate) | HASH(Server ChannelCertificate) | HASH(ClientCertificate) | HASH(Client ChannelCertificate) | ClientNonce`.
+ * `cryptoFactory` is the one of the SecurityPolicy of the user token policy.
+ *
+ * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+ */
+export function makeUserTokenSignatureData(cryptoFactory: CryptoFactory, inputs: UserTokenSignatureInputs): Buffer {
+    return Buffer.concat([
+        inputs.channelThumbprint,
+        inputs.serverNonce,
+        hashOfCertificate(cryptoFactory, inputs.serverCertificate),
+        hashOfCertificate(cryptoFactory, inputs.serverChannelCertificate),
+        hashOfCertificate(cryptoFactory, inputs.clientCertificate),
+        hashOfCertificate(cryptoFactory, inputs.clientChannelCertificate),
+        inputs.clientNonce
+    ]);
+}
+
 /**
  * true when the signatures of a session with this policy are bound to the channel. With another
  * policy they are made as before.
