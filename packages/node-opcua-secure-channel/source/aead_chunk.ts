@@ -17,6 +17,30 @@ export const aes128Gcm = "aes-128-gcm" as const;
 /** The length of the tag, which is the "signature" of a chunk. */
 export const aeadTagLength = 16;
 
+/**
+ * Seals `plaintext` with AES-128-GCM: the ciphertext (as long as the plaintext) and the tag.
+ * `additionalData` is authenticated and not encrypted. The plaintext can be empty: the tag then
+ * only signs the additional data.
+ */
+export function aeadSeal(key: Buffer, iv: Buffer, additionalData: Buffer, plaintext: Buffer): { ciphertext: Buffer; tag: Buffer } {
+    const cipher = createCipheriv(aes128Gcm, key, iv, { authTagLength: aeadTagLength });
+    cipher.setAAD(additionalData);
+    const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+    return { ciphertext, tag: cipher.getAuthTag() };
+}
+
+/** The reverse of {@link aeadSeal}: the plaintext, or null when the tag is not the one of these values. */
+export function aeadOpen(key: Buffer, iv: Buffer, additionalData: Buffer, ciphertext: Buffer, tag: Buffer): Buffer | null {
+    try {
+        const decipher = createDecipheriv(aes128Gcm, key, iv, { authTagLength: aeadTagLength });
+        decipher.setAAD(additionalData);
+        decipher.setAuthTag(tag);
+        return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    } catch {
+        return null;
+    }
+}
+
 /** The message header (12 bytes) and the security header of a symmetric message (the TokenId, 4 bytes). */
 const additionalDataLength = 16;
 
@@ -81,16 +105,18 @@ export function makeSealChunkFunc(derivedKeys: DerivedKeys, signAndEncrypt: bool
         }
         const tokenId = chunk.readUInt32LE(12);
         const iv = computeChunkInitializationVector(baseIv, tokenId, previousSequenceNumber);
-        const cipher = createCipheriv(aes128Gcm, key, iv, { authTagLength: aeadTagLength });
         if (signAndEncrypt) {
-            cipher.setAAD(chunk.subarray(0, additionalDataLength));
-            const encrypted = Buffer.concat([cipher.update(chunk.subarray(additionalDataLength, tagStart)), cipher.final()]);
-            encrypted.copy(chunk, additionalDataLength);
+            const { ciphertext, tag } = aeadSeal(
+                key,
+                iv,
+                chunk.subarray(0, additionalDataLength),
+                chunk.subarray(additionalDataLength, tagStart)
+            );
+            ciphertext.copy(chunk, additionalDataLength);
+            tag.copy(chunk, tagStart);
         } else {
-            cipher.setAAD(chunk.subarray(0, tagStart));
-            cipher.final();
+            aeadSeal(key, iv, chunk.subarray(0, tagStart), Buffer.alloc(0)).tag.copy(chunk, tagStart);
         }
-        cipher.getAuthTag().copy(chunk, tagStart);
     };
 }
 
@@ -112,22 +138,22 @@ export function openChunk(
     if (tagStart < additionalDataLength + 8) {
         return false;
     }
-    try {
-        const tokenId = chunk.readUInt32LE(12);
-        const iv = computeChunkInitializationVector(derivedKeys.initializationVector, tokenId, previousSequenceNumber);
-        const decipher = createDecipheriv(aes128Gcm, derivedKeys.encryptingKey, iv, { authTagLength: aeadTagLength });
-        decipher.setAuthTag(chunk.subarray(tagStart));
-        if (signAndEncrypt) {
-            decipher.setAAD(chunk.subarray(0, additionalDataLength));
-            const plain = decipher.update(chunk.subarray(additionalDataLength, tagStart));
-            decipher.final();
-            plain.copy(chunk, additionalDataLength);
-        } else {
-            decipher.setAAD(chunk.subarray(0, tagStart));
-            decipher.final();
+    const tokenId = chunk.readUInt32LE(12);
+    const iv = computeChunkInitializationVector(derivedKeys.initializationVector, tokenId, previousSequenceNumber);
+    const tag = chunk.subarray(tagStart);
+    if (signAndEncrypt) {
+        const plain = aeadOpen(
+            derivedKeys.encryptingKey,
+            iv,
+            chunk.subarray(0, additionalDataLength),
+            chunk.subarray(additionalDataLength, tagStart),
+            tag
+        );
+        if (!plain) {
+            return false;
         }
+        plain.copy(chunk, additionalDataLength);
         return true;
-    } catch {
-        return false;
     }
+    return aeadOpen(derivedKeys.encryptingKey, iv, chunk.subarray(0, tagStart), Buffer.alloc(0), tag) !== null;
 }

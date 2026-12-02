@@ -12,7 +12,6 @@
  * Part of an Experimental feature: see `eccSecurityPolicies`.
  */
 
-import type { CipherGCMTypes } from "node:crypto";
 import { createCipheriv, createDecipheriv, timingSafeEqual } from "node:crypto";
 import {
     type Certificate,
@@ -28,7 +27,7 @@ import {
 import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 import { AdditionalParametersType, EphemeralKeyType } from "node-opcua-types";
 import { DataType, Variant } from "node-opcua-variant";
-import { aeadTagLength } from "./aead_chunk.js";
+import { aeadOpen, aeadSeal, aeadTagLength } from "./aead_chunk.js";
 import {
     type CryptoFactory,
     ecdsaSignatureLengthOfCertificate,
@@ -143,13 +142,16 @@ function byteString(value: Buffer | null): Buffer {
     return value ? Buffer.concat([int32(value.length), value]) : int32(-1);
 }
 
+/** The block of the padding of a secret with an authenticated encryption (OPC 10000-4, 7.40.2.5). */
+const aeadPaddingBlockSize = 16;
+
 /**
  * The unit of the padding of a secret: 16 bytes for an authenticated encryption, and the
  * initialization vector length (the block size of the cipher) for the other policies
  * (OPC 10000-4, 7.40.2.5).
  */
 function paddingBlockSize(cryptoFactory: CryptoFactory): number {
-    return usesAuthenticatedEncryption(cryptoFactory) ? 16 : cryptoFactory.encryptingBlockSize;
+    return usesAuthenticatedEncryption(cryptoFactory) ? aeadPaddingBlockSize : cryptoFactory.encryptingBlockSize;
 }
 
 /** The length of the initialization vector of a secret: 12 bytes for AES-GCM, 16 for AES-CBC. */
@@ -221,63 +223,63 @@ export async function makeEccEncryptedSecret(options: MakeEccEncryptedSecretOpti
         senderKey.publicKey,
         options.receiverPublicKey
     );
+    let payload: Buffer | undefined;
+    try {
+        // the payload: Nonce, Secret, PayloadPadding, PayloadPaddingSize
+        const dataLength = 4 + options.nonce.length + 4 + options.secret.length + 2;
+        let paddingSize = dataLength % blockSize === 0 ? 0 : blockSize - (dataLength % blockSize);
+        if (paddingSize + options.secret.length < blockSize) {
+            paddingSize += blockSize;
+        }
+        payload = Buffer.concat([
+            byteString(options.nonce),
+            byteString(options.secret),
+            Buffer.alloc(paddingSize, paddingSize & 0xff),
+            uint16(paddingSize)
+        ]);
+        const signingTime = Buffer.allocUnsafe(8);
+        signingTime.writeBigInt64LE(BigInt((options.signingTime ?? new Date()).getTime()) * 10000n + ticksAtUnixEpoch, 0);
 
-    // the payload: Nonce, Secret, PayloadPadding, PayloadPaddingSize
-    const dataLength = 4 + options.nonce.length + 4 + options.secret.length + 2;
-    let paddingSize = dataLength % blockSize === 0 ? 0 : blockSize - (dataLength % blockSize);
-    if (paddingSize + options.secret.length < blockSize) {
-        paddingSize += blockSize;
+        const keyData = Buffer.concat([byteString(senderKey.publicKey), byteString(options.receiverPublicKey)]);
+        const signatureLength = await ecdsaSignatureLengthOfKey(cryptoFactory, options.signingKey);
+        const policyHeader = Buffer.concat([
+            byteString(Buffer.from(options.securityPolicy, "utf-8")),
+            byteString(options.signingCertificateChain?.length ? options.signingCertificateChain : null),
+            signingTime,
+            uint16(keyData.length),
+            keyData
+        ]);
+        // TypeId (a NodeId with four bytes), EncodingMask, Length
+        const typeId = Buffer.from([0x01, 0x00, eccEncryptedSecretDataTypeId & 0xff, eccEncryptedSecretDataTypeId >> 8]);
+        const header = Buffer.concat([
+            typeId,
+            Buffer.from([0x01]),
+            int32(policyHeader.length + payload.length + tagLength + signatureLength),
+            policyHeader
+        ]);
+
+        let encryptedPayload: Buffer;
+        if (tagLength > 0) {
+            // authenticated encryption: the headers are the additional data, and the tag follows the payload
+            const { ciphertext, tag } = aeadSeal(encryptingKey, initializationVector, header, payload);
+            encryptedPayload = Buffer.concat([ciphertext, tag]);
+        } else {
+            const cipher = createCipheriv(cryptoFactory.symmetricEncryptionAlgorithm, encryptingKey, initializationVector);
+            cipher.setAutoPadding(false);
+            encryptedPayload = Buffer.concat([cipher.update(payload), cipher.final()]);
+        }
+
+        // the signature covers the data after the encryption, the tag included
+        const toSign = Buffer.concat([header, encryptedPayload]);
+        const signature = await signWithKeyOnCurve(cryptoFactory, toSign, options.signingKey);
+        return Buffer.concat([toSign, signature]);
+    } finally {
+        // the working buffers are cleared on every path
+        payload?.fill(0);
+        sharedSecret.fill(0);
+        encryptingKey.fill(0);
+        initializationVector.fill(0);
     }
-    const payload = Buffer.concat([
-        byteString(options.nonce),
-        byteString(options.secret),
-        Buffer.alloc(paddingSize, paddingSize & 0xff),
-        uint16(paddingSize)
-    ]);
-    const signingTime = Buffer.allocUnsafe(8);
-    signingTime.writeBigInt64LE(BigInt((options.signingTime ?? new Date()).getTime()) * 10000n + ticksAtUnixEpoch, 0);
-
-    const keyData = Buffer.concat([byteString(senderKey.publicKey), byteString(options.receiverPublicKey)]);
-    const signatureLength = await ecdsaSignatureLengthOfKey(cryptoFactory, options.signingKey);
-    const policyHeader = Buffer.concat([
-        byteString(Buffer.from(options.securityPolicy, "utf-8")),
-        byteString(options.signingCertificateChain?.length ? options.signingCertificateChain : null),
-        signingTime,
-        uint16(keyData.length),
-        keyData
-    ]);
-    // TypeId (a NodeId with four bytes), EncodingMask, Length
-    const typeId = Buffer.from([0x01, 0x00, eccEncryptedSecretDataTypeId & 0xff, eccEncryptedSecretDataTypeId >> 8]);
-    const header = Buffer.concat([
-        typeId,
-        Buffer.from([0x01]),
-        int32(policyHeader.length + payload.length + tagLength + signatureLength),
-        policyHeader
-    ]);
-
-    let encryptedPayload: Buffer;
-    if (tagLength > 0) {
-        // authenticated encryption: the headers are the additional data, and the tag follows the payload
-        const cipher = createCipheriv(
-            cryptoFactory.symmetricEncryptionAlgorithm as CipherGCMTypes,
-            encryptingKey,
-            initializationVector,
-            { authTagLength: tagLength }
-        );
-        cipher.setAAD(header);
-        const ciphertext = Buffer.concat([cipher.update(payload), cipher.final()]);
-        encryptedPayload = Buffer.concat([ciphertext, cipher.getAuthTag()]);
-    } else {
-        const cipher = createCipheriv(cryptoFactory.symmetricEncryptionAlgorithm, encryptingKey, initializationVector);
-        cipher.setAutoPadding(false);
-        encryptedPayload = Buffer.concat([cipher.update(payload), cipher.final()]);
-    }
-    payload.fill(0);
-
-    // the signature covers the data after the encryption, the tag included
-    const toSign = Buffer.concat([header, encryptedPayload]);
-    const signature = await signWithKeyOnCurve(cryptoFactory, toSign, options.signingKey);
-    return Buffer.concat([toSign, signature]);
 }
 
 export interface ReadEccEncryptedSecretOptions {
@@ -430,49 +432,54 @@ export function readEccEncryptedSecret(
         senderPublicKey,
         receiverPublicKey
     );
-    let payload: Buffer;
+    let payload: Buffer | undefined;
     try {
         if (tagLength > 0) {
             // authenticated encryption: the headers are the additional data, and a wrong tag is refused
-            const decipher = createDecipheriv(
-                cryptoFactory.symmetricEncryptionAlgorithm as CipherGCMTypes,
-                encryptingKey,
-                initializationVector,
-                { authTagLength: tagLength }
-            );
-            decipher.setAAD(encryptedSecret.subarray(0, headerLength));
-            decipher.setAuthTag(authenticationTag);
-            payload = Buffer.concat([decipher.update(encryptedPayload), decipher.final()]);
+            payload =
+                aeadOpen(
+                    encryptingKey,
+                    initializationVector,
+                    encryptedSecret.subarray(0, headerLength),
+                    encryptedPayload,
+                    authenticationTag
+                ) ?? undefined;
+            if (!payload) {
+                return invalid("the authentication tag of the secret is wrong");
+            }
         } else {
-            const decipher = createDecipheriv(cryptoFactory.symmetricEncryptionAlgorithm, encryptingKey, initializationVector);
-            decipher.setAutoPadding(false);
-            payload = Buffer.concat([decipher.update(encryptedPayload), decipher.final()]);
+            try {
+                const decipher = createDecipheriv(cryptoFactory.symmetricEncryptionAlgorithm, encryptingKey, initializationVector);
+                decipher.setAutoPadding(false);
+                payload = Buffer.concat([decipher.update(encryptedPayload), decipher.final()]);
+            } catch {
+                return invalid("the secret cannot be decrypted");
+            }
         }
-    } catch {
-        return invalid("the authentication tag of the secret is wrong");
-    }
 
-    const payloadReader = new Reader(payload);
-    const nonce = payloadReader.byteString();
-    const secret = payloadReader.byteString();
-    const paddingSize = payload.readUInt16LE(payload.length - 2);
-    if (!nonce || !secret || payloadReader.remaining !== paddingSize + 2) {
-        payload.fill(0);
-        return invalid("the payload of the secret is wrong");
+        const payloadReader = new Reader(payload);
+        const nonce = payloadReader.byteString();
+        const secret = payloadReader.byteString();
+        const paddingSize = payload.readUInt16LE(payload.length - 2);
+        if (!nonce || !secret || payloadReader.remaining !== paddingSize + 2) {
+            return invalid("the payload of the secret is wrong");
+        }
+        const padding = payloadReader.bytes(paddingSize) as Buffer;
+        if (!padding.every((byte) => byte === (paddingSize & 0xff))) {
+            return invalid("the padding of the secret is wrong");
+        }
+        if (nonce.length !== options.expectedNonce.length || !timingSafeEqual(nonce, options.expectedNonce)) {
+            return invalid("the secret does not hold the last nonce of this receiver");
+        }
+        // a copy: the payload is cleared
+        return { statusCode: StatusCodes.Good, secret: Buffer.from(secret) };
+    } finally {
+        // the working buffers are cleared on every path
+        payload?.fill(0);
+        sharedSecret.fill(0);
+        encryptingKey.fill(0);
+        initializationVector.fill(0);
     }
-    const padding = payloadReader.bytes(paddingSize) as Buffer;
-    if (!padding.every((byte) => byte === (paddingSize & 0xff))) {
-        payload.fill(0);
-        return invalid("the padding of the secret is wrong");
-    }
-    if (nonce.length !== options.expectedNonce.length || !timingSafeEqual(nonce, options.expectedNonce)) {
-        payload.fill(0);
-        return invalid("the secret does not hold the last nonce of this receiver");
-    }
-    // a copy: the payload is cleared
-    const result = Buffer.from(secret);
-    payload.fill(0);
-    return { statusCode: StatusCodes.Good, secret: result };
 }
 
 // ---------------------------------------------------------------------------------------------
