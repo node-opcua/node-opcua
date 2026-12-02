@@ -1,5 +1,8 @@
 ## Unreleased
 
+  - common, server: `SecurityGroupKeyRing` holds the keys of a PubSub SecurityGroup, and
+    `installPubSubKeyService` gives a server SecurityGroups and the Method `GetSecurityKeys`
+    (OPC 10000-14 §8.3.2). A server that does not call it does not change. The API is unstable.
   - client, server (experimental): the SecurityPolicy `ECC_nistP256_ChaChaPoly` for a SecureChannel,
     an anonymous session, and user name and user certificate tokens. It is `ECC_nistP256_AesGcm`
     with ChaCha20-Poly1305 (RFC 8439, a key of 256 bits) for the messages and for the
