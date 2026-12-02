@@ -46,6 +46,8 @@ import {
 } from "../source/index.js";
 import { computeSecureChannelKeys, makeSecureChannelNonce } from "../source/key_agreement.js";
 import type { ChunkMessageParameters } from "../source/message_chunker.js";
+import { SecureChunkWriter } from "../source/secure_chunk_writer.js";
+import { SequenceNumberGenerator } from "../source/sequence_number_generator.js";
 import { chunkWithChunker } from "./helpers/chunk_reference.js";
 
 const policy = SecurityPolicy.ECC_nistP256_AesGcm;
@@ -668,6 +670,121 @@ describe("the OpenSecureChannel signature of a policy with enhancements", () => 
             factory().asymmetricVerify(chunk.subarray(0, chunk.length - 64), chunk.subarray(chunk.length - 64), server.certificate)
         ).eql(false);
     });
+
+    for (const mode of [MessageSecurityMode.Sign, MessageSecurityMode.SignAndEncrypt]) {
+        it(`AEAD-W1 chunks sent across the wrap of the sequence number are opened by the reader: ${MessageSecurityMode[mode]}`, async () => {
+            // the writer and the reader of one direction of a channel: OpenSecureChannel, then messages
+            const server = await makeIdentity("wrap-server");
+            const { onClient } = deriveWithFixedKeys(mode);
+            const keys = onClient.derivedClientKeys as DerivedKeys;
+            const generator = new SequenceNumberGenerator();
+            generator.useLegacyRule(false);
+            generator._set(0xfffffffd);
+
+            const written: { name: string; chunk: Buffer }[] = [];
+            const header = new AsymmetricAlgorithmSecurityHeader({
+                securityPolicyUri: policy,
+                senderCertificate: server.certificate,
+                receiverCertificateThumbprint: createHash("sha1").update(server.certificate).digest()
+            });
+            const { OpenSecureChannelRequest, SecurityTokenRequestType } = await import("node-opcua-service-secure-channel");
+            const opnWriter = new SecureChunkWriter({
+                channelId: 0,
+                securityHeader: header,
+                securityMode: mode,
+                securityOptions: makeOpenSecureChannelSecurityOptions(
+                    factory(),
+                    ecKeyOperationsFromPrivateKey(server.privateKey),
+                    null,
+                    null
+                ),
+                chunkSize,
+                maxMessageSize: 0,
+                maxChunkCount: 0,
+                sequenceNumberGenerator: generator
+            });
+            opnWriter.writeMessage(
+                "OPN",
+                1,
+                new OpenSecureChannelRequest({
+                    requestType: SecurityTokenRequestType.Issue,
+                    securityMode: mode,
+                    clientNonce: Buffer.alloc(64, 0x5a),
+                    requestedLifetime: 600000
+                }),
+                (chunk) => written.push({ name: "OPN", chunk: Buffer.from(chunk) })
+            );
+            const tokenId = 9;
+            const msgWriter = new SecureChunkWriter({
+                channelId,
+                tokenId,
+                securityMode: mode,
+                securityOptions: getOptionsForSymmetricSignAndEncrypt(mode, keys),
+                chunkSize,
+                maxMessageSize: 0,
+                maxChunkCount: 0,
+                sequenceNumberGenerator: generator
+            });
+            // eight messages of one chunk each: the numbers are 0xfffffffe, 0xffffffff, 0, 1, ...
+            for (let requestId = 2; requestId <= 9; requestId++) {
+                msgWriter.writeMessage(
+                    "MSG",
+                    requestId,
+                    new ReadRequest({ nodesToRead: [{ nodeId: "ns=1;s=Wrap", attributeId: 13 }] }),
+                    (chunk) => written.push({ name: "MSG", chunk: Buffer.from(chunk) })
+                );
+            }
+            // the generator really went across the wrap, in the clear for the mode Sign
+            if (mode === MessageSecurityMode.Sign) {
+                should(written.slice(1, 5).map((w) => w.chunk.readUInt32LE(16))).eql([0xfffffffe, 0xffffffff, 0, 1]);
+            }
+
+            const builder = new MessageBuilder(
+                { getDerivedKey: (token: number) => (token === tokenId ? keys : null) },
+                {
+                    name: "MessageBuilder",
+                    maxMessageSize: 1024 * 1024,
+                    maxChunkSize: chunkSize,
+                    maxChunkCount: 10,
+                    acceptSignedOnlyOpenSecureChannel: true
+                }
+            );
+            builder.setSecurity(mode, policy);
+            const received: unknown[] = [];
+            const errors: string[] = [];
+            builder.on("message", (message) => received.push(message));
+            builder.on("error", (err) => errors.push(err.message));
+            for (const { chunk } of written) {
+                await builder.feed(Buffer.from(chunk));
+            }
+            await new Promise<void>((resolve) => setTimeout(resolve, 10));
+            should(errors).eql([]);
+            should(received.length).eql(9);
+            builder.dispose();
+
+            // a reader that misses the chunk of the wrap refuses the next one
+            const lateBuilder = new MessageBuilder(
+                { getDerivedKey: (token: number) => (token === tokenId ? keys : null) },
+                {
+                    name: "MessageBuilder",
+                    maxMessageSize: 1024 * 1024,
+                    maxChunkSize: chunkSize,
+                    maxChunkCount: 10,
+                    acceptSignedOnlyOpenSecureChannel: true
+                }
+            );
+            const lateErrors: string[] = [];
+            lateBuilder.on("error", (err) => lateErrors.push(err.message));
+            lateBuilder.setSecurity(mode, policy);
+            await lateBuilder.feed(Buffer.from(written[0].chunk));
+            await lateBuilder.feed(Buffer.from(written[1].chunk));
+            // the chunk with the number 0xffffffff is lost: the next one has the number 0
+            await lateBuilder.feed(Buffer.from(written[3].chunk));
+            await new Promise<void>((resolve) => setTimeout(resolve, 10));
+            should(lateErrors.length).eql(1);
+            lateBuilder.dispose();
+        });
+    }
 
     it("AEAD-T2 a reader with no suffix, or another one, refuses the chunk; a renewal is signed as before", async () => {
         const server = await makeIdentity("server2");

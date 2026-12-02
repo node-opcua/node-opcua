@@ -236,6 +236,12 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
     public name = "";
     public serverNonce?: Nonce;
     /**
+     * The nonce that the client sent in the CreateSession of this session. The signatures that are
+     * bound to the SecureChannel use it again in each ActivateSession.
+     * @internal
+     */
+    public _clientNonce?: Buffer;
+    /**
      * The ephemeral key that the server gave for the secret of the next user identity token of
      * this session, with a SecurityPolicy for a key on an elliptic curve (OPC 10000-6, 6.8.2).
      * @internal
