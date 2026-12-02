@@ -160,7 +160,7 @@
     names that policy in `ECDHPolicyUri` in the additional header of each ActivateSession, as it
     does in CreateSession. A server can give its next ephemeral key only when the client asks:
     the second ActivateSession of a session with a user name was refused by the client, "the
-    server gave no ephemeral key", with a server that gives a key on request only.
+    server gave no ephemeral key", with a server that gives a key on request only. (#1933)
   - **behaviour change** client (experimental): a client whose certificate cannot serve its
     `securityPolicy` writes a new private key and a certificate in its certificate store when it
     connects, before it knows that the server has that policy, and then connects. It stopped
