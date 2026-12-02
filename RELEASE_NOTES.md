@@ -1,5 +1,11 @@
 ## Unreleased
 
+  - client, server (experimental): the SecurityPolicy `ECC_nistP256_ChaChaPoly` for a SecureChannel,
+    an anonymous session, and user name and user certificate tokens. It is `ECC_nistP256_AesGcm`
+    with ChaCha20-Poly1305 (RFC 8439, a key of 256 bits) for the messages and for the
+    `EccEncryptedSecret` of a password. It is optional and off by default: turn it on in
+    `securityPolicies` of the server. It makes a warning one time for each process, when the first
+    SecureChannel uses a policy of `eccSecurityPolicies`.
   - client, server (experimental): user name and user certificate tokens with `ECC_nistP256_AesGcm`.
     The password is an `EccEncryptedSecret` with AES-128-GCM, and the signature of a user
     certificate is bound to the SecureChannel. The endpoints of the policy offer these tokens, also
