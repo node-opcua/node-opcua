@@ -9,6 +9,7 @@ import type { BaseUAObject } from "node-opcua-factory";
 import { MessageSecurityMode, SymmetricAlgorithmSecurityHeader } from "node-opcua-service-secure-channel";
 import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 
+import { previousSequenceNumberOf, type SealChunkFunc } from "./aead_chunk.js";
 import type { SecureMessageChunkManagerOptions, SecurityHeader } from "./secure_message_chunk_manager.js";
 import { getOptionsForSymmetricSignAndEncrypt, type SecureMessageData } from "./security_policy.js";
 import type { SequenceNumberGenerator } from "./sequence_number_generator.js";
@@ -90,6 +91,8 @@ export class SecureChunkWriter {
     readonly #sign: BufferFunc | null;
     readonly #signAsync: AsyncBufferFunc | null;
     readonly #encrypt: BufferFunc | null;
+    /** seals a whole chunk in one step (authenticated encryption), instead of #sign and #encrypt */
+    readonly #sealer: SealChunkFunc | null;
     /** PaddingSize, and ExtraPaddingSize for blocks larger than 256 bytes */
     readonly #paddingSizeBytes: number;
     readonly #sequenceNumberGenerator: SequenceNumberGenerator;
@@ -118,6 +121,16 @@ export class SecureChunkWriter {
         const hasSignAsync = !!securityOptions?.signBufferAsyncFunc;
         if (hasSign && hasSignAsync) {
             return false;
+        }
+        if (securityOptions?.sealBufferFunc) {
+            // authenticated encryption: one function, a tag of signatureLength bytes, no padding and no block
+            return (
+                !hasSign &&
+                !hasSignAsync &&
+                (securityOptions.signatureLength || 0) > 0 &&
+                !securityOptions.plainBlockSize &&
+                !securityOptions.cipherBlockSize
+            );
         }
         // a signer writes signatureLength bytes, and only a signer leaves room for a signature
         const signs = hasSign || hasSignAsync;
@@ -195,7 +208,9 @@ export class SecureChunkWriter {
             this.#sign = sign || null;
             this.#signAsync = signAsync || null;
             this.#encrypt = this.plainBlockSize > 0 && encrypt ? encrypt : null;
+            this.#sealer = securityOptions.sealBufferFunc || null;
         } else {
+            this.#sealer = null;
             this.signatureLength = 0;
             this.plainBlockSize = 0;
             this.cipherBlockSize = 0;
@@ -248,6 +263,7 @@ export class SecureChunkWriter {
             !securityOptions.signBufferAsyncFunc &&
             !this.#signAsync &&
             securityOptions.encryptBufferFunc === this.#sourceEncrypt &&
+            (securityOptions.sealBufferFunc ?? null) === this.#sealer &&
             (securityOptions.signatureLength || 0) === this.signatureLength &&
             (securityOptions.plainBlockSize || 0) === this.plainBlockSize &&
             (securityOptions.cipherBlockSize || 0) === this.cipherBlockSize
@@ -287,7 +303,7 @@ export class SecureChunkWriter {
             const chunk = Buffer.allocUnsafe(this.#chunkLength(bodyLength, paddingLength));
             const dataEnd = this.#fillChunk(chunk, stream.buffer, bodyStart, bodyLength, paddingLength, msgType, true, requestId);
             this.#recycleEncodeBuffer(stream);
-            if (sign || this.#encrypt) {
+            if (sign || this.#encrypt || this.#sealer) {
                 this.#seal(chunk, dataEnd, sign ? sign(chunk.subarray(0, dataEnd)) : null);
             }
             send(chunk);
@@ -295,7 +311,7 @@ export class SecureChunkWriter {
         }
         const { chunks, dataEnds } = this.#fillChunks(stream, msgType, requestId);
         // every chunk is sealed before the first is sent: a signer that fails leaves no partial message on the wire
-        if (sign || this.#encrypt) {
+        if (sign || this.#encrypt || this.#sealer) {
             for (let i = 0; i < chunks.length; i++) {
                 this.#seal(chunks[i], dataEnds[i], sign ? sign(chunks[i].subarray(0, dataEnds[i])) : null);
             }
@@ -448,6 +464,11 @@ export class SecureChunkWriter {
 
     /** the signature after the padding, then the encryption of the sequence header to the signature */
     #seal(chunk: Buffer, dataEnd: number, signature: Buffer | null): void {
+        if (this.#sealer) {
+            // the sequence number of this chunk is in its sequence header; the IV names the one before
+            this.#sealer(chunk, previousSequenceNumberOf(chunk.readUInt32LE(this.#headerSize)));
+            return;
+        }
         if (signature) {
             if (signature.length !== this.signatureLength) {
                 throw new Error(`SecureChunkWriter: signature of ${signature.length} bytes, expecting ${this.signatureLength}`);

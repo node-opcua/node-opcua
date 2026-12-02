@@ -21,7 +21,24 @@ import {
     split_der
 } from "node-opcua-crypto";
 import { AsymmetricAlgorithmSecurityHeader, MessageSecurityMode } from "node-opcua-service-secure-channel";
-import { type CryptoFactory, computeDerivedKeys, type DerivedKeys1, getSecureChannelNonceLength } from "./security_policy.js";
+import {
+    type CryptoFactory,
+    computeDerivedKeys,
+    type DerivedKeys1,
+    getSecureChannelNonceLength,
+    usesAuthenticatedEncryption,
+    usesSecureChannelEnhancements
+} from "./security_policy.js";
+
+/**
+ * The keys of a channel with the input key material they come from. A policy with
+ * SecureChannelEnhancements chains the material from one token to the next: the caller keeps
+ * `ikm` and gives it back as `previousIkm` when the token is renewed (OPC 10000-6, 6.8.1).
+ */
+export interface SecureChannelKeys extends DerivedKeys1 {
+    /** the input key material of these keys, absent for a policy that derives its keys from the nonces */
+    ikm?: Buffer | null;
+}
 
 /** true when the keys of a channel of this policy come from a key agreement, and not from the two nonces. */
 export function usesKeyAgreement(cryptoFactory: CryptoFactory): boolean {
@@ -57,7 +74,11 @@ export function makeSecureChannelNonce(cryptoFactory: CryptoFactory): { nonce: B
  * is not a point of the curve.
  *
  * With the security mode Sign, a policy with a key agreement derives the signing key only
- * (OPC 10000-6, 6.8.1).
+ * (OPC 10000-6, 6.8.1), except a policy of authenticated encryption, which needs its encrypting
+ * key and its initialization vector to make the tag: its keys are the same in both modes.
+ *
+ * `previousIkm` is the input key material of the keys of the token that is renewed, for a policy with
+ * SecureChannelEnhancements: the new keys come from the exclusive or of the new shared secret and it.
  */
 export function computeSecureChannelKeys(
     cryptoFactory: CryptoFactory,
@@ -65,8 +86,9 @@ export function computeSecureChannelKeys(
     ephemeralKey: EphemeralEcKey | null,
     peerNonce: Buffer,
     serverNonce: Buffer,
-    clientNonce: Buffer
-): DerivedKeys1 {
+    clientNonce: Buffer,
+    previousIkm: Buffer | null = null
+): SecureChannelKeys {
     if (!usesKeyAgreement(cryptoFactory)) {
         return computeDerivedKeys(cryptoFactory, serverNonce, clientNonce);
     }
@@ -74,8 +96,14 @@ export function computeSecureChannelKeys(
     if (!ephemeralKey || !hash) {
         throw new Error(`Internal Error: the key agreement of the policy ${cryptoFactory.securityPolicy} has no ephemeral key`);
     }
-    const sharedSecret = ephemeralKey.computeSharedSecret(peerNonce);
-    const signOnly = securityMode === MessageSecurityMode.Sign;
+    let sharedSecret = ephemeralKey.computeSharedSecret(peerNonce);
+    if (previousIkm && usesSecureChannelEnhancements(cryptoFactory)) {
+        if (previousIkm.length !== sharedSecret.length) {
+            throw new Error("Internal Error: the previous input key material has not the length of the new shared secret");
+        }
+        sharedSecret = xor(sharedSecret, previousIkm);
+    }
+    const signOnly = securityMode === MessageSecurityMode.Sign && !usesAuthenticatedEncryption(cryptoFactory);
     const { clientKeys, serverKeys } = computeEccDerivedKeys({
         sharedSecret,
         clientNonce,
@@ -97,7 +125,20 @@ export function computeSecureChannelKeys(
         encryptingKey: keys.encryptingKey,
         initializationVector: keys.initializationVector
     });
-    return { algorithm: null, derivedClientKeys: toDerivedKeys(clientKeys), derivedServerKeys: toDerivedKeys(serverKeys) };
+    return {
+        algorithm: null,
+        derivedClientKeys: toDerivedKeys(clientKeys),
+        derivedServerKeys: toDerivedKeys(serverKeys),
+        ikm: sharedSecret
+    };
+}
+
+function xor(a: Buffer, b: Buffer): Buffer {
+    const result = Buffer.alloc(a.length);
+    for (let i = 0; i < a.length; i++) {
+        result[i] = a[i] ^ b[i];
+    }
+    return result;
 }
 
 /**

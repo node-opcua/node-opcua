@@ -51,6 +51,10 @@ import {
     verifyMessageChunkSignature
 } from "node-opcua-crypto/web";
 import { make_errorLog, make_warningLog } from "node-opcua-debug";
+import { isAuthenticatedEncryptionKeys, makeSealChunkFunc, type SealChunkFunc } from "./aead_chunk.js";
+
+export type { SealChunkFunc };
+
 import { MessageSecurityMode, SignatureData } from "node-opcua-service-secure-channel";
 
 const warningLog = make_warningLog("SecurityPolicy");
@@ -154,6 +158,16 @@ export enum SecurityPolicy {
      * are not there yet for it: `computeSignatureAsync` throws.
      */
     ECC_nistP256 = "http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256",
+    /**
+     * ECDSA and ECDH on the curve nistP256, then AES-128-GCM for the chunks of the channel.
+     * It is one of {@link eccSecurityPolicies}, which are Experimental: see EXPERIMENTAL.md.
+     * It has the SecureChannelEnhancements: the ChannelThumbprint, the chaining of the keys when
+     * a token is renewed, and the signatures of a session that are bound to the channel.
+     *
+     * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+     * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+     */
+    ECC_nistP256_AesGcm = "http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256_AesGcm",
     PubSub_Aes128_CTR = "http://opcfoundation.org/UA/SecurityPolicy#PubSub_Aes128_CTR",
     PubSub_Aes256_CTR = "http://opcfoundation.org/UA/SecurityPolicy#PubSub_Aes256_CTR",
 
@@ -206,6 +220,7 @@ export function coerceSecurityPolicy(value?: string | SecurityPolicy | null): Se
         value === "Aes128_Sha256_RsaOaep" ||
         value === "Aes256_Sha256_RsaPss" ||
         value === "ECC_nistP256" ||
+        value === "ECC_nistP256_AesGcm" ||
         value === "Basic256Rsa15"
     ) {
         return SecurityPolicy[value];
@@ -220,6 +235,7 @@ export function coerceSecurityPolicy(value?: string | SecurityPolicy | null): Se
             value === SecurityPolicy.Aes128_Sha256_RsaOaep ||
             value === SecurityPolicy.Aes256_Sha256_RsaPss ||
             value === SecurityPolicy.ECC_nistP256 ||
+            value === SecurityPolicy.ECC_nistP256_AesGcm ||
             value === SecurityPolicy.None
         )
     ) {
@@ -491,7 +507,7 @@ export interface CryptoFactory {
     /**  for info only */
     asymmetricEncryptionAlgorithm: string;
 
-    symmetricEncryptionAlgorithm: "aes-256-cbc" | "aes-128-cbc";
+    symmetricEncryptionAlgorithm: "aes-256-cbc" | "aes-128-cbc" | "aes-128-gcm";
 
     blockPaddingSize: number;
     sha1or256: "SHA1" | "SHA256";
@@ -554,6 +570,39 @@ export interface CryptoFactory {
     ephemeralKeyCurve?: string;
     /** The hash of the HKDF of a policy that gives {@link CryptoFactory.ephemeralKeyCurve}. */
     keyDerivationHash?: "SHA-256" | "SHA-384";
+    /**
+     * true when the chunks of the channel are sealed in one step: the encryption and the signature
+     * are one algorithm (AES-GCM), with a tag in place of a signature, no padding, and an
+     * initialization vector made for each chunk (OPC 10000-6, 6.7.2 and 6.8.1). A factory that does
+     * not say it signs with a HMAC and then encrypts: read it with {@link usesAuthenticatedEncryption}.
+     */
+    authenticatedEncryption?: boolean;
+    /**
+     * true for a policy with SecureChannelEnhancements (OPC 10000-6, 6.7.5): the ChannelThumbprint,
+     * the chaining of the keys on a renewal, and the signatures of a session bound to the channel.
+     * A factory that does not say it has the legacy calculations: read it with
+     * {@link usesSecureChannelEnhancements}.
+     */
+    secureChannelEnhancements?: boolean;
+    /**
+     * The hash that HASH() of the signatures bound to the channel uses (OPC 10000-4, 6.1.8):
+     * the CertificateThumbprintAlgorithm of the policy. It is given by a policy with
+     * {@link CryptoFactory.secureChannelEnhancements}.
+     */
+    certificateThumbprintHash?: "sha256" | "sha384";
+}
+
+/**
+ * true when the chunks of a channel with the policy of `cryptoFactory` are sealed with an
+ * authenticated encryption, and not signed and then encrypted.
+ */
+export function usesAuthenticatedEncryption(cryptoFactory: CryptoFactory): boolean {
+    return cryptoFactory.authenticatedEncryption ?? false;
+}
+
+/** true when the policy of `cryptoFactory` has the SecureChannelEnhancements. */
+export function usesSecureChannelEnhancements(cryptoFactory: CryptoFactory): boolean {
+    return cryptoFactory.secureChannelEnhancements ?? false;
 }
 
 /** The family of the key of an application certificate under the policy of `cryptoFactory`. */
@@ -900,6 +949,31 @@ const _ECC_nistP256: CryptoFactory = {
     sha1or256: "SHA256"
 };
 
+const _ECC_nistP256_AesGcm: CryptoFactory = {
+    ..._ECC_nistP256,
+    securityPolicy: SecurityPolicy.ECC_nistP256_AesGcm,
+    authenticatedEncryption: true,
+    secureChannelEnhancements: true,
+    certificateThumbprintHash: "sha256",
+
+    // OPC 10000-6, 6.8.1: no key for a HMAC, an encrypting key of 16 bytes, an initialization vector of
+    // 12 bytes, and a tag of 16 bytes where the signature is
+    derivedEncryptionKeyLength: 16,
+    derivedSignatureKeyLength: 0,
+    encryptingBlockSize: 12,
+    signatureLength: 16,
+    symmetricKeyLength: 16,
+
+    asymmetricVerify: (buffer: Buffer, signature: Signature, certificate: Certificate) =>
+        ecdsaVerify(_ECC_nistP256_AesGcm, buffer, signature, certificate),
+
+    asymmetricSign: ecdsaSign("SHA-256", SecurityPolicy.ECC_nistP256_AesGcm, ["prime256v1"]),
+    asymmetricEncrypt: noAsymmetricEncryption(SecurityPolicy.ECC_nistP256_AesGcm),
+    asymmetricDecrypt: noAsymmetricEncryption(SecurityPolicy.ECC_nistP256_AesGcm),
+
+    symmetricEncryptionAlgorithm: "aes-128-gcm"
+};
+
 /**
  * The SecurityPolicies for an application whose private key is on an elliptic curve. The
  * OpenSecureChannel message is signed with ECDSA, and the keys of the channel come from two
@@ -914,7 +988,7 @@ const _ECC_nistP256: CryptoFactory = {
  *
  * @experimental
  */
-export const eccSecurityPolicies: readonly SecurityPolicy[] = [SecurityPolicy.ECC_nistP256];
+export const eccSecurityPolicies: readonly SecurityPolicy[] = [SecurityPolicy.ECC_nistP256, SecurityPolicy.ECC_nistP256_AesGcm];
 
 let eccSecurityPolicyReported = false;
 /**
@@ -948,6 +1022,8 @@ export function getCryptoFactory(securityPolicy: SecurityPolicy): CryptoFactory 
             return _Aes256_Sha256_RsaPss;
         case SecurityPolicy.ECC_nistP256:
             return _ECC_nistP256;
+        case SecurityPolicy.ECC_nistP256_AesGcm:
+            return _ECC_nistP256_AesGcm;
         default: {
             errorLog(" Security policy ", securityPolicy, "is not supported");
             return null;
@@ -1277,10 +1353,11 @@ export function makeOpenSecureChannelSecurityOptions(
     cryptoFactory: CryptoFactory,
     keyOperations: IKeyOperations | IEcKeyOperations,
     receiverPublicKey: PublicKey | null,
-    cachedKeyMetadata: KeyMetadata | EcKeyMetadata | null
+    cachedKeyMetadata: KeyMetadata | EcKeyMetadata | null,
+    signing?: OpenSecureChannelSigning
 ): SecureMessageData {
     if (getAsymmetricKeyType(cryptoFactory) === "ec" && !hasAsymmetricEncryption(cryptoFactory)) {
-        return makeSignedOnlyOpenSecureChannelSecurityOptions(cryptoFactory, keyOperations, cachedKeyMetadata);
+        return makeSignedOnlyOpenSecureChannelSecurityOptions(cryptoFactory, keyOperations, cachedKeyMetadata, signing);
     }
     if (getAsymmetricKeyType(cryptoFactory) !== "rsa" || !hasAsymmetricEncryption(cryptoFactory)) {
         throw new Error(
@@ -1322,6 +1399,23 @@ export function makeOpenSecureChannelSecurityOptions(
 }
 
 /**
+ * What a policy with SecureChannelEnhancements changes in the signature of an OpenSecureChannel
+ * message (OPC 10000-6, 6.7.5).
+ *
+ * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+ */
+export interface OpenSecureChannelSigning {
+    /**
+     * Bytes that are signed after the bytes of the chunk, and are not sent: the signature of the first
+     * OpenSecureChannel request, for the first response.
+     */
+    signedSuffix?: Buffer;
+    /** Called with each signature that is made, before the chunk is sent. */
+    onSignature?: (signature: Buffer) => void;
+}
+
+/**
  * The options of an OpenSecureChannel message of a policy with no asymmetric encryption: the
  * message is signed with ECDSA and it is not encrypted, whatever the security mode
  * (OPC 10000-6, 6.8.1).
@@ -1329,7 +1423,8 @@ export function makeOpenSecureChannelSecurityOptions(
 function makeSignedOnlyOpenSecureChannelSecurityOptions(
     cryptoFactory: CryptoFactory,
     keyOperations: IKeyOperations | IEcKeyOperations,
-    cachedKeyMetadata: KeyMetadata | EcKeyMetadata | null
+    cachedKeyMetadata: KeyMetadata | EcKeyMetadata | null,
+    signing?: OpenSecureChannelSigning
 ): SecureMessageData {
     const securityPolicy = cryptoFactory.securityPolicy;
     const ecdsaSignParams = cryptoFactory.ecdsaSignParams;
@@ -1354,11 +1449,26 @@ function makeSignedOnlyOpenSecureChannelSecurityOptions(
         );
     }
     const refuseToEncrypt = noAsymmetricEncryption(securityPolicy);
+    const suffix = signing?.signedSuffix;
+    const onSignature = signing?.onSignature;
+    const toSign = (chunk: Buffer): Buffer => (suffix ? Buffer.concat([chunk, suffix]) : chunk);
     return {
         signatureLength: keyMetadata.signatureLength,
         ...(hasSyncFastPath
-            ? { signBufferFunc: (chunk: Buffer) => signSync.call(keyOperations, chunk, ecdsaSignParams) }
-            : { signBufferAsyncFunc: (chunk: Buffer) => keyOperations.sign(chunk, ecdsaSignParams) }),
+            ? {
+                  signBufferFunc: (chunk: Buffer) => {
+                      const signature = signSync.call(keyOperations, toSign(chunk), ecdsaSignParams);
+                      onSignature?.(signature);
+                      return signature;
+                  }
+              }
+            : {
+                  signBufferAsyncFunc: async (chunk: Buffer) => {
+                      const signature = await keyOperations.sign(toSign(chunk), ecdsaSignParams);
+                      onSignature?.(signature);
+                      return signature;
+                  }
+              }),
         // no encryption and no padding
         signOnly: true,
         cipherBlockSize: 0,
@@ -1383,12 +1493,23 @@ export interface SecureMessageData {
     signBufferFunc?: SignBufferFunc;
     signBufferAsyncFunc?: SignBufferAsyncFunc;
     signatureLength: number;
+    /**
+     * for a message of a policy with authenticated encryption: seals a whole chunk in one step, in
+     * place (the encryption and the tag, which is written in the last `signatureLength` bytes). It
+     * replaces the signing and the encryption functions, and the block sizes are 0.
+     * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+     * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+     */
+    sealBufferFunc?: SealChunkFunc;
 }
 /**
  * the signing and encryption functions of a token's derived keys, made once per keys: a
  * SecureChunkWriter recognises the token of the next message by them
  */
-const symmetricFunctions = new WeakMap<DerivedKeys, { signBufferFunc: SignBufferFunc; encryptBufferFunc: EncryptBufferFunc }>();
+const symmetricFunctions = new WeakMap<
+    DerivedKeys,
+    { signBufferFunc: SignBufferFunc; encryptBufferFunc: EncryptBufferFunc; sealSign?: SealChunkFunc; sealEncrypt?: SealChunkFunc }
+>();
 
 export function getOptionsForSymmetricSignAndEncrypt(
     securityMode: MessageSecurityMode,
@@ -1402,6 +1523,26 @@ export function getOptionsForSymmetricSignAndEncrypt(
             encryptBufferFunc: (chunk) => encryptBufferWithDerivedKeys(chunk, derivedKeys)
         };
         symmetricFunctions.set(derivedKeys, functions);
+    }
+    if (isAuthenticatedEncryptionKeys(derivedKeys)) {
+        // the chunk is sealed in one step: no padding and no signature, the tag is at the end
+        const signAndEncrypt = securityMode === MessageSecurityMode.SignAndEncrypt;
+        let sealBufferFunc: SealChunkFunc | undefined = signAndEncrypt ? functions.sealEncrypt : functions.sealSign;
+        if (!sealBufferFunc) {
+            sealBufferFunc = makeSealChunkFunc(derivedKeys, signAndEncrypt);
+            if (signAndEncrypt) {
+                functions.sealEncrypt = sealBufferFunc;
+            } else {
+                functions.sealSign = sealBufferFunc;
+            }
+        }
+        return {
+            signatureLength: derivedKeys.signatureLength,
+            sealBufferFunc,
+            cipherBlockSize: 0,
+            plainBlockSize: 0,
+            encryptBufferFunc: functions.encryptBufferFunc
+        };
     }
     const options: SecureMessageData = {
         // for signing

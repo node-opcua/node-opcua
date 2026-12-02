@@ -2,7 +2,14 @@
  * @module node-opcua-client-private
  */
 import { type Certificate, split_der } from "node-opcua-crypto";
-import { type SecurityPolicy, verifySignature } from "node-opcua-secure-channel";
+import {
+    getCryptoFactory,
+    makeServerSignatureData,
+    type SecurityPolicy,
+    usesChannelBoundSignatures,
+    verifyChannelBoundData,
+    verifySignature
+} from "node-opcua-secure-channel";
 import { MessageSecurityMode } from "node-opcua-service-secure-channel";
 import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 import type { SignatureData } from "node-opcua-types";
@@ -22,6 +29,14 @@ export interface ServerSignatureCheckInput {
     serverCertificate: Certificate | null | undefined;
     /** CreateSessionResponse.serverSignature */
     serverSignature: SignatureData | null | undefined;
+    /**
+     * For a policy with SecureChannelEnhancements, the signature is bound to the channel (OPC 10000-4
+     * 6.1.8): the ChannelThumbprint of the SecureChannel, the certificate that this client used to
+     * open it, and CreateSessionResponse.serverNonce.
+     */
+    channelThumbprint?: Buffer | null;
+    clientChannelCertificate?: Certificate | null;
+    serverNonce?: Buffer | null;
 }
 
 function leafOf(certificate: Certificate | Certificate[] | null | undefined): Certificate | null {
@@ -71,6 +86,22 @@ export function checkCreateSessionServerSignature(input: ServerSignatureCheckInp
     }
     if (!input.clientCertificate || input.clientCertificate.length === 0 || !input.clientNonce) {
         return StatusCodes.BadApplicationSignatureInvalid;
+    }
+    const cryptoFactory = getCryptoFactory(input.securityPolicy);
+    if (cryptoFactory && usesChannelBoundSignatures(cryptoFactory)) {
+        if (!input.channelThumbprint || !input.serverNonce || !input.clientNonce) {
+            return StatusCodes.BadApplicationSignatureInvalid;
+        }
+        const dataToVerify = makeServerSignatureData(cryptoFactory, {
+            channelThumbprint: input.channelThumbprint,
+            clientNonce: input.clientNonce,
+            serverChannelCertificate: channelLeaf,
+            clientChannelCertificate: input.clientChannelCertificate,
+            serverNonce: input.serverNonce
+        });
+        return verifyChannelBoundData(cryptoFactory, dataToVerify, serverSignature, responseLeaf)
+            ? StatusCodes.Good
+            : StatusCodes.BadApplicationSignatureInvalid;
     }
     // verifySignature tries the leaf of clientCertificate first, then the whole chain, as §6.1.8 asks
     const ok = verifySignature(input.clientCertificate, input.clientNonce, serverSignature, responseLeaf, input.securityPolicy);

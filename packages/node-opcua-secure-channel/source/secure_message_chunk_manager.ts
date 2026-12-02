@@ -14,6 +14,7 @@ import {
     type SignBufferFunc
 } from "node-opcua-chunkmanager";
 import { AsymmetricAlgorithmSecurityHeader, SymmetricAlgorithmSecurityHeader } from "node-opcua-service-secure-channel";
+import type { SealChunkFunc } from "./aead_chunk.js";
 import type { SequenceNumberGenerator } from "./sequence_number_generator.js";
 
 export type SecurityHeader = AsymmetricAlgorithmSecurityHeader | SymmetricAlgorithmSecurityHeader;
@@ -39,6 +40,8 @@ export interface SecureMessageChunkManagerOptions {
     verifyBufferFunc?: VerifyBufferFunc;
     /** true for an OpenSecureChannel message that is signed and not encrypted in every security mode */
     signOnly?: boolean;
+    /** seals a chunk in one step, for a policy of authenticated encryption: used by SecureChunkWriter only */
+    sealBufferFunc?: SealChunkFunc;
 }
 
 /**

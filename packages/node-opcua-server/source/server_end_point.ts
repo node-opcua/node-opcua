@@ -28,7 +28,8 @@ import {
     SecurityPolicy,
     ServerSecureChannelLayer,
     type ServerSecureChannelParent,
-    toURI
+    toURI,
+    usesAuthenticatedEncryption
 } from "node-opcua-secure-channel";
 import { ApplicationDescription, EndpointDescription, UserTokenType } from "node-opcua-service-endpoints";
 import type { StatusCode } from "node-opcua-status-code";
@@ -830,6 +831,18 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
             throw new Error(
                 `the security policy ${securityPolicy} needs a certificate with an RSA key, and this endpoint has none`
             );
+        }
+        // A policy of authenticated encryption is for anonymous sessions only: the password and the
+        // signature of a user are not implemented for it. With no anonymous session the endpoint is left out.
+        if (
+            cryptoFactory &&
+            usesAuthenticatedEncryption(cryptoFactory) &&
+            !options.userTokenTypes.includes(UserTokenType.Anonymous)
+        ) {
+            warningLog(
+                `the endpoint for the security policy ${securityPolicy} is not offered: this policy takes anonymous sessions only, and anonymous sessions are not allowed`
+            );
+            return;
         }
         //
 
@@ -1816,6 +1829,7 @@ function estimateSecurityLevel(securityMode: MessageSecurityMode, securityPolicy
             return 4 + offset;
         case SecurityPolicy.Aes128_Sha256_RsaOaep:
         case SecurityPolicy.ECC_nistP256:
+        case SecurityPolicy.ECC_nistP256_AesGcm:
             return 5 + offset;
         case SecurityPolicy.Basic256Sha256:
             return 6 + offset;
@@ -1928,7 +1942,7 @@ function _makeEndpointDescription(options: MakeEndpointDescriptionOptions, paren
                 registerIdentity3(UserTokenType.UserName, SecurityPolicy.Basic256, "username_basic256");
                 registerIdentity3(UserTokenType.UserName, SecurityPolicy.Basic128Rsa15, "username_basic128Rsa15");
                 registerIdentity3(UserTokenType.UserName, SecurityPolicy.Basic256Sha256, "username_basic256Sha256");
-            } else {
+            } else if (!(endpointCryptoFactory && usesAuthenticatedEncryption(endpointCryptoFactory))) {
                 // A server with certificates for more than one family of key names the security
                 // policy in each of these token policies (OPC 10000-4, 7.40.5): an empty value
                 // would not say which certificate the token is for.

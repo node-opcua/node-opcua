@@ -45,12 +45,13 @@ import {
 import { get_clock_tick, randomBytes } from "node-opcua-utils";
 import type { ApplicationIdentity } from "../application_identity.js";
 import { getThumbprint, type Request, type Response } from "../common.js";
-import { computeSecureChannelKeys, makeSecureChannelNonce } from "../key_agreement.js";
+import { computeSecureChannelKeys, makeSecureChannelNonce, type SecureChannelKeys } from "../key_agreement.js";
 import { toCryptoKeyObject } from "../key_object.js";
 import { MessageBuilder, type ObjectFactory, type OpenSecureChannelKeyChoice } from "../message_builder.js";
 import { type ChunkMessageParameters, MessageChunker } from "../message_chunker.js";
 import type { SecurityHeader } from "../secure_message_chunk_manager.js";
 import {
+    type CryptoFactory,
     coerceSecurityPolicy,
     type DerivedKeys1,
     fromURI,
@@ -60,9 +61,11 @@ import {
     getSecureChannelNonceLength,
     getSignParams,
     makeOpenSecureChannelSecurityOptions,
+    type OpenSecureChannelSigning,
     reportEccSecurityPolicyIsExperimental,
     type SecureMessageData,
-    SecurityPolicy
+    SecurityPolicy,
+    usesSecureChannelEnhancements
 } from "../security_policy.js";
 import {
     AsymmetricAlgorithmSecurityHeader,
@@ -720,6 +723,22 @@ export class ServerSecureChannelLayer extends EventEmitter {
     #boundIdentity: ApplicationIdentity | null = null;
     /** the ephemeral key whose public half is the nonce of the response in progress */
     #ephemeralKey: EphemeralEcKey | null = null;
+    /** the input key material of the keys of the current token, for a policy with SecureChannelEnhancements */
+    #currentIkm: Buffer | null = null;
+    /** the signature of the first OpenSecureChannel response, kept for the life of the channel */
+    #channelThumbprint: Buffer | null = null;
+    /** the signature of the first OpenSecureChannel request, until the first response is signed with it */
+    #firstRequestSignature: Buffer | null = null;
+
+    /**
+     * The ChannelThumbprint (OPC 10000-6, 6.7.5): the signature of the first OpenSecureChannel
+     * response, for a policy with SecureChannelEnhancements. It is null with another policy.
+     *
+     * @unstable
+     */
+    public get channelThumbprint(): Buffer | null {
+        return this.#channelThumbprint;
+    }
 
     /**
      * The channel's key as an opaque sign/decrypt object, pinned on first
@@ -898,7 +917,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
         const securityHeader = message.securityHeader;
 
         const securityOptions =
-            msgType === "OPN" ? this.#_get_security_options_for_OPN() : this.#_get_security_options_for_MSG(tokenId);
+            msgType === "OPN" ? this.#_get_security_options_for_OPN(response) : this.#_get_security_options_for_MSG(tokenId);
 
         const chunkSize = this.#transport.receiveBufferSize;
         const options: ChunkMessageParameters = {
@@ -1443,6 +1462,11 @@ export class ServerSecureChannelLayer extends EventEmitter {
             return this.#_on_OpenSecureChannelRequestError(StatusCodes.BadCommunicationError, description, message);
         }
         this.emit("openSecureChannelRequest", request);
+        // the signature of the request: the first response is signed after it (OPC 10000-6, 6.7.5)
+        this.#firstRequestSignature =
+            request.requestType === SecurityTokenRequestType.Issue
+                ? (this.#messageBuilder.openSecureChannelSignature ?? null)
+                : null;
 
         // check that the request is a OpenSecureChannelRequest
 
@@ -1557,7 +1581,31 @@ export class ServerSecureChannelLayer extends EventEmitter {
         this.write(messageChunk);
     }
 
-    #_get_security_options_for_OPN(): SecureMessageData | null {
+    /**
+     * The first response of a policy with SecureChannelEnhancements is signed after the bytes of the
+     * signature of the first request, and its own signature is the ChannelThumbprint
+     * (OPC 10000-6, 6.7.5). A renewal is signed as with the other policies.
+     */
+    #_openSecureChannelSigning(cryptoFactory: CryptoFactory, response?: Response): OpenSecureChannelSigning | undefined {
+        if (
+            !usesSecureChannelEnhancements(cryptoFactory) ||
+            !(response instanceof OpenSecureChannelResponse) ||
+            !this.#firstRequestSignature ||
+            this.#channelThumbprint
+        ) {
+            return undefined;
+        }
+        const signedSuffix = this.#firstRequestSignature;
+        this.#firstRequestSignature = null;
+        return {
+            signedSuffix,
+            onSignature: (signature) => {
+                this.#channelThumbprint = Buffer.from(signature);
+            }
+        };
+    }
+
+    #_get_security_options_for_OPN(response?: Response): SecureMessageData | null {
         // The OpenSecureChannel Messages are signed and encrypted if the SecurityMode is
         // not None(even  if the SecurityMode is Sign). With a policy that has no asymmetric
         // encryption they are signed only.
@@ -1580,7 +1628,13 @@ export class ServerSecureChannelLayer extends EventEmitter {
         }
         if (getAsymmetricKeyType(cryptoFactory) === "ec") {
             // send_response resolves the metadata of an asynchronous-only provider before building the OPN response
-            return makeOpenSecureChannelSecurityOptions(cryptoFactory, keyOperations, null, this.#cachedKeyMetadata);
+            return makeOpenSecureChannelSecurityOptions(
+                cryptoFactory,
+                keyOperations,
+                null,
+                this.#cachedKeyMetadata,
+                this.#_openSecureChannelSigning(cryptoFactory, response)
+            );
         }
         // a factory with no signParams is refused before the key of the client is looked at, as before
         getSignParams(cryptoFactory);
@@ -1830,7 +1884,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
         }
         return null;
     }
-    #_make_derivedKeys(serverNonce: Nonce | null, clientNonce: Nonce | null): DerivedKeys1 | null {
+    #_make_derivedKeys(serverNonce: Nonce | null, clientNonce: Nonce | null, isRenewal: boolean): SecureChannelKeys | null {
         if (this.securityMode !== MessageSecurityMode.None) {
             // c8 ignore next
             if (!serverNonce || !clientNonce || !this.#messageBuilder) {
@@ -1843,7 +1897,15 @@ export class ServerSecureChannelLayer extends EventEmitter {
             }
             const ephemeralKey = this.#ephemeralKey;
             this.#ephemeralKey = null;
-            return computeSecureChannelKeys(cryptoFactory, this.securityMode, ephemeralKey, clientNonce, serverNonce, clientNonce);
+            return computeSecureChannelKeys(
+                cryptoFactory,
+                this.securityMode,
+                ephemeralKey,
+                clientNonce,
+                serverNonce,
+                clientNonce,
+                isRenewal ? this.#currentIkm : null
+            );
         }
         return null;
     }
@@ -1894,9 +1956,13 @@ export class ServerSecureChannelLayer extends EventEmitter {
             }
 
             const serverNonce = this.#_make_serverNonce();
-            let derivedKeys: DerivedKeys1 | null;
+            let derivedKeys: SecureChannelKeys | null;
             try {
-                derivedKeys = this.#_make_derivedKeys(serverNonce, request.clientNonce);
+                derivedKeys = this.#_make_derivedKeys(
+                    serverNonce,
+                    request.clientNonce,
+                    request.requestType === SecurityTokenRequestType.Renew
+                );
             } catch (err) {
                 // the nonce of the client is not a public key of the curve of the policy
                 return this.#_on_OpenSecureChannelRequestError(
@@ -1906,6 +1972,9 @@ export class ServerSecureChannelLayer extends EventEmitter {
                 );
             }
             const securityToken: ChannelSecurityToken = this.#_prepare_security_token(request, derivedKeys);
+            if (derivedKeys) {
+                this.#currentIkm = derivedKeys.ikm ?? null;
+            }
             const response: Response = new OpenSecureChannelResponse({
                 responseHeader: { serviceResult: StatusCodes.Good },
                 securityToken: securityToken,

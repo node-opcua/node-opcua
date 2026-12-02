@@ -33,7 +33,8 @@ import {
     getAsymmetricKeyType,
     getCryptoFactory,
     type SecurityPolicy,
-    signWithKeyOnCurve
+    signWithKeyOnCurve,
+    usesAuthenticatedEncryption
 } from "./security_policy.js";
 
 /** the numeric identifier of the DataType EccEncryptedSecret, in the namespace 0 */
@@ -57,6 +58,9 @@ function cryptoFactoryWithKeyAgreement(securityPolicy: SecurityPolicy): CryptoFa
     ) {
         throw new Error(`the security policy ${securityPolicy} has no key agreement to protect a secret`);
     }
+    if (usesAuthenticatedEncryption(cryptoFactory)) {
+        throw new Error(`the secret of a user identity token is not implemented for the security policy ${securityPolicy}`);
+    }
     return cryptoFactory as ReturnType<typeof cryptoFactoryWithKeyAgreement>;
 }
 
@@ -68,7 +72,13 @@ function cryptoFactoryWithKeyAgreement(securityPolicy: SecurityPolicy): CryptoFa
  */
 export function usesEccEncryptedSecret(securityPolicy: SecurityPolicy): boolean {
     const cryptoFactory = getCryptoFactory(securityPolicy);
-    return !!cryptoFactory && getAsymmetricKeyType(cryptoFactory) === "ec" && !!cryptoFactory.ephemeralKeyCurve;
+    // a policy of authenticated encryption has no secret yet: only an anonymous session is for it
+    return (
+        !!cryptoFactory &&
+        getAsymmetricKeyType(cryptoFactory) === "ec" &&
+        !!cryptoFactory.ephemeralKeyCurve &&
+        !usesAuthenticatedEncryption(cryptoFactory)
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
