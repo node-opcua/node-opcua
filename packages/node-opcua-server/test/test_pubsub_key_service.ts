@@ -190,7 +190,8 @@ describe("installPubSubKeyService and the Method GetSecurityKeys", () => {
             securityPolicyUri: policy,
             keyLifetime: L,
             maxFutureKeyCount: 3,
-            maxPastKeyCount: 2
+            maxPastKeyCount: 2,
+            rolePermissions: [{ roleId: WellKnownRoles.Operator, permissions: PermissionType.Call | PermissionType.Browse }]
         });
         should(same.browseName.name).eql("g1");
         should(installPubSubKeyService(addressSpace)).equal(service);
@@ -203,6 +204,56 @@ describe("installPubSubKeyService and the Method GetSecurityKeys", () => {
                 maxPastKeyCount: 2
             })
         ).throw(/other values/);
+    });
+
+    it("refuses other rolePermissions for an existing group, and keeps the ones on the node", () => {
+        const service = installPubSubKeyService(addressSpace);
+        const g1 = { securityGroupId: "g1", securityPolicyUri: policy, keyLifetime: L, maxFutureKeyCount: 3, maxPastKeyCount: 2 };
+        const node = service.addSecurityGroup({
+            ...g1,
+            rolePermissions: [{ roleId: WellKnownRoles.Operator, permissions: PermissionType.Browse | PermissionType.Call }]
+        });
+        should(node.browseName.name).eql("g1");
+        should(() => service.addSecurityGroup({ ...g1, rolePermissions: [] })).throw(/other values/);
+        should(() => service.addSecurityGroup(g1)).throw(/other values/);
+        should(() =>
+            service.addSecurityGroup({
+                ...g1,
+                rolePermissions: [
+                    { roleId: WellKnownRoles.Operator, permissions: PermissionType.Browse | PermissionType.Call },
+                    { roleId: WellKnownRoles.Observer, permissions: PermissionType.Call }
+                ]
+            })
+        ).throw(/other values/);
+        should(node.rolePermissions?.length).eql(1);
+        should(node.rolePermissions?.[0].permissions).eql(PermissionType.Browse | PermissionType.Call);
+    });
+
+    it("takes an absent rolePermissions as the empty list of an existing group", () => {
+        const service = installPubSubKeyService(addressSpace);
+        const closed = {
+            securityGroupId: "closed",
+            securityPolicyUri: policy,
+            keyLifetime: L,
+            maxFutureKeyCount: 1,
+            maxPastKeyCount: 1
+        };
+        const node = service.addSecurityGroup(closed);
+        should(service.addSecurityGroup({ ...closed, rolePermissions: [] })).equal(node);
+        should(node.rolePermissions?.length).eql(0);
+    });
+
+    it("does not make keys again for a repeated call", () => {
+        const service = installPubSubKeyService(addressSpace);
+        const before = counter;
+        service.addSecurityGroup({
+            securityGroupId: "closed",
+            securityPolicyUri: policy,
+            keyLifetime: L,
+            maxFutureKeyCount: 1,
+            maxPastKeyCount: 1
+        });
+        should(counter).eql(before);
     });
 
     it("a bad policy throws and makes no node", () => {

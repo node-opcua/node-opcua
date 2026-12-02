@@ -66,6 +66,17 @@ interface SecurityGroupEntry {
 
 const services = new WeakMap<IAddressSpace, PubSubKeyService>();
 
+/** One text for each entry, in a fixed order: the order of a RolePermissions list is not significant. */
+function normalizeRolePermissions(rolePermissions: RolePermissionTypeOptions[] | undefined): string[] {
+    return (rolePermissions ?? []).map((r) => `${resolveNodeId(r.roleId ?? 0).toString()}=${r.permissions ?? 0}`).sort();
+}
+
+function sameRolePermissions(a: RolePermissionTypeOptions[] | undefined, b: RolePermissionTypeOptions[] | undefined): boolean {
+    const na = normalizeRolePermissions(a);
+    const nb = normalizeRolePermissions(b);
+    return na.length === nb.length && na.every((value, index) => value === nb[index]);
+}
+
 /**
  * The SecurityGroups of a server and the keys that they hold.
  *
@@ -101,9 +112,32 @@ export class PubSubKeyService {
      *
      * A call with the same values as before returns the Object that exists. A call with other values
      * for an existing SecurityGroupId throws: the keys of a group must not change without a notice.
+     * The values include `rolePermissions` (an absent list is the empty list, and the order of the
+     * list is not significant). To change the RolePermissions of an existing group, call
+     * `setRolePermissions` on its node: this call does not change them.
      */
     addSecurityGroup(options: SecurityGroupOptions): UAObject {
-        // The ring checks the values first: a bad value throws before the service makes a node.
+        if (typeof options.securityGroupId !== "string" || options.securityGroupId.length === 0) {
+            throw new Error("securityGroupId must be a string that is not empty");
+        }
+
+        const existing = this.#groups.get(options.securityGroupId);
+        if (existing) {
+            // The values of an existing group were checked when it was made: equal values are valid.
+            const old = existing.options;
+            if (
+                old.securityPolicyUri !== options.securityPolicyUri ||
+                old.keyLifetime !== options.keyLifetime ||
+                old.maxFutureKeyCount !== options.maxFutureKeyCount ||
+                old.maxPastKeyCount !== options.maxPastKeyCount ||
+                !sameRolePermissions(old.rolePermissions, options.rolePermissions)
+            ) {
+                throw new Error(`SecurityGroup "${options.securityGroupId}" exists with other values`);
+            }
+            return existing.node;
+        }
+
+        // The ring checks the values: a bad value throws before the service makes a node.
         const ring = new SecurityGroupKeyRing({
             securityPolicyUri: options.securityPolicyUri,
             keyLifetime: options.keyLifetime,
@@ -112,23 +146,6 @@ export class PubSubKeyService {
             clock: this.#clock,
             makeKey: this.#makeKey
         });
-        if (typeof options.securityGroupId !== "string" || options.securityGroupId.length === 0) {
-            throw new Error("securityGroupId must be a string that is not empty");
-        }
-
-        const existing = this.#groups.get(options.securityGroupId);
-        if (existing) {
-            const old = existing.options;
-            if (
-                old.securityPolicyUri !== options.securityPolicyUri ||
-                old.keyLifetime !== options.keyLifetime ||
-                old.maxFutureKeyCount !== options.maxFutureKeyCount ||
-                old.maxPastKeyCount !== options.maxPastKeyCount
-            ) {
-                throw new Error(`SecurityGroup "${options.securityGroupId}" exists with other values`);
-            }
-            return existing.node;
-        }
 
         const namespace = this.#addressSpace.getOwnNamespace();
         let node = this.#securityGroupsFolder.getChildByName(options.securityGroupId, namespace.index) as UAObject | null;
