@@ -11,6 +11,8 @@
  *
  * Part of an Experimental feature: see `eccSecurityPolicies`.
  */
+
+import type { CipherGCMTypes } from "node:crypto";
 import { createCipheriv, createDecipheriv, timingSafeEqual } from "node:crypto";
 import {
     type Certificate,
@@ -58,9 +60,6 @@ function cryptoFactoryWithKeyAgreement(securityPolicy: SecurityPolicy): CryptoFa
     ) {
         throw new Error(`the security policy ${securityPolicy} has no key agreement to protect a secret`);
     }
-    if (usesAuthenticatedEncryption(cryptoFactory)) {
-        throw new Error(`the secret of a user identity token is not implemented for the security policy ${securityPolicy}`);
-    }
     return cryptoFactory as ReturnType<typeof cryptoFactoryWithKeyAgreement>;
 }
 
@@ -72,13 +71,7 @@ function cryptoFactoryWithKeyAgreement(securityPolicy: SecurityPolicy): CryptoFa
  */
 export function usesEccEncryptedSecret(securityPolicy: SecurityPolicy): boolean {
     const cryptoFactory = getCryptoFactory(securityPolicy);
-    // a policy of authenticated encryption has no secret yet: only an anonymous session is for it
-    return (
-        !!cryptoFactory &&
-        getAsymmetricKeyType(cryptoFactory) === "ec" &&
-        !!cryptoFactory.ephemeralKeyCurve &&
-        !usesAuthenticatedEncryption(cryptoFactory)
-    );
+    return !!cryptoFactory && getAsymmetricKeyType(cryptoFactory) === "ec" && !!cryptoFactory.ephemeralKeyCurve;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -149,6 +142,25 @@ function byteString(value: Buffer | null): Buffer {
     return value ? Buffer.concat([int32(value.length), value]) : int32(-1);
 }
 
+/**
+ * The unit of the padding of a secret: 16 bytes for an authenticated encryption, and the
+ * initialization vector length (the block size of the cipher) for the other policies
+ * (OPC 10000-4, 7.40.2.5).
+ */
+function paddingBlockSize(cryptoFactory: CryptoFactory): number {
+    return usesAuthenticatedEncryption(cryptoFactory) ? 16 : cryptoFactory.encryptingBlockSize;
+}
+
+/** The length of the initialization vector of a secret: 12 bytes for AES-GCM, 16 for AES-CBC. */
+function initializationVectorLength(cryptoFactory: CryptoFactory): number {
+    return cryptoFactory.encryptingBlockSize;
+}
+
+/** The length of the authentication tag that follows the payload, and 0 when the policy has none. */
+function authenticationTagLength(cryptoFactory: CryptoFactory): number {
+    return usesAuthenticatedEncryption(cryptoFactory) ? cryptoFactory.signatureLength : 0;
+}
+
 /** The key and the initialization vector of a secret (OPC 10000-6, 6.8.3). */
 function deriveSecretKeys(
     cryptoFactory: ReturnType<typeof cryptoFactoryWithKeyAgreement>,
@@ -157,12 +169,12 @@ function deriveSecretKeys(
     receiverPublicKey: Buffer
 ): { encryptingKey: Buffer; initializationVector: Buffer } {
     const keyLength = cryptoFactory.derivedEncryptionKeyLength;
-    const blockSize = cryptoFactory.encryptingBlockSize;
-    const salt = makeEccKeyDerivationSalt(secretLabel, keyLength + blockSize, senderPublicKey, receiverPublicKey);
-    const keyData = deriveEccKeyData(sharedSecret, salt, cryptoFactory.keyDerivationHash, keyLength + blockSize);
+    const ivLength = initializationVectorLength(cryptoFactory);
+    const salt = makeEccKeyDerivationSalt(secretLabel, keyLength + ivLength, senderPublicKey, receiverPublicKey);
+    const keyData = deriveEccKeyData(sharedSecret, salt, cryptoFactory.keyDerivationHash, keyLength + ivLength);
     return {
         encryptingKey: keyData.subarray(0, keyLength),
-        initializationVector: keyData.subarray(keyLength, keyLength + blockSize)
+        initializationVector: keyData.subarray(keyLength, keyLength + ivLength)
     };
 }
 
@@ -196,7 +208,8 @@ export interface MakeEccEncryptedSecretOptions {
  */
 export async function makeEccEncryptedSecret(options: MakeEccEncryptedSecretOptions): Promise<Buffer> {
     const cryptoFactory = cryptoFactoryWithKeyAgreement(options.securityPolicy);
-    const blockSize = cryptoFactory.encryptingBlockSize;
+    const blockSize = paddingBlockSize(cryptoFactory);
+    const tagLength = authenticationTagLength(cryptoFactory);
 
     const senderKey = options.senderEphemeralKey ?? new EphemeralEcKey(cryptoFactory.ephemeralKeyCurve as EphemeralKeyCurve);
     // throws when the key of the receiver is not a point of the curve
@@ -220,27 +233,48 @@ export async function makeEccEncryptedSecret(options: MakeEccEncryptedSecretOpti
         Buffer.alloc(paddingSize, paddingSize & 0xff),
         uint16(paddingSize)
     ]);
-    const cipher = createCipheriv(cryptoFactory.symmetricEncryptionAlgorithm, encryptingKey, initializationVector);
-    cipher.setAutoPadding(false);
-    const encryptedPayload = Buffer.concat([cipher.update(payload), cipher.final()]);
-    payload.fill(0);
-
     const signingTime = Buffer.allocUnsafe(8);
     signingTime.writeBigInt64LE(BigInt((options.signingTime ?? new Date()).getTime()) * 10000n + ticksAtUnixEpoch, 0);
 
     const keyData = Buffer.concat([byteString(senderKey.publicKey), byteString(options.receiverPublicKey)]);
-    const afterLength = Buffer.concat([
+    const signatureLength = await ecdsaSignatureLengthOfKey(cryptoFactory, options.signingKey);
+    const policyHeader = Buffer.concat([
         byteString(Buffer.from(options.securityPolicy, "utf-8")),
         byteString(options.signingCertificateChain?.length ? options.signingCertificateChain : null),
         signingTime,
         uint16(keyData.length),
-        keyData,
-        encryptedPayload
+        keyData
     ]);
-    const signatureLength = await ecdsaSignatureLengthOfKey(cryptoFactory, options.signingKey);
     // TypeId (a NodeId with four bytes), EncodingMask, Length
     const typeId = Buffer.from([0x01, 0x00, eccEncryptedSecretDataTypeId & 0xff, eccEncryptedSecretDataTypeId >> 8]);
-    const toSign = Buffer.concat([typeId, Buffer.from([0x01]), int32(afterLength.length + signatureLength), afterLength]);
+    const header = Buffer.concat([
+        typeId,
+        Buffer.from([0x01]),
+        int32(policyHeader.length + payload.length + tagLength + signatureLength),
+        policyHeader
+    ]);
+
+    let encryptedPayload: Buffer;
+    if (tagLength > 0) {
+        // authenticated encryption: the headers are the additional data, and the tag follows the payload
+        const cipher = createCipheriv(
+            cryptoFactory.symmetricEncryptionAlgorithm as CipherGCMTypes,
+            encryptingKey,
+            initializationVector,
+            { authTagLength: tagLength }
+        );
+        cipher.setAAD(header);
+        const ciphertext = Buffer.concat([cipher.update(payload), cipher.final()]);
+        encryptedPayload = Buffer.concat([ciphertext, cipher.getAuthTag()]);
+    } else {
+        const cipher = createCipheriv(cryptoFactory.symmetricEncryptionAlgorithm, encryptingKey, initializationVector);
+        cipher.setAutoPadding(false);
+        encryptedPayload = Buffer.concat([cipher.update(payload), cipher.final()]);
+    }
+    payload.fill(0);
+
+    // the signature covers the data after the encryption, the tag included
+    const toSign = Buffer.concat([header, encryptedPayload]);
     const signature = await signWithKeyOnCurve(cryptoFactory, toSign, options.signingKey);
     return Buffer.concat([toSign, signature]);
 }
@@ -314,7 +348,8 @@ export function readEccEncryptedSecret(
     } catch (err) {
         return invalid((err as Error).message, StatusCodes.BadSecurityPolicyRejected);
     }
-    const blockSize = cryptoFactory.encryptingBlockSize;
+    const blockSize = paddingBlockSize(cryptoFactory);
+    const tagLength = authenticationTagLength(cryptoFactory);
     const signatureLength = ecdsaSignatureLengthOfCertificate(cryptoFactory, options.senderCertificate);
     if (!signatureLength) {
         return invalid("the certificate of the sender has no key on a curve of the security policy");
@@ -363,11 +398,13 @@ export function readEccEncryptedSecret(
             return invalid("the secret is signed with another certificate than the certificate of the sender");
         }
     }
-    const encryptedLength = reader.remaining - signatureLength;
+    const headerLength = reader.offset;
+    const encryptedLength = reader.remaining - signatureLength - tagLength;
     if (encryptedLength < blockSize || encryptedLength % blockSize !== 0) {
         return invalid("the length of the encrypted part is wrong");
     }
     const encryptedPayload = reader.bytes(encryptedLength) as Buffer;
+    const authenticationTag = reader.bytes(tagLength) as Buffer;
     const signature = reader.bytes(signatureLength) as Buffer;
 
     // the signature first: nothing is decrypted for a secret that the sender did not sign
@@ -392,9 +429,27 @@ export function readEccEncryptedSecret(
         senderPublicKey,
         receiverPublicKey
     );
-    const decipher = createDecipheriv(cryptoFactory.symmetricEncryptionAlgorithm, encryptingKey, initializationVector);
-    decipher.setAutoPadding(false);
-    const payload = Buffer.concat([decipher.update(encryptedPayload), decipher.final()]);
+    let payload: Buffer;
+    try {
+        if (tagLength > 0) {
+            // authenticated encryption: the headers are the additional data, and a wrong tag is refused
+            const decipher = createDecipheriv(
+                cryptoFactory.symmetricEncryptionAlgorithm as CipherGCMTypes,
+                encryptingKey,
+                initializationVector,
+                { authTagLength: tagLength }
+            );
+            decipher.setAAD(encryptedSecret.subarray(0, headerLength));
+            decipher.setAuthTag(authenticationTag);
+            payload = Buffer.concat([decipher.update(encryptedPayload), decipher.final()]);
+        } else {
+            const decipher = createDecipheriv(cryptoFactory.symmetricEncryptionAlgorithm, encryptingKey, initializationVector);
+            decipher.setAutoPadding(false);
+            payload = Buffer.concat([decipher.update(encryptedPayload), decipher.final()]);
+        }
+    } catch {
+        return invalid("the authentication tag of the secret is wrong");
+    }
 
     const payloadReader = new Reader(payload);
     const nonce = payloadReader.byteString();
