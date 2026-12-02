@@ -43,6 +43,16 @@ Its API documentation carries the `unstable` tag.
 | The same `ECDHPolicyUri`: read it | call `readEcdhPolicyUri` |
 | The `ECDHKey` of the additional header of a session response: make it | call `makeEcdhKeyHeader` |
 | The same `ECDHKey`: read it | call `readEcdhKey` |
+| The hash of a certificate for a session bound to the channel | call `hashOfCertificate` |
+| The values that the server signs in CreateSession, for a policy with SecureChannelEnhancements | use `ServerSignatureInputs` |
+| The bytes that the server signs in CreateSession, for such a policy | call `makeServerSignatureData` |
+| The values that the client signs in ActivateSession, for such a policy | use `ClientSignatureInputs` |
+| The bytes that the client signs in ActivateSession, for such a policy | call `makeClientSignatureData` |
+| The test that a policy binds the signatures of a session to the channel | call `usesChannelBoundSignatures` |
+| The signature of a session bound to the channel: make it | call `signChannelBoundData` |
+| The same signature: check it | call `verifyChannelBoundData` |
+| What a policy with SecureChannelEnhancements changes in the signature of an OpenSecureChannel message | use `OpenSecureChannelSigning` in `makeOpenSecureChannelSecurityOptions` |
+| The function that seals a whole chunk for a policy with authenticated encryption | use the option `sealBufferFunc` of the security options of a chunk |
 
 ## How to find these from the code
 
