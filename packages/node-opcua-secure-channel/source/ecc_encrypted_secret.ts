@@ -28,6 +28,7 @@ import {
 import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 import { AdditionalParametersType, EphemeralKeyType } from "node-opcua-types";
 import { DataType, Variant } from "node-opcua-variant";
+import { aeadTagLength } from "./aead_chunk.js";
 import {
     type CryptoFactory,
     ecdsaSignatureLengthOfCertificate,
@@ -158,7 +159,7 @@ function initializationVectorLength(cryptoFactory: CryptoFactory): number {
 
 /** The length of the authentication tag that follows the payload, and 0 when the policy has none. */
 function authenticationTagLength(cryptoFactory: CryptoFactory): number {
-    return usesAuthenticatedEncryption(cryptoFactory) ? cryptoFactory.signatureLength : 0;
+    return usesAuthenticatedEncryption(cryptoFactory) ? aeadTagLength : 0;
 }
 
 /** The key and the initialization vector of a secret (OPC 10000-6, 6.8.3). */
