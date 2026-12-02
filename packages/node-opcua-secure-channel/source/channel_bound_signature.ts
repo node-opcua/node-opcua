@@ -89,33 +89,39 @@ export function makeServerSignatureData(cryptoFactory: CryptoFactory, inputs: Se
  * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
  */
 export function makeClientSignatureData(cryptoFactory: CryptoFactory, inputs: ClientSignatureInputs): Buffer {
+    return makeSessionSignatureData(cryptoFactory, inputs, []);
+}
+
+/**
+ * ChannelThumbprint | ServerNonce | the hashes of the certificates | ClientNonce: the shape of the data
+ * that the client and the user certificate sign. `clientCertificates` is the part that differs: the
+ * hashes that follow the one of the server channel certificate, in order.
+ */
+function makeSessionSignatureData(
+    cryptoFactory: CryptoFactory,
+    inputs: ClientSignatureInputs,
+    clientCertificates: (Certificate | null | undefined)[]
+): Buffer {
     return Buffer.concat([
         inputs.channelThumbprint,
         inputs.serverNonce,
         hashOfCertificate(cryptoFactory, inputs.serverCertificate),
         hashOfCertificate(cryptoFactory, inputs.serverChannelCertificate),
+        ...clientCertificates.map((certificate) => hashOfCertificate(cryptoFactory, certificate)),
         hashOfCertificate(cryptoFactory, inputs.clientChannelCertificate),
         inputs.clientNonce
     ]);
 }
 
-/** The values of the signature of the user certificate in ActivateSession.
+/**
+ * The values of the signature of the user certificate in ActivateSession: those of the client
+ * signature, and the application certificate of the client that CreateSession gave.
  *
  * @unstable The shape of this symbol can change in any release: it is an Unstable API of
  * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
  */
-export interface UserTokenSignatureInputs {
-    channelThumbprint: Buffer;
-    /** the nonce of the server that the last CreateSession or ActivateSession response gave */
-    serverNonce: Buffer;
-    /** the application certificate of the server, in the CreateSession response */
-    serverCertificate: Certificate | null | undefined;
-    serverChannelCertificate: Certificate | null | undefined;
-    /** the application certificate of the client, in CreateSession */
+export interface UserTokenSignatureInputs extends ClientSignatureInputs {
     clientCertificate: Certificate | null | undefined;
-    clientChannelCertificate: Certificate | null | undefined;
-    /** the nonce of the client in CreateSession */
-    clientNonce: Buffer;
 }
 
 /**
@@ -127,15 +133,7 @@ export interface UserTokenSignatureInputs {
  * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
  */
 export function makeUserTokenSignatureData(cryptoFactory: CryptoFactory, inputs: UserTokenSignatureInputs): Buffer {
-    return Buffer.concat([
-        inputs.channelThumbprint,
-        inputs.serverNonce,
-        hashOfCertificate(cryptoFactory, inputs.serverCertificate),
-        hashOfCertificate(cryptoFactory, inputs.serverChannelCertificate),
-        hashOfCertificate(cryptoFactory, inputs.clientCertificate),
-        hashOfCertificate(cryptoFactory, inputs.clientChannelCertificate),
-        inputs.clientNonce
-    ]);
+    return makeSessionSignatureData(cryptoFactory, inputs, [inputs.clientCertificate]);
 }
 
 /**
