@@ -168,6 +168,15 @@ export enum SecurityPolicy {
      * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
      */
     ECC_nistP256_AesGcm = "http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256_AesGcm",
+    /**
+     * ECC_nistP256_AesGcm with ChaCha20-Poly1305 (RFC 8439, a key of 256 bits) in place of
+     * AES-128-GCM for the chunks of the channel and for the secret of a user token.
+     * It is one of {@link eccSecurityPolicies}, which are Experimental: see EXPERIMENTAL.md.
+     *
+     * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+     * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+     */
+    ECC_nistP256_ChaChaPoly = "http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256_ChaChaPoly",
     PubSub_Aes128_CTR = "http://opcfoundation.org/UA/SecurityPolicy#PubSub_Aes128_CTR",
     PubSub_Aes256_CTR = "http://opcfoundation.org/UA/SecurityPolicy#PubSub_Aes256_CTR",
 
@@ -221,6 +230,7 @@ export function coerceSecurityPolicy(value?: string | SecurityPolicy | null): Se
         value === "Aes256_Sha256_RsaPss" ||
         value === "ECC_nistP256" ||
         value === "ECC_nistP256_AesGcm" ||
+        value === "ECC_nistP256_ChaChaPoly" ||
         value === "Basic256Rsa15"
     ) {
         return SecurityPolicy[value];
@@ -236,6 +246,7 @@ export function coerceSecurityPolicy(value?: string | SecurityPolicy | null): Se
             value === SecurityPolicy.Aes256_Sha256_RsaPss ||
             value === SecurityPolicy.ECC_nistP256 ||
             value === SecurityPolicy.ECC_nistP256_AesGcm ||
+            value === SecurityPolicy.ECC_nistP256_ChaChaPoly ||
             value === SecurityPolicy.None
         )
     ) {
@@ -511,7 +522,7 @@ export interface CryptoFactory {
     /**  for info only */
     asymmetricEncryptionAlgorithm: string;
 
-    symmetricEncryptionAlgorithm: "aes-256-cbc" | "aes-128-cbc" | "aes-128-gcm";
+    symmetricEncryptionAlgorithm: "aes-256-cbc" | "aes-128-cbc" | "aes-128-gcm" | "chacha20-poly1305";
 
     blockPaddingSize: number;
     sha1or256: "SHA1" | "SHA256";
@@ -576,7 +587,7 @@ export interface CryptoFactory {
     keyDerivationHash?: "SHA-256" | "SHA-384";
     /**
      * true when the chunks of the channel are sealed in one step: the encryption and the signature
-     * are one algorithm (AES-GCM), with a tag in place of a signature, no padding, and an
+     * are one algorithm (AES-GCM or ChaCha20-Poly1305), with a tag in place of a signature, no padding, and an
      * initialization vector made for each chunk (OPC 10000-6, 6.7.2 and 6.8.1). A factory that does
      * not say it signs with a HMAC and then encrypts: read it with {@link usesAuthenticatedEncryption}.
      */
@@ -978,6 +989,29 @@ const _ECC_nistP256_AesGcm: CryptoFactory = {
     symmetricEncryptionAlgorithm: "aes-128-gcm"
 };
 
+const _ECC_nistP256_ChaChaPoly: CryptoFactory = {
+    ..._ECC_nistP256_AesGcm,
+    securityPolicy: SecurityPolicy.ECC_nistP256_ChaChaPoly,
+
+    // OPC 10000-6, 6.8.1: no key for a HMAC, an encrypting key of 32 bytes, an initialization vector of
+    // 12 bytes, and a tag of 16 bytes where the signature is
+    derivedEncryptionKeyLength: 32,
+    derivedSignatureKeyLength: 0,
+    encryptingBlockSize: 12,
+    signatureLength: 16,
+    symmetricKeyLength: 32,
+
+    asymmetricVerify: (buffer: Buffer, signature: Signature, certificate: Certificate) =>
+        ecdsaVerify(_ECC_nistP256_ChaChaPoly, buffer, signature, certificate),
+
+    asymmetricSign: ecdsaSign("SHA-256", SecurityPolicy.ECC_nistP256_ChaChaPoly, ["prime256v1"]),
+    asymmetricEncrypt: noAsymmetricEncryption(SecurityPolicy.ECC_nistP256_ChaChaPoly),
+    asymmetricDecrypt: noAsymmetricEncryption(SecurityPolicy.ECC_nistP256_ChaChaPoly),
+
+    // ChaCha20-Poly1305 of RFC 8439
+    symmetricEncryptionAlgorithm: "chacha20-poly1305"
+};
+
 /**
  * The SecurityPolicies for an application whose private key is on an elliptic curve. The
  * OpenSecureChannel message is signed with ECDSA, and the keys of the channel come from two
@@ -992,7 +1026,11 @@ const _ECC_nistP256_AesGcm: CryptoFactory = {
  *
  * @experimental
  */
-export const eccSecurityPolicies: readonly SecurityPolicy[] = [SecurityPolicy.ECC_nistP256, SecurityPolicy.ECC_nistP256_AesGcm];
+export const eccSecurityPolicies: readonly SecurityPolicy[] = [
+    SecurityPolicy.ECC_nistP256,
+    SecurityPolicy.ECC_nistP256_AesGcm,
+    SecurityPolicy.ECC_nistP256_ChaChaPoly
+];
 
 let eccSecurityPolicyReported = false;
 /**
@@ -1028,6 +1066,8 @@ export function getCryptoFactory(securityPolicy: SecurityPolicy): CryptoFactory 
             return _ECC_nistP256;
         case SecurityPolicy.ECC_nistP256_AesGcm:
             return _ECC_nistP256_AesGcm;
+        case SecurityPolicy.ECC_nistP256_ChaChaPoly:
+            return _ECC_nistP256_ChaChaPoly;
         default: {
             errorLog(" Security policy ", securityPolicy, "is not supported");
             return null;

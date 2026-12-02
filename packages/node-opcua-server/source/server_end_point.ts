@@ -1817,6 +1817,7 @@ function estimateSecurityLevel(securityMode: MessageSecurityMode, securityPolicy
         case SecurityPolicy.Aes128_Sha256_RsaOaep:
         case SecurityPolicy.ECC_nistP256:
         case SecurityPolicy.ECC_nistP256_AesGcm:
+        case SecurityPolicy.ECC_nistP256_ChaChaPoly:
             return 5 + offset;
         case SecurityPolicy.Basic256Sha256:
             return 6 + offset;
