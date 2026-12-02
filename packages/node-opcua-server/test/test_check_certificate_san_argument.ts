@@ -57,7 +57,7 @@ async function makeCaSignedCertificate(): Promise<Certificate> {
 }
 
 type Checks = {
-    _checkCertificateSanMismatch(certificate?: Certificate, certificateFile?: string): void;
+    _certificateSanRemedy(certificate?: Certificate, certificateFile?: string): string;
     _checkOwnCertificateChainCompleteness(certificateChain?: Certificate[], certificateFile?: string): void;
 };
 
@@ -111,35 +111,28 @@ describe("OPCUABaseServer#checkCertificateSAN with a certificate as argument", f
         should(server.checkCertificateSAN(otherCertificate)).eql([]);
     });
 
+    // The text of the warning NODE-OPCUA-W26 is read from the method that makes it, not from the
+    // logger: the logger stops after 100 warnings from one place, and a run of every test of the
+    // repository in one process passes that limit before this file runs.
     describe("the warning NODE-OPCUA-W26 says what to do", () => {
         const checks = () => server as unknown as Checks;
 
         it("tells to use regenerateSelfSignedCertificate for the first certificate", () => {
-            const warnings = warningsOf(() => checks()._checkCertificateSanMismatch(), "NODE-OPCUA-W26");
-            should(warnings.length).eql(1);
-            should(warnings[0]).containEql(configuredHost);
-            should(warnings[0]).containEql("server.regenerateSelfSignedCertificate()");
-            should(warnings[0]).not.containEql("can be removed");
+            const remedy = checks()._certificateSanRemedy();
+            should(remedy).containEql("server.regenerateSelfSignedCertificate()");
+            should(remedy).not.containEql("can be removed");
         });
 
         it("tells that the file can be removed for a self-signed certificate in a file", () => {
-            const warnings = warningsOf(
-                () => checks()._checkCertificateSanMismatch(firstCertificate, "second/certificate.pem"),
-                "NODE-OPCUA-W26"
-            );
-            should(warnings.length).eql(1);
-            should(warnings[0]).containEql("The certificate file second/certificate.pem can be removed");
-            should(warnings[0]).not.containEql("regenerateSelfSignedCertificate");
+            const remedy = checks()._certificateSanRemedy(firstCertificate, "second/certificate.pem");
+            should(remedy).containEql("The certificate file second/certificate.pem can be removed");
+            should(remedy).not.containEql("regenerateSelfSignedCertificate");
         });
 
         it("tells to issue the certificate again when it is not self-signed", () => {
-            const warnings = warningsOf(
-                () => checks()._checkCertificateSanMismatch(caSignedCertificate, "second/certificate.pem"),
-                "NODE-OPCUA-W26"
-            );
-            should(warnings.length).eql(1);
-            should(warnings[0]).containEql("The certificate of the file second/certificate.pem must be issued again");
-            should(warnings[0]).not.containEql("can be removed");
+            const remedy = checks()._certificateSanRemedy(caSignedCertificate, "second/certificate.pem");
+            should(remedy).containEql("The certificate of the file second/certificate.pem must be issued again");
+            should(remedy).not.containEql("can be removed");
         });
     });
 
