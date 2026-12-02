@@ -123,9 +123,6 @@ function sameLeafCertificate(a: Buffer | null | undefined, b: Buffer): boolean {
     }
 }
 
-/** the nonce that the client sent in the CreateSession of each session: the signatures bound to the channel use it */
-const clientNonceOfSession = new WeakMap<object, Buffer>();
-
 function validateServerNonce(serverNonce: Nonce | null): boolean {
     return !(serverNonce && serverNonce.length < 32) || (serverNonce && serverNonce.length === 0);
 }
@@ -1099,7 +1096,7 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
             }
 
             if (request.clientNonce) {
-                clientNonceOfSession.set(session, request.clientNonce);
+                session._clientNonce = request.clientNonce;
             }
             session.name = request.sessionName || "";
             session.sessionId = response.sessionId;
@@ -1512,7 +1509,7 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
         const cryptoFactory = getCryptoFactory(channel.securityPolicy);
         if (cryptoFactory && key && usesChannelBoundSignatures(cryptoFactory)) {
             // OPC 10000-4, 6.1.8: the signature is bound to the SecureChannel
-            const clientNonce = session ? clientNonceOfSession.get(session) : undefined;
+            const clientNonce = session?._clientNonce;
             const channelThumbprint = channel.channelThumbprint;
             if (!clientNonce || !channelThumbprint) {
                 throw new Error(

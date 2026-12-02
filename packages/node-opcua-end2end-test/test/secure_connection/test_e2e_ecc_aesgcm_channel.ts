@@ -179,12 +179,28 @@ describe("a session on a SecureChannel with ECC_nistP256_AesGcm (experimental)",
             const session = await client.createSession({ type: UserTokenType.Anonymous });
             try {
                 should((await session.read(readState)).statusCode.isGood()).eql(true);
+                const thumbprintOf = () =>
+                    (client as unknown as { _secureChannel: { channelThumbprint: Buffer } })._secureChannel.channelThumbprint;
+                const thumbprintBefore = Buffer.from(thumbprintOf());
+                should(thumbprintBefore.length).eql(64);
+                // the server tells each time that a session is activated, on any channel
+                let activations = 0;
+                const onActivated = () => {
+                    activations++;
+                };
+                (server as unknown as EventEmitter).on("session_activated", onActivated);
                 const reestablished = waitForEvent(client as unknown as EventEmitter, "connection_reestablished", 30000);
                 for (const endpoint of server.endpoints) {
                     endpoint.abruptlyInterruptChannels();
                 }
                 await reestablished;
                 should((await session.read(readState)).statusCode.isGood()).eql(true);
+                (server as unknown as EventEmitter).off("session_activated", onActivated);
+                // the same session was activated again, on a new channel, with the signature bound to that channel
+                should(activations).be.greaterThan(0);
+                const thumbprintAfter = Buffer.from(thumbprintOf());
+                should(thumbprintAfter.length).eql(64);
+                should(thumbprintAfter.equals(thumbprintBefore)).eql(false);
             } finally {
                 await session.close();
             }

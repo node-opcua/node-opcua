@@ -180,6 +180,12 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
     public channel?: ServerSecureChannelLayer;
     public nonce?: Buffer;
     /**
+     * The nonce that the client sent in the CreateSession of this session. The signatures that are
+     * bound to the SecureChannel use it again in each ActivateSession.
+     * @internal
+     */
+    public clientNonce?: Buffer;
+    /**
      * The ephemeral key that the server gave to the client of this session, for the secret of
      * its next user identity token with a SecurityPolicy for a key on an elliptic curve
      * (OPC 10000-6, 6.8.2). `used` is true when a secret was read with it: a successful

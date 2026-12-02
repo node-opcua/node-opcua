@@ -233,9 +233,6 @@ const doDebug = checkDebugFlag("opcua_server");
 const errorLog = make_errorLog("opcua_server");
 const warningLog = make_warningLog("opcua_server");
 
-/** the nonce that the client sent in CreateSession: the signatures bound to the channel use it */
-const clientNonceOfSession = new WeakMap<object, Buffer>();
-
 const default_maxConnectionsPerEndpoint = 10;
 
 function g_sendError(
@@ -2661,7 +2658,7 @@ export abstract class OPCUAServerCore<
         const securityPolicy = channel.securityPolicy;
         const channelBound = this.#channelBoundSignatureContext(channel);
         if (channelBound) {
-            const clientNonce = clientNonceOfSession.get(session);
+            const clientNonce = session.clientNonce;
             if (!clientNonce) {
                 return false;
             }
@@ -3249,7 +3246,7 @@ export abstract class OPCUAServerCore<
 
         // asynchronous (the server's key may be HSM/KMS-held), so it is
         // computed before the response object is assembled
-        clientNonceOfSession.set(session, request.clientNonce);
+        session.clientNonce = request.clientNonce;
         const serverSignature = await this.computeServerSignatureAsync(
             channel,
             request.clientCertificate,
