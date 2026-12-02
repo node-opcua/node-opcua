@@ -195,7 +195,7 @@
     `BadApplicationSignatureInvalid`, and `CreateSession` sent the new certificate. (#1929)
   - server: a server answers with a ServiceFault `BadInternalError` when the handler of
     `CreateSession` fails after it started to wait. Before, the client got no answer and stopped on
-    its transaction timeout. (#NUMBER)
+    its transaction timeout. (#1934)
 
 ## Release 2.189.0
 
