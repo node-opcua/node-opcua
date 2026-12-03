@@ -182,6 +182,17 @@ export class UAMethodImpl extends BaseNodeImpl<UAMethodEvents> implements UAMeth
         assert(context !== null && typeof context === "object");
         assert(typeof callback === "function");
 
+        // the callback is called once: a callback that throws must not be called again with BadInternalError
+        const userCallback = callback;
+        let callbackCalled = false;
+        callback = (err: Error | null, result?: CallMethodResultOptions) => {
+            if (callbackCalled) {
+                return;
+            }
+            callbackCalled = true;
+            userCallback(err, result);
+        };
+
         object = object || (this.parent as UAObject);
 
         /* c8 ignore start */
