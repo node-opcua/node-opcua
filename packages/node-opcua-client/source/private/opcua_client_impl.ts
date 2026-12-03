@@ -322,10 +322,11 @@ async function createX509IdentityToken(
     const endpoint = context.endpoint;
     assert(endpoint instanceof EndpointDescription);
     const userTokenPolicy = findUserCertificateTokenPolicy(endpoint, certificate, context.securityPolicy);
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!userTokenPolicy) {
         throw makeMissingUserTokenPolicyError(endpoint, "Certificate (X509)", UserTokenType.Certificate);
     }
+    /* c8 ignore stop */
     let securityPolicy = fromURI(userTokenPolicy.securityPolicyUri);
 
     // if the security policy is not specified we use the session security policy
@@ -346,10 +347,11 @@ async function createX509IdentityToken(
     // see Release 1.02 155 OPC Unified Architecture, Part 4
     const cryptoFactory = getCryptoFactory(securityPolicy);
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!cryptoFactory) {
         throw new Error(" Unsupported security Policy");
     }
+    /* c8 ignore stop */
     /**
      * OPCUA Spec 1.04 - part 4
      * page 28:
@@ -431,10 +433,11 @@ function createUserNameIdentityToken(
      */
     const userTokenPolicy = findUserTokenPolicy(endpoint, UserTokenType.UserName);
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!userTokenPolicy) {
         throw makeMissingUserTokenPolicyError(endpoint, "USERNAME", UserTokenType.UserName);
     }
+    /* c8 ignore stop */
 
     let securityPolicy = fromURI(userTokenPolicy.securityPolicyUri);
 
@@ -482,14 +485,16 @@ function createUserNameIdentityToken(
     // see Release 1.02 155 OPC Unified Architecture, Part 4
     const cryptoFactory = getCryptoFactory(securityPolicy);
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!cryptoFactory) {
         throw new Error(` Unsupported security Policy ${securityPolicy.toString()}`);
     }
-    /* c8 ignore next */
+    /* c8 ignore stop */
+    /* c8 ignore start */
     if (!hasAsymmetricEncryption(cryptoFactory)) {
         throw new Error(`the security policy ${securityPolicy.toString()} has no asymmetric encryption for a password`);
     }
+    /* c8 ignore stop */
 
     identityToken = new UserNameIdentityToken({
         encryptionAlgorithm: cryptoFactory.asymmetricEncryptionAlgorithm,
@@ -536,10 +541,11 @@ async function createUserNameIdentityTokenWithKeyAgreement(
     password: string
 ): Promise<UserNameIdentityToken> {
     const userTokenPolicy = findUserTokenPolicy(context.endpoint, UserTokenType.UserName);
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!userTokenPolicy) {
         throw makeMissingUserTokenPolicyError(context.endpoint, "USERNAME", UserTokenType.UserName);
     }
+    /* c8 ignore stop */
     const serverKey = context.serverEphemeralKey;
     if (!serverKey || serverKey.securityPolicy !== securityPolicy) {
         throw new Error(
@@ -688,10 +694,11 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
             if (err) {
                 callback(err);
             } else {
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (!session) {
                     return callback(new Error("Internal Error"));
                 }
+                /* c8 ignore stop */
 
                 this._addSession(session as ClientSessionImpl);
 
@@ -949,7 +956,7 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
         if (!this._secureChannel) {
             return callback?.(new Error(" client must be connected first"));
         }
-        // c8 ignore next
+        /* c8 ignore start */
         if (!this.__resolveEndPoint() || !this.endpoint) {
             return callback?.(
                 new Error(
@@ -962,6 +969,7 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
                 )
             );
         }
+        /* c8 ignore stop */
 
         assert(
             !internalSession._client || matchUri(internalSession._client.endpointUrl, this.endpointUrl),
@@ -970,7 +978,7 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
 
         const old_client = internalSession._client;
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("OPCUAClientImpl#reactivateSession");
 
         this._activateSession(
@@ -992,10 +1000,11 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
                     }
                     callback?.();
                 } else {
-                    // c8 ignore next
+                    /* c8 ignore start */
                     if (doDebug) {
                         debugLog(chalk.red.bgWhite("reactivateSession has failed !"), err.message);
                     }
+                    /* c8 ignore stop */
                     callback?.(err);
                 }
             }
@@ -1023,11 +1032,12 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
         assert(this.endpointUrl !== undefined, " must have a valid server endpointUrl");
         assert(this.endpoint);
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (!this._secureChannel) {
             callback(new Error("Invalid channel"));
             return;
         }
+        /* c8 ignore stop */
 
         const applicationUri = this._getApplicationUri();
 
@@ -1070,9 +1080,9 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
         }
 
         this.performMessageTransaction(request, (err: Error | null, response?: Response) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("__createSession_step3 has failed", err.message);
                 return callback(err);
                 //                 // we could have an invalid state here or a connection error
@@ -1083,11 +1093,13 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
                 //                 }, 5 * 1000);
                 //                 return;
             }
+            /* c8 ignore stop */
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!response || !(response instanceof CreateSessionResponse)) {
                 return callback(new Error("internal error"));
             }
+            /* c8 ignore stop */
 
             if (response.responseHeader.serviceResult === StatusCodes.BadTooManySessions) {
                 return callback(new Error(response.responseHeader.serviceResult.toString()));
@@ -1100,10 +1112,11 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
                 return callback(err);
             }
 
-            // c8 ignore next
+            /* c8 ignore start */
             if (!validateServerNonce(response.serverNonce)) {
                 return callback(new Error("Invalid server Nonce"));
             }
+            /* c8 ignore stop */
 
             // OPC 10000-4 §5.7.2.2 and §6.1.8: check the server certificate and the server signature
             // before the session is used and before the client signature is computed.
@@ -1150,7 +1163,7 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
                 return callback(ephemeralKeyError);
             }
 
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("revised session timeout = ", session.timeout, response.revisedSessionTimeout);
 
             response.serverEndpoints = response.serverEndpoints || [];
@@ -1191,11 +1204,12 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
         // see OPCUA Part 4 - $7.35
         assert(typeof callback === "function");
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (!this._secureChannel) {
             callback(new Error(" No secure channel"));
             return;
         }
+        /* c8 ignore stop */
 
         // `session.serverCertificate` is captured once, at CreateSession. If the
         // server has rotated its certificate since (push certificate management,
@@ -1334,10 +1348,11 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
                 session.noteServerAnswer(err1, response);
 
                 if (!err1 && response && response.responseHeader.serviceResult.isGoodish()) {
-                    /* c8 ignore next */
+                    /* c8 ignore start */
                     if (!(response instanceof ActivateSessionResponse)) {
                         return callback(new Error("Internal Error"));
                     }
+                    /* c8 ignore stop */
 
                     if (!validateServerNonce(response.serverNonce)) {
                         return callback(new Error("Invalid server Nonce"));
@@ -1364,10 +1379,11 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
                     // restore client
                     session._client = _old_client;
 
-                    /* c8 ignore next */
+                    /* c8 ignore start */
                     if (!err1 && response) {
                         err1 = new Error(response.responseHeader.serviceResult.toString());
                     }
+                    /* c8 ignore stop */
                     session._client = _old_client;
                     return callback(err1);
                 }
@@ -1484,7 +1500,7 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
         assert(typeof callback === "function");
         assert(this._secureChannel);
         if (!this.__resolveEndPoint() || !this.endpoint) {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (this._serverEndpoints) {
                 warningLog(
                     "server endpoints =",
@@ -1502,6 +1518,7 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
                         .join("\n")
                 );
             }
+            /* c8 ignore stop */
             return callback(
                 new Error(
                     " End point must exist " +

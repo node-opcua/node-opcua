@@ -286,13 +286,14 @@ export class CloneHelper {
         TO extends UAObject | UAVariable | UAMethod | UAObjectType | UAVariableType,
         TC extends UAObject | UAVariable | UAMethod
     >({ clonedParent, originalParent }: { clonedParent: TC; originalParent: TO }): void {
-        // c8 ignore next
+        /* c8 ignore start */
         doTrace &&
             traceLog("push context: ", "original parent = ", fullPath2(originalParent), "cloned parent =", fullPath2(clonedParent));
+        /* c8 ignore stop */
 
         const typeInstance = originalParent.nodeId.toString() + clonedParent.nodeId.toString();
 
-        // c8 ignore next
+        /* c8 ignore next */
         doTrace && traceLog("typeInstance (1) = ", typeInstance, fullPath2(originalParent), fullPath2(clonedParent));
 
         let a = this.mapTypeInstanceChildren.get(typeInstance);
@@ -318,9 +319,10 @@ export class CloneHelper {
         if (!this._context) {
             this.pushContext({ clonedParent: clonedNode, originalParent: originalNode });
         }
-        // c8 ignore next
+        /* c8 ignore start */
         doTrace &&
             traceLog("registerClonedObject", "originalNode = ", fullPath2(originalNode), "clonedNode =", fullPath2(clonedNode));
+        /* c8 ignore stop */
 
         const record = (info: CloneInfo) => {
             const key = info.original.nodeId.toString();
@@ -339,7 +341,7 @@ export class CloneHelper {
                 while (base) {
                     const shadowChild = followPath(base, path);
                     if (shadowChild) {
-                        // c8 ignore next
+                        /* c8 ignore next */
                         doTrace && traceLog("shadowChild = ", fullPath2(shadowChild));
                         const shadowInfo = { cloned: clonedNode, original: shadowChild };
                         map.set(shadowChild.nodeId.toString(), shadowInfo);
@@ -384,7 +386,7 @@ export class CloneHelper {
         //          |                                                      |
         //          +- Component (B again !)  [originalNode]               +- Component (B again !)
 
-        // c8 ignore next
+        /* c8 ignore start */
         doTrace &&
             traceLog(
                 "typeInstance (3) = originalParent",
@@ -394,6 +396,7 @@ export class CloneHelper {
                 "clonedParent",
                 fullPath2(clonedParent)
             );
+        /* c8 ignore stop */
 
         const info = this._context?.get(originalNode.nodeId.toString());
         if (info) {
@@ -468,7 +471,7 @@ export function reconstructNonHierarchicalReferences(extraInfo: CloneHelper): vo
     // have been cloned .
     // this could be node organized by some FunctionalGroup
 
-    // c8 ignore next
+    /* c8 ignore next */
     doTrace && traceLog("reconstructNonHierarchicalReferences");
 
     // context by context: a node cloned twice (OPC 40001-1 Machinery's ProcessValueType
@@ -490,7 +493,7 @@ export function reconstructNonHierarchicalReferences(extraInfo: CloneHelper): vo
             return;
         }
 
-        // c8 ignore next
+        /* c8 ignore next */
         doTrace && traceLog(" investigation ", "original", fullPath2(original), NodeClass[cloned.nodeClass], fullPath2(cloned));
 
         for (const ref of originalNonHierarchical) {
@@ -512,7 +515,7 @@ export function reconstructNonHierarchicalReferences(extraInfo: CloneHelper): vo
             const already = cloned.findReferences(ref.referenceType, false).some((r) => sameNodeId(r.nodeId, cloneDest.nodeId));
             if (already) continue;
 
-            // c8 ignore next
+            /* c8 ignore start */
             doTrace &&
                 traceLog(
                     "   adding reference ",
@@ -522,6 +525,7 @@ export function reconstructNonHierarchicalReferences(extraInfo: CloneHelper): vo
                     " to cloned ",
                     fullPath2(cloneDest)
                 );
+            /* c8 ignore stop */
 
             // restore reference
             cloned.addReference({
@@ -623,7 +627,7 @@ export function reconstructSharedHierarchicalReferences(extraInfo: CloneHelper):
                 if (already) {
                     continue;
                 }
-                // c8 ignore next
+                /* c8 ignore next */
                 doTrace && traceLog("   restoring parent reference ", fullPath2(clonedParent), "->", fullPath2(cloned));
                 clonedParent.addReference({
                     isForward: true,

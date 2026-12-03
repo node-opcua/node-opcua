@@ -40,10 +40,11 @@ export class NodeCrawler extends NodeCrawlerBase {
     public read(nodeId: NodeIdLike): Promise<Pojo>;
     public read(nodeId: NodeIdLike, callback: (err: Error | null, obj?: Pojo) => void): void;
     public read(nodeId: NodeIdLike, callback?: (err: Error | null, obj?: Pojo) => void): Promise<Pojo> | undefined {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!callback) {
             throw new Error("Invalid Error");
         }
+        /* c8 ignore stop */
 
         try {
             nodeId = resolveNodeId(nodeId);
@@ -66,10 +67,11 @@ export class NodeCrawler extends NodeCrawlerBase {
         };
 
         this.crawl(nodeId, userData, (err) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return callback(err);
             }
+            /* c8 ignore stop */
 
             if (Object.hasOwn(this._objectCache, key)) {
                 const cacheNode = this._objectCache[key];
@@ -189,14 +191,15 @@ export class NodeCrawler extends NodeCrawlerBase {
 
             const referenceType = this._objectCache[refIndex];
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!referenceType) {
                 warningLog(chalk.red(`Unknown reference type ${refIndex}`));
                 // debugLog(util.inspect(object, { colors: true, depth: 10 }));
             }
+            /* c8 ignore stop */
             const reference = this._objectCache[ref.nodeId.toString()];
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!reference) {
                 warningLog(
                     ref.nodeId.toString(),
@@ -209,6 +212,7 @@ export class NodeCrawler extends NodeCrawlerBase {
                 warningLog("Crawler: Cannot find reference", ref.nodeId.toString(), "in cache");
                 warningLog("node-opcua-client-crawler is unmaintained; see its README");
             }
+            /* c8 ignore stop */
 
             if (reference) {
                 // Extract nodeClass so it can be appended

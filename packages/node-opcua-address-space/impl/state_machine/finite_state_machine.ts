@@ -132,16 +132,18 @@ export function getFiniteStateMachineTypeStates(uaFiniteStateMachineType: UAObje
     const addressSpace = uaFiniteStateMachineType.addressSpace;
 
     const initialStateType = addressSpace.findObjectType("InitialStateType");
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!initialStateType) {
         throw new Error("cannot find InitialStateType");
     }
+    /* c8 ignore stop */
 
     const stateType = addressSpace.findObjectType("StateType");
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!stateType) {
         throw new Error("cannot find StateType");
     }
+    /* c8 ignore stop */
 
     assert(initialStateType.isSubtypeOf(stateType));
 
@@ -153,10 +155,11 @@ export function getFiniteStateMachineTypeTransitions(uaFiniteStateMachineType: U
     const addressSpace = uaFiniteStateMachineType.addressSpace;
 
     const transitionType = addressSpace.findObjectType("TransitionType");
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!transitionType) {
         throw new Error("cannot find TransitionType");
     }
+    /* c8 ignore stop */
     const comp = getComponentOfType(uaFiniteStateMachineType, transitionType);
     return comp as UATransitionEx[];
 }
@@ -222,10 +225,11 @@ export class UAStateMachineImplBase extends UAObjectImpl implements UAStateMachi
         const typeDef = this.typeDefinitionObj;
 
         const comp = getComponentOfType(typeDef, initialStateType);
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (comp.length > 1) {
             throw new Error(" More than 1 initial state in stateMachine");
         }
+        /* c8 ignore stop */
         return comp.length === 0 ? null : (comp[0] as UAState);
     }
 
@@ -258,10 +262,11 @@ export class UAStateMachineImplBase extends UAObjectImpl implements UAStateMachi
         // to be executed there must be a transition from currentState to toState
         const transition = this.findTransitionNode(this.currentStateNode, toStateNode, predicate);
         if (!transition) {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(" No transition from ", this.currentStateNode.browseName.toString(), " to ", toStateNode.toString());
             }
+            /* c8 ignore stop */
             return false;
         }
         return true;
@@ -286,21 +291,24 @@ export class UAStateMachineImplBase extends UAObjectImpl implements UAStateMachi
             return null;
         }
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (_fromStateNode.nodeClass !== NodeClass.Object) {
             throw new Error("Internal Error");
         }
-        /* c8 ignore next */
+        /* c8 ignore stop */
+        /* c8 ignore start */
         if (_toStateNode && _toStateNode.nodeClass !== NodeClass.Object) {
             throw new Error("Internal Error");
         }
+        /* c8 ignore stop */
 
         const stateType = addressSpace.findObjectType("StateType");
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!stateType) {
             throw new Error("Cannot find StateType");
         }
+        /* c8 ignore stop */
         assert(_fromStateNode.typeDefinitionObj.isSubtypeOf(stateType));
         assert(_toStateNode.typeDefinitionObj.isSubtypeOf(stateType));
 
@@ -314,7 +322,7 @@ export class UAStateMachineImplBase extends UAObjectImpl implements UAStateMachi
             // cannot find a transition from fromState to toState
             return null;
         }
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (transitions.length > 1) {
             const selectedTransition = (predicate || defaultPredicate)(
                 transitions,
@@ -323,6 +331,7 @@ export class UAStateMachineImplBase extends UAObjectImpl implements UAStateMachi
             );
             return selectedTransition as UATransitionEx;
         }
+        /* c8 ignore stop */
         return transitions[0];
     }
 
@@ -360,10 +369,11 @@ export class UAStateMachineImplBase extends UAObjectImpl implements UAStateMachi
 
         if (typeof toStateNode === "string") {
             const state = this.getStateByName(toStateNode);
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!state) {
                 throw new Error(`Cannot find state with name ${toStateNode}`);
             }
+            /* c8 ignore stop */
             toStateNode = state;
         }
         const fromStateNode = this.currentStateNode;
@@ -472,10 +482,11 @@ export class UAStateMachineImplBase extends UAObjectImpl implements UAStateMachi
                 } else {
                     const retVal = r[0];
 
-                    // c8 ignore next
+                    /* c8 ignore start */
                     if (retVal.nodeClass !== NodeClass.Variable && retVal.nodeClass !== NodeClass.Object) {
                         throw new Error("find: expecting only object and variable here");
                     }
+                    /* c8 ignore stop */
                     return retVal as UAObject | UAVariable;
                 }
             };
@@ -604,12 +615,13 @@ export class UAStateMachineImplBase extends UAObjectImpl implements UAStateMachi
             });
         } else {
             if (fromStateNode && fromStateNode !== toStateNode) {
-                // c8 ignore next
+                /* c8 ignore start */
                 if (doDebug) {
                     const f = fromStateNode.browseName.toString();
                     const t = toStateNode.browseName.toString();
                     warningLog(chalk.red("Warning"), ` cannot raise event :  transition ${f} to ${t} is missing`);
                 }
+                /* c8 ignore stop */
             }
         }
 
@@ -629,10 +641,11 @@ export class UAStateMachineImplBase extends UAObjectImpl implements UAStateMachi
         const addressSpace = this.addressSpace;
         const finiteStateMachineType = addressSpace.findObjectType("FiniteStateMachineType");
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (!finiteStateMachineType) {
             throw new Error("cannot find FiniteStateMachineType");
         }
+        /* c8 ignore stop */
 
         ensureFiniteStateMachineTypeGeneratesTransitionEvent(finiteStateMachineType);
 

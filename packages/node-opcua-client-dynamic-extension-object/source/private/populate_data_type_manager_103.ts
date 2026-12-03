@@ -63,13 +63,14 @@ const warningLog = make_warningLog("populate_data_type_manager_103");
 async function _readDeprecatedFlag(session: IBasicSessionAsync, dataTypeDictionary: NodeId): Promise<boolean> {
     const browsePath = makeBrowsePath(dataTypeDictionary, ".Deprecated");
     const a = await session.translateBrowsePath(browsePath);
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!a.targets || a.targets.length === 0) {
         // the server is probably version < 1.04.
         /* c8 ignore next */
         doDebug && debugLog(`Cannot find Deprecated property for dataTypeDictionary ${dataTypeDictionary.toString()}`);
         return false;
     }
+    /* c8 ignore stop */
     const deprecatedFlagNodeId = a.targets[0].targetId;
     const dataValue = await session.read({ nodeId: deprecatedFlagNodeId, attributeId: AttributeIds.Value });
     return dataValue.value.value;
@@ -77,10 +78,11 @@ async function _readDeprecatedFlag(session: IBasicSessionAsync, dataTypeDictiona
 
 async function _readNamespaceUriProperty(session: IBasicSessionAsync, dataTypeDictionary: NodeId): Promise<string> {
     const a = await session.translateBrowsePath(makeBrowsePath(dataTypeDictionary, ".NamespaceUri"));
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!a.targets || a.targets.length === 0) {
         return "??dataTypeDictionary doesn't expose NamespaceUri property??";
     }
+    /* c8 ignore stop */
     const namespaceUriProp = a.targets[0].targetId;
     const dataValue = await session.read({ nodeId: namespaceUriProp, attributeId: AttributeIds.Value });
     return dataValue.value.value || "<not set>";
@@ -141,10 +143,11 @@ async function _enrichWithDescriptionOf(
         resultMask: makeResultMask("NodeId")
     }));
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (nodesToBrowse3.length === 0) {
         return [];
     }
+    /* c8 ignore stop */
     const results3 = await browseAll(session, nodesToBrowse3);
 
     const binaryEncodings = [];
@@ -198,10 +201,11 @@ async function _enrichWithDescriptionOf(
             const result4 = results4[i];
             result4.references = result4.references || [];
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (result4.references.length !== 1) {
                 errorLog("What's going on ?", result4.toString(), "result4.references.length = ", result4.references.length);
             }
+            /* c8 ignore stop */
             // Nothing to pair with, and reading references[0] would throw.
             if (result4.references.length === 0) {
                 continue;
@@ -364,8 +368,7 @@ async function _extractDataTypeDictionaryFromDefinition(
                 );
             }
         } else {
-            /* c8 ignore next */
-            // c8 ignore next
+            /* c8 ignore start */
             doDebug &&
                 debugLog(
                     "dataTypeNodeId ",
@@ -373,6 +376,7 @@ async function _extractDataTypeDictionaryFromDefinition(
                     " has no DataTypeDescription attribute",
                     dataValue.statusCode.toString()
                 );
+            /* c8 ignore stop */
         }
         index++;
     }
@@ -380,10 +384,11 @@ async function _extractDataTypeDictionaryFromDefinition(
 
     // to do put in logical order
     const dataTypeDefinitionsSorted = sortStructure(dataTypeDefinitions);
-    // c8 ignore next
+    /* c8 ignore start */
     if (doDebug) {
         debugLog("order ", dataTypeDefinitionsSorted.map((a) => `${a.className} ${a.dataTypeNodeId}`).join(" ->  "));
     }
+    /* c8 ignore stop */
 
     const promises2: Promise<void>[] = [];
 
@@ -391,10 +396,11 @@ async function _extractDataTypeDictionaryFromDefinition(
         promises2.push(
             (async () => {
                 const dataTypeFactory = dataTypeManager.getDataTypeFactoryForNamespace(dataTypeNodeId.namespace);
-                // c8 ignore next
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog(chalk.yellow("--------------------------------------- "), className, dataTypeNodeId.toString());
                 }
+                /* c8 ignore stop */
                 if (dataTypeFactory.hasStructureByTypeName(className)) {
                     return; // this structure has already been seen
                 }
@@ -421,7 +427,7 @@ async function _extractDataTypeDictionaryFromDefinition(
                         cache
                     );
 
-                    // c8 ignore next
+                    /* c8 ignore start */
                     if (doDebug) {
                         debugLog(
                             chalk.red("Registering "),
@@ -429,6 +435,7 @@ async function _extractDataTypeDictionaryFromDefinition(
                             schema.dataTypeNodeId.toString()
                         );
                     }
+                    /* c8 ignore stop */
                     if (!isAbstract) {
                         const Constructor = createDynamicObjectConstructor(
                             schema,
@@ -436,10 +443,11 @@ async function _extractDataTypeDictionaryFromDefinition(
                         ) as unknown as ConstructorFuncWithSchema;
                         assert(Constructor.schema === schema);
                     } else {
-                        // c8 ignore next
+                        /* c8 ignore start */
                         if (doDebug) {
                             debugLog("Ignoring Abstract ", className);
                         }
+                        /* c8 ignore stop */
                     }
                 } catch (err) {
                     errorLog("Constructor verification err: ", (<Error>err).message);
@@ -531,12 +539,13 @@ async function _extractDataTypeDictionary(
             );
         // old method ( until 1.03 )
         // one need to read the schema file store in the dataTypeDictionary node and parse it !
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doDebug) {
             debugLog("---------------------------------------------");
             debugLog(rawSchema.toString());
             debugLog("---------------------------------------------");
         }
+        /* c8 ignore stop */
         const idProvider = await _extractNodeIds(session, dataTypeDictionaryNodeId);
         const dataTypeFactory1 = dataTypeManager.getDataTypeFactory(dataTypeDictionaryNodeId.namespace);
         await parseBinaryXSD(rawSchema, idProvider, dataTypeFactory1);
@@ -560,10 +569,11 @@ async function _exploreDataTypeDefinition(
     const result = await browseAll(session, nodeToBrowse);
     const references = result.references || [];
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (references.length === 0) {
         return;
     }
+    /* c8 ignore stop */
 
     // request the Definition of each nodes
     const nodesToBrowse2 = references.map((ref: ReferenceDescription) => {
@@ -581,16 +591,17 @@ async function _exploreDataTypeDefinition(
     const binaryEncodingNodeIds = results2.map((br: BrowseResult) => {
         const defaultBin = (br.references || []).filter((r: ReferenceDescription) => r.browseName.toString() === "Default Binary");
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (defaultBin.length < 1) {
             return ExpandedNodeId;
         }
+        /* c8 ignore stop */
         return ExpandedNodeId.fromNodeId(defaultBin[0].nodeId, namespaces[defaultBin[0].nodeId.namespace]);
     });
 
     // follow now Default Binary <= [Has Encoding] = [DataType]
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (doDebug) {
         debugLog(chalk.bgWhite.red("testing new constructors"));
         for (let i = 0; i < references.length; i++) {
@@ -620,6 +631,7 @@ async function _exploreDataTypeDefinition(
             }
         }
     }
+    /* c8 ignore stop */
 }
 
 const regexTargetNamespaceAttribute = /TargetNamespace="([^"]+)"|TargetNamespace='([^']+)'/;
@@ -651,7 +663,7 @@ export async function populateDataTypeManager103(
     session: IBasicSessionAsync2,
     dataTypeManager: ExtraDataTypeManager
 ): Promise<void> {
-    // c8 ignore next
+    /* c8 ignore next */
     doDebug && debugLog("in ... populateDataTypeManager");
 
     // read namespace array
@@ -662,18 +674,20 @@ export async function populateDataTypeManager103(
 
     let namespaceArray: string[] = dataValueNamespaceArray.value.value;
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!namespaceArray) {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("session: cannot read Server_NamespaceArray");
         // throw new Error("Cannot get Server_NamespaceArray as a array of string");
         return;
     }
+    /* c8 ignore stop */
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (doDebug) {
         debugLog("namespaceArray ", namespaceArray.map((a, index) => ` ${index.toString().padEnd(3)}:${a}`).join(" "));
     }
+    /* c8 ignore stop */
 
     if (dataValueNamespaceArray.statusCode.isGood() && namespaceArray && namespaceArray.length > 0) {
         dataTypeManager.setNamespaceArray(namespaceArray);
@@ -709,11 +723,12 @@ export async function populateDataTypeManager103(
     };
     const result = await browseAll(session, nodeToBrowse);
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (doDebug) {
         debugLog(result.statusCode.toString());
         debugLog(result.references?.map((r) => r.browseName?.toString()).join(" "));
     }
+    /* c8 ignore stop */
 
     // filter nodes that have the expected namespace Index
     // ( more specifically we want to filter out DataStructure from namespace 0)
@@ -722,7 +737,7 @@ export async function populateDataTypeManager103(
         (e: ReferenceDescription) => e.nodeId.namespace !== 0 && sameNodeId(e.typeDefinition, dataTypeDictionaryType)
     );
 
-    // c8 ignore next
+    /* c8 ignore next */
     doDebug && debugLog(`found ${references.length} dictionaries`);
 
     async function putInCorrectOrder(): Promise<TypeDictionaryInfo[]> {
@@ -756,10 +771,11 @@ export async function populateDataTypeManager103(
             infos.push(info);
 
             if (!isDictionaryDeprecated || rawSchema.length > 0) {
-                // c8 ignore next
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog("schema", rawSchema);
                 }
+                /* c8 ignore stop */
                 const matches = rawSchema.match(/<opc:TypeDictionary([^>]+)>/);
                 if (matches) {
                     // extract xml:NS="namespace" from attribute list
@@ -781,19 +797,19 @@ export async function populateDataTypeManager103(
                         if (r) {
                             const { xmlns, namespace } = r;
                             setOwnProperty(nsKeyNamespace, xmlns, namespace);
-                            // c8 ignore next
+                            /* c8 ignore next */
                             doDebug && debugLog("xxxx ns= ", xmlns, "=>", namespace);
                         }
                     }
                     info.dependencies = nsKeyNamespace;
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog("xxx targetNamespace = ", info.targetNamespace);
                     setOwnProperty(innerMap, info.targetNamespace, info);
                 }
             } else {
                 // may be 1.04 => the rawSchema is no more needed in new version
                 info.targetNamespace = namespaceArray[dataTypeDictionaryNodeId.namespace];
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("xxx targetNamespace = ", info.targetNamespace);
                 setOwnProperty(innerMap, info.targetNamespace, info);
             }
@@ -822,7 +838,7 @@ export async function populateDataTypeManager103(
             explore(d);
         }
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(" Ordered List = ", orderedList.map((a) => a.targetNamespace).join("  "));
 
         return orderedList;
@@ -912,13 +928,13 @@ export async function populateDataTypeManager103(
 
     // now investigate DataTypeDescriptionType
     async function processReferenceOnDataTypeDictionaryType(d: TypeDictionaryInfo): Promise<void> {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(chalk.cyan("processReferenceOnDataTypeDictionaryType on  "), d.targetNamespace);
         const ref = d.reference;
         const dataTypeDictionaryNodeId = d.reference.nodeId;
 
         await _extractDataTypeDictionary(session, d, dataTypeManager);
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doDebug) {
             debugLog(
                 chalk.bgWhite("                                         => "),
@@ -926,16 +942,18 @@ export async function populateDataTypeManager103(
                 ref.nodeId.toString()
             );
         }
+        /* c8 ignore stop */
         const dataTypeFactory = dataTypeManager.getDataTypeFactoryForNamespace(dataTypeDictionaryNodeId.namespace);
         await _exploreDataTypeDefinition(session, dataTypeDictionaryNodeId, dataTypeFactory, dataTypeManager.namespaceArray);
     }
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (doDebug) {
         for (const d of dataTypeDictionaryInfo) {
             debugLog(d);
         }
     }
+    /* c8 ignore stop */
 
     // https://medium.com/swlh/dealing-with-multiple-promises-in-javascript-41d6c21f20ff
     // biome-ignore lint/correctness/noConstantCondition: deliberate debug on/off toggle, not dead code
@@ -1007,12 +1025,13 @@ export async function populateDataTypeManager103(
             alreadyProcessed.add(unquote(typeDictionaryInfo.targetNamespace));
         };
         while (queue.length > 0) {
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 for (const d of queue) {
                     debugLog({ t: d.targetNamespace, d: d.dependencies });
                 }
             }
+            /* c8 ignore stop */
 
             doDebug && debugLog("queue length = ", queue.length);
 
@@ -1026,6 +1045,6 @@ export async function populateDataTypeManager103(
             await Promise.all(promises);
         }
     }
-    // c8 ignore next
+    /* c8 ignore next */
     doDebug && debugLog("out ... populateDataTypeManager103");
 }

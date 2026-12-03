@@ -63,16 +63,18 @@ export class UANonExclusiveLimitAlarmImplBase extends UALimitAlarmImpl implement
         }
         const nonExclusiveAlarmType = addressSpace.findEventType(type);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!nonExclusiveAlarmType) {
             throw new Error(` cannot find Alarm Condition Type for ${type}`);
         }
+        /* c8 ignore stop */
 
         const nonExclusiveLimitAlarmType = addressSpace.findEventType("NonExclusiveLimitAlarmType");
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!nonExclusiveLimitAlarmType) {
             throw new Error("cannot find NonExclusiveLimitAlarmType");
         }
+        /* c8 ignore stop */
         // assert(type nonExclusiveLimitAlarmType.browseName.toString());
 
         const alarm = UALimitAlarmImplBase.instantiate(namespace, type, options, data) as UANonExclusiveLimitAlarmImpl;

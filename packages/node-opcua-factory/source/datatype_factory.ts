@@ -158,11 +158,12 @@ export class DataTypeFactory {
                 return structureInfo2;
             }
         }
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog([...this.structuredTypesNames()].join(" "));
         }
-        // c8 ignore next
+        /* c8 ignore stop */
+        /* c8 ignore next */
         throw new Error(`Cannot find StructureType constructor for ${typeName} - it may be abstract, or it could be a basic type`);
     }
 
@@ -183,12 +184,13 @@ export class DataTypeFactory {
         return structureInfo.schema;
     }
 
-    // c8 ignore next
+    /* c8 ignore start */
     public dump(): void {
         warningLog(" dumping registered factories");
         warningLog(" Factory ", [...this.structuredTypesNames()].sort().join(", "));
         warningLog(" done");
     }
+    /* c8 ignore stop */
 
     public registerAbstractStructure(dataTypeNodeId: NodeId, className: string, schema: IStructuredTypeSchema) {
         schema.isAbstract = true;
@@ -229,9 +231,10 @@ export class DataTypeFactory {
                 return Constructor2;
             }
         }
-        // c8 ignore next
+        /* c8 ignore start */
         doDebug &&
             debugLog(chalk.red("#getConstructor : cannot find constructor for expandedId "), binaryEncodingNodeId.toString());
+        /* c8 ignore stop */
         return null;
     }
 
@@ -262,7 +265,7 @@ export class DataTypeFactory {
         const Constructor = this.getConstructor(binaryEncodingNodeId);
 
         if (!Constructor) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(`Cannot find constructor for ${binaryEncodingNodeId.toString()}`);
             throw new Error(`Cannot find constructor for ${binaryEncodingNodeId.toString()}`);
         }
@@ -279,7 +282,7 @@ export class DataTypeFactory {
 
         const expandedNodeIdKey = makeExpandedNodeIdKey(expandedNodeId);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (this._structureInfoByEncodingMap.has(expandedNodeIdKey)) {
             throw new Error(
                 " Class " +
@@ -290,6 +293,7 @@ export class DataTypeFactory {
                     this._structureInfoByEncodingMap.get(expandedNodeIdKey)?.schema.name
             );
         }
+        /* c8 ignore stop */
 
         this._structureInfoByEncodingMap.set(expandedNodeIdKey, structureInfo);
     }
@@ -310,13 +314,14 @@ export class DataTypeFactory {
         constructor: ConstructorFuncWithSchema | null,
         schema: IStructuredTypeSchema
     ): void {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (this._structureInfoByName.has(typeName)) {
             warningLog(`target namespace = \`${this.targetNamespace}\``);
             warningLog(`registerFactory  : ${typeName} already registered. dataTypeNodeId=`, dataTypeNodeId.toString());
             return;
         }
-        // c8 ignore next
+        /* c8 ignore stop */
+        /* c8 ignore next */
         doDebug && debugLog("registering typeName ", typeName, dataTypeNodeId.toString(), "isAbstract ", schema.isAbstract);
         const structureInfo = { constructor, schema };
         this._structureInfoByName.set(typeName, structureInfo);
@@ -361,10 +366,11 @@ function dumpDataFactory(dataFactory: DataTypeFactory, write: (...args: unknown[
 }
 
 function verifyExpandedNodeId(expandedNodeId: NodeId): boolean {
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (expandedNodeId.value instanceof Buffer) {
         throw new Error("getConstructor not implemented for opaque nodeid");
     }
+    /* c8 ignore stop */
     return true;
 }
 

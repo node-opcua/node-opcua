@@ -238,13 +238,14 @@ function dateHasChanged(t1: DateTime, t2: DateTime): boolean {
 }
 
 function apply_dataChange_filter(this: MonitoredItem, newDataValue: DataValue, oldDataValue: DataValue): boolean {
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!this.filter || !(this.filter instanceof DataChangeFilter)) {
         throw new Error("Internal Error");
     }
+    /* c8 ignore stop */
 
     const trigger = this.filter.trigger;
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (doDebug) {
         try {
             debugLog("filter pass ?", DataChangeTrigger[trigger], this.oldDataValue?.toString(), newDataValue.toString());
@@ -268,6 +269,7 @@ function apply_dataChange_filter(this: MonitoredItem, newDataValue: DataValue, o
             warningLog(err);
         }
     }
+    /* c8 ignore stop */
     switch (trigger) {
         case DataChangeTrigger.Status: {
             //
@@ -553,10 +555,11 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
         this._node = null;
         this._semantic_version = 0;
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doDebug) {
             debugLog("Monitoring ", options.itemToMonitor.toString());
         }
+        /* c8 ignore stop */
 
         this._on_node_disposed_listener = null;
 
@@ -627,10 +630,11 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
     }
 
     public dispose(): void {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doDebug) {
             debugLog("DISPOSING MONITORED ITEM", this._node?.nodeId.toString());
         }
+        /* c8 ignore stop */
 
         this._stop_sampling();
 
@@ -724,7 +728,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
     public recordValue(dataValue: DataValue, skipChangeTest?: boolean, indexRange?: NumericRange): boolean {
         if (!this.itemToMonitor) {
             // we must have a valid itemToMonitor(have this monitoredItem been disposed already ?)
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("recordValue => Rejected", this.node?.browseName.toString(), " because no itemToMonitor");
             return false;
         }
@@ -741,7 +745,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
             // we just ignore changes that do not fall within our range
             // ( unless semantic bit has changed )
             if (!NumericRange.overlap(indexRange as NumericalRange0, this.itemToMonitor.indexRange as NumericalRange0)) {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("recordValue => Rejected", this.node?.browseName.toString(), " because no range not overlap");
                 return false; // no overlap !
             }
@@ -756,9 +760,9 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
             dataValue = extractRange(dataValue, indexRangeToExtract);
         }
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug2) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug &&
                 debugLog(
                     "MonitoredItem#recordValue",
@@ -772,10 +776,11 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
                     hasSemanticChanged
                 );
         }
+        /* c8 ignore stop */
 
         // if semantic has changed, value need to be enqueued regardless of other assumptions
         if (hasSemanticChanged) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("_enqueue_value => because hasSemanticChanged");
             if (!hasIndexRange) {
                 dataValue = dataValue.clone();
@@ -783,7 +788,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
             setSemanticChangeBit(dataValue);
             this._semantic_version = (this.node as UAVariable).semantic_version;
             this._enqueue_value(dataValue);
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("recordValue => OK ", this.node?.browseName.toString(), " because hasSemanticChanged");
             return true;
         }
@@ -793,25 +798,27 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
         if (!skipChangeTest) {
             const hasChanged = !sameDataValue(dataValue, this.oldDataValue);
             if (!hasChanged) {
-                // c8 ignore next
+                /* c8 ignore start */
                 doDebug2 &&
                     debugLog(
                         "recordValue => Rejected ",
                         this.node?.browseName.toString(),
                         " because !skipChangeTest && sameDataValue"
                     );
+                /* c8 ignore stop */
                 return false;
             }
         }
 
         if (!skipChangeTest && !apply_filter.call(this, dataValue)) {
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog("recordValue => Rejected ", this.node?.browseName.toString(), " because apply_filter");
                 debugLog("current Value =>", this.oldDataValue?.toString());
                 debugLog("proposed Value =>", dataValue?.toString());
                 debugLog("proposed Value =>", dataValue === this.oldDataValue, dataValue.value === this.oldDataValue?.value);
             }
+            /* c8 ignore stop */
             return false;
         }
 
@@ -819,17 +826,19 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
             // when an indexRange is provided , make sure that no record happens unless
             // extracted variant in the selected range  has really changed.
 
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog("Current : ", this.oldDataValue?.toString());
                 debugLog("New : ", dataValue.toString());
                 debugLog("indexRange=", indexRange);
             }
+            /* c8 ignore stop */
 
             if (this.oldDataValue !== badDataUnavailable && sameVariant(dataValue.value, this.oldDataValue.value)) {
-                // c8 ignore next
+                /* c8 ignore start */
                 doDebug &&
                     debugLog("recordValue => Rejected ", this.node?.browseName.toString(), " because useIndexRange && sameVariant");
+                /* c8 ignore stop */
                 return false;
             }
         }
@@ -839,7 +848,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
 
         // store last value
         this._enqueue_value(dataValue);
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("recordValue => OK ", this.node?.browseName.toString());
         return true;
     }
@@ -899,10 +908,11 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
             }
             assert(linkedMonitoredItem.monitoringMode === MonitoringMode.Sampling);
 
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog("triggerLinkedItems => ", this.node?.nodeId.toString(), linkedMonitoredItem.node?.nodeId.toString());
             }
+            /* c8 ignore stop */
             linkedMonitoredItem.trigger();
         }
     }
@@ -1021,12 +1031,12 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
         // the last Publish response was sent.
         // This parameter only applies to MonitoredItems used for monitoring Attribute changes.
 
-        // c8 ignore next
+        /* c8 ignore next */
         if (!this.node) return;
 
         const sessionContext = this.getSessionContext() || SessionContext.defaultContext;
 
-        // c8 ignore next
+        /* c8 ignore next */
         if (!sessionContext) return;
 
         // the initial values are those of the items that monitor an attribute, not of the event items
@@ -1137,9 +1147,9 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
             warningLog("MonitoredItem#_on_sampling_timer : ", this.node?.nodeId.toString(), "cannot find session");
             return;
         }
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug2) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug &&
                 debugLog(
                     "MonitoredItem#_on_sampling_timer",
@@ -1148,6 +1158,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
                     this._is_sampling
                 );
         }
+        /* c8 ignore stop */
 
         if (this._samplingId) {
             assert(this.monitoringMode === MonitoringMode.Sampling || this.monitoringMode === MonitoringMode.Reporting);
@@ -1164,10 +1175,11 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
             }
             assert(!this._is_sampling, "sampling func shall not be re-entrant !! fix it");
 
-            // c8 ignore next
+            /* c8 ignore start */
             if (!this.samplingFunc) {
                 throw new Error("internal error : missing samplingFunc");
             }
+            /* c8 ignore stop */
 
             this._is_sampling = true;
 
@@ -1183,7 +1195,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
                     this._is_sampling = false;
                     return;
                 }
-                // c8 ignore next
+                /* c8 ignore start */
                 if (err) {
                     errorLog(" SAMPLING ERROR =>", err);
                 } else if (!newDataValue) {
@@ -1196,6 +1208,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
                     this._on_value_changed(newDataValue);
                     // xx }
                 }
+                /* c8 ignore stop */
                 this._is_sampling = false;
             };
             // only a value obtained during this call is held: one that comes later is recorded when it comes
@@ -1205,7 +1218,6 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
             this._holdSample = false;
         } else {
             /* c8 ignore next */
-            // c8 ignore next
             doDebug && debugLog("_on_sampling_timer call but MonitoredItem has been terminated !!! ");
         }
     }
@@ -1235,10 +1247,11 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
 
     private _stop_sampling() {
         // debugLog("MonitoredItem#_stop_sampling");
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!this.node) {
             throw new Error("Internal Error");
         }
+        /* c8 ignore stop */
         if (this._on_opcua_event_received_callback) {
             assert(typeof this._on_opcua_event_received_callback === "function");
             (this.node as BaseNode).removeListener("event", this._on_opcua_event_received_callback);
@@ -1453,10 +1466,11 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
     }
 
     private _on_opcua_event(eventData: IEventData) {
-        // c8 ignore next
+        /* c8 ignore start */
         if (!this.filter || !(this.filter instanceof EventFilter)) {
             throw new Error("Internal Error : a EventFilter is requested");
         }
+        /* c8 ignore stop */
 
         const addressSpace: AddressSpace = eventData.getEventDataSource().addressSpace as AddressSpace;
 
@@ -1533,7 +1547,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
 
         const eventFields: Variant[] = extractEventFields(fieldContext, selectClauses, eventData);
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog(" RECEIVED INTERNAL EVENT THAT WE ARE MONITORING");
             debugLog(this.filter ? this.filter.toString() : "no filter");
@@ -1541,6 +1555,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
                 debugLog(e.toString());
             });
         }
+        /* c8 ignore stop */
 
         this._enqueue_event(eventFields);
     }
@@ -1556,10 +1571,11 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
     }
 
     private _start_sampling(recordInitialValue: boolean): void {
-        // c8 ignore next
+        /* c8 ignore start */
         if (!this.node) {
             return; // we just want to ignore here ...
         }
+        /* c8 ignore stop */
         this.oldDataValue = badDataUnavailable;
         if (
             this.itemToMonitor.attributeId === AttributeIds.EventNotifier &&
@@ -1592,32 +1608,36 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
         } else {
             const o = this.oldDataValue;
             this.oldDataValue = badDataUnavailable;
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 safeGuardRegister(this);
             }
+            /* c8 ignore stop */
             callback(null, o);
         }
     }
     private __start_sampling(recordInitialValue?: boolean): void {
-        // c8 ignore next
+        /* c8 ignore start */
         if (!this.node) {
             return; // we just want to ignore here ...
         }
+        /* c8 ignore stop */
 
         const sessionContext = this.getSessionContext() || SessionContext.defaultContext;
-        // c8 ignore next
+        /* c8 ignore start */
         if (!sessionContext) {
             return;
         }
+        /* c8 ignore stop */
 
         this._stop_sampling();
 
         if (this.itemToMonitor.attributeId === AttributeIds.EventNotifier) {
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog("xxxxxx monitoring EventNotifier on", this.node.nodeId.toString(), this.node.browseName.toString());
             }
+            /* c8 ignore stop */
             const filtering = this.node as Partial<CompactMonitorableNode>;
             if (filtering.subscribeEvents && this.filter instanceof EventFilter) {
                 // the node filters its events where they are raised: the item queues the fields it is given
@@ -1798,7 +1818,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
 
     private _makeDataChangeNotification(dataValue: DataValue): MonitoredItemNotification {
         if (this.clientHandle === -1 || this.clientHandle === 4294967295) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("Invalid client handle");
         }
         const attributeId = this.itemToMonitor.attributeId;
@@ -1873,11 +1893,12 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
             );
         }
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog("MonitoredItem#_enqueue_value", this.node?.nodeId.toString());
             safeGuardVerify(this);
         }
+        /* c8 ignore stop */
         this.oldDataValue = dataValue.clone();
 
         // A queue of one only ever holds the newest notification (OPC 10000-4 5.12.1.5). While the one it
@@ -1908,10 +1929,11 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
             );
         }
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             safeGuardRegister(this);
         }
+        /* c8 ignore stop */
 
         if (notification) {
             this._enqueue_notification(notification);
@@ -1926,10 +1948,11 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
     }
 
     private _enqueue_event(eventFields: Variant[]) {
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog(" MonitoredItem#_enqueue_event");
         }
+        /* c8 ignore stop */
         const notification = this._makeEventFieldList(eventFields);
         this._enqueue_notification(notification);
     }

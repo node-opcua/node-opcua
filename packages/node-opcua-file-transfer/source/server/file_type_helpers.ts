@@ -267,20 +267,23 @@ export class FileTypeData {
 export async function writeFile(fileSystem: AbstractFs, filename: string, content: Buffer): Promise<void> {
     await new Promise<void>((resolve, reject) => {
         fileSystem.open(filename, "w", (err, fd) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return reject(err);
             }
+            /* c8 ignore stop */
             fileSystem.write(fd, content, 0, content.length, 0, (err) => {
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (err) {
                     return reject(err);
                 }
+                /* c8 ignore stop */
                 fileSystem.close(fd, (err) => {
-                    /* c8 ignore next */
+                    /* c8 ignore start */
                     if (err) {
                         return reject(err);
                     }
+                    /* c8 ignore stop */
                     resolve();
                 });
             });
@@ -583,7 +586,7 @@ async function _openFile(this: UAMethod, inputArguments: Variant[], context: ISe
         return { statusCode: StatusCodes.BadUnexpectedError };
     }
 
-    // c8 ignore next
+    /* c8 ignore next */
     doDebug && debugLog("Opening file handle ", fileHandle, "filename: ", fileData.filename, "openCount: ", fileData.openCount);
 
     const callMethodResult = {
@@ -623,7 +626,7 @@ async function _closeFile(this: UAMethod, inputArguments: Variant[], context: IS
 
     const fileData = getFileDataFromContext(context);
 
-    // c8 ignore next
+    /* c8 ignore next */
     doDebug && debugLog("Closing file handle ", fileHandle, "filename: ", fileData.filename, "openCount: ", fileData.openCount);
 
     await _releaseHandle(addressSpace, _fileInfo);
@@ -778,10 +781,10 @@ async function _writeFile(this: UAMethod, inputArguments: Variant[], context: IS
         _fileInfo.position[1] += ret.bytesWritten;
         _fileInfo.size = Math.max(_fileInfo.size, _fileInfo.position[1]);
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(fileData.fileSize);
         fileData.fileSize = Math.max(fileData.fileSize, _fileInfo.position[1]);
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(fileData.fileSize);
     } catch (err) {
         if (types.isNativeError(err)) {

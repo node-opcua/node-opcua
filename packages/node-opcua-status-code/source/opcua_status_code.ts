@@ -321,7 +321,7 @@ export function getStatusCodeFromCode(code: number): StatusCode {
     const infoBits = code & 0x0000ffff;
     let sc = statusCodesReversedMap[codeWithoutInfoBits];
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!sc) {
         if (!unknownStatusCodeFallback) {
             throw new Error("node-opcua-status-code: the status code table has not been installed yet");
@@ -329,6 +329,7 @@ export function getStatusCodeFromCode(code: number): StatusCode {
         sc = unknownStatusCodeFallback;
         warnLog(`expecting a known StatusCode but got 0x${codeWithoutInfoBits.toString(16)}`, ` code was 0x${code.toString(16)}`);
     }
+    /* c8 ignore stop */
     if (infoBits) {
         const tmp = new ModifiableStatusCode({ _base: sc });
         tmp.set(infoBits);
@@ -379,10 +380,11 @@ export class ModifiableStatusCode extends StatusCode {
             }
             const tmp = extraStatusCodeBits[bit as string];
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!tmp) {
                 throw new Error(`Invalid StatusCode Bit ${bit}`);
             }
+            /* c8 ignore stop */
             bit = tmp;
         }
         this._extraBits = this._extraBits | (bit as number);
@@ -399,10 +401,11 @@ export class ModifiableStatusCode extends StatusCode {
             }
             const tmp = extraStatusCodeBits[bit];
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!tmp) {
                 throw new Error(`Invalid StatusCode Bit ${bit}`);
             }
+            /* c8 ignore stop */
             bit = tmp;
         }
         this._extraBits = this._extraBits & (~bit >>> 0);
@@ -416,10 +419,11 @@ export class ModifiableStatusCode extends StatusCode {
             }
         }
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (str.length === 0) {
             return "";
         }
+        /* c8 ignore stop */
         return `#${str.join("|")}`;
     }
 }

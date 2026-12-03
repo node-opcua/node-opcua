@@ -270,10 +270,11 @@ export class MessageBuilderBase extends EventEmitter {
 
     /** the second half of {@link #_append}, run after the (possibly awaited) header processing. */
     #_append_after_headers(chunk: Buffer, binaryStream: BinaryStream): boolean {
-        // c8 ignore next
+        /* c8 ignore start */
         if (binaryStream.length < 12) {
             return this._report_error(StatusCodes2.BadTcpInternalError, "message chunk headers shorter than 12 bytes");
         }
+        /* c8 ignore stop */
 
         // verify message chunk length
         if (this.messageHeader?.length !== chunk.length) {

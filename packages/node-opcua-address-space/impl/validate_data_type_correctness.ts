@@ -21,10 +21,11 @@ function _dataType_toUADataType(addressSpace: IAddressSpace, dataType: DataType)
     // ExtensionObject case is caught by an earlier branch and never reached here.)
     const dataTypeNode =
         addressSpace.findDataType(makeNodeId(dataType as number, 0)) ?? addressSpace.findDataType(DataType[dataType]);
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!dataTypeNode) {
         throw new Error(` Cannot find DataType ${DataType[dataType]} in address Space`);
     }
+    /* c8 ignore stop */
     return dataTypeNode as UADataType;
 }
 
@@ -57,17 +58,19 @@ export function validateDataTypeCorrectness(
 
     const destUADataType = addressSpace.findDataType(dataTypeNodeId);
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!destUADataType) {
         throw new Error(`Cannot find UADataType ${dataTypeNodeId.toString()} in address Space`);
     }
+    /* c8 ignore stop */
 
     if (variantDataType === DataType.ExtensionObject) {
         const structure = addressSpace.findDataType("Structure");
-        // c8 ignore next
+        /* c8 ignore start */
         if (!structure) {
             throw new Error("Cannot find Structure DataType node in standard address space");
         }
+        /* c8 ignore stop */
         if (destUADataType.isSubtypeOf(structure)) {
             return true;
         }
@@ -83,20 +86,22 @@ export function validateDataTypeCorrectness(
             return false;
         }
         const foundDataType = addressSpace.findDataType(builtInType);
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!foundDataType) {
             throw new Error(`Cannot find DataType ${DataType[builtInType]} in address Space`);
         }
+        /* c8 ignore stop */
         builtInUADataType = foundDataType;
     }
 
     const enumerationUADataType = addressSpace.findDataType("Enumeration");
-    // c8 ignore next
+    /* c8 ignore start */
     if (!enumerationUADataType) {
         throw new Error("cannot find Enumeration DataType node in standard address space");
     }
+    /* c8 ignore stop */
     if (destUADataType.isSubtypeOf(enumerationUADataType)) {
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog("destUADataType.", destUADataType.browseName.toString(), destUADataType.nodeId.toString());
             debugLog(
@@ -105,6 +110,7 @@ export function validateDataTypeCorrectness(
                 enumerationUADataType.nodeId.toString()
             );
         }
+        /* c8 ignore stop */
 
         return validDataTypeForEnumValue.indexOf(variantDataType) >= 0;
     }
@@ -124,7 +130,7 @@ export function validateDataTypeCorrectness(
         dest_isSubTypeOf_variant = resolvedBuiltInType !== DataType.Null && resolvedBuiltInType === variantDataType;
     }
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (doDebug) {
         if (dest_isSubTypeOf_variant) {
             /* c8 ignore next*/
@@ -137,6 +143,7 @@ export function validateDataTypeCorrectness(
         debugLog(chalk.cyan(" which matches basic Type = "), builtInUADataType.browseName.toString());
         debugLog(chalk.yellow("        Actual   dataType = "), variantUADataType.browseName.toString());
     }
+    /* c8 ignore stop */
 
     return dest_isSubTypeOf_variant;
 }

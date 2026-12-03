@@ -62,10 +62,11 @@ export class ReverseHelloMessage extends BaseUAObject {
         options = options || {};
         super();
         const schema = schemaReverseHelloMessage;
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (parameters.debugSchemaHelper) {
             check_options_correctness_against_schema(this, schema, options);
         }
+        /* c8 ignore stop */
 
         this.serverUri = initialize_field(schema.fields[0], options.serverUri);
         this.endpointUrl = initialize_field(schema.fields[1], options.endpointUrl);

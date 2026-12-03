@@ -498,18 +498,19 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
         }
 
         if ("privateKey" in this.serverCertificateManager) {
-            // c8 ignore next
+            /* c8 ignore start */
             doDebug &&
                 debugLog(
                     "privateKey      = ",
                     this.privateKeyFile,
                     (this.serverCertificateManager as unknown as { privateKey: string }).privateKey
                 );
+            /* c8 ignore stop */
         } else {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("privateKey      = ", this.privateKeyFile);
         }
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("certificateFile = ", this.certificateFile);
         this._checkCertificateSanMismatch();
         await performCertificateSanityCheck(this, "server", this.serverCertificateManager, this.serverInfo.applicationUri || "");
@@ -993,11 +994,11 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
                 // The certificate manager may already be disposing if
                 // userCertificateManager and serverCertificateManager
                 // point to the same instance (common in tests).
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("OPCUABaseServer#shutdown serverCertificateManager.dispose() error:", err.message);
             })
             .then(() => {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("OPCUABaseServer#shutdown starting");
                 const promises = this.endpoints.map((endpoint) => {
                     return new Promise<void>((resolve, reject) => {
@@ -1007,7 +1008,7 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
                 });
                 Promise.all(promises)
                     .then(() => {
-                        // c8 ignore next
+                        /* c8 ignore next */
                         doDebug && debugLog("shutdown completed");
                         done();
                     })
@@ -1019,13 +1020,13 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
     public shutdownChannels(callback: (err?: Error | null) => void): void;
     public shutdownChannels(callback?: (err?: Error | null) => void): Promise<void> | void {
         assert(typeof callback === "function");
-        // c8 ignore next
+        /* c8 ignore next */
         if (!callback) throw new Error("thenify is not available");
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("OPCUABaseServer#shutdownChannels");
         const promises = this.endpoints.map((endpoint) => {
             return new Promise<void>((resolve, reject) => {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog(" shutting down endpoint ", endpoint.endpointDescriptions()[0].endpointUrl);
                 endpoint.abruptlyInterruptChannels();
                 endpoint.shutdown((err) => (err ? reject(err) : resolve()));
@@ -1097,7 +1098,7 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
             } else {
                 errMessage = `[NODE-OPCUA-W07] Unsupported Service : ${request.schema.name}`;
                 warningLog(errMessage);
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog(chalk.red.bold(errMessage));
                 response = makeServiceFault(StatusCodes.BadServiceUnsupported, [errMessage]);
                 channel.send_response("MSG", response, message, emptyCallback);
@@ -1163,21 +1164,24 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
     public async suspendEndPoints(): Promise<void>;
     public suspendEndPoints(callback: (err?: Error | null) => void): void;
     public suspendEndPoints(callback?: (err?: Error | null) => void): void | Promise<void> {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!callback) {
             throw new Error("Internal Error");
         }
+        /* c8 ignore stop */
         const promises = this.endpoints.map((ep) => {
             return new Promise<void>((resolve, reject) => {
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog("Suspending ", ep.endpointDescriptions()[0].endpointUrl);
                 }
+                /* c8 ignore stop */
                 ep.suspendConnection((err?: Error | null) => {
-                    /* c8 ignore next */
+                    /* c8 ignore start */
                     if (doDebug) {
                         debugLog("Suspended ", ep.endpointDescriptions()[0].endpointUrl);
                     }
+                    /* c8 ignore stop */
                     err ? reject(err) : resolve();
                 });
             });
@@ -1195,7 +1199,7 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
     public async resumeEndPoints(): Promise<void>;
     public resumeEndPoints(callback: (err?: Error | null) => void): void;
     public resumeEndPoints(callback?: (err?: Error | null) => void): void | Promise<void> {
-        // c8 ignore next
+        /* c8 ignore next */
         if (!callback) throw new Error("thenify is not available");
         const promises = this.endpoints.map((ep) => {
             return new Promise<void>((resolve, reject) => {

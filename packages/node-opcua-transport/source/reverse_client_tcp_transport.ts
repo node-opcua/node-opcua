@@ -66,9 +66,10 @@ export class ReverseClientTCP_transport extends ClientTransportBase {
                 this.endpointUrl = accepted.endpointUrl || endpointUrl;
                 this.serverUri = accepted.serverUri || this.serverUri;
 
-                /* c8 ignore next */
+                /* c8 ignore start */
                 doDebug &&
                     debugLog(chalk.cyan(`ReverseClientTCP_transport#connect adopting socket (endpointUrl = ${this.endpointUrl})`));
+                /* c8 ignore stop */
 
                 const socket = accepted.socket;
 
@@ -87,10 +88,11 @@ export class ReverseClientTCP_transport extends ClientTransportBase {
 
                 this._perform_HEL_ACK_transaction((err) => {
                     if (!err) {
-                        /* c8 ignore next */
+                        /* c8 ignore start */
                         if (!this._socket) {
                             return callback(new Error("Abandoned"));
                         }
+                        /* c8 ignore stop */
                         // install the post-connect "connection break" detector inherited from ClientTransportBase
                         this._install_post_connect_error_handler(this.endpointUrl);
                         /**

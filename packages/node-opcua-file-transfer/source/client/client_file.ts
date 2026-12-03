@@ -96,7 +96,7 @@ export class ClientFile implements IClientFile {
             objectId: this.nodeId
         });
         if (result.statusCode.isNotGood()) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("Cannot open file : ");
             throw new Error(`cannot open file statusCode = ${result.statusCode.toString()} mode = ${OpenFileMode[mode]}`);
         }
@@ -118,7 +118,7 @@ export class ClientFile implements IClientFile {
             objectId: this.nodeId
         });
         if (result.statusCode.isNotGood()) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("Cannot close file : ");
             throw new Error(`cannot close file statusCode = ${result.statusCode.toString()}`);
         }
@@ -223,10 +223,11 @@ export class ClientFile implements IClientFile {
         const nodeToRead: ReadValueIdOptions = { nodeId: this.openCountNodeId, attributeId: AttributeIds.Value };
         const dataValue = await this.session.read(nodeToRead);
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog(" OpenCount ", nodeToRead.nodeId?.toString(), dataValue.toString());
         }
+        /* c8 ignore stop */
         return dataValue.value.value;
     }
 
@@ -239,7 +240,7 @@ export class ClientFile implements IClientFile {
 
     protected async extractMethodsIds(): Promise<void> {
         if (ClientFile.useGlobalMethod) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("Using GlobalMethodId");
             this.openMethodNodeId = resolveNodeId(MethodIds.FileType_Open);
             this.closeMethodNodeId = resolveNodeId(MethodIds.FileType_Close);

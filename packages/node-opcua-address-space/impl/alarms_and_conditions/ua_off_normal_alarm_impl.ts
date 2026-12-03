@@ -62,10 +62,11 @@ export class UAOffNormalAlarmImplBase extends UADiscreteAlarmImplBase implements
         const addressSpace = namespace.addressSpace as AddressSpacePrivate;
 
         const offNormalAlarmType = addressSpace.findEventType("OffNormalAlarmType");
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!offNormalAlarmType) {
             throw new Error("cannot find offNormalAlarmType");
         }
+        /* c8 ignore stop */
 
         assert(Object.hasOwn(options, "inputNode"), "must provide inputNode"); // must provide a inputNode
         assert(Object.hasOwn(options, "normalState"), "must provide a normalState Node"); // must provide a inputNode

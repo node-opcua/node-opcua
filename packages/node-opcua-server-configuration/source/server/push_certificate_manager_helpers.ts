@@ -276,7 +276,7 @@ function bindCertificateGroup(certificateGroup: UACertificateGroup, certificateM
         const certificateFile = getCertificateFilename(certificateManager);
         const changeDetector = installCertificateFileWatcher(certificateGroup, certificateFile);
         changeDetector.on("certificateChange", () => {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("detecting certificate change", certificateFile);
             updateCertificateAlarm();
         });
@@ -284,7 +284,7 @@ function bindCertificateGroup(certificateGroup: UACertificateGroup, certificateM
 
     async function updateCertificateAlarm() {
         try {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("updateCertificateAlarm", certificateGroup.browseName.toString());
             const certificateExpired = certificateGroup.getComponentByName("CertificateExpired");
             if (certificateExpired && certificateManager) {
@@ -424,7 +424,7 @@ export async function installPushCertificateManagement(
 
     const serverConfigurationPriv = serverConfiguration as UAServerConfigurationPriv;
     if (serverConfigurationPriv.$pushCertificateManager) {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("PushCertificateManagement has already been installed");
         return;
     }

@@ -11,7 +11,7 @@ import { BrowseDescription, type BrowseDescriptionOptions, type ReferenceDescrip
 import { resolveReferenceType } from "../../impl/reference_impl.js";
 
 export function referenceTypeToString(addressSpace: IAddressSpace, referenceTypeId: NodeIdLike | null): string {
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!referenceTypeId) {
         return "<null> ";
     } else {
@@ -21,6 +21,7 @@ export function referenceTypeToString(addressSpace: IAddressSpace, referenceType
         }
         return `${referenceTypeId.toString()} ${referenceType.browseName.toString()}/${referenceType.inverseName?.text}`;
     }
+    /* c8 ignore stop */
 }
 
 function nodeIdInfo(addressSpace: IAddressSpace, nodeId: NodeId): string {

@@ -332,10 +332,11 @@ export class MessageBuilder extends MessageBuilderBase {
             return false;
         }
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!this.messageHeader) {
             throw new Error("internal error");
         }
+        /* c8 ignore stop */
 
         try {
             const msgType = this.messageHeader.msgType;
@@ -348,11 +349,12 @@ export class MessageBuilder extends MessageBuilderBase {
                 const errorCode = decodeStatusCode(binaryStream);
                 const message = decodeString(binaryStream);
 
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog(chalk.red.bold(" ERROR RECEIVED FROM SENDER"), chalk.cyan(errorCode.toString()), message);
                     debugLog(hexDump(binaryStream.buffer));
                 }
+                /* c8 ignore stop */
                 if (doTraceChunk) {
                     warningLog(
                         timestamp(),
@@ -415,18 +417,20 @@ export class MessageBuilder extends MessageBuilderBase {
     /** the tail of header processing, once the (possibly awaited) decryption is done. */
     #_after_decrypt(binaryStream: BinaryStream): boolean {
         try {
-            // c8 ignore next
+            /* c8 ignore start */
             if (!this.messageHeader) {
                 throw new Error("internal error");
             }
+            /* c8 ignore stop */
             this.sequenceHeader = new SequenceHeader();
             this.sequenceHeader.decode(binaryStream);
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(" Sequence Header", this.sequenceHeader);
             }
-            /* c8 ignore next */
+            /* c8 ignore stop */
+            /* c8 ignore start */
             if (doTraceChunk) {
                 console.log(
                     chalk.cyan(timestamp()),
@@ -442,6 +446,7 @@ export class MessageBuilder extends MessageBuilderBase {
                     this.sequenceHeader.requestId.toString().padEnd(4)
                 );
             }
+            /* c8 ignore stop */
             if (!this.#_validateSequenceNumber(this.sequenceHeader.sequenceNumber)) {
                 return false;
             }
@@ -453,17 +458,19 @@ export class MessageBuilder extends MessageBuilderBase {
     }
 
     protected override _decodeMessageBody(fullMessageBody: Buffer): boolean {
-        // c8 ignore next
+        /* c8 ignore start */
         if (!this.messageHeader || !this.securityHeader) {
             return this._report_error(StatusCodes2.BadTcpInternalError, "internal error");
         }
+        /* c8 ignore stop */
 
         const msgType = this.messageHeader.msgType;
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (msgType === "HEL" || msgType === "ACK" || msgType === "ERR") {
             // invalid message type
             return this._report_error(StatusCodes2.BadTcpMessageTypeInvalid, "Invalid message type ( HEL/ACK/ERR )");
         }
+        /* c8 ignore stop */
         if (!this.sequenceHeader) {
             return this._report_error(StatusCodes2.BadTcpInternalError, "internal error: sequenceHeader not decoded yet");
         }
@@ -528,7 +535,7 @@ export class MessageBuilder extends MessageBuilderBase {
                         // without them, the WriteValues are encoded again where needed
                     }
                 }
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (doDebug) {
                     const o = objMessage as BaseUAObject & {
                         responseHeader?: { requestHandle: unknown };
@@ -551,6 +558,7 @@ export class MessageBuilder extends MessageBuilderBase {
                         objMessage.constructor.name
                     );
                 }
+                /* c8 ignore stop */
                 try {
                     /**
                      * notify the observers that a full message has been received
@@ -565,10 +573,11 @@ export class MessageBuilder extends MessageBuilderBase {
                     // this indicates a bug in the code that uses this class
                     // please check the stack trace to find the problem
 
-                    /* c8 ignore next */
+                    /* c8 ignore start */
                     if (doDebug) {
                         debugLog(err);
                     }
+                    /* c8 ignore stop */
                     warningLog(chalk.red("MessageBuilder : ERROR DETECTED IN 'message' event handler"), (err as Error).message);
                     if (types.isNativeError(err)) {
                         warningLog(err.message);
@@ -578,7 +587,7 @@ export class MessageBuilder extends MessageBuilderBase {
             } else {
                 warningLog(`cannot decode message  for valid object of type ${id.toString()} ${objMessage.constructor.name}`);
                 this.emit("invalid_message", objMessage);
-                // c8 ignore next
+                /* c8 ignore start */
                 doDebug &&
                     debugLog(
                         this.id,
@@ -588,6 +597,7 @@ export class MessageBuilder extends MessageBuilderBase {
                         `${this.totalBodySize}`.padEnd(8),
                         objMessage.constructor.name
                     );
+                /* c8 ignore stop */
                 warningLog(objMessage.toString());
 
                 // we don't report an error here, we just ignore the message
@@ -626,7 +636,6 @@ export class MessageBuilder extends MessageBuilderBase {
                 const errMessage = `Invalid Sequence Number found ( expected ${expectedSequenceNumber}, got ${sequenceNumber})`;
 
                 /* c8 ignore next */
-                // c8 ignore next
                 doDebug && debugLog(chalk.red.bold(errMessage));
                 /**
                  * notify the observers that a message with an invalid sequence number has been received.
@@ -638,10 +647,11 @@ export class MessageBuilder extends MessageBuilderBase {
                 return this._report_error(StatusCodes2.BadTcpInternalError, errMessage);
             }
         }
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doDebug) {
             debugLog(chalk.yellow.bold(`${this.id} Sequence Number = `), sequenceNumber);
         }
+        /* c8 ignore stop */
         this.#previousSequenceNumber = sequenceNumber;
         return true;
     }
@@ -654,7 +664,7 @@ export class MessageBuilder extends MessageBuilderBase {
 
         const asymmetricAlgorithmSecurityHeader = this.securityHeader as AsymmetricAlgorithmSecurityHeader;
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doDebug) {
             debugLog("securityHeader = {");
             debugLog("              securityPolicyId: ", asymmetricAlgorithmSecurityHeader.securityPolicyUri);
@@ -664,8 +674,9 @@ export class MessageBuilder extends MessageBuilderBase {
             );
             debugLog("};");
         }
+        /* c8 ignore stop */
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             // OpcUA part 2 V 1.02 page 15
             // 4.11 OPC UA Security Related Services
@@ -684,20 +695,23 @@ export class MessageBuilder extends MessageBuilderBase {
             debugLog("---------------------- SENDER CERTIFICATE");
             debugLog("thumbprint ", makeSHA1Thumbprint(asymmetricAlgorithmSecurityHeader.senderCertificate).toString("hex"));
         }
-        // c8 ignore next
+        /* c8 ignore stop */
+        /* c8 ignore start */
         if (doTraceChunk) {
             const thumb = makeSHA1Thumbprint(asymmetricAlgorithmSecurityHeader.senderCertificate).toString("hex");
             warningLog(timestamp(), ` >$$ securityPolicyId:  ${asymmetricAlgorithmSecurityHeader.securityPolicyUri} ${thumb} `);
         }
+        /* c8 ignore stop */
 
         const cryptoFactory = getCryptoFactory(this.securityPolicy);
-        // c8 ignore next
+        /* c8 ignore start */
         if (!cryptoFactory) {
             return this._report_error(
                 StatusCodes2.BadTcpInternalError,
                 ` Security Policy ${this.securityPolicy} is not implemented yet`
             );
         }
+        /* c8 ignore stop */
 
         if (this.#onOpenSecureChannelHeader) {
             // the owner has a key for each family of policies: it gives the key of this policy
@@ -760,7 +774,7 @@ export class MessageBuilder extends MessageBuilderBase {
                 // adjust length
                 binaryStream.buffer = binaryStream.buffer.subarray(0, binaryStream.length + decryptedBuffer.length);
 
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog(chalk.cyan("DE-----------------------------"));
                     // debugLog(hexDump(binaryStream.buffer));
@@ -768,6 +782,7 @@ export class MessageBuilder extends MessageBuilderBase {
                     const thumbprint = makeSHA1Thumbprint(asymmetricAlgorithmSecurityHeader.senderCertificate);
                     debugLog("Certificate thumbprint:", thumbprint.toString("hex"));
                 }
+                /* c8 ignore stop */
                 const plainBlockSize = modulusLength - cryptoFactory.blockPaddingSize;
                 return this.#_decrypt_OPN_tail(
                     binaryStream,
@@ -831,10 +846,11 @@ export class MessageBuilder extends MessageBuilderBase {
             : cryptoFactory.asymmetricVerifyChunk(cryptoFactory, chunk, asymmetricAlgorithmSecurityHeader.senderCertificate);
 
         if (!signatureIsOK) {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(hexDump(binaryStream.buffer));
             }
+            /* c8 ignore stop */
             return this._report_error(
                 StatusCodes2.BadTcpInternalError,
                 "Sign and Encrypt asymmetricVerify : Invalid packet signature"
@@ -882,10 +898,11 @@ export class MessageBuilder extends MessageBuilderBase {
     }
 
     #_decrypt_MSG(binaryStream: BinaryStream): boolean {
-        // c8 ignore next
+        /* c8 ignore start */
         if (!(this.securityHeader instanceof SymmetricAlgorithmSecurityHeader)) {
             throw new Error("Internal error : expecting a SymmetricAlgorithmSecurityHeader");
         }
+        /* c8 ignore stop */
         assert(this.securityMode !== MessageSecurityMode.None);
         assert(this.securityMode !== MessageSecurityMode.Invalid);
         assert(this.securityPolicy !== SecurityPolicy.None);
@@ -895,7 +912,7 @@ export class MessageBuilder extends MessageBuilderBase {
         // Check  security token
         // securityToken may have been renewed
         const derivedKeys = this.#derivedKeyProvider.getDerivedKey(symmetricAlgorithmSecurityHeader.tokenId);
-        // c8 ignore next
+        /* c8 ignore start */
         if (!derivedKeys || derivedKeys.signatureLength === 0) {
             this.#derivedKeyProvider.getDerivedKey(symmetricAlgorithmSecurityHeader.tokenId);
             return this._report_error(
@@ -903,6 +920,7 @@ export class MessageBuilder extends MessageBuilderBase {
                 `Security token data for token ${symmetricAlgorithmSecurityHeader.tokenId} doesn't exist`
             );
         }
+        /* c8 ignore stop */
 
         if (isAuthenticatedEncryptionKeys(derivedKeys)) {
             return this.#_open_MSG(binaryStream, derivedKeys);
@@ -922,12 +940,13 @@ export class MessageBuilder extends MessageBuilderBase {
                 binaryStream.buffer = binaryStream.buffer.subarray(0, binaryStream.length + decryptedBuffer.length);
             }
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(chalk.cyan("DE-----------------------------"));
                 debugLog(hexDump(binaryStream.buffer));
                 debugLog(chalk.cyan("-------------------------------"));
             }
+            /* c8 ignore stop */
         }
 
         // now check signature ....
@@ -972,16 +991,18 @@ export class MessageBuilder extends MessageBuilderBase {
     }
 
     #_decrypt(binaryStream: BinaryStream) {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!this.messageHeader) {
             throw new Error("internal error");
         }
+        /* c8 ignore stop */
         const msgType = this.messageHeader.msgType;
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (msgType !== "OPN" && this.securityPolicy === SecurityPolicy.Invalid) {
             throw new Error(`internal error : invalid securityPolicy${this.securityPolicy}`);
         }
+        /* c8 ignore stop */
         // note: securityPolicy might still be Invalid when MSGType == OPN
 
         // check if security is active or not
@@ -1006,7 +1027,7 @@ export class MessageBuilder extends MessageBuilderBase {
             if (types.isNativeError(err)) {
                 warningLog("Decode message error : ", err.message);
 
-                // c8 ignore next
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog(err.stack);
                     debugLog(hexDump(fullMessageBody));
@@ -1019,6 +1040,7 @@ export class MessageBuilder extends MessageBuilderBase {
                         debugLog(hexDump(messageChunk));
                     });
                 }
+                /* c8 ignore stop */
             }
             return false;
         }

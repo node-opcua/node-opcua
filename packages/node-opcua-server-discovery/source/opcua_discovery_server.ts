@@ -466,7 +466,7 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
                 const response = OPCUADiscoveryServer.makeServiceFault(StatusCodes.BadInternalError, faultDetail(err));
                 channel.send_response("MSG", response, message);
             });
-        // c8 ignore next
+        /* c8 ignore next */
     }
 
     protected _on_RegisterServerRequest(message: Message, channel: ServerSecureChannelLayer) {
@@ -552,19 +552,19 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
             .sort()
             .join(" ");
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(" startingRecordId = ", request.startingRecordId);
 
         if (this.mDnsResponder) {
             for (const serverOnNetwork of this.mDnsResponder.registeredServers) {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("Exploring server ", serverOnNetwork.serverName);
 
                 if (serverOnNetwork.recordId <= request.startingRecordId) {
                     continue;
                 }
                 if (!hasCapabilities(serverOnNetwork.serverCapabilities, serverCapabilityFilter)) {
-                    // c8 ignore next
+                    /* c8 ignore start */
                     if (doDebug) {
                         debugLog(
                             "   server ",
@@ -574,13 +574,14 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
                             serverCapabilityFilter
                         );
                     }
+                    /* c8 ignore stop */
                     continue;
                 }
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("   server ", serverOnNetwork.serverName, " found");
                 servers.push(serverOnNetwork);
                 if (servers.length === request.maxRecordsToReturn) {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog("max records to return reached", request.maxRecordsToReturn);
                     break;
                 }
@@ -608,17 +609,18 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
         let b = conf.bonjourHolder;
         if (b?.serviceConfig) {
             if (isSameService(b.serviceConfig, serviceConfig)) {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("Configuration ", conf.mdnsServerName, " has not changed !");
                 // nothing to do
                 return;
             } else {
-                // c8 ignore next
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog("Configuration ", conf.mdnsServerName, " HAS changed !");
                     debugLog(" Was ", serviceToString(b.serviceConfig));
                     debugLog(" is  ", announcement);
                 }
+                /* c8 ignore stop */
             }
             await this.#stopAnnouncedOnMulticastSubnet(conf);
         }
@@ -661,7 +663,7 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
 
         if (previousConfMap.has(discoveryConfiguration.mdnsServerName || "")) {
             // configuration already exists
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("Configuration ", discoveryConfiguration.mdnsServerName, " already exists !");
             const prevConf = previousConfMap.get(discoveryConfiguration.mdnsServerName || "");
             previousConfMap.delete(discoveryConfiguration.mdnsServerName || "");
@@ -693,7 +695,7 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
             if (!serverToUnregister) {
                 throw new Error("internal error");
             }
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.cyan("unregistering server : "), chalk.yellow(serverToUnregister?.serverUri));
             configurationResults = [];
 
@@ -722,7 +724,7 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
 
         let configurationResults: StatusCode[] | null = null;
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(chalk.cyan(" registering server : "), chalk.yellow(server.serverUri));
 
         // prepare serverInfo which will be used by FindServers
@@ -767,7 +769,7 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
         }
         // now also unregister unprocessed
         if (previousConfMap.size !== 0) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(" Warning some conf need to be removed !");
         }
         return configurationResults;
@@ -779,7 +781,7 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
     ): Promise<Response> {
         // #region check parameter validity
         function sendError(statusCode: StatusCode): Response {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.red("_on_RegisterServer(2)Request error"), statusCode.toString());
             const response1 = new ServiceFault({
                 responseHeader: { serviceResult: statusCode }
@@ -795,12 +797,12 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
 
         // check serverType is valid
         if (!_isValidServerType(server.serverType)) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("Invalid server Type", ApplicationType[server.serverType]);
             return sendError(StatusCodes.BadInvalidArgument);
         }
         if (!server.serverUri) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("Missing serverURI");
             return sendError(StatusCodes.BadInvalidArgument);
         }

@@ -94,10 +94,11 @@ export async function recreateSubscriptionAndMonitoredItem(_subscription: Client
     });
 
     const session = subscription.session;
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!session) {
         throw new Error("no session");
     }
+    /* c8 ignore stop */
 
     /* c8 ignore next */
     doDebug && debugLog("Recreating ", itemsToCreate.length, " monitored items");
@@ -108,17 +109,19 @@ export async function recreateSubscriptionAndMonitoredItem(_subscription: Client
     let _errCount = 0;
     monitoredItemResults.forEach((monitoredItemResult, index) => {
         const itemToCreate = itemsToCreate[index];
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!itemToCreate?.requestedParameters) {
             _errCount++;
             return;
         }
+        /* c8 ignore stop */
         const clientHandle = itemToCreate.requestedParameters.clientHandle;
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!clientHandle) {
             _errCount++;
             return;
         }
+        /* c8 ignore stop */
         const monitoredItem = subscription.monitoredItems[clientHandle] as ClientMonitoredItemImpl;
         if (monitoredItem) {
             monitoredItem._applyResult(monitoredItemResult);

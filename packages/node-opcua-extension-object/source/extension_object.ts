@@ -75,36 +75,41 @@ export function encodeExtensionObject(object: BaseUAObject | null, stream: Outpu
             stream.writeByteStream(object.buffer);
             return;
         }
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!(object instanceof BaseUAObject)) {
             throw new Error("Expecting a extension object");
         }
+        /* c8 ignore stop */
         // ensure we have a valid encoding Default Binary ID !!!
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!object.schema) {
             /* c8 ignore next */
             doDebug && debugLog(" object = ", object);
             throw new Error(`object has no schema ${object.constructor.name}`);
         }
+        /* c8 ignore stop */
         const encodingDefaultBinary = object.schema.encodingDefaultBinary;
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!encodingDefaultBinary) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.yellow("encoding ExtObj "), object);
             throw new Error(`Cannot find encodingDefaultBinary for this object : ${object.schema.name}`);
         }
-        /* c8 ignore next */
+        /* c8 ignore stop */
+        /* c8 ignore start */
         if (encodingDefaultBinary.isEmpty()) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.yellow("encoding ExtObj "), encodingDefaultBinary.toString());
             throw new Error(`Cannot find encodingDefaultBinary for this object : ${object.schema.name}`);
         }
-        /* c8 ignore next */
+        /* c8 ignore stop */
+        /* c8 ignore start */
         if (is_internal_id(encodingDefaultBinary.value as number)) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.yellow("encoding ExtObj "), encodingDefaultBinary.toString(), object.schema.name);
             throw new Error(`Cannot find valid OPCUA encodingDefaultBinary for this object : ${object.schema.name}`);
         }
+        /* c8 ignore stop */
 
         encodeNodeId(encodingDefaultBinary, stream);
         stream.writeUInt8(0x01); // 0x01 The body is encoded as a ByteString.
@@ -170,10 +175,11 @@ function _decodeExtensionObject(stream: BinaryStream, _value?: ExtensionObject |
 
     const length = stream.readUInt32();
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (nodeId.value === 0 || encodingType === 0) {
         return {} as ExtensionObject;
     }
+    /* c8 ignore stop */
 
     // let verify that  decode will use the expected number of bytes
     const streamLengthBefore = stream.length;
@@ -203,7 +209,7 @@ function _decodeExtensionObject(stream: BinaryStream, _value?: ExtensionObject |
             warningLog("cannot construct object with dataType nodeId", nodeId.toString());
             object = null;
         }
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (object === null) {
             // this object is unknown to us ..
             stream.length -= 4;
@@ -212,17 +218,18 @@ function _decodeExtensionObject(stream: BinaryStream, _value?: ExtensionObject |
             try {
                 object.decode(stream);
             } catch (err) {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("Cannot decode object ", err);
             }
         }
+        /* c8 ignore stop */
     }
 
     if (streamLengthBefore + length !== stream.length) {
         // this may happen if the server or client do have a different OPCUA version
         // for instance SubscriptionDiagnostics structure has been changed between OPCUA version 1.01 and 1.04
         // causing 2 extra member to be added.
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(chalk.bgWhiteBright.red("========================================="));
 
         warningLog(

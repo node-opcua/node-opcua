@@ -241,19 +241,21 @@ export abstract class BaseNodeImpl<T extends BaseNodeEvents & ListenerSignature<
 
     public get addressSpace(): IAddressSpace {
         const _private = BaseNode_getPrivate(this);
-        // c8 ignore next
+        /* c8 ignore start */
         if (!_private) {
             throw new Error(`Internal error , cannot extract private data from ${this.browseName.toString()}`);
         }
+        /* c8 ignore stop */
         return _private.__address_space as AddressSpaceImpl;
     }
 
     protected get addressSpacePrivate(): AddressSpacePrivate {
         const _private = BaseNode_getPrivate(this);
-        // c8 ignore next
+        /* c8 ignore start */
         if (!_private) {
             throw new Error(`Internal error , cannot extract private data from ${this.browseName.toString()}`);
         }
+        /* c8 ignore stop */
         return _private.__address_space as AddressSpacePrivate;
     }
 
@@ -619,10 +621,11 @@ export abstract class BaseNodeImpl<T extends BaseNodeEvents & ListenerSignature<
         if (_cache._ref.has(hash)) {
             return _cache._ref.get(hash) || [];
         }
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug && !this.addressSpace.findReferenceType(referenceTypeNode.nodeId)) {
             throw new Error(`expecting valid reference name ${referenceType}`);
         }
+        /* c8 ignore stop */
         const result = Object.freeze(this.findReferences_no_cache(referenceTypeNode, isForward)) as UAReference[];
         _cache._ref.set(hash, result);
         return result;
@@ -942,12 +945,13 @@ export abstract class BaseNodeImpl<T extends BaseNodeEvents & ListenerSignature<
         if (this.parentNodeId) {
             const parent = this.addressSpace.findNode(this.parentNodeId) as BaseNode;
 
-            // c8 ignore next
+            /* c8 ignore start */
             if (parent) {
                 return `${parent.fullName()}.${this.browseName.toString()}`;
             } else {
                 return `NOT YET REGISTERED${this.parentNodeId.toString()}.${this.browseName.toString()}`;
             }
+            /* c8 ignore stop */
         }
         return this.browseName.toString();
     }
@@ -1030,10 +1034,11 @@ export abstract class BaseNodeImpl<T extends BaseNodeEvents & ListenerSignature<
 
             const obj = resolveReferenceNode(this.addressSpace, reference);
 
-            // c8 ignore next
+            /* c8 ignore start */
             if (!obj) {
                 throw new Error(` cannot find node with id ${reference.nodeId.toString()}`);
             }
+            /* c8 ignore stop */
 
             if (isEqual(obj.browseName, relativePathElement.targetName)) {
                 // compare QualifiedName
@@ -1105,12 +1110,13 @@ export abstract class BaseNodeImpl<T extends BaseNodeEvents & ListenerSignature<
         // get all possible references
         let references = this.allReferences();
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (do_debug) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("all references :", this.nodeId.toString(), this.browseName.toString());
             dumpReferences(addressSpace, [..._private._referenceIdx.values()]);
         }
+        /* c8 ignore stop */
 
         // filter out references not matching referenceType
         references = _filter_by_referenceType.call(this, browseDescription, references, referenceTypeId);
@@ -1126,10 +1132,11 @@ export abstract class BaseNodeImpl<T extends BaseNodeEvents & ListenerSignature<
         }
         const referenceDescriptions = _constructReferenceDescription(addressSpace, references, browseDescription.resultMask);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (do_debug) {
             dumpReferenceDescriptions(this.addressSpace, referenceDescriptions);
         }
+        /* c8 ignore stop */
 
         return referenceDescriptions;
     }
@@ -1187,10 +1194,11 @@ export abstract class BaseNodeImpl<T extends BaseNodeEvents & ListenerSignature<
 
         const relatedNode = addressSpace.findNode(reference.nodeId);
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (!relatedNode) {
             return;
         }
+        /* c8 ignore stop */
 
         const backwardReference = new ReferenceImpl({
             isForward: !reference.isForward,
@@ -1478,12 +1486,13 @@ export abstract class BaseNodeImpl<T extends BaseNodeEvents & ListenerSignature<
         return !this.addressSpacePrivate;
     }
 
-    // c8 ignore next
+    /* c8 ignore start */
     public dumpXML(xmlWriter: XmlWriter): void {
         console.error(" This ", NodeClass[this.nodeClass]);
         assert(false, "BaseNode#dumpXML NOT IMPLEMENTED !");
         assert(xmlWriter);
     }
+    /* c8 ignore stop */
 
     /**
      * Undo the effect of propagate_back_references
@@ -1497,10 +1506,11 @@ export abstract class BaseNodeImpl<T extends BaseNodeEvents & ListenerSignature<
             // filter out non  Hierarchical References
             const referenceType = resolveReferenceType(addressSpace, reference);
 
-            // c8 ignore next
+            /* c8 ignore start */
             if (!referenceType) {
                 console.error(chalk.red(" ERROR"), " cannot find reference ", reference.referenceType, reference.toString());
             }
+            /* c8 ignore stop */
 
             const related_node = resolveReferenceNode(addressSpace, reference) as BaseNodeImpl;
             if (related_node) {
@@ -1569,11 +1579,12 @@ export abstract class BaseNodeImpl<T extends BaseNodeEvents & ListenerSignature<
         let result: UAReferenceType | null = null;
         if (typeof referenceType === "string") {
             result = this.addressSpace.findReferenceType(referenceType);
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!result) {
                 errorLog("referenceType ", referenceType, " cannot be found");
                 throw new Error(`Cannot coerce reference with name ${referenceType}`);
             }
+            /* c8 ignore stop */
         } else if (referenceType instanceof NodeId) {
             result = this.addressSpace.findNode(referenceType) as UAReferenceType;
             if (!result) {
@@ -1828,7 +1839,7 @@ function _setup_parent_item(this: BaseNode, referencesMap: ReferenceIndex): Base
         references = this.findReferencesEx("Aggregates", BrowseDirection.Inverse);
 
         if (references.length >= 1) {
-            // c8 ignore next
+            /* c8 ignore start */
             if (references.length > 1) {
                 if (displayWarning) {
                     const options = { addressSpace };
@@ -1842,6 +1853,7 @@ function _setup_parent_item(this: BaseNode, referencesMap: ReferenceIndex): Base
                     displayWarning = false;
                 }
             }
+            /* c8 ignore stop */
             return ReferenceImpl.resolveReferenceNode(addressSpace, references[0]);
         }
     }
@@ -1850,9 +1862,9 @@ function _setup_parent_item(this: BaseNode, referencesMap: ReferenceIndex): Base
 
 function toObject(addressSpace: IAddressSpace, reference: UAReference): BaseNode {
     const obj = resolveReferenceNode(addressSpace, reference);
-    // c8 ignore next
+    /* c8 ignore start */
     if (doDebug && !obj) {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug &&
             debugLog(
                 chalk.red(" Warning :  object with nodeId ") +
@@ -1860,6 +1872,7 @@ function toObject(addressSpace: IAddressSpace, reference: UAReference): BaseNode
                     chalk.red(" cannot be found in the address space !")
             );
     }
+    /* c8 ignore stop */
     return obj;
 }
 
@@ -1879,10 +1892,11 @@ function _select_by_browse_name(map: HierarchicalIndexMap, browseName: Qualified
         }
     } else {
         const _browseName = coerceQualifiedName(typeof browseName === "string" ? { name: browseName, namespaceIndex } : browseName);
-        // c8 ignore next
+        /* c8 ignore start */
         if (!_browseName) {
             return [];
         }
+        /* c8 ignore stop */
         const result = map.get(_browseName.name || "");
         if (result) {
             if (Array.isArray(result)) {
@@ -1910,10 +1924,11 @@ function _propagate_ref(
     // filter out non  Hierarchical References
     const referenceType = ReferenceImpl.resolveReferenceType(addressSpace, reference);
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!referenceType) {
         errorLog(chalk.red(" ERROR"), " cannot find reference ", reference.referenceType, reference.toString());
     }
+    /* c8 ignore stop */
 
     // ------------------------------- Filter out back reference when reference type
     //                                 is HasTypeDefinition, HasModellingRule, etc ...
@@ -1929,7 +1944,7 @@ function _propagate_ref(
     if (related_node) {
         // verify that reference doesn't point to object it this (see mantis 3099)
         if (sameNodeId(reference.nodeId, this.nodeId)) {
-            // c8 ignore next
+            /* c8 ignore start */
             if (displayWarningReferencePointingToItSelf) {
                 // this could happen with method
                 warningLog(
@@ -1940,6 +1955,7 @@ function _propagate_ref(
                 );
                 displayWarningReferencePointingToItSelf = false;
             }
+            /* c8 ignore stop */
         }
 
         // NodeSet2 files declare most references from both ends, so the related node usually
@@ -2025,10 +2041,11 @@ function _filter_by_referenceType(
         assert(referenceTypeId instanceof NodeId);
         const referenceType = this.addressSpace.findNode(referenceTypeId) as UAReferenceType;
         dumpIf(!referenceType, referenceTypeId);
-        // c8 ignore next
+        /* c8 ignore start */
         if (!referenceType || referenceType.nodeClass !== NodeClass.ReferenceType) {
             throw new Error("Cannot find reference type");
         }
+        /* c8 ignore stop */
 
         if (!browseDescription.includeSubtypes && referenceType.isAbstract) {
             warningLog("filter by reference will skip all reference as referenceType is abstract and includeSubtypes is false");
@@ -2036,10 +2053,11 @@ function _filter_by_referenceType(
 
         references = references.filter((reference) => {
             const ref = resolveReferenceType(this.addressSpace, reference);
-            // c8 ignore next
+            /* c8 ignore start */
             if (!ref) {
                 throw new Error(`Cannot find reference type ${reference.toString()}`);
             }
+            /* c8 ignore stop */
             // unknown type ... this may happen when the address space is not fully build
             assert(ref.nodeClass === NodeClass.ReferenceType);
 
@@ -2109,16 +2127,18 @@ function _filter_by_userFilter(this: BaseNode, references: UAReference[], contex
     const addressSpace = this.addressSpace;
     return references.filter((reference: UAReference) => {
         const obj = resolveReferenceNode(addressSpace, reference) as BaseNode;
-        // c8 ignore next
+        /* c8 ignore start */
         if (!obj) {
             return false;
         }
+        /* c8 ignore stop */
 
         const _private = BaseNode_getPrivate(obj);
-        // c8 ignore next
+        /* c8 ignore start */
         if (!_private._browseFilter) {
             throw Error("Internal error : cannot find browseFilter");
         }
+        /* c8 ignore stop */
 
         const filter1 = _private._browseFilter.call(obj, context);
         return filter1;
@@ -2275,9 +2295,10 @@ function uninstall_child_object_property(parentObj: BaseNode, child: BaseNode): 
 
 export function getReferenceType(reference: UAReference): UAReferenceType {
     const r = (reference as ReferenceImpl)._referenceType;
-    // c8 ignore next
+    /* c8 ignore start */
     if (!r) {
         throw new Error("Internal error : cannot find referenceType");
     }
+    /* c8 ignore stop */
     return r;
 }

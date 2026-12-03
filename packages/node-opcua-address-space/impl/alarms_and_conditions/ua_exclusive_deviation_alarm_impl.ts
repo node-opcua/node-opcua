@@ -40,10 +40,11 @@ export class UAExclusiveDeviationAlarmImplBase extends UAExclusiveLimitAlarmImpl
         const addressSpace = namespace.addressSpace;
 
         const exclusiveDeviationAlarmType = addressSpace.findEventType("ExclusiveDeviationAlarmType");
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!exclusiveDeviationAlarmType) {
             throw new Error("cannot find ExclusiveDeviationAlarmType");
         }
+        /* c8 ignore stop */
 
         assert(type === exclusiveDeviationAlarmType.browseName.toString());
 

@@ -83,7 +83,7 @@ describe("addExtensionObjectDataType", function (this: Mocha.Suite) {
         const tmpFile = path.join(os.tmpdir(), "test.NodeSet2.xml");
         console.log("tmpFile =", tmpFile);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doDebug) {
             for (const b of ns.nodeIterator()) {
                 const withTypeDefinition = b as BaseNode & {
@@ -99,6 +99,7 @@ describe("addExtensionObjectDataType", function (this: Mocha.Suite) {
                 ); // .nodeId.toString(), b.browseName.toString());
             }
         }
+        /* c8 ignore stop */
 
         const xml = ns.toNodeset2XML();
         await writeFile(tmpFile, xml, "utf-8");
@@ -110,11 +111,12 @@ describe("addExtensionObjectDataType", function (this: Mocha.Suite) {
         // should be possible to create object
         const _o = addressSpace.constructExtensionObject(dataType, { name: "JoeDoe" });
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             console.log("symbol =");
             console.log(csv);
         }
+        /* c8 ignore stop */
         // xx fix me await test_back(tmpFile);
         async function testReloadGeneratedNodeset() {
             const addressSpace2 = AddressSpace.create();

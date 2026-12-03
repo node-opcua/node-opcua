@@ -29,7 +29,7 @@ function findReferenceToNode(node1: BaseNode, node2: BaseNode): UAReference {
         return reference.nodeId.toString() === node2.nodeId.toString();
     });
     const ref = r ? r[0] : null;
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!ref) {
         // may be from subtype
         if (
@@ -45,6 +45,7 @@ function findReferenceToNode(node1: BaseNode, node2: BaseNode): UAReference {
 
         throw new Error(`Internal Error cannot find ref from node ${node1.nodeId.toString()} ${node2.nodeId.toString()}`);
     }
+    /* c8 ignore stop */
     return ref;
 }
 
@@ -56,33 +57,37 @@ export function getChildInTypeOrBaseType(
     const addressSpace = node.addressSpace;
 
     const subtypeOf = node.subtypeOfObj;
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!subtypeOf) {
         throw new Error("Expecting a super type");
     }
+    /* c8 ignore stop */
 
     const browseResult = addressSpace.browsePath(makeBrowsePath(subtypeOf.nodeId, `.${namespaceIndex}:${propertyName}`));
     const propNodeId = !browseResult.targets?.[0] ? null : browseResult.targets[0].targetId;
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!propNodeId) {
         displayNodeElement(subtypeOf);
         throw new Error(`property ${propertyName} do not exists on ${subtypeOf.browseName.toString()} or any superType`);
     }
+    /* c8 ignore stop */
 
     const propInSuperType = addressSpace.findNode(propNodeId) as UAVariable | UAMethod | UAObject;
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!propInSuperType) {
         throw new Error(`cannot find ${propNodeId.toString()}`);
     }
+    /* c8 ignore stop */
     // replicate property
     const reference = findReferenceToNode(subtypeOf, propInSuperType);
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!reference) {
         throw new Error("cannot find reference");
     }
+    /* c8 ignore stop */
     return { propInSuperType, reference };
 }
 
@@ -92,10 +97,11 @@ export function promoteToMandatory(node: UAObjectType | UAVariableType, property
     const { propInSuperType } = getChildInTypeOrBaseType(node, propertyName, namespaceIndex);
 
     // check mandatory
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (propInSuperType.modellingRule === "Mandatory") {
         warningLog(`property ${propertyName} is already Mandatory in super type`);
     }
+    /* c8 ignore stop */
 
     return promoteChild(node, propertyName, namespaceIndex, "Mandatory");
 }

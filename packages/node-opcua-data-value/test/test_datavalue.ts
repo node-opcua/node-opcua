@@ -527,10 +527,11 @@ describe("DataValue", () => {
             }
         });
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog(dataValue.toJSON());
             debugLog(dataValue.toString());
         }
+        /* c8 ignore stop */
     });
 });

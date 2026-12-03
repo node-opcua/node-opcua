@@ -115,13 +115,14 @@ export function interpolatedValue(interval: Interval, options: AggregateConfigur
         return interpVal;
     }
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (interval.index < 0 && interval.count === 0) {
         return new DataValue({
             sourceTimestamp: interval.startTime,
             statusCode: StatusCodes.BadNoData
         });
     }
+    /* c8 ignore stop */
 
     const dataValue1 = interval.dataValues[interval.index];
 

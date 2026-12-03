@@ -170,10 +170,11 @@ export class UAMethodImpl extends BaseNodeImpl<UAMethodEvents> implements UAMeth
         context: ISessionContext,
         callback?: CallbackT<CallMethodResultOptions>
     ): Promise<CallMethodResultOptions> | undefined {
-        // c8 ignore next
+        /* c8 ignore start */
         if (!callback) {
             throw new Error("execute need to be promisified");
         }
+        /* c8 ignore stop */
         assert(inputArguments === null || Array.isArray(inputArguments));
         inputArguments = inputArguments || [];
         inputArguments = inputArguments.map(Variant.coerce);
@@ -183,12 +184,13 @@ export class UAMethodImpl extends BaseNodeImpl<UAMethodEvents> implements UAMeth
 
         object = object || (this.parent as UAObject);
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (!object) {
             errorLog("UAMethod#execute expects a valid object");
             callback(null, { statusCode: StatusCodes.BadInternalError });
             return;
         }
+        /* c8 ignore stop */
 
         if (object.nodeClass !== NodeClass.Object && object.nodeClass !== NodeClass.ObjectType) {
             warningLog(
@@ -271,11 +273,12 @@ export class UAMethodImpl extends BaseNodeImpl<UAMethodEvents> implements UAMeth
                     context,
                     (err: Error | null, callMethodResult?: CallMethodResultOptions) => {
                         if (err) {
-                            // c8 ignore next
+                            /* c8 ignore start */
                             if (doDebug) {
                                 debugLog(err.message);
                                 debugLog(err);
                             }
+                            /* c8 ignore stop */
                         }
                         callMethodResult = callMethodResult || {};
 

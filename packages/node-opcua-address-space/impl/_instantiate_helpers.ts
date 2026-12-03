@@ -91,10 +91,11 @@ function _initialize_properties_and_components<B extends UAObject | UAVariable |
             baseTypeDefinition ? baseTypeDefinition.browseName.toString() : "undefined"
         );
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!baseTypeDefinition) {
         throw new Error(chalk.red("Cannot find object with nodeId ") + baseTypeDefinitionNodeId);
     }
+    /* c8 ignore stop */
     extraInfo.level++;
     _initialize_properties_and_components(
         instance,

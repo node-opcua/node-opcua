@@ -60,10 +60,11 @@ export class ExtraDataTypeManager {
      * them; those namespaces have to be re-extracted as well if they used its types.
      */
     public unregisterDataTypeFactory(namespaceIndex: number): void {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (namespaceIndex === 0) {
             throw new Error("unregisterDataTypeFactory cannot be used for namespace 0");
         }
+        /* c8 ignore stop */
         const dropped = this.dataTypeFactoryMapByNamespace[namespaceIndex];
         if (!dropped) {
             return;

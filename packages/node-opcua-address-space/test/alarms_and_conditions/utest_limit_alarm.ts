@@ -316,27 +316,30 @@ export function utest_limit_alarm(test: MochaSuiteEx): void {
             spyOnEvent.getCall(1).args[0].eventType.value.toString().should.eql("ns=0;i=9906");
             spyOnEvent.getCall(2).args[0].eventType.value.toString().should.eql("ns=0;i=9906");
 
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 dumpEvent(addressSpace, fields, spyOnEvent.getCall(1).args[0]);
                 dumpEvent(addressSpace, fields, spyOnEvent.getCall(2).args[0]);
             }
+            /* c8 ignore stop */
 
             alarm.setEnabledState(false);
             spyOnEvent.callCount.should.eql(4); // disabled Event must have been received
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 dumpEvent(addressSpace, fields, spyOnEvent.getCall(3).args[0]);
             }
+            /* c8 ignore stop */
             // should not trigger event if state change but enabledState is false
             setVariableValue(-100);
             spyOnEvent.callCount.should.eql(4); // no more new EVENT, as alarm is disabled
 
             alarm.setEnabledState(true);
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 dumpEvent(addressSpace, fields, spyOnEvent.getCall(4).args[0]);
             }
+            /* c8 ignore stop */
             spyOnEvent.callCount.should.eql(6);
             // a new event should be raised because alarm is re-enabled and should be state is LowLow
             // there should be two events here because the alarm reraised the pending branches ...

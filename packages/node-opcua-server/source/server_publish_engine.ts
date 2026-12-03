@@ -81,7 +81,7 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
         srcPublishEngine: ServerSidePublishEngine,
         destPublishEngine: ServerSidePublishEngine
     ): void {
-        /* c8 ignore next */
+        /* c8 ignore start */
         doDebug &&
             debugLog(
                 chalk.yellow(
@@ -89,6 +89,7 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
                         "start transferring long live subscriptions to orphan"
                 )
             );
+        /* c8 ignore stop */
 
         for (const subscription of Object.values(srcPublishEngine._subscriptions)) {
             assert(subscription.publishEngine === srcPublishEngine);
@@ -103,7 +104,7 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
         }
         assert(srcPublishEngine.subscriptionCount === 0);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         doDebug &&
             debugLog(
                 chalk.yellow(
@@ -111,6 +112,7 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
                         "end transferring long lived subscriptions to orphan"
                 )
             );
+        /* c8 ignore stop */
     }
 
     /**
@@ -135,17 +137,19 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
         // remove pending StatusChangeNotification on the same session that may exist already
         destPublishEngine._purge_dangling_subscription(subscription.id);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         doDebug &&
             debugLog(chalk.cyan("ServerSidePublishEngine.transferSubscription live subscriptionId ="), subscription.subscriptionId);
+        /* c8 ignore stop */
 
         // xx const internalNotification = subscription._flushSentNotifications();
-        /* c8 ignore next */
+        /* c8 ignore start */
         doDebug &&
             debugLog(
                 chalk.cyan("ServerSidePublishEngine.transferSubscription with  = "),
                 subscription.getAvailableSequenceNumbers()
             );
+        /* c8 ignore stop */
 
         //  If the Server transfers the Subscription to the new Session, the Server shall issue a
         //  StatusChangeNotification notificationMessage with the status code Good_SubscriptionTransferred
@@ -234,7 +238,7 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
         return str;
     }
     public dispose(): void {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("ServerSidePublishEngine#dispose");
 
         assert(Object.keys(this._subscriptions).length === 0, "self._subscriptions count!=0");
@@ -249,7 +253,7 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
     public process_subscriptionAcknowledgements(subscriptionAcknowledgements: SubscriptionAcknowledgement[]): StatusCode[] {
         // process acknowledgements
         subscriptionAcknowledgements = subscriptionAcknowledgements || [];
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("process_subscriptionAcknowledgements = ", subscriptionAcknowledgements);
         const results = subscriptionAcknowledgements.map((subscriptionAcknowledgement: SubscriptionAcknowledgement) => {
             const subscription = this.getSubscriptionById(subscriptionAcknowledgement.subscriptionId);
@@ -286,7 +290,7 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
         assert(subscription.publishEngine === this);
         assert(!this._subscriptions[subscription.id]);
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("ServerSidePublishEngine#add_subscription -  adding subscription with Id:", subscription.id);
         this._subscriptions[subscription.id] = subscription;
         // xx subscription._flushSentNotifications();
@@ -301,7 +305,7 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
 
         delete this._subscriptions[subscription.id];
         subscription.publishEngine = null as unknown as ServerSidePublishEngine;
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("ServerSidePublishEngine#detach_subscription detaching subscription with Id:", subscription.id);
         return subscription;
     }
@@ -310,14 +314,14 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
      */
     public shutdown(): void {
         if (this.subscriptionCount !== 0) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.red("Shutting down pending subscription"));
             this.subscriptions.map((subscription: Subscription) => subscription.terminate());
         }
 
         assert(this.subscriptionCount === 0, "subscription shall be removed first before you can shutdown a publish engine");
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("ServerSidePublishEngine#shutdown");
 
         // purge _publish_request_queue
@@ -442,10 +446,11 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
         callback = callback || dummy_function;
         assert(typeof callback === "function");
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (!(request instanceof PublishRequest)) {
             throw new Error("Internal error : expecting a Publish Request here");
         }
+        /* c8 ignore stop */
 
         const subscriptionAckResults = this.process_subscriptionAcknowledgements(request.subscriptionAcknowledgements || []);
 
@@ -478,7 +483,7 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
             this._publish_request_queue.push(publishData);
             assert(this.pendingPublishRequestCount > 0);
 
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.bgWhite.red("Adding a PublishRequest to the queue "), this._publish_request_queue.length);
 
             this.#_feed_closed_subscription();
@@ -587,7 +592,7 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
             }
             late_subscriptions.sort(compare_subscriptions);
 
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(
                     late_subscriptions
@@ -612,6 +617,7 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
                         .join(" \n")
                 );
             }
+            /* c8 ignore stop */
             return late_subscriptions[late_subscriptions.length - 1];
         }
 
@@ -642,14 +648,14 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
         }
 
         if (this._closed_subscriptions.length === 0) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("ServerSidePublishEngine#_feed_closed_subscription  -> nothing to do");
             return false;
         }
         // process closed subscription
         const closed_subscription = this._closed_subscriptions[0];
         assert(closed_subscription.hasPendingNotifications);
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("ServerSidePublishEngine#_feed_closed_subscription for closed_subscription ", closed_subscription.id);
         closed_subscription._publish_pending_notifications();
         if (!closed_subscription.hasPendingNotifications) {
@@ -669,7 +675,7 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
 
     private _cancelPendingPublishRequest(statusCode: StatusCode): void {
         if (this._publish_request_queue) {
-            // c8 ignore next
+            /* c8 ignore start */
             doDebug &&
                 debugLog(
                     chalk.red("Cancelling pending PublishRequest with statusCode  "),
@@ -677,8 +683,9 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
                     " length =",
                     this._publish_request_queue.length
                 );
+            /* c8 ignore stop */
         } else {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.red("No pending PublishRequest to cancel"));
         }
 
@@ -724,11 +731,12 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
         //  Notification Message that is to be sent.
 
         const subscription = this.getSubscriptionById(subscriptionId);
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!subscription) {
             traceLog("send_keep_alive_response  => invalid subscriptionId = ", subscriptionId);
             return false;
         }
+        /* c8 ignore stop */
         // let check if we have available PublishRequest to send the keep alive; a disabled
         // subscription holds its pending notifications back, so they never stand in the way of its keep-alive
         if (this.pendingPublishRequestCount === 0 || (subscription.publishingEnabled && subscription.hasPendingNotifications)) {
@@ -739,11 +747,12 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
             );
             return false;
         }
-        // c8 ignore next
+        /* c8 ignore start */
         doDebug &&
             debugLog(
                 `Sending keep alive response for subscription id ${subscription.id} ${subscription.publishingInterval} ${subscription.maxKeepAliveCount}`
             );
+        /* c8 ignore stop */
         this._send_response(
             subscription,
             new PublishResponse({
@@ -783,10 +792,11 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
 
         const invalid_published_request = parts[0];
         for (const publishData of invalid_published_request) {
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(chalk.cyan(" CANCELING TIMEOUT PUBLISH REQUEST "));
             }
+            /* c8 ignore stop */
             this._send_error_for_request(publishData, StatusCodes.BadTimeout);
         }
     }
@@ -795,10 +805,11 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
         publishData.callback(publishData.request, response);
     }
     public _send_valid_response_for_request(publishData: PublishData, response: PublishResponse): void {
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog("_send_response_for_request ", response.toString());
         }
+        /* c8 ignore stop */
         _assertValidPublishData(publishData);
         // xx assert(response.responseHeader.requestHandle !== 0,"expecting a valid requestHandle");
         response.results = publishData.results;

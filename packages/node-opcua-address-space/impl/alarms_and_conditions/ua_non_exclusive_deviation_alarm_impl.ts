@@ -39,10 +39,11 @@ export class UANonExclusiveDeviationAlarmImplBase
         const addressSpace = namespace.addressSpace;
 
         const nonExclusiveDeviationAlarmType = addressSpace.findEventType("NonExclusiveDeviationAlarmType");
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!nonExclusiveDeviationAlarmType) {
             throw new Error("cannot find ExclusiveDeviationAlarmType");
         }
+        /* c8 ignore stop */
         assert(type === nonExclusiveDeviationAlarmType.browseName.toString());
 
         const alarm = UANonExclusiveLimitAlarmImplBase.instantiate(

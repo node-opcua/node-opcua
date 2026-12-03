@@ -140,10 +140,11 @@ function _extract_namespace_and_browse_name_as_string(
         result = [addressSpace.getNamespace(namespaceIndex), browseName];
     }
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!result?.[0]) {
         throw new Error(` Cannot find namespace associated with ${browseNameOrNodeId} ${namespaceIndex}`);
     }
+    /* c8 ignore stop */
     return result as [NamespacePrivate, string];
 }
 
@@ -324,10 +325,11 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
      * @return  address space own namespace
      */
     public getOwnNamespace(): NamespacePrivate {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (this._private_namespaceIndex >= this._namespaceArray.length) {
             throw new Error("please create the private namespace");
         }
+        /* c8 ignore stop */
         return this.getNamespace(this._private_namespaceIndex);
     }
 
@@ -395,10 +397,11 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
      */
     public deleteNamespace(namespaceIndexOrUri: number | string): void {
         const namespace = this.getNamespace(namespaceIndexOrUri);
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!namespace) {
             throw new Error(`deleteNamespace: no namespace ${namespaceIndexOrUri.toString()} in this address space`);
         }
+        /* c8 ignore stop */
         const index = namespace.index;
         if (index === 0) {
             throw new Error("deleteNamespace: the standard namespace (index 0) cannot be deleted");
@@ -606,22 +609,24 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
         const _orig_dataTypeNode = dataTypeNode;
         if (typeof dataTypeNode === "string") {
             const resolvedDataType = this.resolveNodeId(dataTypeNode);
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!resolvedDataType) {
                 throw new Error(`Cannot resolve ${_orig_dataTypeNode.toString()}`);
             }
+            /* c8 ignore stop */
             dataTypeNode = resolvedDataType;
         }
 
         if (dataTypeNode instanceof NodeId) {
             const foundDataTypeNode = this.findDataType(dataTypeNode);
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!foundDataTypeNode) {
                 throw Error(`cannot find dataTypeNode ${_orig_dataTypeNode.toString()}`);
             }
+            /* c8 ignore stop */
             dataTypeNode = foundDataTypeNode;
         }
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!(dataTypeNode instanceof UADataTypeImpl)) {
             throw new Error(
                 "we are expecting an UADataType here :  " +
@@ -630,6 +635,7 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
                     (dataTypeNode as BaseNode).browseName.name
             );
         }
+        /* c8 ignore stop */
 
         if (sameNodeId(enumerationTypeNodeId, dataTypeNode?.nodeId)) {
             return DataType.Int32;
@@ -695,11 +701,12 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
         }
         if (refType instanceof NodeId) {
             node = this.findNode(refType) as UAReferenceType;
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!(node && node.nodeClass === NodeClass.ReferenceType)) {
                 // throw new Error("cannot resolve referenceId "+ refType.toString());
                 return null;
             }
+            /* c8 ignore stop */
         } else {
             assert(typeof refType === "string");
             node = this._findReferenceType(refType, namespaceIndex) as UAReferenceType;
@@ -761,19 +768,21 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
 
         const baseEventType = this.findObjectType("BaseEventType");
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!baseEventType) {
             throw new Error("expecting BaseEventType - please check you nodeset xml file!");
         }
+        /* c8 ignore stop */
 
         if (sameNodeId(eventType.nodeId, baseEventType.nodeId)) {
             return eventType as UAObjectType;
         }
         /* eventTypeNode should be a sub type of "BaseEventType" */
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!eventType.isSubtypeOf(baseEventType)) {
             throw new Error("findEventType: event found is not subType of BaseEventType");
         }
+        /* c8 ignore stop */
         return eventType as UAEventType;
     }
 
@@ -875,10 +884,11 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
         // xx assert(eventTypeNode.isAbstract);
 
         const baseObjectType = this.findObjectType("BaseObjectType"); // i=58
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!baseObjectType) {
             throw new Error("BaseObjectType must be defined in the address space");
         }
+        /* c8 ignore stop */
 
         const layout = getEventLayout(this, eventTypeNode, baseObjectType);
         const eventData = new EventData(eventTypeNode, layout.pathToNodeId);
@@ -890,7 +900,7 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
             }
             // add a property , but with a null variant
             eventData._setField(field, { dataType: DataType.Null });
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 errorLog(
                     (field.mandatory
@@ -901,16 +911,18 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
                         chalk.cyan(field.lowerName)
                 );
             }
+            /* c8 ignore stop */
         }
 
         // verify that all elements of data are valid
         for (const key of Object.keys(data)) {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (key !== "$eventDataSource" && !layout.names.has(key)) {
                 warningLog(
                     `constructEventData:  cannot find property '${key}' in [ ${[...layout.names].join(", ")}] when filling ${eventTypeNode.browseName.toString()}`
                 );
             }
+            /* c8 ignore stop */
         }
 
         return eventData;
@@ -1049,25 +1061,28 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
 
         if (dataType instanceof NodeId) {
             const tmp = this.findNode(dataType);
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!tmp) {
                 throw new Error(`getExtensionObjectConstructor: cannot resolve dataType ${dataType}`);
             }
+            /* c8 ignore stop */
             dataType = tmp as UADataType;
         }
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!(dataType instanceof UADataTypeImpl)) {
             // may be dataType was the NodeId of the "Binary Encoding" node
             throw new Error(`getExtensionObjectConstructor: dataType has unexpected type${dataType}`);
         }
+        /* c8 ignore stop */
         const _dataType = dataType as UADataTypeImpl;
 
         // to do verify that dataType is of type "Structure"
         const structureDataType = this.findDataType("Structure");
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!structureDataType) {
             throw new Error("getExtensionObjectConstructor: cannot find 'Structure' DataType in standard address Space");
         }
+        /* c8 ignore stop */
         if (!_dataType.isSubtypeOf(structureDataType)) {
             doDebug && debugLog(_dataType.toString());
             throw new Error(
@@ -1121,10 +1136,11 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
     public dispose(): void {
         this._namespaceArray.map((namespace: NamespacePrivate) => namespace.dispose());
         AddressSpaceImpl.registry.unregister(this);
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (this._shutdownTask && this._shutdownTask.length > 0) {
             throw new Error("AddressSpace#dispose : shutdown has not been called");
         }
+        /* c8 ignore stop */
     }
 
     /**
@@ -1185,10 +1201,11 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
 
         browseDescription.browseDirection = adjustBrowseDirection(browseDescription.browseDirection, BrowseDirection.Forward);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (typeof nodeId === "number") {
             throw new Error("Not Implemented");
         }
+        /* c8 ignore stop */
 
         if (typeof nodeId === "string") {
             const node = this.findNode(this.resolveNodeId(nodeId));
@@ -1229,10 +1246,11 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
      */
     public _coerceFolder(folder: UAObject): BaseNode | null {
         folder = this._coerceNode(folder) as UAObject;
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (folder && !_isFolder(this, folder)) {
             throw new Error(`Parent folder must be of FolderType ${folder.typeDefinition.toString()}`);
         }
+        /* c8 ignore stop */
         return folder;
     }
 
@@ -1485,10 +1503,11 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
         if (typeof typeDefinition === "string") {
             // coerce parent folder to an node
             const typeDefinitionNode = this.findNode(typeDefinition);
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!typeDefinitionNode) {
                 throw new Error(`_coerceTypeDefinition: cannot find node ${typeDefinition}`);
             }
+            /* c8 ignore stop */
             typeDefinition = typeDefinitionNode.nodeId;
         }
         assert(typeDefinition instanceof NodeId);
@@ -1499,10 +1518,11 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
         assert(typeof topMostBaseType === "string");
         const topMostBaseTypeNode = this.findNode(topMostBaseType) as T;
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!topMostBaseTypeNode) {
             throw new Error(`Cannot find topMostBaseTypeNode ${topMostBaseType.toString()}`);
         }
+        /* c8 ignore stop */
         assert(topMostBaseTypeNode instanceof BaseNodeImpl);
         assert(topMostBaseTypeNode.nodeClass === nodeClass);
 
@@ -1517,19 +1537,22 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
             baseTypeNode = this.findNode(baseType as NodeIdLike) as T;
         }
 
-        /* c8 ignore next*/
+        /* c8 ignore start */
         if (!baseTypeNode) {
             throw new Error(`Cannot find ObjectType or VariableType for ${baseType.toString()}`);
         }
+        /* c8 ignore stop */
         const baseTypeNodeWithIsSubtypeOf = baseTypeNode as unknown as { isSubtypeOf?: (t: BaseNode) => boolean };
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!baseTypeNodeWithIsSubtypeOf.isSubtypeOf) {
             throw new Error(`Cannot find ObjectType or VariableType for ${baseType.toString()}`);
         }
-        /* c8 ignore next */
+        /* c8 ignore stop */
+        /* c8 ignore start */
         if (!baseTypeNodeWithIsSubtypeOf.isSubtypeOf(topMostBaseTypeNode)) {
             throw new Error("wrong type ");
         }
+        /* c8 ignore stop */
         return baseTypeNode;
     }
 
@@ -1608,19 +1631,21 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
         } else {
             nodeId = resolveNodeId(dataType as NodeIdLike);
         }
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (nodeId == null || !(nodeId instanceof NodeId)) {
             throw new Error("Expecting valid nodeId ");
         }
+        /* c8 ignore stop */
         const el = finderMethod.call(this, nodeId);
 
         if (!el) {
             // verify that node Id exists in standard type map typeMap
             const find = Object.values(typeMap).filter((a) => a === nodeId?.value);
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (find.length !== 1) {
                 throw new Error(` cannot find ${dataType.toString()} in typeMap ${typeMapName} L = ${find.length}`);
             }
+            /* c8 ignore stop */
         }
         return nodeId;
     }

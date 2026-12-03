@@ -65,10 +65,11 @@ function _findParentNodeId(addressSpace: AddressSpacePartial, options: Construct
     for (const ref of references) {
         const _ref = ref as ReferenceImpl;
         _ref._referenceType = addressSpace.findReferenceType(ref.referenceType) ?? undefined;
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!_ref._referenceType) {
             throw new Error(`Cannot find referenceType ${JSON.stringify(ref)}`);
         }
+        /* c8 ignore stop */
         _ref.referenceType = _ref._referenceType.nodeId;
     }
     // A declared parent names the node, whatever reference links the two, as it

@@ -49,20 +49,22 @@ export interface BasicTypeOptions {
 export function registerBasicType(schema: BasicTypeOptions): void {
     const exists: boolean = hasBuiltInType(schema.name);
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (exists) {
         errorLog("registerBasicType:", schema);
         throw new Error(`Basic Type ${schema.name} already registered`);
     }
+    /* c8 ignore stop */
 
     const name = schema.name;
 
     const t = getBuiltInType(schema.subType);
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!t) {
         throw new Error(` cannot find subtype ${schema.subType}`);
     }
+    /* c8 ignore stop */
     assert(typeof t.decode === "function");
 
     const encodeFunc = schema.encode || t.encode;

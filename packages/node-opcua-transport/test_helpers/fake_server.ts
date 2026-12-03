@@ -45,10 +45,11 @@ export class FakeServer extends EventEmitter {
     }
 
     public getSocket(): ISocketLike {
-        // c8 ignore next
+        /* c8 ignore start */
         if (!this._serverSocket) {
             throw new Error("No socket available");
         }
+        /* c8 ignore stop */
         return this._serverSocket;
     }
 

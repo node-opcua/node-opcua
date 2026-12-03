@@ -62,10 +62,11 @@ function figureOutSchema(
 
     // may be the field.type  contains a ns<X>: prefix !! like the one found in Beckhoff PLC !
     const m = field.fieldType.match(regExp);
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!m) {
         throw new Error(`malformed fieldType ? : ${field.fieldType}`);
     }
+    /* c8 ignore stop */
     const fieldTypeWithoutNS = m[3];
 
     switch (category) {
@@ -85,10 +86,11 @@ function figureOutSchema(
                 }
                 returnValue = dataTypeFactory.getStructuredTypeSchema(fieldTypeWithoutNS);
 
-                // c8 ignore next
+                /* c8 ignore start */
                 if (returnValue) {
                     warningLog("Why can't we find a basic type here ?");
                 }
+                /* c8 ignore stop */
             }
             break;
         case FieldCategory.enumeration:
@@ -129,7 +131,7 @@ function buildField(
 
     const schema = figureOutSchema(underConstructSchema, dataTypeFactory, fieldLight, category);
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!schema) {
         throw new Error(
             "expecting a valid schema for field with name " +
@@ -142,6 +144,7 @@ function buildField(
                 _index
         );
     }
+    /* c8 ignore stop */
 
     const { defaultValue, isArray, documentation, fieldType, switchBit, switchValue, allowSubTypes, dataType, basicDataType } =
         fieldLight;
@@ -266,10 +269,11 @@ function _get_base_schema(schema: IStructuredTypeSchema): IStructuredTypeSchema 
         }
         const structureInfo = dataTypeFactory.getStructureInfoByTypeName(schema.baseType);
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (!structureInfo) {
             throw new Error(` cannot find factory for ${schema.baseType}`);
         }
+        /* c8 ignore stop */
         if (structureInfo.schema) {
             return structureInfo.schema;
         }
@@ -285,16 +289,17 @@ function _get_base_schema(schema: IStructuredTypeSchema): IStructuredTypeSchema 
  */
 export function extractAllPossibleFields(schema: IStructuredTypeSchema): string[] {
     // returns cached result if any
-    // c8 ignore next
     // extract the possible fields from the schema.
+    /* c8 ignore next */
     let possibleFields = schema.fields.map((field) => field.name);
 
     const baseSchema = schema.getBaseSchema();
-    // c8 ignore next
+    /* c8 ignore start */
     if (baseSchema) {
         const fields = extractAllPossibleFields(baseSchema);
         possibleFields = fields.concat(possibleFields);
     }
+    /* c8 ignore stop */
     return possibleFields;
 }
 
@@ -316,7 +321,7 @@ export function check_options_correctness_against_schema(
 
     const options: Record<string, unknown> = (optionsIn as Record<string, unknown>) || {};
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!(options !== null && typeof options === "object") && !(typeof options === "object")) {
         let message = `${chalk.red(" Invalid options specified while trying to construct a ")} ${chalk.yellow(schema.name)}`;
         message += "\n";
@@ -325,11 +330,13 @@ export function check_options_correctness_against_schema(
         message += chalk.red(" and got a ") + chalk.yellow(typeof options) + chalk.red(" instead ");
         throw new Error(message);
     }
+    /* c8 ignore stop */
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (options instanceof obj.constructor) {
         return true;
     }
+    /* c8 ignore stop */
 
     // extract the possible fields from the schema.
     const possibleFields: string[] = obj.constructor.possibleFields || extractAllPossibleFields(schema);
@@ -344,7 +351,7 @@ export function check_options_correctness_against_schema(
     }
     const invalidOptionsFields = difference(currentFields, possibleFields);
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (invalidOptionsFields.length > 0) {
         errorLog("expected schema", schema.name);
         errorLog(chalk.yellow("possible fields= "), possibleFields.sort().join(" "));
@@ -352,12 +359,14 @@ export function check_options_correctness_against_schema(
         errorLog(chalk.cyan("invalid_options_fields= "), invalidOptionsFields.sort().join(" "));
         errorLog("options = ", options);
     }
-    /* c8 ignore next */
+    /* c8 ignore stop */
+    /* c8 ignore start */
     if (invalidOptionsFields.length !== 0) {
         errorLog(chalk.yellow("possible fields= "), possibleFields.sort().join(" "));
         errorLog(chalk.red("current fields= "), currentFields.sort().join(" "));
         throw new Error(` invalid field found in option :${JSON.stringify(invalidOptionsFields)}`);
     }
+    /* c8 ignore stop */
     return true;
 }
 

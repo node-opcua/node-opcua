@@ -151,10 +151,11 @@ export class ConditionSnapshotImpl extends EventEmitter implements ConditionSnap
                 const name = aggregate.browseName.toString();
                 const key = prefix + name;
 
-                // c8 ignore next
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog("adding key =", key);
                 }
+                /* c8 ignore stop */
 
                 const aggregateVariable = aggregate as UAVariable;
                 this._map.set(key, aggregateVariable.readValue().value);
@@ -172,10 +173,11 @@ export class ConditionSnapshotImpl extends EventEmitter implements ConditionSnap
 
                 const key = prefix + name;
 
-                // c8 ignore next
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog("adding key =", key);
                 }
+                /* c8 ignore stop */
                 if (aggregate.nodeClass !== NodeClass.Variable) {
                     continue;
                 }
@@ -240,14 +242,15 @@ export class ConditionSnapshotImpl extends EventEmitter implements ConditionSnap
      */
     #_set_var(varName: string, dataType: DataType, value: unknown, options?: IConditionVariableTypeSetterOptions): void {
         const key = normalizeName(varName);
-        // c8 ignore next
+        /* c8 ignore start */
         if (!this._map.has(key)) {
-            // c8 ignore next
+            /* c8 ignore next */
             if (doDebug) {
                 debugLog(` cannot find node ${varName}`);
                 debugLog("  map=", [...this._map.keys()].join(" "));
             }
         }
+        /* c8 ignore stop */
         this._map.set(
             key,
             new Variant({
@@ -277,7 +280,7 @@ export class ConditionSnapshotImpl extends EventEmitter implements ConditionSnap
         const node = this._node_index.get(key);
         if (!node) {
             // for instance localTime is optional
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(`Cannot serVar ${varName} dataType ${DataType[dataType]}`);
             return;
         }
@@ -768,11 +771,12 @@ export class ConditionSnapshotImpl extends EventEmitter implements ConditionSnap
     #_get_twoStateVariable(varName: string): boolean {
         const key = `${ConditionSnapshotImpl.normalizeName(varName)}.Id`;
         const variant = this._map.get(key);
-        // c8 ignore next
+        /* c8 ignore start */
         if (!variant) {
             return false;
             // throw new Error("Cannot find TwoStateVariable with name " + varName);
         }
+        /* c8 ignore stop */
         return variant.value;
     }
 

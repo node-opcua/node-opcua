@@ -84,10 +84,11 @@ export class TrustListClient extends ClientFile implements ITrustList {
         this.removeCertificateNodeId = browseResults[2].targets?.[0].targetId;
         this.openWithMasksNodeId = browseResults[3].targets?.[0].targetId;
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!this.openWithMasksNodeId || this.openWithMasksNodeId.isEmpty()) {
             throw new Error("Cannot find mandatory method OpenWithMask on object");
         }
+        /* c8 ignore stop */
     }
 
     protected async extractMethodsIds() {
@@ -96,15 +97,17 @@ export class TrustListClient extends ClientFile implements ITrustList {
     }
 
     async openWithMasks(trustListMask: TrustListMasks): Promise<number> {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (this.fileHandle) {
             throw new Error("File has already be opened");
         }
+        /* c8 ignore stop */
         await this.ensureInitialized();
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!this.openWithMasksNodeId) {
             throw new Error("OpenWithMasks doesn't exist");
         }
+        /* c8 ignore stop */
         const inputArguments = [{ dataType: DataType.UInt32, value: trustListMask }];
         const methodToCall: CallMethodRequestLike = {
             inputArguments,

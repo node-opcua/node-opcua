@@ -224,7 +224,7 @@ function _check_range(numericalRange: NumericalRange0) {
         case NumericRangeType.ArrayRange:
             return _valid_range(numericalRange.value[0], numericalRange.value[1]);
     }
-    // c8 ignore next
+    /* c8 ignore next */
     throw new Error("unsupported case");
 }
 
@@ -262,17 +262,18 @@ function construct_from_values(value: number, secondValue?: number): NumericalRa
 function _construct_from_array(value: number[], value2?: number | number[]): NumericalRange0 {
     assert(value.length === 2);
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!Number.isFinite(value[0]) || !Number.isFinite(value[1])) {
         return { type: NumericRangeType.InvalidRange, value: `${value}` };
     }
+    /* c8 ignore stop */
     let range1 = _set_range_value(value[0], value[1]);
     if (!value2) {
         return range1;
     }
     // we have a matrix
     const nr2 = Array.isArray(value2) ? new NumericRange(value2) : new NumericRange(value2);
-    // c8 ignore next
+    /* c8 ignore start */
     if (
         nr2.type === NumericRangeType.InvalidRange ||
         nr2.type === NumericRangeType.MatrixRange ||
@@ -280,6 +281,7 @@ function _construct_from_array(value: number[], value2?: number | number[]): Num
     ) {
         return { type: NumericRangeType.InvalidRange, value: `${value}` };
     }
+    /* c8 ignore stop */
     if (range1.type === NumericRangeType.SingleValue) {
         range1 = {
             type: NumericRangeType.ArrayRange,
@@ -291,11 +293,12 @@ function _construct_from_array(value: number[], value2?: number | number[]): Num
         nr2.value = [nr2.value as number, nr2.value as number];
     }
 
-    // c8 ignore next
+    /* c8 ignore start */
     return {
         type: NumericRangeType.MatrixRange,
         value: [range1.value as number[], nr2.value as number[]]
     };
+    /* c8 ignore stop */
 }
 
 export class NumericRange implements NumericalRange1 {
@@ -325,9 +328,9 @@ export class NumericRange implements NumericalRange1 {
             const h2 = nr2.value[1];
             return _overlap(l1, h1, l2, h2);
         }
-        // c8 ignore next
+        /* c8 ignore next */
         assert(false, "NumericalRange#overlap : case not implemented yet "); // TODO
-        // c8 ignore next
+        /* c8 ignore next */
         return false;
     }
 
@@ -378,10 +381,11 @@ export class NumericRange implements NumericalRange1 {
         }
         if (this.type === NumericRangeType.SingleValue) {
             const value = this.value as number;
-            // c8 ignore next
+            /* c8 ignore start */
             if (value < 0) {
                 return false;
             }
+            /* c8 ignore stop */
         }
         return this.type !== NumericRangeType.InvalidRange;
     }
@@ -441,10 +445,11 @@ export class NumericRange implements NumericalRange1 {
             case NumericRangeType.MatrixRange:
                 return this.toString();
             case NumericRangeType.InvalidRange:
-                // c8 ignore next
+                /* c8 ignore start */
                 if (!(typeof this.value === "string")) {
                     throw new Error("Internal Error");
                 }
+                /* c8 ignore stop */
                 return this.value; // value contains the original strings which was detected invalid
             default:
                 return null;
@@ -503,7 +508,7 @@ export class NumericRange implements NumericalRange1 {
         const self = this as NumericalRange0;
         assert(dimensions, "expecting valid dimensions here");
         if (self.type !== NumericRangeType.MatrixRange) {
-            // c8 ignore next
+            /* c8 ignore next */
             return { matrix, statusCode: StatusCodes.BadTypeMismatch };
         }
 

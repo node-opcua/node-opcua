@@ -16,7 +16,7 @@ const maxBytesPerDraw = 65536;
 
 function getCrypto(): Crypto {
     const c = globalThis.crypto;
-    /* c8 ignore next 6 */
+    /* c8 ignore start */
     if (!c || typeof c.getRandomValues !== "function") {
         throw new Error(
             "[NODE-OPCUA] no cryptographically secure random source available: " +
@@ -24,6 +24,7 @@ function getCrypto(): Crypto {
                 "A browser or Node.js 18 or later is required; refusing to fall back on Math.random()."
         );
     }
+    /* c8 ignore stop */
     return c;
 }
 

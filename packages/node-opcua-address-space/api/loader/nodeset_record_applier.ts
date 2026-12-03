@@ -289,12 +289,13 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
             }
             found.add(namespaceUri);
             const namespace = this.addressSpace.getNamespace(namespaceUri);
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!namespace) {
                 throw new Error(
                     `cannot find namespace for ${namespaceUri}\nplease make sure to initialize your address space with the corresponding nodeset files`
                 );
             }
+            /* c8 ignore stop */
             doDebug &&
                 debugLog(
                     " _register_namespace_uri = ",
@@ -320,7 +321,7 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
             for (const requiredModel of model.requiredModels) {
                 const existingNamespace = addressSpace.getNamespace(requiredModel.modelUri);
 
-                // c8 ignore next
+                /* c8 ignore start */
                 if (!existingNamespace) {
                     errorLog(
                         "Please ensure that the required namespace",
@@ -330,6 +331,7 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
                     );
                     throw new Error(`LoadNodeSet : Cannot find namespace for ${requiredModel.modelUri}`);
                 }
+                /* c8 ignore stop */
                 /**
                  *  from https://reference.opcfoundation.org/Core/docs/Part6/F.2/
                  *  The version of the model defined in the UANodeSet.
@@ -383,11 +385,12 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
     // #region translation
     private translateNamespaceIndex(fileIndex: number): number {
         const namespaceIndex = this.table[fileIndex];
-        // c8 ignore next
+        /* c8 ignore start */
         if (namespaceIndex === undefined) {
             errorLog("Error; namespace_uri_translation", this.table);
             throw new Error(`_translateNamespaceIndex() ! Cannot find namespace definition for index ${fileIndex}`);
         }
+        /* c8 ignore stop */
         return namespaceIndex;
     }
 
@@ -482,12 +485,12 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
     // #region nodes
     private canIgnore(record: NodesetNodeRecord): boolean {
         if (record.releaseStatus === "Draft" && !this.options.loadDraftNodes) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("Ignoring Draft            =", NodeClass[record.nodeClass], record.browseName.toString());
             return true;
         }
         if (record.releaseStatus === "Deprecated" && !this.options.loadDeprecatedNodes) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("Ignoring Deprecate        =", NodeClass[record.nodeClass], record.browseName.toString());
             return true;
         }
@@ -582,10 +585,11 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
     }
 
     private createNode(params: CreateNodeOptions, record: NodesetNodeRecord): BaseNode {
-        // c8 ignore next
+        /* c8 ignore start */
         if (!(params.nodeId instanceof NodeId)) {
             throw new Error("invalid param expecting a valid nodeId");
         } // already translated
+        /* c8 ignore stop */
         const namespace = this.addressSpace.getNamespace(params.nodeId.namespace);
         const node = namespace.internalCreateNode(params) as BaseNode;
         // Whether the document declared ArrayDimensions at all. node-opcua synthesizes [0] on the
@@ -641,10 +645,11 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
                     description: record.description,
                     inverseName: record.inverseName
                 } as unknown as AddReferenceTypeOptions;
-                // c8 ignore next
+                /* c8 ignore start */
                 if (!(params.nodeId instanceof NodeId)) {
                     throw new Error("invalid param");
                 } // already translated
+                /* c8 ignore stop */
                 const node = this.addressSpace.getNamespace(params.nodeId.namespace).addReferenceType(params);
                 this.settle(node, record, params.references as UAReference[]);
                 return;

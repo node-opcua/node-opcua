@@ -22,10 +22,11 @@ export function checkSelectClause(parentNode: BaseNode, selectClause: SimpleAttr
     //
     const addressSpace = parentNode.addressSpace;
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (selectClause.typeDefinitionId.isEmpty()) {
         return StatusCodes.Good;
     }
+    /* c8 ignore stop */
     const eventTypeNode = addressSpace.findEventType(selectClause.typeDefinitionId);
 
     // the typeDefinitionId must reference an existing node ...

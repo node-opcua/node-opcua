@@ -84,8 +84,8 @@ export async function findMethodId(
         const methodId = result.targets[0].targetId as NodeId;
         return { methodId };
     } else {
-        /* c8 ignore next */
         // cannot find objectWithMethodNodeId
+        /* c8 ignore next */
         const err = new Error(` cannot find ${methodName} Method`);
         return { methodId: null, err };
     }

@@ -116,7 +116,7 @@ export async function installAlarmMonitoring(session: ClientSession): Promise<Cl
         const pojo = fieldsToJson(fields, eventFields);
         const { eventType, eventId, conditionId, conditionName } = pojo;
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         doDebug &&
             debugLog(
                 "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ---- ALARM RECEIVED " +
@@ -124,6 +124,7 @@ export async function installAlarmMonitoring(session: ClientSession): Promise<Cl
                     " " +
                     eventId.value?.toString("hex")
             );
+        /* c8 ignore stop */
         try {
             if (!conditionId?.value || conditionId.dataType === DataType.Null) {
                 // not a acknowledgeable condition

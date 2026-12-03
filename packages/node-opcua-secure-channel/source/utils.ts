@@ -71,7 +71,7 @@ export interface ServerTransactionStatistics {
     lap_emission: number;
 }
 
-/* c8 ignore next */
+/* c8 ignore start */
 export function _dump_transaction_statistics(stats?: ServerTransactionStatistics): void {
     if (stats) {
         console.log("                Bytes Read : ", stats.bytesRead);
@@ -83,6 +83,7 @@ export function _dump_transaction_statistics(stats?: ServerTransactionStatistics
         }
     }
 }
+/* c8 ignore stop */
 
 export interface ClientTransactionStatistics {
     dump: () => void;
@@ -262,7 +263,7 @@ function statusCodeToString(s: StatusCode): string {
     }
 }
 
-/* c8 ignore next */
+/* c8 ignore start */
 export function traceRequestMessage(request: Request, channelId: number, instance: number): void {
     if (doTraceServerMessage) {
         const extra = _get_extraInfo(request);
@@ -283,8 +284,9 @@ export function traceRequestMessage(request: Request, channelId: number, instanc
         }
     }
 }
+/* c8 ignore stop */
 
-/* c8 ignore next */
+/* c8 ignore start */
 export function traceResponseMessage(response: Response, tokenId: number, channelId: number, instance: number): void {
     assert(response.responseHeader.requestHandle >= 0);
     if (doTraceServerMessage) {
@@ -308,6 +310,7 @@ export function traceResponseMessage(response: Response, tokenId: number, channe
         }
     }
 }
+/* c8 ignore stop */
 
 export function traceClientRequestContent(request: Request, channelId: number, securityToken: ChannelSecurityToken | null) {
     traceLog(
@@ -331,8 +334,7 @@ export function traceClientResponseContent(response: Response, _channelId: numbe
         traceLog(response.toString());
     }
 }
-/* c8 ignore next */
-/* c8 ignore next */
+/* c8 ignore start */
 export function traceClientRequestMessage(request: Request, channelId: number, instance: number): void {
     const extra = _get_extraInfo(request);
     const size = evaluateBinarySize(request);
@@ -347,6 +349,7 @@ export function traceClientRequestMessage(request: Request, channelId: number, i
         size
     );
 }
+/* c8 ignore stop */
 export function traceClientConnectionClosed(err: Error | undefined | null, channelId: number, instance: number): void {
     const extra = err?.message ? chalk.red(err.message) : chalk.green("<expected>");
     const size = "";

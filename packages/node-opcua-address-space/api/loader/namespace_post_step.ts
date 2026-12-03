@@ -40,10 +40,11 @@ export async function promoteObjectAndVariablesInNamespace(namespace: INamespace
 
                 promoter.promoter(a as UAVariable & UAObject);
                 const after = a.constructor.name;
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog(`promoting ${a.browseName.toString()} from ${before} to ${after}`);
                 }
+                /* c8 ignore stop */
             }
         }
     };

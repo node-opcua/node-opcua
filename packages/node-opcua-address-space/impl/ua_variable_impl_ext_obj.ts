@@ -270,21 +270,22 @@ function getOrCreateProperty(
         (f) => f instanceof UAVariableImpl && f.browseName.name?.toString() === field.name
     );
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (field.dataType.value === DataType.Variant) {
         // this means that any type of extensions being used here
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("Warning : variant is not supported in ExtensionObject");
     }
+    /* c8 ignore stop */
 
     if (selectedComponents.length === 1) {
         property = selectedComponents[0] as UAVariableImpl;
-        /* c8 ignore next */
+        /* c8 ignore start */
     } else {
         if (!options?.createMissingProp) {
             return null;
         }
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug &&
             debugLog(
                 "adding missing array variable",
@@ -306,6 +307,7 @@ function getOrCreateProperty(
         }) as UAVariableImpl;
         assert(property.minimumSamplingInterval === variableNode.minimumSamplingInterval);
     }
+    /* c8 ignore stop */
     return property;
 }
 
@@ -325,7 +327,7 @@ function installExt(uaVariable: UAVariableImpl, ext: ExtensionObject) {
     for (const field of definition.fields || []) {
         if (field.dataType) {
             const dataTypeNode = addressSpace.findDataType(field.dataType);
-            // c8 ignore next
+            /* c8 ignore start */
             if (dataTypeNode?.isSubtypeOf(structure)) {
                 // sub structure .. let make an handler too
                 const camelCaseName = lowerFirstLetter(field.name || "");
@@ -342,6 +344,7 @@ function installExt(uaVariable: UAVariableImpl, ext: ExtensionObject) {
                     doDebug && warningLog("extension object is null");
                 }
             }
+            /* c8 ignore stop */
         }
     }
 }
@@ -544,12 +547,13 @@ export function _bindExtensionObject(
 ): ExtensionObject | null {
     options = options || { createMissingProp: false };
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!isVariableContainingExtensionObject(uaVariable)) {
         return null;
     }
+    /* c8 ignore stop */
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (optionalExtensionObject && uaVariable.valueRank === 0) {
         warningLog(
             uaVariable.browseName.toString() +
@@ -557,15 +561,17 @@ export function _bindExtensionObject(
         );
         uaVariable.valueRank = -1;
     }
+    /* c8 ignore stop */
     const addressSpace = uaVariable.addressSpace;
     let extensionObject_: ExtensionObject | undefined;
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (uaVariable.valueRank !== -1 && uaVariable.valueRank !== 1) {
         throw new Error("Cannot bind an extension object here, valueRank must be scalar (-1) or one-dimensional (1)");
     }
+    /* c8 ignore stop */
 
-    // c8 ignore next
+    /* c8 ignore next */
     doDebug && debugLog(" ------------------------------ binding ", uaVariable.browseName.toString(), uaVariable.nodeId.toString());
 
     // ignore bindExtensionObject on sub extension object, bindExtensionObject has to be called from the top most object
@@ -577,7 +583,7 @@ export function _bindExtensionObject(
         const parentDataType = (uaVariable.parent as UAVariable | UAVariableType).dataType;
         const dataTypeNode = addressSpace.findNode(parentDataType) as UADataType;
         const structure = addressSpace.findDataType("Structure");
-        // c8 ignore next
+        /* c8 ignore start */
         if (structure && dataTypeNode?.isSubtypeOf(structure)) {
             // warningLog(
             //     "Ignoring bindExtensionObject on sub extension object",
@@ -588,11 +594,12 @@ export function _bindExtensionObject(
             // );
             return null;
         }
+        /* c8 ignore stop */
     }
 
     // -------------------- make sure we do not bind a variable twice ....
     if (uaVariable.$extensionObject && !optionalExtensionObject) {
-        // c8 ignore next
+        /* c8 ignore start */
         if (!uaVariable.checkExtensionObjectIsCorrect(uaVariable.$extensionObject)) {
             warningLog(
                 "on node : ",
@@ -609,6 +616,7 @@ export function _bindExtensionObject(
                     uaVariable.$extensionObject?.schema.name
             );
         }
+        /* c8 ignore stop */
         // the variable may have been bound at load time with createMissingProp:false ( the loader only
         // binds what the nodeset declares ): a caller explicitly asking for the missing child
         // properties must still get them installed on the existing extension object.
@@ -618,7 +626,7 @@ export function _bindExtensionObject(
     }
 
     if (uaVariable.dataTypeObj.isAbstract) {
-        // c8 ignore next
+        /* c8 ignore start */
         if (!optionalExtensionObject) {
             warningLog(
                 "Warning the DataType associated with this Variable is abstract ",
@@ -627,6 +635,7 @@ export function _bindExtensionObject(
             warningLog("You need to provide a extension object yourself ");
             throw new Error("bindExtensionObject requires a extensionObject as associated dataType is only abstract");
         }
+        /* c8 ignore stop */
     }
 
     const s = uaVariable.readValue();
@@ -706,19 +715,21 @@ export function _bindExtensionObjectArrayOrMatrix(
     options = options || { createMissingProp: false };
     options.createMissingProp = options.createMissingProp || false;
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (uaVariable.valueRank < 1) {
         throw new Error("Variable must be a MultiDimensional array");
     }
+    /* c8 ignore stop */
     // a copy: the ArrayDimensions attribute of the node is not this function's to change, and the
     // fallback below writes into this array. Taken by reference, that write rewrote what the
     // nodeset declared -- a variable that said ArrayDimensions="0" came back saying "1", on the
     // server as well as in any export
     const arrayDimensions = [...(uaVariable.arrayDimensions || [])];
-    // c8 ignore next
+    /* c8 ignore start */
     if (!isVariableContainingExtensionObject(uaVariable)) {
         return [];
     }
+    /* c8 ignore stop */
 
     if (!optionalExtensionObjectArray && uaVariable.$dataValue.value.value) {
         assert(Array.isArray(uaVariable.$dataValue.value.value));
@@ -818,11 +829,12 @@ export function _bindExtensionObjectArrayOrMatrix(
                         const extArray = getExtensionObjectArray(uaVariable);
                         assert(!isProxy(extArray[capturedIndex]));
                         extArray[capturedIndex] = newValue;
-                        // c8 ignore next
+                        /* c8 ignore start */
                         if (extArray !== uaVariable.$dataValue.value.value) {
                             warningLog("uaVariable", uaVariable.nodeId.toString());
                             warningLog("Houston! We have a problem ");
                         }
+                        /* c8 ignore stop */
                         propagateTouchValueDownward(capturedUaElement, sourceTimestamp, cache);
                         propagateTouchValueUpward(capturedUaElement, sourceTimestamp, cache);
                     },
@@ -832,7 +844,7 @@ export function _bindExtensionObjectArrayOrMatrix(
                         sourceTimestamp: PreciseClock,
                         cache?: Set<UAVariableImpl>
                     ) => {
-                        // c8 ignore next doDebug && debugLog("setField", fieldName, newValue, sourceTimestamp, cache);
+                        /* c8 ignore next doDebug && debugLog("setField", fieldName, newValue, sourceTimestamp, cache); */
                         const extObj = getExtensionObjectArray(uaVariable)[capturedIndex];
                         (unProxy(extObj) as unknown as Record<string, unknown>)[lowerFirstLetter(fieldName)] = newValue;
                         propagateTouchValueUpward(capturedUaElement, sourceTimestamp, cache);

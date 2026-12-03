@@ -130,17 +130,18 @@ const state0: ReaderStateParser = {
                     },
                     finish: function (this: IImportParser) {
                         // _register_namespace_uri(this.text);
-                        /* c8 ignore next */
+                        /* c8 ignore start */
                         if (doDebug) {
                             debugLog("Import NameSpace = ", this.attrs.Namespace, " Location", this.attrs.Location);
                         }
+                        /* c8 ignore stop */
                     }
                 },
 
                 EnumeratedType: {
                     init: function (this: IEnumeratedTypeParser) {
                         this.typescriptDefinition = "";
-                        /* c8 ignore next */
+                        /* c8 ignore start */
                         if (doDebug) {
                             debugLog(
                                 chalk.cyan("EnumeratedType Name="),
@@ -149,6 +150,7 @@ const state0: ReaderStateParser = {
                                 this.attrs.LengthInBits
                             );
                         }
+                        /* c8 ignore stop */
 
                         this.enumeratedType = {
                             enumeratedValues: {},
@@ -166,10 +168,11 @@ const state0: ReaderStateParser = {
                         },
                         EnumeratedValue: {
                             finish: function (this: IEnumeratedTypeEnumeratedValueParser) {
-                                // c8 ignore next
+                                /* c8 ignore start */
                                 if (doDebug) {
                                     debugLog(" EnumeratedValue Name=", w(this.attrs.Name, 40), " Value=", this.attrs.Value);
                                 }
+                                /* c8 ignore stop */
                                 const key = this.attrs.Name;
                                 const value = parseInt(this.attrs.Value, 10);
                                 const _enum = this.parent.enumeratedType.enumeratedValues;
@@ -183,15 +186,16 @@ const state0: ReaderStateParser = {
                     finish: function (this: IEnumeratedTypeParser) {
                         this.typescriptDefinition += `\n}`;
                         this.parent.typeDictionary.addEnumeration(this.attrs.Name, this.enumeratedType);
-                        // c8 ignore next
+                        /* c8 ignore start */
                         if (doDebug) {
                             debugLog(" this.typescriptDefinition  = ", this.typescriptDefinition);
                         }
+                        /* c8 ignore stop */
                     }
                 },
                 StructuredType: {
                     init: function (this: IStructureTypeParser) {
-                        // c8 ignore next
+                        /* c8 ignore start */
                         if (doDebug) {
                             debugLog(
                                 chalk.cyan("StructureType Name="),
@@ -200,6 +204,7 @@ const state0: ReaderStateParser = {
                                 this.attrs.BaseType
                             );
                         }
+                        /* c8 ignore stop */
 
                         const baseType = this.attrs.BaseType;
 
@@ -217,7 +222,7 @@ const state0: ReaderStateParser = {
                                     // ignore  this field, This is a repetition of the base type field with same name
                                     return;
                                 }
-                                // c8 ignore next
+                                /* c8 ignore start */
                                 if (doDebug) {
                                     debugLog(
                                         chalk.yellow(" field Name="),
@@ -236,6 +241,7 @@ const state0: ReaderStateParser = {
                                         // chalk.yellow(" lengthField="), w(this.attrs.LengthField, 40)
                                     );
                                 }
+                                /* c8 ignore stop */
 
                                 const field: FieldInterfaceOptions = {
                                     name: this.attrs.Name,
@@ -265,7 +271,7 @@ const state0: ReaderStateParser = {
                                     if (this.attrs.SwitchValue) {
                                         // we are in a union
                                         field.switchValue = parseInt(this.attrs.SwitchValue, 10);
-                                        // c8 ignore next
+                                        /* c8 ignore start */
                                         if (doDebug) {
                                             debugLog(
                                                 "field",
@@ -276,6 +282,7 @@ const state0: ReaderStateParser = {
                                                 field.switchValue
                                             );
                                         }
+                                        /* c8 ignore stop */
                                         // sometimes (like in Milo, baseType attribute is not specified)
                                         if (!this.parent.attrs.baseType) {
                                             this.parent.attrs.baseType = "Union";
@@ -285,7 +292,7 @@ const state0: ReaderStateParser = {
                                         field.switchBit = structuredType.bitFields
                                             ? structuredType.bitFields.findIndex((x) => x.name === switchField)
                                             : -2;
-                                        // c8 ignore next
+                                        /* c8 ignore start */
                                         if (doDebug) {
                                             debugLog(
                                                 "field",
@@ -296,6 +303,7 @@ const state0: ReaderStateParser = {
                                                 field.switchBit
                                             );
                                         }
+                                        /* c8 ignore stop */
                                     }
                                 }
                             }
@@ -348,11 +356,12 @@ export async function parseBinaryXSD(
         }
     }
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (doDebug) {
         debugLog("------------------------------- Resolving complex Type");
         typeDictionary.getStructures().map((x: StructureTypeRaw) => debugLog(x.name));
     }
+    /* c8 ignore stop */
 
     // create area in navigation order
     function createExplorationOrder(): StructureTypeRaw[] {

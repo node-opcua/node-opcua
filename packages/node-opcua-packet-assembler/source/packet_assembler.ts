@@ -254,12 +254,13 @@ export class PacketAssembler extends EventEmitter {
 
             messageChunk = this._buildData(data);
 
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 const packetInfo = this._readPacketInfo(messageChunk);
                 assert(this.packetInfo && this.packetInfo.length === packetInfo.length);
                 assert(messageChunk.length === packetInfo.length);
             }
+            /* c8 ignore stop */
             // reset
             this.currentLength = 0;
             this.expectedLength = 0;

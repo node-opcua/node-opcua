@@ -282,10 +282,11 @@ export class UAVariableTypeImpl extends BaseNodeImpl<BaseNodeEvents> implements 
         assertUnusedChildBrowseName(addressSpace, options);
 
         const baseVariableType = addressSpace.findVariableType("BaseVariableType");
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!baseVariableType) {
             throw new Error("BaseVariableType must be defined in the address space");
         }
+        /* c8 ignore stop */
 
         let dataType = options.dataType !== undefined ? options.dataType : this.dataType;
         // may be required (i.e YArrayItemType )
@@ -303,12 +304,13 @@ export class UAVariableTypeImpl extends BaseNodeImpl<BaseNodeEvents> implements 
 
         const arrayDimensions = options.arrayDimensions !== undefined ? options.arrayDimensions : this.arrayDimensions;
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!dataType || dataType.isEmpty()) {
             warningLog(" options.dataType", options.dataType ? options.dataType.toString() : "<null>");
             warningLog(" this.dataType", this.dataType ? this.dataType.toString() : "<null>");
             throw new Error(" A valid dataType must be specified");
         }
+        /* c8 ignore stop */
 
         const copyAlsoModellingRules = topMostParentIsObjectTypeOrVariableType(addressSpace, options);
 
@@ -429,8 +431,8 @@ export function assertUnusedChildBrowseName(addressSpace: AddressSpacePrivate, o
     if (!(parent instanceof BaseNodeImpl)) {
         throw new Error(`Invalid parent  parent is ${parent.constructor.name}`);
     }
-    // c8 ignore next
     // verify that no components already exists in parent
+    /* c8 ignore start */
     if (parent && hasChildWithBrowseName(parent as BaseNode, coerceQualifiedName(options.browseName))) {
         throw new Error(
             "object " +
@@ -439,4 +441,5 @@ export function assertUnusedChildBrowseName(addressSpace: AddressSpacePrivate, o
                 options.browseName.toString()
         );
     }
+    /* c8 ignore stop */
 }

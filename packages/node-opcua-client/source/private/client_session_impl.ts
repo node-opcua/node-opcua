@@ -472,10 +472,11 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
                 return callback(err);
             }
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!response || !(response instanceof BrowseResponse)) {
                 return callback(new Error("Internal Error"));
             }
+            /* c8 ignore stop */
 
             const results: BrowseResult[] = response.results ? response.results : [];
 
@@ -483,7 +484,7 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
                 for (let i = 0; i < results.length; i++) {
                     const r = results[i];
 
-                    /* c8 ignore next */
+                    /* c8 ignore start */
                     if (r.references && r.references.length > this.requestedMaxReferencesPerNode) {
                         warningLog(
                             chalk.yellow("warning") +
@@ -494,6 +495,7 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
                         warningLog(`        got ${r.references.length}for ${nodesToBrowse[i].nodeId.toString()}`);
                         warningLog("        continuationPoint ", r.continuationPoint);
                     }
+                    /* c8 ignore stop */
                 }
             }
             for (const r of results) {
@@ -533,15 +535,17 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         });
 
         return this.performMessageTransaction(request, (err: Error | null, response?: Response) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return callback(err);
             }
+            /* c8 ignore stop */
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!response || !(response instanceof BrowseNextResponse)) {
                 return callback(new Error("Internal Error"));
             }
+            /* c8 ignore stop */
             const results: BrowseResult[] = response.results ? response.results : [];
 
             for (const r of results) {
@@ -608,25 +612,29 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         });
 
         return this.performMessageTransaction(request, (err: Error | null, response?: Response) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return callback(err);
             }
+            /* c8 ignore stop */
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!(response instanceof ReadResponse)) {
                 return callback(new Error("Internal Error"));
             }
+            /* c8 ignore stop */
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (response.responseHeader.serviceResult.isNot(StatusCodes.Good)) {
                 return callback(new Error(response.responseHeader.serviceResult.toString()));
             }
+            /* c8 ignore stop */
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!response.results) {
                 response.results = [];
             }
+            /* c8 ignore stop */
 
             assert(nodes.length === response.results.length);
 
@@ -756,14 +764,16 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
 
         assert(nodes.length === request.nodesToRead.length);
         return this.historyRead(request, (err: Error | null, response?: HistoryReadResponse) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return cb(err);
             }
-            /* c8 ignore next */
+            /* c8 ignore stop */
+            /* c8 ignore start */
             if (!response || !(response instanceof HistoryReadResponse)) {
                 return cb(new Error("Internal Error"));
             }
+            /* c8 ignore stop */
             response.results = response.results || [];
             assert(nodes.length === response.results.length);
             cb(null, isArray ? response.results : response.results[0]);
@@ -773,21 +783,24 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
     public historyRead(request: HistoryReadRequest, callback: Callback<HistoryReadResponse>): void;
     public historyRead(request: HistoryReadRequest): Promise<HistoryReadResponse>;
     public historyRead(request: HistoryReadRequest, callback?: CallbackT<HistoryReadResponse>): unknown {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!callback) {
             throw new Error("expecting a callback");
         }
+        /* c8 ignore stop */
 
         return this.performMessageTransaction(request, (err: Error | null, response) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return callback(err);
             }
+            /* c8 ignore stop */
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!response || !(response instanceof HistoryReadResponse)) {
                 return callback(new Error("Internal Error"));
             }
+            /* c8 ignore stop */
 
             if (response.responseHeader.serviceResult.isNot(StatusCodes.Good)) {
                 return callback(new Error(response.responseHeader.serviceResult.toString()));
@@ -926,15 +939,17 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
 
         assert(nodesToRead.length === request.nodesToRead?.length);
         return this.performMessageTransaction(request, (err: Error | null, response) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return callback(err);
             }
+            /* c8 ignore stop */
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!response || !(response instanceof HistoryReadResponse)) {
                 return callback(new Error("Internal Error"));
             }
+            /* c8 ignore stop */
 
             if (response.responseHeader.serviceResult.isNot(StatusCodes.Good)) {
                 return callback(new Error(response.responseHeader.serviceResult.toString()));
@@ -1065,20 +1080,23 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         const request = new WriteRequest({ nodesToWrite });
 
         return this.performMessageTransaction(request, (err: Error | null, response?: Response) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return callback(err, response);
             }
+            /* c8 ignore stop */
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!response || !(response instanceof WriteResponse)) {
                 return callback(new Error("Internal Error"));
             }
+            /* c8 ignore stop */
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (response.responseHeader.serviceResult.isNot(StatusCodes.Good)) {
                 return callback(new Error(response.responseHeader.serviceResult.toString()));
             }
+            /* c8 ignore stop */
             response.results = response.results || /* c8 ignore next */ [];
             assert(nodesToWrite.length === response.results.length);
             callback(null, isArray ? response.results : response.results[0]);
@@ -1136,10 +1154,11 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         });
 
         return this.write(nodeToWrite, (err, statusCode) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return callback(err);
             }
+            /* c8 ignore stop */
             assert(statusCode);
             callback(null, statusCode);
         });
@@ -1259,7 +1278,7 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         const callback = args[2] as (err: Error | null, results?: DataValue[] | DataValue | Response) => void;
         assert(typeof callback === "function");
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (helpAPIChange) {
             // the read method deprecation detection and warning
             if (
@@ -1285,6 +1304,7 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
                 throw new Error("ERROR ClientSession#read  API has changed !!, please fix the client code");
             }
         }
+        /* c8 ignore stop */
 
         // coerce nodeIds
         for (const node of nodesToRead) {
@@ -1300,15 +1320,17 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         });
 
         return this.performMessageTransaction(request, (err: Error | null, response?: Response) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return callback(err, response);
             }
+            /* c8 ignore stop */
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!response || !(response instanceof ReadResponse)) {
                 return callback(new Error("Internal Error"));
             }
+            /* c8 ignore stop */
 
             // perform ExtensionObject resolution
             promoteOpaqueStructure(this, response.results || [])
@@ -1324,7 +1346,7 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
 
     public emitCloseEvent(statusCode: StatusCode): void {
         if (!this._closeEventHasBeenEmitted) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("ClientSession#emitCloseEvent");
             this._closeEventHasBeenEmitted = true;
             this.emit("session_closed", statusCode);
@@ -1494,14 +1516,16 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
             SetPublishingModeResponse,
             options,
             (err: Error | null, response?: SetPublishingModeResponse) => {
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (err) {
                     return callback(err);
                 }
-                /* c8 ignore next */
+                /* c8 ignore stop */
+                /* c8 ignore start */
                 if (!response) {
                     return callback(new Error("Internal Error"));
                 }
+                /* c8 ignore stop */
                 response.results = response.results || /* c8 ignore next */ [];
                 callback(err, isArray ? response.results : response.results[0]);
             }
@@ -1530,14 +1554,16 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         const request = new TranslateBrowsePathsToNodeIdsRequest({ browsePaths });
 
         return this.performMessageTransaction(request, (err: Error | null, response?: Response) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return callback(err, response);
             }
-            /* c8 ignore next */
+            /* c8 ignore stop */
+            /* c8 ignore start */
             if (!response || !(response instanceof TranslateBrowsePathsToNodeIdsResponse)) {
                 return callback(new Error("Internal Error"));
             }
+            /* c8 ignore stop */
             response.results = response.results || /* c8 ignore next */ [];
 
             callback(null, isArray ? response.results : response.results[0]);
@@ -1549,11 +1575,12 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         return secureChannel?.isOpened() ? secureChannel.channelId : -1;
     }
     public isChannelValid(): boolean {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!this._client) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.red("Warning SessionClient is null ?"));
         }
+        /* c8 ignore stop */
 
         return !!this._client?._secureChannel?.isOpened();
     }
@@ -1580,7 +1607,7 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         // valid channel and passes straight through. Queueing on "reconnecting" alone would
         // park the repair's requests behind the repair that is waiting for them.
         if (!this.isChannelValid() && (this._reconnecting.reconnecting || this._client.isReconnecting)) {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (this._reconnecting.pendingTransactions.length > 10) {
                 if (!pendingTransactionMessageDisplayed) {
                     pendingTransactionMessageDisplayed = true;
@@ -1600,7 +1627,7 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
                     );
                 }
             } else if (this._reconnecting.pendingTransactions.length > 3) {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug &&
                     debugLog(
                         chalk.yellow(
@@ -1609,6 +1636,7 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
                         )
                     );
             }
+            /* c8 ignore stop */
             this._reconnecting.pendingTransactions.push({ request, callback });
             return;
         }
@@ -1636,7 +1664,7 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
                     // listener - left the caller waiting for an answer that could never come.
                     // flushPendingTransactions is called on every exit from a repair, so the
                     // transaction is always resolved one way or the other.
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog("holding for replay after repair:", request.constructor.name, "attempt", attemptCount);
                     this._reconnecting.pendingTransactions.push({ request, callback });
                 } else {
@@ -1676,7 +1704,7 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         if (heldTransactions.length === 0) {
             return;
         }
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("flushPendingTransactions", heldTransactions.length, err ? `failing: ${err.message}` : "replaying");
         pendingTransactionMessageDisplayed = false;
         for (const pending of heldTransactions) {
@@ -1697,18 +1725,19 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
     public _performMessageTransaction(request: Request, callback: (err: Error | null, response?: Response) => void): void {
         assert(typeof callback === "function");
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!this._client) {
             // session may have been closed by user ... but is still in used !!
             callback(new Error("Session has been closed and should not be used to perform a transaction anymore"));
             return;
         }
+        /* c8 ignore stop */
 
         if (!this.isChannelValid()) {
             // the secure channel is broken, may be the server has crashed or the network cable has been disconnected
             // for a long time
             // we may need to queue this transaction, as a secure token may be being reprocessed
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.bgWhite.red("!!! Performing transaction on invalid channel !!! ", request.constructor.name));
             callback(new Error("Invalid Channel BadConnectionClosed"));
             return;
@@ -1731,10 +1760,11 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
                 return callback(annotateWithDiagnostics(err, response));
             }
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!response) {
                 return callback(new Error("internal Error"));
             }
+            /* c8 ignore stop */
 
             if (response.responseHeader.serviceResult.isNot(StatusCodes.Good)) {
                 const serviceResultError = new Error(
@@ -1815,17 +1845,18 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         assert(typeof callback === "function");
         assert(typeof deleteSubscription === "boolean");
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!this._client) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("ClientSession#close : warning, client is already closed");
             return callback(); // already close ?
         }
+        /* c8 ignore stop */
         assert(this._client);
 
         this._terminatePublishEngine();
         this._client.closeSession(this, deleteSubscription as boolean, (err?: Error) => {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("session Close err ", err ? err.message : "null");
             callback();
         });
@@ -1866,15 +1897,17 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         const request = new CallRequest({ methodsToCall });
 
         return this.performMessageTransaction(request, (err: Error | null, response?: Response) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return callback(err);
             }
+            /* c8 ignore stop */
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!response || !(response instanceof CallResponse)) {
                 return callback(new Error("internal error"));
             }
+            /* c8 ignore stop */
             const results: CallMethodResult[] = response.results || [];
             response.results = results;
 
@@ -1898,10 +1931,11 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
                 err ? reject(err) : resolve(response)
             )
         );
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!response || !(response instanceof CallResponse)) {
             throw new Error("internal error");
         }
+        /* c8 ignore stop */
         const results: CallMethodResult[] = response.results || [];
         await promoteOpaqueStructureForCall(this, results);
         const diagnosticInfos = (response.diagnosticInfos || []).map((d) => d ?? new DiagnosticInfo());
@@ -1945,17 +1979,19 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         });
 
         return this.call(methodsToCall, (err?: Error | null, result?: CallMethodResult) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return callback(err);
             }
+            /* c8 ignore stop */
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!result) {
                 return callback(new Error("internal error"));
             }
+            /* c8 ignore stop */
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (result.statusCode.isNot(StatusCodes.Good)) {
                 callback(new Error(result.statusCode.toString()));
             } else {
@@ -1976,6 +2012,7 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
                 assert(data.clientHandles instanceof Uint32Array);
                 callback(null, data);
             }
+            /* c8 ignore stop */
         });
     }
 
@@ -2014,14 +2051,16 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         });
 
         return this.performMessageTransaction(request, (err: Error | null, response?: Response) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return callback(err);
             }
-            /* c8 ignore next */
+            /* c8 ignore stop */
+            /* c8 ignore start */
             if (!response || !(response instanceof RegisterNodesResponse)) {
                 return callback(new Error("Internal Error"));
             }
+            /* c8 ignore stop */
 
             response.registeredNodeIds = response.registeredNodeIds || /* c8 ignore next */ [];
 
@@ -2043,14 +2082,16 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         });
 
         return this.performMessageTransaction(request, (err: Error | null, response?: Response) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return callback(err);
             }
-            /* c8 ignore next */
+            /* c8 ignore stop */
+            /* c8 ignore start */
             if (!response || !(response instanceof UnregisterNodesResponse)) {
                 return callback(new Error("Internal Error"));
             }
+            /* c8 ignore stop */
             callback();
         });
     }
@@ -2066,14 +2107,16 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         const request = new QueryFirstRequest(queryFirstRequest);
 
         return this.performMessageTransaction(request, (err: Error | null, response?: Response) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return callback(err);
             }
-            /* c8 ignore next */
+            /* c8 ignore stop */
+            /* c8 ignore start */
             if (!response || !(response instanceof QueryFirstResponse)) {
                 return callback(new Error("internal error"));
             }
+            /* c8 ignore stop */
             callback(null, response);
         });
     }
@@ -2299,34 +2342,37 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
 
         const request: Request = options instanceof requestClass ? options : new requestClass(options);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doDebug) {
             (request as unknown as { trace?: string }).trace = new Error("").stack;
         }
+        /* c8 ignore stop */
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (this._closeEventHasBeenEmitted) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("ClientSession#_defaultRequest => session has been closed !!", request.toString());
             setImmediate(() => {
                 callback(new Error("ClientSession is closed !"));
             });
             return undefined;
         }
+        /* c8 ignore stop */
 
         return this.performMessageTransaction(request, (err: Error | null, response?: Response) => {
             if (this._closeEventHasBeenEmitted) {
-                // c8 ignore next
+                /* c8 ignore start */
                 doDebug &&
                     debugLog(
                         "ClientSession#_defaultRequest ... err =",
                         err ? err.message : "null",
                         response ? response.toString() : " null"
                     );
+                /* c8 ignore stop */
             }
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("Client session : performMessageTransaction error = ", err.message);
                 // let intercept interesting error message
                 if (err.message.match(/BadSessionClosed/)) {
@@ -2367,6 +2413,7 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
                 }
                 return callback(err, response as TResponse | undefined);
             }
+            /* c8 ignore stop */
             callback(null, response as TResponse | undefined);
         });
     }

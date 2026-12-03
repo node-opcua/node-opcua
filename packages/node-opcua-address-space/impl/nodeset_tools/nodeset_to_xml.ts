@@ -114,10 +114,11 @@ function _hasHigherPriorityThan(xw: XmlWriter, namespaceIndex1: number, namespac
 
 function _mustFindReferenceType(addressSpace: IAddressSpace, name: string): UAReferenceType {
     const referenceType = addressSpace.findReferenceType(name);
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!referenceType) {
         throw new Error(`Cannot find standard reference type ${name}: please check your nodeset file`);
     }
+    /* c8 ignore stop */
     return referenceType;
 }
 
@@ -316,11 +317,12 @@ function _dumpVariantInnerExtensionObject(
                 if (types.isNativeError(err)) {
                     errorLog("Error in _dumpVariantExtensionObjectValue_Body !!!", err.message);
                 }
-                // c8 ignore next
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog(name);
                     debugLog(field);
                 }
+                /* c8 ignore stop */
                 // throw err;
             }
             restoreDefaultNamespace(xw);
@@ -572,20 +574,22 @@ export function _isDefaultValue(value: Variant): boolean {
 function _dumpValue(xw: XmlWriter, node: UAVariable | UAVariableType, variant: Variant) {
     const addressSpace = node.addressSpace;
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (variant === null || variant === undefined) {
         return;
     }
+    /* c8 ignore stop */
     assert(variant instanceof Variant);
 
     const dataTypeNode = addressSpace.findDataType(node.dataType);
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!dataTypeNode) {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("Cannot find dataType:", node.dataType.toString());
         return;
     }
+    /* c8 ignore stop */
 
     const baseDataTypeName = DataType[variant.dataType];
 
@@ -1009,7 +1013,7 @@ function dumpUAVariableType(xw: XmlWriter, node: UAVariableType) {
         const dataTypeNode = addressSpace.findNode(node.dataType);
         if (!dataTypeNode) {
             // throw new Error(" cannot find datatype " + node.dataType);
-            // c8 ignore next
+            /* c8 ignore start */
             doDebug &&
                 debugLog(
                     " cannot find datatype " +
@@ -1019,6 +1023,7 @@ function dumpUAVariableType(xw: XmlWriter, node: UAVariableType) {
                         " id =" +
                         node.nodeId.toString()
                 );
+            /* c8 ignore stop */
         } else {
             const dataTypeName = b(xw, resolveDataTypeName(addressSpace, dataTypeNode.nodeId));
             xw.writeAttribute("DataType", dataTypeName);
@@ -1082,7 +1087,7 @@ function dumpUAMethod(xw: XmlWriter, node: UAMethod) {
 }
 function resolveDataTypeName(addressSpace: IAddressSpace, dataType: string | NodeId): QualifiedName {
     let dataTypeNode = null;
-    // c8 ignore next
+    /* c8 ignore start */
     if (typeof dataType === "string") {
         dataTypeNode = addressSpace.findDataType(dataType);
     } else {
@@ -1090,6 +1095,7 @@ function resolveDataTypeName(addressSpace: IAddressSpace, dataType: string | Nod
         const o = addressSpace.findNode(dataType.toString());
         dataTypeNode = o ? o : null;
     }
+    /* c8 ignore stop */
     if (!dataTypeNode) {
         errorLog(`resolveDataTypeName: warning cannot find DataType ${dataType.toString()}`);
         return new QualifiedName({ name: "", namespaceIndex: 0 });

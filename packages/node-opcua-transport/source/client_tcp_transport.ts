@@ -123,10 +123,11 @@ export class ClientTCP_transport extends ClientTransportBase {
             _remove_connect_listeners();
             this._perform_HEL_ACK_transaction((err) => {
                 if (!err) {
-                    /* c8 ignore next */
+                    /* c8 ignore start */
                     if (!this._socket) {
                         return callback(new Error("Abandoned"));
                     }
+                    /* c8 ignore stop */
                     // install the post-connect "connection break" detector inherited from ClientTransportBase
                     this._install_post_connect_error_handler(endpointUrl);
                     /**
@@ -136,7 +137,7 @@ export class ClientTCP_transport extends ClientTransportBase {
                      */
                     this.emit("connect");
                 } else {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog("_perform_HEL_ACK_transaction has failed with err=", err.message);
                 }
                 callback(err);
@@ -152,16 +153,18 @@ export class ClientTCP_transport extends ClientTransportBase {
         };
 
         const _on_socket_end_for_connect = () => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             doDebug &&
                 debugLog(chalk.cyan("ClientTCP_transport#connect -> _on_socket_end_for_connect Socket has been closed by server"));
+            /* c8 ignore stop */
         };
 
         const _remove_connect_listeners = () => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!this._socket) {
                 return;
             }
+            /* c8 ignore stop */
             this._socket.removeListener("error", _on_socket_error_for_connect);
             this._socket.removeListener("end", _on_socket_end_for_connect);
         };

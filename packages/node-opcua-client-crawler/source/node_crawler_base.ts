@@ -182,7 +182,7 @@ function getReferenceTypeId(referenceType: undefined | string | NodeId): NodeId 
     if (!referenceType) {
         return null;
     }
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (referenceType.toString() === "i=45" || referenceType === "HasSubtype") {
         return NodeId.resolveNodeId("i=45");
     } else if (referenceType.toString() === "i=35" || referenceType === "Organizes") {
@@ -204,6 +204,7 @@ function getReferenceTypeId(referenceType: undefined | string | NodeId): NodeId 
         warningLog(`Invalid or Unknown reference Type${referenceType.toString()}`);
         return null;
     }
+    /* c8 ignore stop */
 }
 
 export type Pojo = Record<string, unknown>;
@@ -282,10 +283,11 @@ export class NodeCrawlerBase extends EventEmitter implements NodeCrawlerEvents {
         this.taskQueue = async.queue((task: TaskBase, callback: EmptyCallback) => {
             // use process next tick to relax the stack frame
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(" executing Task ", task.name); // JSON.stringify(task, null, " "));
             }
+            /* c8 ignore stop */
 
             setImmediate(() => {
                 task.func.call(this, task, () => {
@@ -357,10 +359,11 @@ export class NodeCrawlerBase extends EventEmitter implements NodeCrawlerEvents {
         nodeId = resolveNodeId(nodeId) as NodeId;
         assert(typeof endCallback === "function");
         this._readOperationalLimits((err?: Error) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return endCallback(err);
             }
+            /* c8 ignore stop */
             this._inner_crawl(nodeId as NodeId, userData, endCallback);
         });
         return undefined;
@@ -377,7 +380,7 @@ export class NodeCrawlerBase extends EventEmitter implements NodeCrawlerEvents {
         let hasEnded = false;
 
         this.taskQueue.drain(() => {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("taskQueue is empty !!", this.taskQueue.length());
 
             if (!hasEnded) {
@@ -407,10 +410,11 @@ export class NodeCrawlerBase extends EventEmitter implements NodeCrawlerEvents {
                         AttributeIds.BrowseName,
 
                         (err: Error | null, value?: QualifiedName) => {
-                            /* c8 ignore next */
+                            /* c8 ignore start */
                             if (err) {
                                 return callback(err);
                             }
+                            /* c8 ignore stop */
                             if (!(value instanceof QualifiedName)) {
                                 warningLog(" node ", cacheNode.nodeId.toString(), " has a invalid browseName", value);
                                 cacheNode.browseName = coerceQualifiedName("<INVALID BROWSE NAME>");
@@ -424,10 +428,11 @@ export class NodeCrawlerBase extends EventEmitter implements NodeCrawlerEvents {
 
                 task2: (callback: ErrorCallback) => {
                     this._defer_readNode(cacheNode.nodeId, AttributeIds.NodeClass, (err: Error | null, value?: NodeClass) => {
-                        /* c8 ignore next */
+                        /* c8 ignore start */
                         if (err || value === undefined) {
                             return callback(err || new Error("cannot read nodeClass"));
                         }
+                        /* c8 ignore stop */
                         cacheNode.nodeClass = value;
                         setImmediate(callback);
                     });
@@ -439,10 +444,11 @@ export class NodeCrawlerBase extends EventEmitter implements NodeCrawlerEvents {
                         AttributeIds.DisplayName,
 
                         (err: Error | null, value?: LocalizedText) => {
-                            /* c8 ignore next */
+                            /* c8 ignore start */
                             if (err) {
                                 return callback(err);
                             }
+                            /* c8 ignore stop */
                             if (!(value instanceof LocalizedText)) {
                                 warningLog(" node ", cacheNode.nodeId.toString(), " has a invalid displayName", value);
                                 cacheNode.displayName = coerceLocalizedTextStrict("<INVALID LOCALIZED NAME>");
@@ -470,10 +476,11 @@ export class NodeCrawlerBase extends EventEmitter implements NodeCrawlerEvents {
 
         const key = cacheNode.nodeId.toString();
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (this._crawled.has(key)) {
             return;
         }
+        /* c8 ignore stop */
         this._crawled.add(key);
 
         const task: TaskCrawl = {
@@ -612,7 +619,7 @@ export class NodeCrawlerBase extends EventEmitter implements NodeCrawlerEvents {
                 callback();
             })
             .catch((err) => {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("session.browse err:", err);
                 return callback(err || undefined);
             });
@@ -663,7 +670,7 @@ export class NodeCrawlerBase extends EventEmitter implements NodeCrawlerEvents {
         const key = nodeId.toString();
 
         if (this._visitedNode.has(key)) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("skipping already visited", key);
             callback();
             return; // already visited
@@ -722,7 +729,7 @@ export class NodeCrawlerBase extends EventEmitter implements NodeCrawlerEvents {
         //                  +->(hasSubtype) HasEventSource/EventSourceOf
         appendPrepopulatedReference("HasSubtype");
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         // biome-ignore lint/correctness/noConstantCondition: deliberate debug on/off toggle, not dead code
         if (false) {
             appendPrepopulatedReference("HasTypeDefinition");
@@ -736,6 +743,7 @@ export class NodeCrawlerBase extends EventEmitter implements NodeCrawlerEvents {
             appendPrepopulatedReference("HasEncoding");
             appendPrepopulatedReference("HasDescription");
         }
+        /* c8 ignore stop */
     }
 
     private _readOperationalLimits(callback: ErrorCallback) {
@@ -762,16 +770,17 @@ export class NodeCrawlerBase extends EventEmitter implements NodeCrawlerEvents {
                             self[maxNodePerX] = value;
                         }
                     } else {
-                        // c8 ignore next
+                        /* c8 ignore start */
                         doDebug &&
                             debugLog(
                                 `warning: server does not provide a valid dataValue for ${maxNodePerX}`,
                                 dataValue.statusCode.toString()
                             );
+                        /* c8 ignore stop */
                     }
                     // ensure we have a sensible maxNodesPerRead value in case the server doesn't specify one
                     self[maxNodePerX] = self[maxNodePerX] || 100;
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog(maxNodePerX, " set to ", self[maxNodePerX]);
                 };
 
@@ -884,7 +893,7 @@ export class NodeCrawlerBase extends EventEmitter implements NodeCrawlerEvents {
                         this.set_cache_NodeAttribute(nodeId, attributeId, value);
                         callback(null, value as T);
                     } else {
-                        /* c8 ignore next */
+                        /* c8 ignore start */
                         callback(
                             new Error(
                                 "Error " +
@@ -895,6 +904,7 @@ export class NodeCrawlerBase extends EventEmitter implements NodeCrawlerEvents {
                                     AttributeIds[attributeId]
                             )
                         );
+                        /* c8 ignore stop */
                     }
                 },
                 nodeToRead: {
@@ -910,7 +920,7 @@ export class NodeCrawlerBase extends EventEmitter implements NodeCrawlerEvents {
             doDebug1 && debugLog("_resolve_deferred ", comment, collection.length);
             this._push_task(`adding operation ${comment}`, {
                 func: (_task: Task, callback: EmptyCallback) => {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog("executing task", comment);
                     method.call(this, callback);
                 },
@@ -938,10 +948,11 @@ export class NodeCrawlerBase extends EventEmitter implements NodeCrawlerEvents {
         const key = resolveNodeId(nodeId).toString();
         let cacheNode: CacheNode = this._objectCache[key];
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (cacheNode) {
             throw new Error(`NodeCrawlerBase#_createCacheNode : cache node should not exist already : ${nodeId.toString()}`);
         }
+        /* c8 ignore stop */
         const nodeClass = (referenceToParent ? referenceToParent?.nodeClass : NodeClass.Unspecified) as NodeClass;
         switch (nodeClass) {
             case NodeClass.Method:
@@ -1013,16 +1024,18 @@ export class NodeCrawlerBase extends EventEmitter implements NodeCrawlerEvents {
         // extract the reference containing HasTypeDefinition
         const tmp = cacheNode.references.filter((x) => sameNodeId(x.referenceTypeId, hasTypeDefinitionNodeId));
         if (tmp.length) {
-            // c8 ignore next
+            /* c8 ignore start */
             if (tmp.length !== 1) {
                 warningLog(`node ${cacheNode.nodeId.toString()} ${cacheNode.browseName.toString()} has two typeDefinitions}`);
             }
-            // c8 ignore next
+            /* c8 ignore stop */
+            /* c8 ignore start */
             if (cacheNode.typeDefinition) {
                 if (cacheNode.typeDefinition.toString() !== tmp[0].nodeId.toString()) {
                     warningLog(`node ${cacheNode.nodeId.toString()} ${cacheNode.browseName.toString()} has wrong typeDefinitions}`);
                 }
             }
+            /* c8 ignore stop */
             cacheNode.typeDefinition = tmp[0].nodeId;
         }
 

@@ -30,7 +30,7 @@ import semver from "semver";
 
 const minimumNodeJsVersionRequired = ">=16.7.0"; // minimum
 
-/* c8 ignore next */
+/* c8 ignore start */
 if (typeof process === "object" && !semver.satisfies(process.version, minimumNodeJsVersionRequired)) {
     console.log(
         chalk.cyan(
@@ -38,6 +38,8 @@ if (typeof process === "object" && !semver.satisfies(process.version, minimumNod
         )
     );
 }
+
+/* c8 ignore stop */
 
 // also get_mini_nodeset_filename and get_empty_nodeset_filename: an incomplete but sufficient nodeset file
 export * from "node-opcua-address-space/nodeJS.js";

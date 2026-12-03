@@ -31,10 +31,11 @@ function hasExpired(watchDogData: IWatchdogData2, currentTime: ArbitraryClockTic
 }
 
 function keepAliveFunc(this: ISubscriber) {
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!this._watchDogData || !this._watchDog) {
         throw new Error("Internal error");
     }
+    /* c8 ignore stop */
     this._watchDogData.lastSeen = this._watchDog.getCurrentSystemTick();
     if (this.onClientSeen) {
         this.onClientSeen();

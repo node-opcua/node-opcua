@@ -52,10 +52,11 @@ export function findXsdNamespaceUri(xw: XmlWriter, nodeId: NodeId): string {
     if (namespace === "http://opcfoundation.org/UA/") {
         return UAX_TYPES_XSD;
     }
-    // c8 ignore next
+    /* c8 ignore start */
     if (!namespace) {
         return "";
     }
+    /* c8 ignore stop */
     return `${namespace.replace(/\/$/, "")}/Types.xsd`;
 }
 

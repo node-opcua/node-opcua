@@ -61,15 +61,17 @@ function buildEventLayout(addressSpace: IAddressSpace, eventType: UAObjectType, 
     while (type && !sameNodeId(type.nodeId, baseObjectType.nodeId)) {
         chain.push(type);
         const baseTypeNodeId = type.subtypeOf;
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!baseTypeNodeId) {
             throw new Error(`Object ${type.browseName.toString()} with nodeId ${type.nodeId} has no Type`);
         }
+        /* c8 ignore stop */
         const baseType = addressSpace.findNode(baseTypeNodeId) as UAObjectType | null;
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!baseType) {
             throw new Error(`Cannot find object with nodeId ${baseTypeNodeId}`);
         }
+        /* c8 ignore stop */
         type = baseType;
     }
     chain.reverse();

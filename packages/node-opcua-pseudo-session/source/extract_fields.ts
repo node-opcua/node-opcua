@@ -85,13 +85,14 @@ export async function extractFields(
             const parent = extracted[index].parent;
             if (!result.references || result.references.length === 0) continue;
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             doDebug &&
                 debugLog(
                     "exploring",
                     simpleBrowsePathToString(parent),
                     result.references.map((a) => a.browseName.toString())
                 );
+            /* c8 ignore stop */
 
             for (const ref of result.references) {
                 if (ref.nodeClass === NodeClass.Variable) {
@@ -145,13 +146,14 @@ export async function extractFields(
         }
     }
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     doDebug &&
         debugLog(
             "investigating ",
             nodeId.toString(),
             (await session.read({ nodeId, attributeId: AttributeIds.BrowseName })).value.value.toString()
         );
+    /* c8 ignore stop */
     await _investigateTopLevel([], nodeId);
     return fields1;
 }

@@ -99,17 +99,17 @@ export class MDNSResponder {
             );
             this.lastUpdateDate = new Date(Date.now());
 
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("a new OPCUA server has been registered on mDNS", service.name, recordId);
         };
 
         const removeService = (service: Service) => {
             const serverName = service.name;
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("a OPCUA server has been unregistered in mDNS", serverName);
             const index = findServiceIndex(serverName);
             if (index === -1) {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("Cannot find server with name ", serverName, " in registeredServers");
                 return;
             }
@@ -118,14 +118,14 @@ export class MDNSResponder {
         };
 
         this.#mDNSBrowser.on("up", (service: Service) => {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("MDNSResponder : service is up with  ", serviceToString(service));
             addService(service);
             // console.log("records " , JSON.stringify(service.records()));
         });
 
         this.#mDNSBrowser.on("down", (service: Service) => {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("MDNSResponder : service is down with  ", serviceToString(service));
             removeService(service);
         });

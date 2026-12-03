@@ -170,7 +170,7 @@ function __findEndpoint(this: ClientBaseImpl, endpointUrl: string, params: FindE
                 client.on("backoff", handler as unknown as (retryCount: number, delay: number) => void);
             });
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (doDebug) {
                 client.on("backoff", (retryCount: number, delay: number) => {
                     debugLog(
@@ -183,6 +183,7 @@ function __findEndpoint(this: ClientBaseImpl, endpointUrl: string, params: FindE
                     );
                 });
             }
+            /* c8 ignore stop */
 
             client.connect(endpointUrl, (err?: Error) => {
                 if (err) {
@@ -208,10 +209,11 @@ function __findEndpoint(this: ClientBaseImpl, endpointUrl: string, params: FindE
                     err.message = `error in getEndpoints \n${err.message}`;
                     return reject(err);
                 }
-                // c8 ignore next
+                /* c8 ignore start */
                 if (!endpoints) {
                     return reject(new Error("Internal Error"));
                 }
+                /* c8 ignore stop */
 
                 for (const endpoint of endpoints) {
                     if (endpoint.securityMode === securityMode && endpoint.securityPolicyUri === securityPolicy) {
@@ -252,10 +254,11 @@ function __findEndpoint(this: ClientBaseImpl, endpointUrl: string, params: FindE
                 );
             }
 
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(chalk.bgWhite.red("xxxxxxxxxxxxxxxxxxxxx => selected EndPoint = "), selectedEndpoint.toString());
             }
+            /* c8 ignore stop */
 
             callback(null, { endpoints: allEndpoints, selectedEndpoint });
         })
@@ -272,12 +275,13 @@ function __findEndpoint(this: ClientBaseImpl, endpointUrl: string, params: FindE
 async function _verify_serverCertificate(certificateManager: ICertificateStore, serverCertificate: Certificate) {
     const status = await certificateManager.checkCertificate(serverCertificate);
     if (!status.isGood()) {
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             // do it again for debug purposes
             const status1 = await certificateManager.verifyCertificate(serverCertificate);
             debugLog(status1);
         }
+        /* c8 ignore stop */
         warningLog("serverCertificate = ", makeCertificateThumbPrint(serverCertificate)?.toString("hex") || "none");
         warningLog("serverCertificate = ", serverCertificate.toString("base64"));
         throw new Error(`server Certificate verification failed with err ${status?.toString()}`);
@@ -285,18 +289,18 @@ async function _verify_serverCertificate(certificateManager: ICertificateStore, 
 }
 
 const forceEndpointDiscoveryOnConnect = !!parseInt(process.env.NODEOPCUA_CLIENT_FORCE_ENDPOINT_DISCOVERY || "0", 10);
-// c8 ignore next
+/* c8 ignore next */
 doDebug && debugLog("forceEndpointDiscoveryOnConnect = ", forceEndpointDiscoveryOnConnect);
 
 class ClockAdjustment {
     constructor() {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("installPeriodicClockAdjustment ", periodicClockAdjustment.timerInstallationCount);
         installPeriodicClockAdjustment();
     }
     dispose() {
         uninstallPeriodicClockAdjustment();
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("uninstallPeriodicClockAdjustment ", periodicClockAdjustment.timerInstallationCount);
     }
 }
@@ -489,13 +493,14 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
     // "node:events" declaration and not exported.
     // biome-ignore lint/suspicious/noExplicitAny: must match EventEmitter#emit's rest parameter
     public emit<K>(eventName: K, ...others: any[]): boolean {
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog(
                 chalk.cyan(`  Client ${this._instanceNumber} ${this.clientName} emitting `),
                 chalk.magentaBright(eventName as string)
             );
         }
+        /* c8 ignore stop */
         // @ts-expect-error
         return super.emit(eventName, ...others);
     }
@@ -607,23 +612,25 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         // _cancel_reconnection is invoked during disconnection
         // when we detect that a reconnection is in progress...
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (!this.isReconnecting) {
             warningLog("internal error: _cancel_reconnection should only be used when reconnecting is in progress");
         }
+        /* c8 ignore stop */
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("canceling reconnection : ", this.clientName);
 
         this._reconnectionIsCanceled = true;
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (!this._secureChannel) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug &&
                 debugLog("_cancel_reconnection:  Nothing to do for !", this.clientName, " because secure channel doesn't exist");
             return callback(); // nothing to do
         }
+        /* c8 ignore stop */
 
         this._secureChannel.abortConnection((/*err?: Error*/) => {
             this._secureChannel = null;
@@ -632,11 +639,11 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
     }
 
     public _recreate_secure_channel(callback: ErrorCallback): void {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("_recreate_secure_channel... while internalState is", this._internalState);
 
         if (!this.knowsServerEndpoint) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("Cannot reconnect , server endpoint is unknown");
             callback(new Error("Cannot reconnect, server endpoint is unknown - this.knowsServerEndpoint = false"));
             return;
@@ -664,7 +671,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         };
 
         const _failAndRetry = (err: Error, message: string, callback: ErrorCallback) => {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("failAndRetry; ", message);
             if (this._reconnectionIsCanceled) {
                 return _when_reconnectionIsCanceled(callback);
@@ -681,14 +688,14 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
             this.emit("after_reconnection", null); // send after callback
             assert(this._secureChannel, "expecting a secureChannel here ");
             // a new channel has be created and a new connection is established
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.bgWhite.red("ClientBaseImpl:  RECONNECTED                !!!"));
             this._setInternalState("reconnecting_newchannel_connected");
             return callback();
         };
 
         const _attempt_to_recreate_secure_channel = (callback: ErrorCallback) => {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("attempt to recreate a new secure channel");
             if (this._reconnectionIsCanceled) {
                 return _when_reconnectionIsCanceled(callback);
@@ -703,11 +710,12 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
 
             this._internal_create_secure_channel(infiniteConnectionRetry, (err?: Error | null) => {
                 if (err) {
-                    // c8 ignore next
+                    /* c8 ignore start */
                     if (this._secureChannel) {
                         const err = new Error("_internal_create_secure_channel failed, expecting this._secureChannel not to exist");
                         return _when_internal_error(err, callback);
                     }
+                    /* c8 ignore stop */
 
                     if (err.message.match(/ECONNREFUSED|ECONNABORTED|ETIMEDOUT/)) {
                         return _failAndRetry(
@@ -794,13 +802,14 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         assert(this._secureChannel === null);
         assert(typeof this.endpointUrl === "string");
 
-        // c8 ignore next
+        /* c8 ignore start */
         doDebug &&
             debugLog(
                 "_internal_create_secure_channel creating new ClientSecureChannelLayer _internalState =",
                 this._internalState,
                 this.clientName
             );
+        /* c8 ignore stop */
         const secureChannel = new ClientSecureChannelLayer({
             connectionStrategy,
             defaultSecureTokenLifetime: this.defaultSecureTokenLifetime,
@@ -830,14 +839,14 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
 
         const step2_openSecureChannel = (): Promise<void> => {
             return new Promise<void>((resolve, reject) => {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("_internal_create_secure_channel before secureChannel.create");
 
                 secureChannel.create(this.endpointUrl, (err?: Error) => {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog("_internal_create_secure_channel after secureChannel.create");
                     if (!this._secureChannel) {
-                        // c8 ignore next
+                        /* c8 ignore next */
                         doDebug && debugLog("_secureChannel has been closed during the transaction !");
                         return reject(new Error("Secure Channel Closed"));
                     }
@@ -858,7 +867,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
 
                     this.getEndpoints((err: Error | null /*, endpoints?: EndpointDescription[]*/) => {
                         if (!this._secureChannel) {
-                            // c8 ignore next
+                            /* c8 ignore next */
                             doDebug && debugLog("_secureChannel has been closed during the transaction ! (while getEndpoints)");
                             return reject(new Error("Secure Channel Closed"));
                         }
@@ -916,17 +925,19 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                 validity: 365 * 10 // 10 years
             });
         }
-        // c8 ignore next
+        /* c8 ignore start */
         if (!fs.existsSync(certificateFile)) {
             throw new Error(` cannot locate certificate file ${certificateFile}`);
         }
+        /* c8 ignore stop */
     }
 
     public async createDefaultCertificate(): Promise<void> {
-        // c8 ignore next
+        /* c8 ignore start */
         if ((this as unknown as { _inCreateDefaultCertificate: boolean })._inCreateDefaultCertificate) {
             errorLog("Internal error : re-entrancy in createDefaultCertificate!");
         }
+        /* c8 ignore stop */
         (this as unknown as { _inCreateDefaultCertificate: boolean })._inCreateDefaultCertificate = true;
 
         if (!checkFileExistsAndIsNotEmpty(this.certificateFile)) {
@@ -943,17 +954,18 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                     this.applicationName,
                     this._getBuiltApplicationUri()
                 );
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("privateKey      = ", this.privateKeyFile);
                 if ("privateKey" in this.clientCertificateManager) {
-                    // c8 ignore next
+                    /* c8 ignore start */
                     doDebug &&
                         debugLog(
                             "                = ",
                             (this.clientCertificateManager as unknown as OPCUACertificateManager).privateKey
                         );
+                    /* c8 ignore stop */
                 }
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("certificateFile = ", this.certificateFile);
                 const _certificate = this.getCertificate();
                 // Note: do NOT eagerly call this.getPrivateKey() here. A freshly
@@ -1003,10 +1015,11 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                     typeof (this.clientCertificateManager as { isPrivateKeyOpaque?: () => boolean }).isPrivateKeyOpaque ===
                         "function" &&
                     (this.clientCertificateManager as unknown as { isPrivateKeyOpaque: () => boolean }).isPrivateKeyOpaque();
-                // c8 ignore next
+                /* c8 ignore start */
                 if (!hasOpaqueKey && !fs.existsSync(this.privateKeyFile)) {
                     throw new Error(` cannot locate private key file ${this.privateKeyFile}`);
                 }
+                /* c8 ignore stop */
 
                 // Resolve the (possibly passphrase-encrypted) private key once,
                 // asynchronously, and install it as this client's provider — so
@@ -1123,7 +1136,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
     protected _internalState: InternalClientState = "uninitialized";
 
     protected _handleUnrecoverableConnectionFailure(err: Error, callback: ErrorCallback): void {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(err.message);
         // Terminal connect failure: make sure the client is removed from the leak registry. A
         // synchronous throw out of _connectStep2 (e.g. an invalid SecureChannel config) lands here
@@ -1135,7 +1148,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         callback(err);
     }
     private _handleDisconnectionWhileConnecting(err: Error, callback: ErrorCallback) {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(err.message);
         // see _handleUnrecoverableConnectionFailure: idempotent unregister guards against a leaked
         // client when a connect attempt fails before the error-branch unregister runs.
@@ -1145,7 +1158,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         callback(err);
     }
     private _handleSuccessfulConnection(callback: ErrorCallback) {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(" Connected successfully  to ", this.endpointUrl);
         this.emit("connected");
         this._setInternalState("connected");
@@ -1168,11 +1181,12 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         }
         assert(typeof endpointUrl === "string" && endpointUrl.length > 0);
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (this._internalState !== "disconnected") {
             callback(new Error(`client#connect failed, as invalid internal state = ${this._internalState}`));
             return;
         }
+        /* c8 ignore stop */
 
         // prevent illegal call to connect
         if (this._secureChannel !== null) {
@@ -1185,7 +1199,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
 
         this.initializeCM()
             .then(() => {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("ClientBaseImpl#connect ", endpointUrl, this.clientName);
                 if (this._internalState === "disconnecting" || this._internalState === "disconnected") {
                     return this._handleDisconnectionWhileConnecting(new Error("premature disconnection 1"), callback);
@@ -1195,7 +1209,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                     !this.serverCertificate &&
                     (forceEndpointDiscoveryOnConnect || this.securityMode !== MessageSecurityMode.None)
                 ) {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog("Fetching certificates from endpoints");
                     this.fetchServerCertificate(endpointUrl, (err: Error | null, adjustedEndpointUrl?: string) => {
                         if (err) {
@@ -1205,12 +1219,13 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                             return this._handleDisconnectionWhileConnecting(new Error("premature disconnection 2"), callback);
                         }
                         if (forceEndpointDiscoveryOnConnect) {
-                            // c8 ignore next
+                            /* c8 ignore start */
                             doDebug &&
                                 debugLog("connecting with adjusted endpoint : ", adjustedEndpointUrl, "  was =", endpointUrl);
+                            /* c8 ignore stop */
                             this._connectStep2(adjustedEndpointUrl || "", callback);
                         } else {
-                            // c8 ignore next
+                            /* c8 ignore next */
                             doDebug && debugLog("connecting with endpoint : ", endpointUrl);
                             this._connectStep2(endpointUrl, callback);
                         }
@@ -1242,11 +1257,12 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
             return;
         }
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (this._internalState !== "disconnected") {
             callback(new Error(`client#connectReverse failed, as invalid internal state = ${this._internalState}`));
             return;
         }
+        /* c8 ignore stop */
         if (this._secureChannel !== null) {
             setImmediate(() => callback(new Error("connect already called")));
             return;
@@ -1304,7 +1320,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
 
         this.initializeCM()
             .then(() => {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("ClientBaseImpl#connectReverse ", placeholderEndpointUrl, this.clientName);
                 if (this._internalState === "disconnecting" || this._internalState === "disconnected") {
                     return this._handleDisconnectionWhileConnecting(new Error("premature disconnection 1"), callback);
@@ -1329,7 +1345,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         this._clockAdjuster = this._clockAdjuster || new ClockAdjustment();
         OPCUAClientBase.registry.register(this);
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("__connectStep2 ", this._internalState);
 
         this._internal_create_secure_channel(this.connectionStrategy, (err: Error | null) => {
@@ -1341,15 +1357,15 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                     this._clockAdjuster.dispose();
                     this._clockAdjuster = undefined;
                 }
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog(chalk.red("SecureChannel creation has failed with error :", err.message));
                 if (err.message.match(/ECONNABORTED/)) {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog(chalk.yellow(`- The client cannot to :${endpointUrl}. Connection has been aborted.`));
                     err = new Error("The connection has been aborted");
                     this._handleUnrecoverableConnectionFailure(err, callback);
                 } else if (err.message.match(/ECONNREF/)) {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog(chalk.yellow(`- The client cannot to :${endpointUrl}. Server is not reachable.`));
                     err = new Error(
                         `The connection cannot be established with server ${endpointUrl} .\n` +
@@ -1498,11 +1514,12 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                 return;
             }
             this._serverEndpoints = [];
-            // c8 ignore next
+            /* c8 ignore start */
             if (!response || !(response instanceof GetEndpointsResponse)) {
                 callback(new Error("Internal Error"));
                 return;
             }
+            /* c8 ignore stop */
             if (response?.endpoints) {
                 this._serverEndpoints = response.endpoints;
             }
@@ -1547,11 +1564,12 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                 callback(err);
                 return;
             }
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!response || !(response instanceof FindServersResponse)) {
                 callback(new Error("Internal Error"));
                 return;
             }
+            /* c8 ignore stop */
             response.servers = response.servers || [];
 
             callback(null, response.servers);
@@ -1576,11 +1594,12 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                 callback(err);
                 return;
             }
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!response || !(response instanceof FindServersOnNetworkResponse)) {
                 callback(new Error("Internal Error"));
                 return;
             }
+            /* c8 ignore stop */
             response.servers = response.servers || [];
             callback(null, response.servers);
         });
@@ -1606,16 +1625,17 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         assert(typeof callback === "function");
         assert(typeof deleteSubscriptions === "boolean");
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (!this._secureChannel) {
             return callback(null); // new Error("no channel"));
         }
+        /* c8 ignore stop */
         assert(this._secureChannel);
         if (!this._secureChannel.isValid()) {
             return callback(null);
         }
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(chalk.bgWhite.green("_closeSession ") + this._secureChannel.channelId);
 
         const request = new CloseSessionRequest({
@@ -1674,7 +1694,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         const store = this.clientCertificateManager as ICertificateStore & { dispose?: () => Promise<void> };
         if (typeof store.dispose !== "function") return;
         store.dispose().catch((err: Error) => {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("Error disposing clientCertificateManager", err.message);
         });
     }
@@ -1714,19 +1734,19 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
             callback();
             return undefined;
         }
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("disconnecting client! (will set reconnectionIsCanceled to true");
         this._reconnectionIsCanceled = true;
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("ClientBaseImpl#disconnect", this.endpointUrl);
 
         if (this.isReconnecting && !this._reconnectionIsCanceled) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("ClientBaseImpl#disconnect called while reconnection is in progress");
             // let's abort the reconnection process
             this._cancel_reconnection((err?: Error) => {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("ClientBaseImpl#disconnect reconnection has been canceled", this.applicationName);
                 assert(!err, " why would this fail ?");
                 // sessions cannot be cancelled properly and must be discarded.
@@ -1736,7 +1756,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         }
 
         if (this._sessions.length && !this.keepPendingSessionsOnDisconnect) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("warning : disconnection : closing pending sessions");
             // disconnect has been called whereas living session exists
             // we need to close them first .... (unless keepPendingSessionsOnDisconnect)
@@ -1746,7 +1766,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
             return undefined;
         }
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("Disconnecting !");
         this._setInternalState("disconnecting");
         this.#releaseCertificateManager();
@@ -1770,7 +1790,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         if (this._secureChannel) {
             let tmpChannel: ClientSecureChannelLayer | null = this._secureChannel;
             this._secureChannel = null;
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("Closing channel");
             tmpChannel.close(() => {
                 this._secureChannel = tmpChannel;
@@ -1851,7 +1871,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
 
     private fetchServerCertificate(endpointUrl: string, callback: (err: Error | null, adjustedEndpointUrl?: string) => void): void {
         const discoveryUrl = this.discoveryUrl.length > 0 ? this.discoveryUrl : endpointUrl;
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("OPCUAClientImpl : getting serverCertificate");
         // we have not been given the serverCertificate but this certificate
         // is required as the connection is to be secured.
@@ -1896,12 +1916,13 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                 return;
             }
 
-            // c8 ignore next
+            /* c8 ignore start */
             if (!result) {
                 const err1 = new Error("internal error");
                 callback(err1);
                 return;
             }
+            /* c8 ignore stop */
 
             const endpoint = result.selectedEndpoint;
             if (!endpoint) {
@@ -1991,7 +2012,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
             this._byteRead += this._secureChannel.bytesRead;
             this._transactionsPerformed += this._secureChannel.transactionsPerformed;
             this._timedOutRequestCount += this._secureChannel.timedOutRequestCount;
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 const h = `Client ${this._instanceNumber} ${this.clientName}`;
                 debugLog(chalk.cyan(`${h} byteWritten          = `), this._byteWritten);
@@ -1999,11 +2020,12 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                 debugLog(chalk.cyan(`${h} transactions         = `), this._transactionsPerformed);
                 debugLog(chalk.cyan(`${h} timedOutRequestCount = `), this._timedOutRequestCount);
             }
+            /* c8 ignore stop */
         }
     }
     private _destroy_secure_channel() {
         if (this._secureChannel) {
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(
                     " DESTROYING SECURE CHANNEL (isTransactionInProgress ?",
@@ -2011,6 +2033,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                     ")"
                 );
             }
+            /* c8 ignore stop */
             this._accumulate_statistics();
             const secureChannel = this._secureChannel;
             this._secureChannel = null;
@@ -2032,7 +2055,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                         resolved = true;
                         if (err) {
                             const msg = session.authenticationToken ? session.authenticationToken.toString() : "";
-                            // c8 ignore next
+                            /* c8 ignore next */
                             doDebug && debugLog(` failing to close session ${msg}`);
                         }
                         resolve();
@@ -2043,9 +2066,9 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
 
         closeAll()
             .then(() => {
-                // c8 ignore next
+                /* c8 ignore start */
                 if (this._sessions.length > 0) {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug &&
                         debugLog(
                             this._sessions
@@ -2053,6 +2076,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                                 .join(" ")
                         );
                 }
+                /* c8 ignore stop */
                 assert(this._sessions.length === 0, " failed to disconnect exiting sessions ");
                 callback();
             })
@@ -2100,7 +2124,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
 
         secureChannel.on("lifetime_75", (token: ChannelSecurityToken) => {
             // secureChannel requests a new token
-            // c8 ignore next
+            /* c8 ignore start */
             doDebug &&
                 debugLog(
                     "SecureChannel Security Token ",
@@ -2109,6 +2133,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                     token.revisedLifetime,
                     " is about to expired , it's time to request a new token"
                 );
+            /* c8 ignore stop */
             // forward message to upper level
             this.emit("lifetime_75", token);
         });
@@ -2122,7 +2147,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
             if (err) {
                 this._setInternalState("panic");
             }
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.yellow.bold(" ClientBaseImpl emitting close"), err?.message);
             this._destroy_secure_channel();
             if (!err || !this.reconnectOnFailure) {
@@ -2140,7 +2165,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                     this._internalState !== "reconnecting" &&
                     this._internalState !== "reconnecting_newchannel_connected"
                 ) {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog(" ClientBaseImpl emitting connection_lost");
                     this._setInternalState("reconnecting");
                     /**
@@ -2192,7 +2217,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
     private __innerRepairConnection() {
         if (this.isUnusable()) return;
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("Entering _repairConnection ", this._internalState);
         if (this.#insideRepairConnection) {
             errorLog(
@@ -2206,13 +2231,13 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         }
         this.emit("repairConnectionStarted");
         this.#insideRepairConnection = true;
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("recreating new secure channel ", this._internalState);
         this._recreate_secure_channel((err1?: Error) => {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("secureChannel#on(close) => _recreate_secure_channel returns ", err1 ? err1.message : "OK");
             if (err1) {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("_recreate_secure_channel has failed: err = ", err1.message);
                 this.emit("close", err1);
                 this.#insideRepairConnection = false;
@@ -2227,17 +2252,19 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                 if (this.isUnusable()) return;
                 this._finalReconnectionStep((err2?: Error | null) => {
                     if (err2) {
-                        // c8 ignore next
+                        /* c8 ignore start */
                         if (doDebug) {
                             debugLog("connection_reestablished has failed");
                             debugLog("err= ", err2.message);
                         }
+                        /* c8 ignore stop */
                         // we still need to retry connecting here !!!
-                        // c8 ignore next
+                        /* c8 ignore start */
                         if (doDebug) {
                             debugLog("Disconnected following reconnection failure", err2.message);
                             debugLog(`I will retry OPCUA client reconnection in ${OPCUAClientBase.retryDelay / 1000} seconds`);
                         }
+                        /* c8 ignore stop */
                         this.#insideRepairConnection = false;
                         this.#shouldRepairAgain = false;
 
@@ -2301,14 +2328,15 @@ class TmpClient extends ClientBaseImpl {
     async connect(endpoint: string): Promise<void>;
     connect(endpoint: string, callback: ErrorCallback): void;
     connect(endpoint: string, callback?: ErrorCallback): Promise<void> | void {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("connecting to TmpClient");
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (this._internalState !== "disconnected") {
             callback?.(new Error(`TmpClient#connect: invalid internal state = ${this._internalState}`));
             return;
         }
+        /* c8 ignore stop */
 
         this._setInternalState("connecting");
         this._connectStep2(endpoint, (err?: Error) => {

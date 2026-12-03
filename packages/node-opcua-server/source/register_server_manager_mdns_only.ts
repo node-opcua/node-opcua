@@ -39,10 +39,11 @@ export class RegisterServerManagerMDNSONLY extends EventEmitter implements IRegi
     }
 
     public async start(): Promise<void> {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!this.server) {
             throw new Error("internal error");
         }
+        /* c8 ignore stop */
         assert(this.server instanceof OPCUABaseServer);
 
         const host = "TODO-find how to extract hostname";

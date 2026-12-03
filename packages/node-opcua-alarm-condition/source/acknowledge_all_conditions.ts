@@ -158,10 +158,11 @@ export async function acknowledgeAllConditions(session: IBasicSessionEx, message
             promises.push(acknowledgeConditionEV(session, eventStuff, message));
         }
         const result = await Promise.all(promises);
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog("Acked all results: ", result.map((e) => e.toString()).join(" "));
         }
+        /* c8 ignore stop */
     } catch (err) {
         errorLog("Error", err);
     }
@@ -178,10 +179,11 @@ export async function confirmAllConditions(session: IBasicSessionEx, message: st
             promises.push(confirmConditionEV(session, eventStuff, message));
         }
         const result = await Promise.all(promises);
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog("Confirm all results: ", result.map((e) => e.toString()).join(" "));
         }
+        /* c8 ignore stop */
     } catch (err) {
         errorLog("Error", err);
     }

@@ -313,7 +313,7 @@ export function makeExtensionObjectParser<T>(
                                 }
                                 break;
                             default: {
-                                /* c8 ignore next */
+                                /* c8 ignore start */
                                 if (!this._cloneFragment) {
                                     // the XML file is probably not exposing standard UA extension object correctly.
                                     // this has been seen in some generated xml files using the dataType nodeId instead of the default encoding
@@ -326,6 +326,7 @@ export function makeExtensionObjectParser<T>(
                                         );
                                     break;
                                 }
+                                /* c8 ignore stop */
                                 const bodyXML = this._cloneFragment.value;
                                 this._cloneFragment.value = null;
 

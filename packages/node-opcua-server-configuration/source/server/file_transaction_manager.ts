@@ -166,7 +166,7 @@ export class FileTransactionManager {
      * Commit the transaction by executing all pending file operations.
      */
     public async applyFileOps(): Promise<void> {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("start applyFileOps");
         const fileOperation = this.#pendingFileOps.splice(0);
 
@@ -175,7 +175,7 @@ export class FileTransactionManager {
                 const op = fileOperation.shift();
                 await op?.();
             }
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("end applyFileOps");
 
             // Transaction successful - clean up backup files
@@ -189,7 +189,7 @@ export class FileTransactionManager {
             // Rollback: restore all backup files to their original locations
             try {
                 await this.#rollbackTransaction();
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("Transaction rollback successful");
             } catch (rollbackErr) {
                 errorLog("Critical: Rollback failed:", (rollbackErr as Error).message);
@@ -210,7 +210,7 @@ export class FileTransactionManager {
      * This restores files from their *_old backups to recover the previous state.
      */
     async #rollbackTransaction(): Promise<void> {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("Rolling back transaction, restoring", this.#backupFiles.size, "backup files");
 
         const rollbackPromises: Promise<void>[] = [];
@@ -221,7 +221,7 @@ export class FileTransactionManager {
                     try {
                         // Check if backup exists before trying to restore
                         if (fs.existsSync(backupPath)) {
-                            // c8 ignore next
+                            /* c8 ignore next */
                             doDebug && debugLog("Restoring backup:", backupPath, "to", dest);
                             await _copyFile(backupPath, dest);
                             // Delete backup immediately after restoration
@@ -235,7 +235,7 @@ export class FileTransactionManager {
         }
 
         await Promise.all(rollbackPromises);
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("Transaction rollback completed");
     }
 
@@ -244,7 +244,7 @@ export class FileTransactionManager {
      * Removes all *_old backup files that were created during the transaction.
      */
     async #cleanupBackupFiles(): Promise<void> {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("Cleaning up", this.#backupFiles.size, "backup files");
 
         const cleanupPromises: Promise<void>[] = [];
@@ -277,7 +277,7 @@ export class FileTransactionManager {
     }
 
     async #executeCleanupTasks(): Promise<void> {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("Executing cleanup tasks");
         const tasks = this.#cleanupTasks.splice(0);
         for (const task of tasks) {

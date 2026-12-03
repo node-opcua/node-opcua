@@ -138,11 +138,12 @@ export class LocalizedText extends BaseUAObject {
             this.text = options;
             return;
         }
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (parameters.debugSchemaHelper) {
             const schema = schemaLocalizedText;
             check_options_correctness_against_schema(this, schema, options);
         }
+        /* c8 ignore stop */
         this.locale = options?.locale || null;
         this.text = options?.text || null;
     }

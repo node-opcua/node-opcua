@@ -58,9 +58,10 @@ export function getAddressSpaceFixture(pathname: string): string {
         return asNodeset;
     }
     const asFixture = path.join(fixturesFolder, pathname);
-    // c8 ignore next
+    /* c8 ignore start */
     if (!fs.existsSync(asFixture)) {
         throw new Error(`cannot find fixture with name ${pathname}: looked in ${nodesetsFolder} and ${fixturesFolder}`);
     }
+    /* c8 ignore stop */
     return asFixture;
 }

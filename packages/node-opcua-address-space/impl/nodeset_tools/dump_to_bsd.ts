@@ -27,10 +27,11 @@ function buildXmlName(addressSpace: AddressSpacePrivate, map: Map<number, string
         return "ua:ExtensionObject";
     }
     const node = addressSpace.findNode(nodeId);
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!node) {
         throw new Error(`Cannot find Node for${nodeId?.toString()}`);
     }
+    /* c8 ignore stop */
     const typeName = node.browseName.name || "";
 
     const n = node.nodeId as INodeId;
@@ -78,10 +79,11 @@ function dumpDataTypeStructure(
         }
     }
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (optionalsCount >= 32) {
         throw new Error("Too many optionals fields");
     }
+    /* c8 ignore stop */
 
     if (optionalsCount) {
         /*

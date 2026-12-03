@@ -100,11 +100,12 @@ function dumpReference(data: Data, ref: UAReference, options: DumpReferenceOptio
         return; // ignore forward HasSubtype
     }
     // ignore subtype references
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!ref.node) {
         console.log(" Halt ", ref.toString({ addressSpace: data.node.addressSpace }));
         return;
     }
+    /* c8 ignore stop */
     const dir = ref.isForward ? " " : " ";
     const refNode = ref.node;
 

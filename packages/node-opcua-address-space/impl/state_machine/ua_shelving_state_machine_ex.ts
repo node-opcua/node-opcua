@@ -159,10 +159,11 @@ function _automatically_unshelve(shelvingState: UAShelvedStateMachineExImpl) {
     assert(shelvingState._timer, "expecting timerId to be set");
     shelvingState._timer = null;
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (doDebug) {
         debugLog("Automatically un-shelving variable ", shelvingState.browseName.toString());
     }
+    /* c8 ignore stop */
 
     if (shelvingState.getCurrentState() === "Unshelved") {
         // just ignore !!!
@@ -183,10 +184,11 @@ function _start_timer_for_automatic_unshelve(shelvingState: UAShelvedStateMachin
     shelvingState._shelvedTime = new Date(); // now
     shelvingState._duration = duration;
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (doDebug) {
         debugLog("shelvingState._duration", shelvingState._duration);
     }
+    /* c8 ignore stop */
 
     if (duration !== UAAlarmConditionImplBase.MaxDuration) {
         assert(!shelvingState._timer);
@@ -232,12 +234,13 @@ function _timedShelve_method(
     // checking duration ...
     const alarmNode = shelvingState.parent;
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!(alarmNode instanceof UAAlarmConditionImpl)) {
         return callback(null, {
             statusCode: StatusCodes.BadNodeIdInvalid
         });
     }
+    /* c8 ignore stop */
     const maxTimeShelved = alarmNode.getMaxTimeShelved();
     assert(Number.isFinite(maxTimeShelved));
 
@@ -289,12 +292,13 @@ function _oneShotShelve_method(
     // checking duration ...
     const alarmNode = shelvingState.parent;
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!(alarmNode instanceof UAAlarmConditionImpl)) {
         return callback(null, {
             statusCode: StatusCodes.BadNodeIdInvalid
         });
     }
+    /* c8 ignore stop */
 
     const maxTimeShelved = alarmNode.getMaxTimeShelved();
     assert(Number.isFinite(maxTimeShelved));

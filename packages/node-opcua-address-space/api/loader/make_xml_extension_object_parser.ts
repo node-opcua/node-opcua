@@ -372,10 +372,11 @@ function _makeTypeReader(
             const typeReader = _makeTypeReader(field.dataType, definitionMap, readerMap, translateNodeId);
             const fieldParser = typeReader.reader;
             const fieldTypename = typeReader.name;
-            // c8 ignore next
+            /* c8 ignore start */
             if (!fieldParser) {
                 throw new Error(` Cannot find reader for dataType ${field.dataType} fieldTypename=${fieldTypename}`);
             }
+            /* c8 ignore stop */
 
             if (field.valueRank === undefined || field.valueRank === -1) {
                 // scalar
@@ -399,7 +400,7 @@ function _makeTypeReader(
                         if (fieldParser.finish) {
                             fieldParser.finish.call(this);
                         } else {
-                            // c8 ignore next
+                            /* c8 ignore next */
                             doDebug && debugLog(`xxx check ${fieldTypename}`);
                         }
                         this.parent.value = this.parent.value || Object.create(null);
@@ -476,10 +477,11 @@ function _makeTypeReader(
         // basic datatype
         const typeName: string = DataType[definition.dataType];
         const reader = partials[typeName as keyof typeof partials] as ReaderStateParserLike;
-        // c8 ignore next
+        /* c8 ignore start */
         if (!reader) {
             throw new Error(`missing parse for ${typeName}`);
         }
+        /* c8 ignore stop */
         return { name, reader };
     }
 }
@@ -492,10 +494,11 @@ export function makeXmlExtensionObjectReader(
 ): ReaderState {
     const { name, definition } = definitionMap.findDefinition(dataTypeNodeId);
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!(definition instanceof StructureDefinition)) {
         throw new Error("Expecting StructureDefinition");
     }
+    /* c8 ignore stop */
     //
     interface Reader1State extends IReaderState {
         _pojo?: unknown;

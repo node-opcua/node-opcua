@@ -59,10 +59,11 @@ function removeElementByIndex<T extends ExtensionObject>(uaArrayVariableNode: UA
     }
 
     const hasComponent = uaArrayVariableNode.addressSpace.findReferenceType("HasComponent");
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!hasComponent) {
         throw new Error("cannot find HasComponent reference type: please check your nodeset file");
     }
+    /* c8 ignore stop */
 
     // remove the hasComponent reference toward node
     uaArrayVariableNode.removeReference({
@@ -101,10 +102,11 @@ export function createExtObjArrayNode<T extends ExtensionObject>(
     const namespace = parentFolder.namespace;
 
     const complexVariableType = addressSpace.findVariableType(options.complexVariableType);
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!complexVariableType) {
         throw new Error("cannot find complex variable type");
     }
+    /* c8 ignore stop */
     assert(!complexVariableType.nodeId.isEmpty());
 
     const variableType = addressSpace.findVariableType(options.variableType);
@@ -114,18 +116,20 @@ export function createExtObjArrayNode<T extends ExtensionObject>(
     assert(!variableType.nodeId.isEmpty());
 
     const structure = addressSpace.findDataType("Structure");
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!structure) {
         throw new Error("Structure Type not found: please check your nodeset file");
     }
+    /* c8 ignore stop */
 
     const dataType = addressSpace.findDataType(variableType.dataType);
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!dataType) {
         errorLog(variableType.toString());
         throw new Error("cannot find Data Type");
     }
+    /* c8 ignore stop */
 
     assert(dataType.isSubtypeOf(structure), "expecting a structure (= ExtensionObject) here ");
 
@@ -176,22 +180,25 @@ export function bindExtObjArrayNode<T extends ExtensionObject>(
     const addressSpace = uaArrayVariableNode.addressSpace;
 
     const variableType = addressSpace.findVariableType(variableTypeNodeId);
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!variableType || variableType.nodeId.isEmpty()) {
         throw new Error(`Cannot find VariableType ${variableTypeNodeId.toString()}`);
     }
+    /* c8 ignore stop */
 
     const structure = addressSpace.findDataType("Structure");
-    // c8 ignore next
+    /* c8 ignore start */
     if (!structure) {
         throw new Error("Structure Type not found: please check your nodeset file");
     }
+    /* c8 ignore stop */
 
     let dataType = addressSpace.findDataType(variableType.dataType);
-    // c8 ignore next
+    /* c8 ignore start */
     if (!dataType) {
         throw new Error(`Cannot find DataType ${variableType.dataType.toString()}`);
     }
+    /* c8 ignore stop */
 
     assert(dataType.isSubtypeOf(structure), "expecting a structure (= ExtensionObject) here ");
 
@@ -201,10 +208,11 @@ export function bindExtObjArrayNode<T extends ExtensionObject>(
 
     // verify that an object with same doesn't already exist
     dataType = addressSpace.findDataType(variableType.dataType);
-    // c8 ignore next
+    /* c8 ignore start */
     if (!dataType) {
         throw new Error(`Cannot find DataType ${variableType.dataType.toString()}`);
     }
+    /* c8 ignore stop */
     assert(dataType.isSubtypeOf(structure), "expecting a structure (= ExtensionObject) here ");
     assert(!uaArrayVariableNode.$$extensionObjectArray, "UAVariable ExtensionObject array already bounded");
     uaArrayVariableNode.$$dataType = dataType;
@@ -321,10 +329,11 @@ export function removeElement<T extends ExtensionObject>(
     assert(element, "removeElement: element must exist");
     const _array = uaArrayVariableNode.$$extensionObjectArray;
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (_array.length === 0) {
         throw new Error(" cannot remove an element from an empty array ");
     }
+    /* c8 ignore stop */
     let elementIndex = -1;
     if (typeof element === "number") {
         // find element by index
@@ -344,9 +353,10 @@ export function removeElement<T extends ExtensionObject>(
         throw new Error("Unsupported anymore!!! please use a functor instead");
     }
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (elementIndex < 0) {
         throw new Error(`removeElement: cannot find element matching ${element.toString()}`);
     }
+    /* c8 ignore stop */
     removeElementByIndex(uaArrayVariableNode, elementIndex);
 }

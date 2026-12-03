@@ -181,7 +181,7 @@ export async function getTypeDefinition(session: IBasicSessionBrowseAsyncSimple,
         resultMask: 0xffff
     });
     if (!browseResult.references || browseResult.references.length === 0) {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("no subtype", nodeId.toString());
         throw new Error("No subtype");
     }
@@ -194,10 +194,11 @@ async function readBrowseName(session: IBasicSessionReadAsyncSimple, nodeId: Nod
         nodeId
     };
     const dataValue = await session.read(nodeToRead);
-    // c8 ignore next
+    /* c8 ignore start */
     if (dataValue.statusCode.isNotGood()) {
         return new QualifiedName({ name: "", namespaceIndex: 0 });
     }
+    /* c8 ignore stop */
     const dataTypeName = dataValue.value.value;
     return dataTypeName;
 }

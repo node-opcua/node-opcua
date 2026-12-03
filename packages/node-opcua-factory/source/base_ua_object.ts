@@ -246,17 +246,19 @@ function _exploreObject(self: BaseUAObject, field: StructuredTypeField, data: Ex
     ) {
         const s = field.schema as EnumerationDefinition;
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (!s.typedEnum) {
             errorLog("xxxx cannot find typeEnum", s);
         }
+        /* c8 ignore stop */
         const convert = (value: number) => {
-            // c8 ignore next
+            /* c8 ignore start */
             if (!s.typedEnum.get(value)) {
                 return [value, s.typedEnum.get(value)] as [number, unknown];
             } else {
                 return [value, s.typedEnum.get(value)?.key] as [number, unknown];
             }
+            /* c8 ignore stop */
         };
         const toS = ([n, s]: [number, unknown]) => `${n} /*(${s})*/`;
         if (field.isArray) {
@@ -347,11 +349,12 @@ function _exploreObject(self: BaseUAObject, field: StructuredTypeField, data: Ex
         } else {
             const typeDictionary = self.schema.getDataTypeFactory();
 
-            // c8 ignore next
+            /* c8 ignore start */
             if (!typeDictionary) {
                 errorLog("Internal Error: No typeDictionary for ", self.schema);
                 return;
             }
+            /* c8 ignore stop */
 
             if (field.isArray) {
                 const valueArray = value as unknown[] | null;

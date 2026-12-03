@@ -98,25 +98,28 @@ function evaluateOperand<TIn, T>(
 }
 
 function checkOfType(filterContext: FilterContext, ofType: ExtensionObject | null): boolean {
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!ofType || !(ofType instanceof LiteralOperand)) {
         warningLog("checkOfType : unsupported case ! ofType is not a LiteralOperand , ofType = ", ofType?.toString());
         return false;
     }
-    /* c8 ignore next */
+    /* c8 ignore stop */
+    /* c8 ignore start */
     if (ofType.value.dataType !== DataType.NodeId) {
         warningLog(`invalid operand type (expecting NodeId); got ${DataType[ofType.value.dataType]}`);
         return false;
     }
+    /* c8 ignore stop */
 
     const ofTypeNode: NodeId = ofType.value.value;
-    // c8 ignore next
+    /* c8 ignore start */
     if (!ofTypeNode) {
         return false; // the ofType node is not known, we don't know what to do
     }
+    /* c8 ignore stop */
     const ofTypeNodeNodeClass = filterContext.getNodeClass(ofTypeNode);
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (
         ofTypeNodeNodeClass !== NodeClass.ObjectType &&
         ofTypeNodeNodeClass !== NodeClass.VariableType &&
@@ -126,6 +129,7 @@ function checkOfType(filterContext: FilterContext, ofType: ExtensionObject | nul
         warningLog(`operand should be a ObjectType ${ofTypeNode.toString()}`);
         return false;
     }
+    /* c8 ignore stop */
 
     if (!filterContext.eventSource || filterContext.eventSource.isEmpty()) {
         return false;
@@ -278,25 +282,28 @@ function checkInList(context: FilterContext, filterOperands: FilterOperand[]): b
     }
     const operand0 = filterOperands[0];
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!(operand0 instanceof SimpleAttributeOperand)) {
         // unsupported case
         warningLog(`FilterOperator.InList operand0 is not a SimpleAttributeOperand ${operand0.constructor.name}`);
         return false;
     }
+    /* c8 ignore stop */
     const value = resolveOperand(context, operand0);
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (value.dataType !== DataType.NodeId) {
         return false;
     }
+    /* c8 ignore stop */
 
     const nodeId: NodeId | null = value.value as NodeId;
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!nodeId) {
         return false;
     }
+    /* c8 ignore stop */
 
     function _is(nodeId1: NodeId, operandX: LiteralOperand): boolean {
         if (operandX.value.dataType !== DataType.NodeId) {
@@ -336,10 +343,11 @@ function evaluateElementAtIndex(filterContext: FilterContext, filter: FilterEval
     }
     const element = elements[index];
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!element) {
         return true;
     }
+    /* c8 ignore stop */
     const filterOperands = (element.filterOperands as FilterOperand[] | null) || [];
 
     switch (element.filterOperator) {

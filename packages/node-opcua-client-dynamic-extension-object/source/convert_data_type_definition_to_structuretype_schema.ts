@@ -118,19 +118,21 @@ async function findSuperType(session: IBasicSessionAsync2, dataTypeNodeId: NodeI
         };
         const result3 = await browseAll(session, nodeToBrowse3);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (result3.statusCode.isNotGood()) {
             throw new Error(`Cannot find superType for ${dataTypeNodeId.toString()}`);
         }
+        /* c8 ignore stop */
         result3.references = result3.references || [];
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (result3.references.length !== 1) {
             errorLog("Invalid dataType with more than one (or 0) superType", result3.toString());
             throw new Error(
                 `Invalid dataType with more than one (or 0) superType ${dataTypeNodeId.toString()} l=${result3.references.length}`
             );
         }
+        /* c8 ignore stop */
         return result3.references[0].nodeId;
     });
 }
@@ -203,7 +205,7 @@ async function readBrowseNameWithCache(session: IBasicSessionAsync, nodeId: Node
         const dataValue = await session.read({ nodeId, attributeId: AttributeIds.BrowseName });
         if (dataValue.statusCode.isNotGood()) {
             const message = `cannot extract BrowseName of nodeId = ${nodeId.toString()} statusCode = ${dataValue.statusCode.toString()}`;
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(message);
             throw new Error(message);
         }
@@ -226,10 +228,11 @@ async function resolve2(
     switch (category) {
         case FieldCategory.basic:
             schema = await findDataTypeBasicType(session, cache, dataTypeNodeId);
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!schema) {
                 errorLog(`Cannot find basic type ${fieldTypeName}`);
             }
+            /* c8 ignore stop */
             break;
         default:
             {
@@ -238,10 +241,11 @@ async function resolve2(
                     nodeId: dataTypeNodeId
                 });
 
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (dataTypeDefinitionDataValue.statusCode.isNotGood()) {
                     throw new Error(` Cannot find dataType Definition ! with nodeId =${dataTypeNodeId.toString()}`);
                 }
+                /* c8 ignore stop */
                 const definition = dataTypeDefinitionDataValue.value.value;
 
                 // OPC UA Spec 1.04 part 6 - 5.2.2.16
@@ -410,12 +414,13 @@ async function resolveFieldType(
             category = res.category;
         }
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!schema) {
             throw new Error(
                 `expecting a schema here fieldTypeName=${fieldTypeName} ${dataTypeNodeId.toString()} category = ${category}`
             );
         }
+        /* c8 ignore stop */
 
         const v2: CacheForFieldResolution = {
             category,

@@ -80,10 +80,11 @@ export class TokenStack {
             securityToken,
             deadline: tokenDeadline(securityToken)
         });
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doDebug) {
             debugLog("id=", this.id, chalk.cyan("Pushing new token with id "), securityToken.tokenId, this.tokenIds());
         }
+        /* c8 ignore stop */
     }
     private tokenIds() {
         return this.#tokenStack.map((a) => a.securityToken.tokenId);

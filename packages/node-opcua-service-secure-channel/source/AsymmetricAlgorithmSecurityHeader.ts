@@ -75,10 +75,11 @@ export class AsymmetricAlgorithmSecurityHeader extends BaseUAObject {
         options = options || {};
         super();
         const schema = schemaAsymmetricAlgorithmSecurityHeader;
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (parameters.debugSchemaHelper) {
             check_options_correctness_against_schema(this, schema, options);
         }
+        /* c8 ignore stop */
         this.securityPolicyUri = initialize_field(schema.fields[0], options.securityPolicyUri);
         this.senderCertificate = initialize_field(schema.fields[1], options.senderCertificate);
         this.receiverCertificateThumbprint = initialize_field(schema.fields[2], options.receiverCertificateThumbprint);
