@@ -46,7 +46,6 @@ function default_check_valid_argument(arg: unknown): boolean {
 }
 
 export interface IMethodOptons extends InternalBaseNodeOptions {
-    value: unknown;
     methodDeclarationId: NodeId;
 }
 export class UAMethodImpl extends BaseNodeImpl<UAMethodEvents> implements UAMethod {
@@ -64,7 +63,6 @@ export class UAMethodImpl extends BaseNodeImpl<UAMethodEvents> implements UAMeth
         return super.parent as UAObject;
     }
 
-    declare public value?: unknown;
     public methodDeclarationId: NodeId;
     public _getExecutableFlag?: (this: UAMethod, context: ISessionContext | null) => boolean;
 
@@ -75,9 +73,6 @@ export class UAMethodImpl extends BaseNodeImpl<UAMethodEvents> implements UAMeth
 
     constructor(options: IMethodOptons) {
         super(options);
-        if (options.value !== undefined) {
-            this.value = options.value;
-        }
         this.methodDeclarationId = options.methodDeclarationId;
     }
 
