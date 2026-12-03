@@ -956,13 +956,13 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
         const sendFaultForError = (err: unknown): void => {
             /* c8 ignore next */
             const errMessage1 = `[NODE-OPCUA-W08] EXCEPTION CAUGHT WHILE PROCESSING REQUEST !! ${request.schema.name}`;
-            warningLog(chalk.red.bold(errMessage1));
-            warningLog(request.toString());
+            // the message and the stack go to the server log, one entry for each error
+            errorLog(chalk.red.bold(errMessage1), err instanceof Error ? err.message : String(err));
             displayTraceFromThisProjectOnly(err as Error);
 
-            let additional_messages = [];
-            additional_messages.push(`EXCEPTION CAUGHT WHILE PROCESSING REQUEST !!! ${request.schema.name}`);
-            if (err instanceof Error) {
+            // the ServiceFault carries the status code only, unless the debug flag of this file is on
+            let additional_messages: string[] = [];
+            if (doDebug && err instanceof Error) {
                 additional_messages.push(err.message);
                 if (err.stack) {
                     additional_messages = additional_messages.concat(err.stack.split("\n"));
@@ -1252,10 +1252,11 @@ function makeServiceFault(statusCode: StatusCode, messages: string[]): ServiceFa
     // xx response.serviceDiagnostics.push( new DiagnosticInfo({ additionalInfo: messages.join("\n")}));
 
     assert(Array.isArray(messages));
-    assert(typeof messages[0] === "string");
 
     response.responseHeader.stringTable = messages;
-    warningLog(chalk.cyan(" messages "), messages.join("\n"));
+    if (messages.length > 0) {
+        warningLog(chalk.cyan(" messages "), messages.join("\n"));
+    }
     return response;
 }
 
