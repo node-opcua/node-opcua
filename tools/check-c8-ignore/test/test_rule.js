@@ -78,9 +78,9 @@ test("flags a trailing hint on a line of code", () => {
 // c8 and the guarded line is reported uncovered.
 
 test("accepts a trailing reason after the directive, which c8 tolerates", () => {
-    assert.deepEqual(findViolations("/* c8 ignore next: because reasons */\n"), []);
-    assert.deepEqual(findViolations("/* c8 ignore next -- because reasons */\n"), []);
-    assert.deepEqual(findViolations("/* c8 ignore next 1 : because reasons */\n"), []);
+    assert.deepEqual(findViolations("/* c8 ignore next: because reasons */\nf();\n"), []);
+    assert.deepEqual(findViolations("/* c8 ignore next -- because reasons */\nf();\n"), []);
+    assert.deepEqual(findViolations("/* c8 ignore next 1 : because reasons */\nf();\n"), []);
 });
 
 test("converts a line hint that carries a reason", () => {
@@ -184,6 +184,160 @@ test("refuses a hint that already contains a comment terminator", () => {
 test("the fix is idempotent", () => {
     const once = fixText("// c8 ignore next\na();\n").text;
     assert.equal(fixText(once).fixed, 0);
+});
+
+// ── a `next` must cover its whole statement ─────────────────────────────────────
+//
+// c8 reads hints by line: `next` excludes the hint's line and one more, so before a
+// multi-line statement it excludes only the first line and the rest is still counted.
+
+test("wraps a multi-line if block in start/stop", () => {
+    const before = "function f(x) {\n    /* c8 ignore next */\n    if (!x) {\n        throw new Error(\"no\");\n    }\n    return x;\n}\n";
+    const v = findViolations(before);
+    assert.equal(v.length, 1);
+    assert.equal(v[0].line, 2);
+    assert.match(v[0].reason, /spans 3 lines/);
+    assert.equal(
+        fixText(before).text,
+        "function f(x) {\n    /* c8 ignore start */\n    if (!x) {\n        throw new Error(\"no\");\n    }\n    /* c8 ignore stop */\n    return x;\n}\n"
+    );
+});
+
+test("leaves a single-line statement alone", () => {
+    const before = "function f(x) {\n    /* c8 ignore next */\n    doDebug && debugLog(x);\n}\n";
+    assert.deepEqual(findViolations(before), []);
+    assert.equal(fixText(before).text, before);
+});
+
+test("wraps a statement continued on the next line", () => {
+    const before = "/* c8 ignore next */\ndoDebug &&\n    debugLog(x);\nf();\n";
+    assert.equal(fixText(before).text, "/* c8 ignore start */\ndoDebug &&\n    debugLog(x);\n/* c8 ignore stop */\nf();\n");
+});
+
+test("accepts next <n> that covers the statement exactly", () => {
+    assert.deepEqual(findViolations("/* c8 ignore next 3 */\nif (x) {\n    f();\n}\ng();\n"), []);
+});
+
+test("rewrites next <n> that does not match the statement", () => {
+    const before = "/* c8 ignore next 6 */\nif (x) {\n    f();\n}\ng();\nh();\ni();\n";
+    const v = findViolations(before);
+    assert.equal(v.length, 1);
+    assert.match(v[0].reason, /ignores 6 line/);
+    assert.equal(fixText(before).text, "/* c8 ignore start */\nif (x) {\n    f();\n}\n/* c8 ignore stop */\ng();\nh();\ni();\n");
+});
+
+test("keeps the reason when it turns next into start", () => {
+    const before = "/* c8 ignore next: never */\nif (x) {\n    f();\n}\n";
+    assert.equal(fixText(before).text, "/* c8 ignore start: never */\nif (x) {\n    f();\n}\n/* c8 ignore stop */\n");
+});
+
+test("reports a hint followed by a comment as unfixable", () => {
+    const before = "/* c8 ignore next */\n// a remark\nif (x) {\n    f();\n}\n";
+    const v = findViolations(before);
+    assert.equal(v.length, 1);
+    assert.match(v[0].reason, /ignores nothing/);
+    assert.equal(v[0].fixable, false);
+    assert.equal(fixText(before).text, before);
+});
+
+test("wraps the else clause a hint inside the previous block marks", () => {
+    const before = "if (x) {\n    f();\n    /* c8 ignore next */\n} else {\n    g();\n    h();\n}\ni();\n";
+    assert.equal(
+        fixText(before).text,
+        "if (x) {\n    f();\n    /* c8 ignore start */\n} else {\n    g();\n    h();\n}\n/* c8 ignore stop */\ni();\n"
+    );
+});
+
+test("wraps the catch clause a hint inside the try block marks", () => {
+    const before = "try {\n    f();\n    /* c8 ignore next */\n} catch (err) {\n    g(err);\n}\n";
+    assert.equal(fixText(before).text, "try {\n    f();\n    /* c8 ignore start */\n} catch (err) {\n    g(err);\n}\n/* c8 ignore stop */\n");
+});
+
+test("reports an else clause whose block is followed by another clause as unfixable", () => {
+    const before = "if (x) {\n    f();\n    /* c8 ignore next */\n} else if (y) {\n    g();\n} else {\n    h();\n}\n";
+    const v = findViolations(before);
+    assert.equal(v.length, 1);
+    assert.equal(v[0].fixable, false);
+    assert.equal(fixText(before).text, before);
+});
+
+test("wraps a method and a function declaration", () => {
+    const cls = "class A {\n    /* c8 ignore next */\n    m() {\n        return 1;\n    }\n}\n";
+    assert.equal(fixText(cls).text, "class A {\n    /* c8 ignore start */\n    m() {\n        return 1;\n    }\n    /* c8 ignore stop */\n}\n");
+    const fn = "/* c8 ignore next */\nexport function f() {\n    return 1;\n}\n";
+    assert.equal(fixText(fn).text, "/* c8 ignore start */\nexport function f() {\n    return 1;\n}\n/* c8 ignore stop */\n");
+});
+
+test("wraps a switch clause up to the next one", () => {
+    const before = "switch (x) {\n    /* c8 ignore next */\n    case 1:\n        f();\n        break;\n    case 2:\n        g();\n}\n";
+    assert.equal(
+        fixText(before).text,
+        "switch (x) {\n    /* c8 ignore start */\n    case 1:\n        f();\n        break;\n    /* c8 ignore stop */\n    case 2:\n        g();\n}\n"
+    );
+});
+
+test("leaves a trailing hint after code alone", () => {
+    const before = "const a = x || /* c8 ignore next */ [];\nif (y) {\n    f();\n}\n";
+    assert.deepEqual(findViolations(before), []);
+    assert.equal(fixText(before).text, before);
+});
+
+test("leaves a hint inside a start/stop region alone", () => {
+    const before = "/* c8 ignore start */\n/* c8 ignore next */\nif (x) {\n    f();\n}\n/* c8 ignore stop */\n";
+    assert.deepEqual(findViolations(before), []);
+});
+
+test("wraps nested hints once, the outer one", () => {
+    const before = "/* c8 ignore next */\nif (x) {\n    /* c8 ignore next */\n    if (y) {\n        f();\n    }\n}\n";
+    assert.equal(
+        fixText(before).text,
+        "/* c8 ignore start */\nif (x) {\n    /* c8 ignore next */\n    if (y) {\n        f();\n    }\n}\n/* c8 ignore stop */\n"
+    );
+});
+
+test("keeps CRLF line endings", () => {
+    const before = "/* c8 ignore next */\r\nif (x) {\r\n    f();\r\n}\r\ng();\r\n";
+    assert.equal(fixText(before).text, "/* c8 ignore start */\r\nif (x) {\r\n    f();\r\n}\r\n/* c8 ignore stop */\r\ng();\r\n");
+});
+
+test("converts a line comment, then wraps its statement", () => {
+    const before = "// c8 ignore next\nif (x) {\n    f();\n}\n";
+    assert.equal(fixText(before).text, "/* c8 ignore start */\nif (x) {\n    f();\n}\n/* c8 ignore stop */\n");
+});
+
+test("the span fix is idempotent", () => {
+    const once = fixText("// c8 ignore next\nif (x) {\n    f();\n}\n/* c8 ignore next */\n} else {\n").text;
+    assert.equal(fixText(once).text, once);
+    const twice = fixText("if (x) {\n    /* c8 ignore next */\n} else {\n    g();\n}\n").text;
+    assert.equal(fixText(twice).text, twice);
+    assert.equal(fixText(twice).fixed, 0);
+});
+
+// ── spellings c8 does not match ─────────────────────────────────────────────────
+
+test("flags and fixes a block hint spaced differently from what c8 matches", () => {
+    for (const before of ["/*c8 ignore next*/\nf();\n", "/* c8  ignore next */\nf();\n", "/** c8 ignore next */\nf();\n"]) {
+        const v = findViolations(before);
+        assert.equal(v.length, 1, before);
+        assert.match(v[0].reason, /spelled exactly/);
+        assert.equal(fixText(before).text, "/* c8 ignore next */\nf();\n");
+    }
+    assert.equal(fixText("/* c8 ignore next  3 */\nif (x) {\n    f();\n}\n").text, "/* c8 ignore next 3 */\nif (x) {\n    f();\n}\n");
+});
+
+test("converts istanbul ignore next to the c8 form", () => {
+    assert.equal(fixText("// istanbul ignore next\nf();\n").text, "/* c8 ignore next */\nf();\n");
+    assert.equal(fixText("/* istanbul ignore next: why */\nf();\n").text, "/* c8 ignore next: why */\nf();\n");
+    assert.equal(findViolations("/* istanbul ignore next */\nf();\n")[0].reason, "c8 does not read istanbul hints");
+    assert.deepEqual(findViolations("/* istanbul ignore else */\nif (x) f();\n"), []);
+});
+
+test("honours the opt-out marker on a too-short hint", () => {
+    const before = `/* c8 ignore next */ // ${IGNORE_MARKER} - why\nif (x) {\n    f();\n}\n`;
+    const v = findViolations(before);
+    assert.equal(v.length, 1);
+    assert.equal(v[0].ignored, true);
+    assert.equal(fixText(before).text, before);
 });
 
 // ── end to end ──────────────────────────────────────────────────────────────────

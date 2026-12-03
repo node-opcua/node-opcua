@@ -27,6 +27,40 @@ This is quiet in both directions: nothing warns that a hint was not understood, 
 symptom is a coverage figure lower than the code deserves. The repository had 235 line-comment
 hints across 94 files, every one of them inert.
 
+## A `next` must cover its whole statement
+
+c8 reads hints line by line (v8-to-istanbul's `_parseIgnore`), not from the syntax tree as
+istanbul does:
+
+| hint | excludes |
+| --- | --- |
+| `/* c8 ignore next */` alone on its line | that line and exactly one more |
+| `/* c8 ignore next 3 */` alone on its line | that line and three more |
+| `x || /* c8 ignore next */ []` after code | that line only |
+| `/* c8 ignore start */` ... `/* c8 ignore stop */` | everything between |
+
+So a `next` before a multi-line `if (...) {` block excludes the `if` line, and the body it was
+meant to hide is still counted. The checker finds every `next` alone on its line, works out its
+target from the syntax tree, and reports it when the lines it excludes are not exactly that
+target:
+
+- the target is the outermost node starting on the first non-blank line below the hint: a
+  statement, a class member, a `case` clause, an object property;
+- a hint put at the end of a block, just above `} else {`, `} catch (...) {` or `} finally {`,
+  marks that clause: the target is the clause's block;
+- a `next <n>` passes when n is exactly the number of lines down to the target's last line;
+- a hint followed by a comment line, or by nothing, ignores nothing and is reported, not fixed;
+- a hint inside an existing `start` ... `stop` region is left alone.
+
+`--fix` turns `next` into `start` (keeping any reason after it) and puts a `stop` on a new line
+after the target, with the file's own line endings. It does not fix a target whose last line
+continues with other code, or an else block closed by `} else {`: those are reported.
+
+Two more spellings are converted to the c8 form, then held to the same rule: istanbul's
+`ignore next` (c8 reads no istanbul hint), and a block hint spaced differently from what
+v8-to-istanbul matches literally (`/*c8 ignore next*/`, `/** c8 ignore next */`, two spaces, or
+`next  3`, which is read as a plain `next`).
+
 ## Usage
 
 ```sh
@@ -37,8 +71,9 @@ node tools/check-c8-ignore.mjs --scope source     # shipped source only
 node tools/check-c8-ignore.mjs --scope tests      # test trees only
 ```
 
-`--fix` converts a line comment to the block form, and repairs `end` to `stop`. It will not
-guess a directive for a hint that has none: that one is reported and left alone.
+`--fix` converts a line comment to the block form, repairs `end` to `stop`, then wraps each
+`next` too short for its statement, and repeats until nothing changes. It will not guess a
+directive for a hint that has none: that one is reported and left alone.
 
 ## Why it uses the parser
 
