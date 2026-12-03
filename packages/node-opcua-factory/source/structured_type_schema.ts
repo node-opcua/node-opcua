@@ -79,30 +79,14 @@ function figureOutSchema(
             }
             break;
         case FieldCategory.basic:
+            // getBuiltInType throws when the type is not a builtin type
             returnValue = dataTypeFactory.getBuiltInType(fieldTypeWithoutNS);
-            if (!returnValue) {
-                if (dataTypeFactory.hasEnumeration(fieldTypeWithoutNS)) {
-                    warningLog("expecting a enumeration!");
-                }
-                returnValue = dataTypeFactory.getStructuredTypeSchema(fieldTypeWithoutNS);
-
-                /* c8 ignore start */
-                if (returnValue) {
-                    warningLog("Why can't we find a basic type here ?");
-                }
-                /* c8 ignore stop */
-            }
             break;
         case FieldCategory.enumeration:
             returnValue = dataTypeFactory.getEnumeration(fieldTypeWithoutNS);
             break;
     }
     if (null === returnValue || undefined === returnValue) {
-        try {
-            returnValue = dataTypeFactory.getEnumeration(fieldTypeWithoutNS);
-        } catch (err) {
-            warningLog("dataTypeFactory.getEnumeration has failed", err);
-        }
         throw new Error(
             "Cannot find Schema for field with name " +
                 field.name +
@@ -217,6 +201,9 @@ export class StructuredTypeSchema extends TypeSchemaBase implements IStructuredT
         return _schemaBase || null;
     }
 
+    /**
+     * @deprecated unused, will be removed in the next major version: use `schema.fields.map((f) => f.name)` instead
+     */
     public getPossibleFieldsLocal() {
         return this.fields.map((field) => field.name);
     }
