@@ -24,7 +24,7 @@ import { tmpFolderFor } from "../../test_helpers/paths.js";
 // OPC 10000-14 v1.05 §8.3.2: GetSecurityKeys needs an encrypted channel and the Call permission
 // of the user on the SecurityGroup.
 describe("GetSecurityKeys on a real server", () => {
-    const port = 5885;
+    const port = 5898;
     const policy = "http://opcfoundation.org/UA/SecurityPolicy#PubSub-Aes128-CTR";
     let server: OPCUAServer;
     let certificateManager: OPCUACertificateManager;
