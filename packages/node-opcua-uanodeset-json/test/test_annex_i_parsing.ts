@@ -234,6 +234,27 @@ describe("Annex I NodeIds and QualifiedNames against a namespace table", () => {
         should(() => parseAnnexINodeId("85", table)).throw("a NodeId identifier must start with i=, s=, g= or b=: 85");
     });
 
+    it("AIP-25 a numeric identifier is a UInt32 written in decimal digits only", () => {
+        const table = demoTable();
+        for (const text of ["i=12abc", "i=1.5", "i=-1", "i=+1", "i= 1", "i=1e3", "i=4294967296", "i=99999999999999999999", "i="]) {
+            should(() => parseAnnexINodeId(text, table)).throw(`not a numeric NodeId identifier: ${text}`);
+        }
+        should(parseAnnexINodeId("i=0", table).value).eql(0);
+        should(parseAnnexINodeId("i=4294967295", table).value).eql(4294967295);
+        should(parseAnnexINodeId("i=007", table).value).eql(7);
+    });
+
+    it("AIP-26 an ns= index is a UInt16", () => {
+        const table = demoTable();
+        should(parseAnnexINodeId("ns=65535;i=1", table).namespace).eql(65535);
+        should(parseAnnexINodeId("ns=0;i=1", table).namespace).eql(0);
+        should(() => parseAnnexINodeId("ns=65536;i=1", table)).throw("not a namespace index: ns=65536;i=1");
+        should(() => parseAnnexINodeId("ns=70000;s=x", table)).throw("not a namespace index: ns=70000;s=x");
+
+        should(parseAnnexIQualifiedName("ns=65535;Name", table).namespaceIndex).eql(65535);
+        should(() => parseAnnexIQualifiedName("ns=70000;Name", table)).throw("not a namespace index: ns=70000;Name");
+    });
+
     it("AIP-14 reads GUID and ByteString identifiers", () => {
         const table = demoTable();
         const guid = parseAnnexINodeId(`nsu=${DEMO_URI};g=72962b91-fa75-4ae6-8d28-b404dc7daf63`, table);
