@@ -182,4 +182,42 @@ describe("UAMethod#execute error paths", () => {
         should(inputArguments.readValue().value.value).eql(null);
         should(method.getInputArguments()).eql([]);
     });
+
+    describe("a caller callback that throws", () => {
+        // the callback form of execute: the caller's callback must be called once, even when it throws
+        function callOnceAndThrow(method: UAMethod, obj: UAObject): Promise<number> {
+            return new Promise((resolve) => {
+                let calls = 0;
+                method.execute(obj, [], context, () => {
+                    calls += 1;
+                    if (calls === 1) {
+                        // leave time for a second call before reporting the count
+                        setTimeout(() => resolve(calls), 50);
+                        throw new Error("caller callback failure");
+                    }
+                });
+            });
+        }
+
+        it("is called once when the method answers synchronously", async () => {
+            const { obj, method } = createMethod();
+            method.bindMethod(
+                (_inputArguments: Variant[], _context: ISessionContext, callback: CallbackT<CallMethodResultOptions>) => {
+                    callback(null, { statusCode: StatusCodes.Good, outputArguments: [{ dataType: DataType.UInt32, value: 1 }] });
+                }
+            );
+            should(await callOnceAndThrow(method, obj)).eql(1);
+        });
+
+        it("is called once when an interceptor rejects the call", async () => {
+            const { obj, method } = createBoundMethod();
+            const interceptor: MethodCallInterceptor = () => StatusCodes.BadUserAccessDenied;
+            addressSpace.addMethodCallInterceptor(interceptor);
+            try {
+                should(await callOnceAndThrow(method, obj)).eql(1);
+            } finally {
+                addressSpace.removeMethodCallInterceptor(interceptor);
+            }
+        });
+    });
 });
