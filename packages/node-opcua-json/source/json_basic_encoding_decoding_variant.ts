@@ -21,6 +21,7 @@
  * IN THE SOFTWARE.
  * ==========================================================================
  */
+import { getBuiltInType, hasBuiltInType } from "node-opcua-factory";
 import { DataType, Variant, VariantArrayType } from "node-opcua-variant";
 import type { Pojo } from "./decode_opcua_json.js";
 import { bodyDecodeFunctor, bodyEncodeFunctor, type ExtensionObjectBuilder } from "./json_basic_encoding_body_functor.js";
@@ -355,11 +356,30 @@ export function opcuaJsonDecodeVariant105(
             value
         });
     }
+    if (pojo.Value === undefined) {
+        // A Compact encoder may leave out the Value of a scalar that holds the default of its type,
+        // e.g. {"UaType":1} for false: read it as that default.
+        return new Variant({
+            dataType,
+            arrayType: VariantArrayType.Scalar,
+            value: defaultScalarValue(dataType)
+        });
+    }
     return new Variant({
         dataType,
         arrayType: VariantArrayType.Scalar,
         value: f ? f(pojo.Value, builder, namespaceArray) : null
     });
+}
+
+function defaultScalarValue(dataType: DataType): unknown {
+    const name = DataType[dataType];
+    if (!name || !hasBuiltInType(name)) {
+        return null;
+    }
+    const value = getBuiltInType(name).computer_default_value(undefined);
+    // Int64 and UInt64 defaults are a shared [high, low] array: hand out a copy
+    return Array.isArray(value) ? [...value] : value;
 }
 export function opcuaJsonDecodeVariant(
     pojo: VariantJSON105 | VariantJSON104 | null | undefined,
