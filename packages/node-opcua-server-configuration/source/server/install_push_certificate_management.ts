@@ -383,6 +383,18 @@ export async function installPushCertificateManagementOnServer(
         });
     });
 
+    // The certificate of another slot of the store changed (a key on a curve next to an RSA
+    // key, for example): the endpoints take new providers made from the files of the slots.
+    serverConfigurationPriv.$pushCertificateManager.on("AdditionalCertificatesChanged", (actionQueue: ActionQueue) => {
+        actionQueue.push(async (): Promise<void> => {
+            try {
+                await server.refreshAdditionalCertificateProviders();
+            } catch (err) {
+                errorLog("cannot make the providers of the other certificates again:", (err as Error).message);
+            }
+        });
+    });
+
     serverConfigurationPriv.$pushCertificateManager.on("applyChangesCompleted", () => {
         // Fire-and-forget: schedule (optional) channel teardown + endpoint
         // resumption AFTER the method response is sent.

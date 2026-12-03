@@ -8,6 +8,12 @@ import { NodeId, resolveNodeId, sameNodeId } from "node-opcua-nodeid";
 import type { CertificateManagerOptions, SubjectOptions } from "node-opcua-pki";
 import { StatusCodes } from "node-opcua-status-code";
 import type { CreateSigningRequestResult } from "../../push_certificate_manager.js";
+import {
+    newKeyOptionsOfSlot,
+    resolveCertificateTarget,
+    type SlotCertificateTarget,
+    slotHasPlainKeyFile
+} from "./certificate_target.js";
 import type { PushCertificateManagerInternalContext } from "./internal_context.js";
 import { certificateTypeMatchesKey, certificateTypesForKey, type KeyKind } from "./key_certificate_types.js";
 import { subjectToString } from "./subject_to_string.js";
@@ -47,6 +53,13 @@ export async function executeCreateSigningRequest(
         if (sameNodeId(typeNodeId, NodeId.nullNodeId)) {
             typeNodeId = undefined;
         }
+    }
+
+    // The certificate of another slot of the store, when the type is the one of that slot.
+    // A type of no certificate of the group goes on below, where it is refused as before.
+    const target = await resolveCertificateTarget(context, typeNodeId);
+    if (target?.kind === "slot") {
+        return await createSigningRequestForSlot(serverImpl, target, subjectName, regeneratePrivateKey, nonce);
     }
 
     // The key that signs the request: the new one, or the one in use. The key in use
@@ -185,5 +198,105 @@ export async function executeCreateSigningRequest(
             serverImpl.applicationUri
         );
         return { statusCode: StatusCodes.BadInternalError };
+    }
+}
+
+/** The subject of the certificate in a file, or undefined when the file cannot be read. */
+function subjectOfCertificateFile(filename: string): string | undefined {
+    try {
+        const certificate = readCertificateChain(filename);
+        const e = exploreCertificate(certificate[0]);
+        return subjectToString(e.tbsCertificate.subject as SubjectOptions & DirectoryName);
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * CreateSigningRequest for the certificate of another slot of the store. The request is
+ * signed with the key of the slot, or with a new key of the same kind
+ * (regeneratePrivateKey), which goes to the key file of the slot at ApplyChanges.
+ * A new key needs a plain key file (no opaque key, no passphrase).
+ */
+async function createSigningRequestForSlot(
+    serverImpl: PushCertificateManagerInternalContext,
+    target: SlotCertificateTarget,
+    subjectName: string | SubjectOptions | null,
+    regeneratePrivateKey?: boolean,
+    nonce?: Buffer
+): Promise<CreateSigningRequestResult> {
+    if (target.key.type === "ec") {
+        reportEllipticCurveKeyIsExperimental();
+    }
+    if (!subjectName) {
+        // the subject of the certificate of the slot, else the one of the first certificate
+        const existingSubject =
+            subjectOfCertificateFile(target.certificateFile) ??
+            subjectOfCertificateFile(path.join(target.certificateManager.rootDir, "own/certs/certificate.pem"));
+        if (!existingSubject) {
+            errorLog("Cannot find an existing certificate to extract the subjectName of slot", target.id);
+            return { statusCode: StatusCodes.BadInvalidState };
+        }
+        subjectName = existingSubject;
+    }
+    if (typeof subjectName !== "string") {
+        return { statusCode: StatusCodes.BadInternalError };
+    }
+
+    if (regeneratePrivateKey) {
+        if (!(await slotHasPlainKeyFile(target))) {
+            warningLog(
+                `createSigningRequest: a new key for the slot ${target.id} needs a plain key file: the key is opaque, or protected by a passphrase`
+            );
+            return { statusCode: StatusCodes.BadNotSupported };
+        }
+        if (!nonce || nonce.length < 32) {
+            warningLog("nonce should be provided when regeneratePrivateKey is set, and length shall be at least 32 bytes");
+            return { statusCode: StatusCodes.BadInvalidArgument };
+        }
+        const volatileTmp = await serverImpl.fileTransactionManager.getTmpDir();
+        const tempCertificateManager = new CertificateManager({
+            ...(await newKeyOptionsOfSlot(target)),
+            location: path.join(volatileTmp, `pki${crypto.randomUUID()}`)
+        });
+        doDebug && debugLog("generating a new private key for slot", target.id);
+        await tempCertificateManager.initialize();
+        serverImpl.tmpCertificateManagers.set(target.id, tempCertificateManager);
+
+        const generatedPrivateKeyPEM = await fs.promises.readFile(tempCertificateManager.privateKey, "utf8");
+        await serverImpl.fileTransactionManager.stageFile(target.privateKeyFile, generatedPrivateKeyPEM, "utf8");
+        serverImpl.changedSlots.set(target.id, target.slot);
+
+        serverImpl.fileTransactionManager.addCleanupTask(async () => {
+            await tempCertificateManager.dispose();
+            if (serverImpl.tmpCertificateManagers.get(target.id) === tempCertificateManager) {
+                serverImpl.tmpCertificateManagers.delete(target.id);
+            }
+            serverImpl.changedSlots.delete(target.id);
+        });
+    }
+
+    const options = {
+        applicationUri: serverImpl.applicationUri,
+        subject: subjectName,
+        dns: serverImpl.dns,
+        ip: serverImpl.ip
+    };
+    // the new key of this slot when the transaction made one, else the key of the slot
+    const pendingKeyManager = serverImpl.tmpCertificateManagers.get(target.id);
+    try {
+        let csrFile: string;
+        if (pendingKeyManager) {
+            await pendingKeyManager.initialize();
+            csrFile = await pendingKeyManager.createCertificateRequest(options);
+        } else {
+            csrFile = await target.slot.createCertificateRequest(options);
+        }
+        const csrPEM = await fs.promises.readFile(csrFile, "utf8");
+        return { certificateSigningRequest: convertPEMtoDER(csrPEM), statusCode: StatusCodes.Good };
+    } catch (err) {
+        errorLog("CreateSigningRequest failed during CSR generation for slot", target.id, ":", (err as Error).message);
+        // a key that the slot cannot use to sign a request here (an opaque key, a passphrase)
+        return { statusCode: pendingKeyManager ? StatusCodes.BadInternalError : StatusCodes.BadNotSupported };
     }
 }

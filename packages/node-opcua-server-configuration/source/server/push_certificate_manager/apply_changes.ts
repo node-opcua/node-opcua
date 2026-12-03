@@ -41,6 +41,8 @@ export async function executeApplyChanges(
         }
         await flushActionQueue(serverImpl);
 
+        // read before applyFileOps: its cleanup tasks clear the state of the transaction
+        const changedSlots = [...serverImpl.changedSlots.entries()];
         try {
             await serverImpl.fileTransactionManager.applyFileOps();
         } catch (err) {
@@ -48,18 +50,26 @@ export async function executeApplyChanges(
             warningLog("err ", (err as Error).message);
             return StatusCodes.BadInternalError;
         }
+        // a slot whose key file changed reads it again at its next use
+        for (const [, slot] of changedSlots) {
+            slot.forgetPrivateKey();
+        }
         try {
             serverImpl.emit("CertificateChanged", serverImpl.actionQueue);
+            if (changedSlots.length > 0) {
+                serverImpl.emit(
+                    "AdditionalCertificatesChanged",
+                    serverImpl.actionQueue,
+                    changedSlots.map(([slotName]) => slotName)
+                );
+            }
         } catch (err) {
             errorLog("Event listener error:", (err as Error).message);
         }
         await flushActionQueue(serverImpl);
 
-        // Dispose and clear temporary certificate manager after applying changes
-        if (serverImpl.tmpCertificateManager) {
-            await serverImpl.tmpCertificateManager.dispose();
-        }
-        serverImpl.tmpCertificateManager = undefined;
+        // Dispose and clear the temporary certificate managers after applying changes
+        await serverImpl.clearTransactionTargets();
 
         try {
             serverImpl.emit("applyChangesCompleted", sessionContext);
