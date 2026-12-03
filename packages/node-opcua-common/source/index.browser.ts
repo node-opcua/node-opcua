@@ -51,3 +51,4 @@ export * from "./in_memory_certificate_key_pair_provider.js";
 export * from "./in_memory_certificate_store.js";
 // Pure string utility.
 export * from "./make_subject.js";
+export * from "./self_signed_certificate_start_date.js";
