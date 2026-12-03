@@ -13,12 +13,14 @@ import type { StatusCode } from "node-opcua-status-code";
 import { rsaCertificateTypesArray } from "../clientTools/certificate_types.js";
 import type {
     CreateSigningRequestResult,
+    GetCertificatesResult,
     GetRejectedListResult,
     PushCertificateManager,
     UpdateCertificateResult
 } from "../push_certificate_manager.js";
 import { executeApplyChanges } from "./push_certificate_manager/apply_changes.js";
 import { executeCreateSigningRequest } from "./push_certificate_manager/create_signing_request.js";
+import { executeGetCertificates } from "./push_certificate_manager/get_certificates.js";
 import { executeGetRejectedList } from "./push_certificate_manager/get_rejected_list.js";
 import { PushCertificateManagerInternalContext } from "./push_certificate_manager/internal_context.js";
 import { executeUpdateCertificate } from "./push_certificate_manager/update_certificate.js";
@@ -193,6 +195,10 @@ export class PushCertificateManagerServerImpl extends EventEmitter implements Pu
 
     public async getRejectedList(): Promise<GetRejectedListResult> {
         return await executeGetRejectedList(this._context);
+    }
+
+    public async getCertificates(certificateGroupId: NodeId | string): Promise<GetCertificatesResult> {
+        return await executeGetCertificates(this._context, certificateGroupId);
     }
 
     public async updateCertificate(

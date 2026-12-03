@@ -15,6 +15,7 @@ import { DataType, VariantArrayType, type VariantLike } from "node-opcua-variant
 
 import type {
     CreateSigningRequestResult,
+    GetCertificatesResult,
     GetRejectedListResult,
     PushCertificateManager,
     UpdateCertificateResult
@@ -362,6 +363,41 @@ export class ClientPushCertificateManagement implements PushCertificateManager {
                 statusCode: callMethodResult.statusCode
             };
         }
+    }
+
+    /**
+     * GetCertificates (OPC 10000-12, 7.10.8): the certificates that a certificate group has now,
+     * with the certificate type of each one.
+     * The status code is the one of the Call when the server has no such method.
+     *
+     * @param certificateGroupId The identifier of the certificate group
+     */
+    public async getCertificates(certificateGroupId: NodeId | string): Promise<GetCertificatesResult> {
+        const browsePathResult = await this.session.translateBrowsePath(
+            makeBrowsePath(serverConfigurationNodeId, "/GetCertificates")
+        );
+        const methodId = browsePathResult.targets?.[0]?.targetId;
+        if (browsePathResult.statusCode.isNotGood() || !methodId) {
+            return { statusCode: StatusCodes.BadMethodInvalid };
+        }
+        const callMethodResult = await this.session.call({
+            inputArguments: [{ dataType: DataType.NodeId, value: findCertificateGroupNodeId(certificateGroupId) }],
+            methodId,
+            objectId: serverConfigurationNodeId
+        });
+        if (callMethodResult.statusCode.isNotGood()) {
+            return { statusCode: callMethodResult.statusCode };
+        }
+        const typesVariant = callMethodResult.outputArguments?.[0];
+        const certificatesVariant = callMethodResult.outputArguments?.[1];
+        if (typesVariant?.dataType !== DataType.NodeId || certificatesVariant?.dataType !== DataType.ByteString) {
+            return { statusCode: StatusCodes.BadInvalidArgument };
+        }
+        return {
+            certificateTypeIds: typesVariant.value ?? [],
+            certificates: certificatesVariant.value ?? [],
+            statusCode: callMethodResult.statusCode
+        };
     }
 
     /**
