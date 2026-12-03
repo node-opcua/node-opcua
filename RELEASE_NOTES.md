@@ -2,7 +2,7 @@
 
   - server-configuration (experimental): CreateSigningRequest, UpdateCertificate and ApplyChanges take the
     certificate type of the second certificate of a server (for example EccNistP256ApplicationCertificateType
-    next to an RSA certificate). A type for which the group has no certificate gives `BadNotSupported`.
+    next to an RSA certificate). A type for which the group has no certificate gives `BadNotSupported`. (#1956)
   - server-configuration: the ServerConfiguration object has the method `GetCertificates` (OPC 10000-12, 7.10.8).
     For a certificate group, it gives each certificate type that has a certificate, and the certificate. (#1950)
   - **behaviour change** server: the ServiceFault for an internal error, when a request handler fails, carries the
