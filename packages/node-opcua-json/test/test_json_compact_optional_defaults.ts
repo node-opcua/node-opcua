@@ -68,10 +68,7 @@ describe("JSON Compact encoding of an optional field present with its default va
 
     for (const [name, jsonName, bit, defaultValue] of optionalFields) {
         describe(`${name} (bit ${bit})`, () => {
-            // the minimum DateTime is written as 0001-01-01 and read back as such: a matter of the
-            // DateTime codec, not of optional fields
-            const testRoundTrip = name === "creationTime" ? () => {} : it;
-            testRoundTrip("round-trips through Compact, bit set", () => {
+            it("round-trips through Compact, bit set", () => {
                 const obj = addressSpace.constructExtensionObject(typeId, {
                     resultId: "r",
                     [name]: defaultValue

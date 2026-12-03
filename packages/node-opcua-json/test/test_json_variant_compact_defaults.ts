@@ -66,9 +66,7 @@ const defaults: { dataType: DataType; value: unknown }[] = [
 const scalar = (dataType: DataType, value: unknown) => new Variant({ dataType, arrayType: VariantArrayType.Scalar, value });
 
 describe("JSON Compact Variant: round trip of default scalar values", () => {
-    // DateTime is left out: the minimum date is written as 0001-01-01 and read back as such,
-    // which is a matter of the DateTime codec, not of the Variant one.
-    for (const { dataType, value } of defaults.filter((d) => d.dataType !== DataType.DateTime)) {
+    for (const { dataType, value } of defaults) {
         it(`${DataType[dataType]} ${JSON.stringify(value)}`, () => {
             const variant = scalar(dataType, value);
             const json = opcuaJsonEncodeVariant(variant, JsonEncodingScheme.Compact, []);
