@@ -11,7 +11,7 @@ import type { ICertificateStore } from "node-opcua-common";
 import { exploreCertificate } from "node-opcua-crypto/web";
 import { checkDebugFlag, make_debugLog, make_warningLog } from "node-opcua-debug";
 import { resolveFullyQualifiedDomainName } from "node-opcua-hostname";
-import { coerceSecurityPolicy, MessageSecurityMode, SecurityPolicy } from "node-opcua-secure-channel";
+import { coerceSecurityPolicy, MessageSecurityMode } from "node-opcua-secure-channel";
 import {
     RegisterServer2Request,
     type RegisterServer2Response,
@@ -25,80 +25,13 @@ import {
     type RegisteredServerOptions
 } from "node-opcua-types";
 import { type IRegisterServerManager, RegisterServerManagerStatus } from "./i_register_server_manager.js";
+import { findSecureEndpoint, keyFamilyOfCertificate, keyFamilyOfPolicy } from "./select_discovery_endpoint.js";
 
 const doDebug = checkDebugFlag("REGISTER_LDS");
 const debugLog = make_debugLog("REGISTER_LDS");
 const warningLog = make_warningLog("REGISTER_LDS");
 
 const g_DefaultRegistrationServerTimeout = 8 * 60 * 1000; // 8 minutes
-
-function securityPolicyLevel(securityPolicy: UAString): number {
-    switch (securityPolicy) {
-        case SecurityPolicy.None:
-            return 0;
-        case SecurityPolicy.Basic128:
-            return 1;
-        case SecurityPolicy.Basic128Rsa15:
-            return 2;
-        case SecurityPolicy.Basic192:
-            return 3;
-        case SecurityPolicy.Basic192Rsa15:
-            return 4;
-        case SecurityPolicy.Basic256:
-            return 5;
-        case SecurityPolicy.Basic256Rsa15:
-            return 6;
-        case SecurityPolicy.Aes128_Sha256_RsaOaep:
-            return 7;
-        case SecurityPolicy.Basic256Sha256:
-            return 8;
-        case SecurityPolicy.Aes256_Sha256_RsaPss:
-            return 9;
-        default:
-            return 0;
-    }
-}
-
-function sortEndpointBySecurityLevel(endpoints: EndpointDescription[]): EndpointDescription[] {
-    endpoints.sort((a: EndpointDescription, b: EndpointDescription) => {
-        if (a.securityMode === b.securityMode) {
-            if (a.securityPolicyUri === b.securityPolicyUri) {
-                const sa = a.securityLevel;
-                const sb = b.securityLevel;
-                return sa < sb ? 1 : sa > sb ? -1 : 0;
-            } else {
-                const sa = securityPolicyLevel(a.securityPolicyUri);
-                const sb = securityPolicyLevel(b.securityPolicyUri);
-                return sa < sb ? 1 : sa > sb ? -1 : 0;
-            }
-        } else {
-            return a.securityMode < b.securityMode ? 1 : 0;
-        }
-    });
-    return endpoints;
-}
-
-function findSecureEndpoint(endpoints: EndpointDescription[]): EndpointDescription | null {
-    // we only care about binary tcp transport endpoint
-    endpoints = endpoints.filter((e: EndpointDescription) => {
-        return e.transportProfileUri === "http://opcfoundation.org/UA-Profile/Transport/uatcp-uasc-uabinary";
-    });
-
-    // prefer SignAndEncrypt, then Sign, then None: filter the full list at each step,
-    // not the (already empty) result of the previous step
-    const byMode = (securityMode: MessageSecurityMode) =>
-        endpoints.filter((e: EndpointDescription) => e.securityMode === securityMode);
-
-    let candidates = byMode(MessageSecurityMode.SignAndEncrypt);
-    if (candidates.length === 0) {
-        candidates = byMode(MessageSecurityMode.Sign);
-    }
-    if (candidates.length === 0) {
-        candidates = byMode(MessageSecurityMode.None);
-    }
-    candidates = sortEndpointBySecurityLevel(candidates);
-    return candidates[0] ?? null;
-}
 
 function constructRegisteredServer(server: IPartialServer, isOnline: boolean): RegisteredServerOptions {
     const discoveryUrls = server.getDiscoveryUrls();
@@ -527,9 +460,24 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
             if (!endpoints || endpoints.length === 0) {
                 throw new Error("Cannot retrieve endpoints from discovery server");
             }
-            const endpoint = findSecureEndpoint(endpoints);
+            // the registration client uses the certificate of the server: its key decides the policy
+            const keyFamily = keyFamilyOfCertificate(server.getCertificate());
+            const endpoint = findSecureEndpoint(endpoints, keyFamily);
             if (!endpoint) {
                 throw new Error("Cannot find Secure endpoint");
+            }
+            if (endpoint.securityMode === MessageSecurityMode.None) {
+                const otherFamily = endpoints.filter(
+                    (e) => e.securityMode !== MessageSecurityMode.None && keyFamilyOfPolicy(e.securityPolicyUri) !== keyFamily
+                );
+                if (otherFamily.length > 0) {
+                    warningLog(
+                        `the discovery server ${this.discoveryServerEndpointUrl} has secure endpoints only for another key than the`,
+                        `key of this server certificate (${keyFamily}): the server registers with the security mode None.`,
+                        "Secure endpoints:",
+                        otherFamily.map((e) => e.securityPolicyUri).join(", ")
+                    );
+                }
             }
 
             this.selectedEndpoint = endpoint.serverCertificate ? endpoint : undefined;

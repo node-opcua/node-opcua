@@ -3,6 +3,15 @@
   - common, server: `SecurityGroupKeyRing` holds the keys of a PubSub SecurityGroup, and
     `installPubSubKeyService` gives a server SecurityGroups and the Method `GetSecurityKeys`
     (OPC 10000-14 §8.3.2). A server that does not call it does not change. The API is unstable.
+  - **behaviour change** server: when a server with an RSA key registers with a discovery server,
+    it takes only an endpoint with an RSA policy or the policy None. The mode comes first as
+    before: SignAndEncrypt, then Sign, then None. When the secure endpoints of the discovery server
+    are all for a key on an elliptic curve, the server registers with the mode None and logs a
+    warning that names them.
+  - server (experimental): a server whose certificate has a key on an elliptic curve registers with
+    a discovery server through an endpoint with a policy of `eccSecurityPolicies`. Such a key is
+    optional and off by default, and a SecureChannel with such a policy makes a warning one time
+    for each process.
   - client, server (experimental): the SecurityPolicy `ECC_nistP256_ChaChaPoly` for a SecureChannel,
     an anonymous session, and user name and user certificate tokens. It is `ECC_nistP256_AesGcm`
     with ChaCha20-Poly1305 (RFC 8439, a key of 256 bits) for the messages and for the
