@@ -42,6 +42,13 @@ export interface SecurityGroupOptions {
      * keys, and this includes the Anonymous Role.
      */
     rolePermissions?: RolePermissionTypeOptions[];
+    /**
+     * The SecurityTokenId of the first key: 1 by default. An integer from 1 to 0xFFFFFFFF.
+     * Use it to test the restart at 1 after 0xFFFFFFFF (OPC 10000-14 v1.05 §8.3.2, FirstTokenId),
+     * or for a server that continues after a SecurityTokenId that it kept. Like the rest of this
+     * interface, it is unstable.
+     */
+    firstTokenId?: number;
 }
 
 /**
@@ -112,8 +119,8 @@ export class PubSubKeyService {
      *
      * A call with the same values as before returns the Object that exists. A call with other values
      * for an existing SecurityGroupId throws: the keys of a group must not change without a notice.
-     * The values include `rolePermissions` (an absent list is the empty list, and the order of the
-     * list is not significant). To change the RolePermissions of an existing group, call
+     * The values include `firstTokenId` (an absent value is 1) and `rolePermissions` (an absent
+     * list is the empty list, and the order of the list is not significant). To change the RolePermissions of an existing group, call
      * `setRolePermissions` on its node: this call does not change them.
      */
     addSecurityGroup(options: SecurityGroupOptions): UAObject {
@@ -130,6 +137,7 @@ export class PubSubKeyService {
                 old.keyLifetime !== options.keyLifetime ||
                 old.maxFutureKeyCount !== options.maxFutureKeyCount ||
                 old.maxPastKeyCount !== options.maxPastKeyCount ||
+                (old.firstTokenId ?? 1) !== (options.firstTokenId ?? 1) ||
                 !sameRolePermissions(old.rolePermissions, options.rolePermissions)
             ) {
                 throw new Error(`SecurityGroup "${options.securityGroupId}" exists with other values`);
@@ -143,6 +151,7 @@ export class PubSubKeyService {
             keyLifetime: options.keyLifetime,
             maxFutureKeyCount: options.maxFutureKeyCount,
             maxPastKeyCount: options.maxPastKeyCount,
+            firstTokenId: options.firstTokenId,
             clock: this.#clock,
             makeKey: this.#makeKey
         });

@@ -256,6 +256,68 @@ describe("installPubSubKeyService and the Method GetSecurityKeys", () => {
         should(counter).eql(before);
     });
 
+    describe("firstTokenId", () => {
+        const wrap = {
+            securityGroupId: "wrap",
+            securityPolicyUri: policy,
+            keyLifetime: L,
+            maxFutureKeyCount: 3,
+            maxPastKeyCount: 2,
+            rolePermissions: [{ roleId: WellKnownRoles.Operator, permissions: PermissionType.Call }],
+            firstTokenId: 0xfffffffe
+        };
+        const outOf = (result: { outputArguments?: Variant[] | null }): Variant[] => result.outputArguments ?? [];
+        before(() => {
+            installPubSubKeyService(addressSpace).addSecurityGroup(wrap);
+        });
+
+        it("restarts the SecurityTokenId at 1 after 0xFFFFFFFF, through GetSecurityKeys", async () => {
+            const session = makeSession("member");
+            const first = await call(session, args("wrap", 0, 3));
+            should(first.statusCode).eql(StatusCodes.Good);
+            should(outOf(first)[1].value).eql(0xfffffffe);
+            should((outOf(first)[2].value as Buffer[]).length).eql(4);
+
+            // StartingTokenId 1 before the wrap is a future key, after the wrap
+            const future = await call(session, args("wrap", 1, 0));
+            should(future.statusCode).eql(StatusCodes.Good);
+            should(outOf(future)[1].value).eql(1);
+            should((outOf(future)[2].value as Buffer[])[0]).eql((outOf(first)[2].value as Buffer[])[2]);
+
+            now += 2 * L;
+            const after = await call(session, args("wrap", 0, 0));
+            should(after.statusCode).eql(StatusCodes.Good);
+            should(outOf(after)[1].value).eql(1);
+            should((outOf(after)[2].value as Buffer[]).length).eql(1);
+            should((outOf(after)[2].value as Buffer[])[0]).eql((outOf(first)[2].value as Buffer[])[2]);
+        });
+
+        it("is one of the values that a second call compares", () => {
+            const service = installPubSubKeyService(addressSpace);
+            const node = service.addSecurityGroup(wrap);
+            should(() => service.addSecurityGroup({ ...wrap, firstTokenId: 5 })).throw(/other values/);
+            should(() => service.addSecurityGroup({ ...wrap, firstTokenId: undefined })).throw(/other values/);
+            const closed = {
+                securityGroupId: "closed",
+                securityPolicyUri: policy,
+                keyLifetime: L,
+                maxFutureKeyCount: 1,
+                maxPastKeyCount: 1
+            };
+            const closedNode = service.addSecurityGroup(closed);
+            should(service.addSecurityGroup({ ...closed, firstTokenId: 1 })).equal(closedNode);
+            should(() => service.addSecurityGroup({ ...closed, firstTokenId: 2 })).throw(/other values/);
+            should(node.browseName.name).eql("wrap");
+        });
+
+        it("refuses firstTokenId 0 and makes no node", () => {
+            const service = installPubSubKeyService(addressSpace);
+            should(() => service.addSecurityGroup({ ...wrap, securityGroupId: "zero", firstTokenId: 0 })).throw(RangeError);
+            const folder = addressSpace.findNode(resolveNodeId(ObjectIds.PublishSubscribe_SecurityGroups));
+            should(folder?.getChildByName("zero", addressSpace.getOwnNamespace().index)).eql(null);
+        });
+    });
+
     it("a bad policy throws and makes no node", () => {
         const service = installPubSubKeyService(addressSpace);
         should(() =>

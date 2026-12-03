@@ -49,7 +49,8 @@ export interface SecurityGroupKeyRingOptions {
     makeKey?: (securityPolicyUri: string) => Buffer;
     /**
      * The SecurityTokenId of the first key: 1 by default. An integer from 1 to 0xFFFFFFFF.
-     * @internal Only the tests change it, to test the wrap of the SecurityTokenId.
+     * Use it to test the restart at 1 after 0xFFFFFFFF, or for a server that continues after a
+     * SecurityTokenId that it kept.
      */
     firstTokenId?: number;
 }
