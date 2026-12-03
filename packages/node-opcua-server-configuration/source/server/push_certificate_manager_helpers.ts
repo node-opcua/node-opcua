@@ -232,6 +232,49 @@ async function _getRejectedList(
     };
 }
 
+async function _getCertificates(
+    this: UAMethod,
+    inputArguments: Variant[],
+    context: ISessionContext
+): Promise<CallMethodResultOptions> {
+    const certificateGroupIdVariant = inputArguments[0];
+    if (!expected(certificateGroupIdVariant, DataType.NodeId, VariantArrayType.Scalar)) {
+        warningLog("expecting an NodeId for certificateGroupId - 0");
+        return { statusCode: StatusCodes.BadInvalidArgument };
+    }
+    if (!hasEncryptedChannel(context)) {
+        return { statusCode: StatusCodes.BadSecurityModeInsufficient };
+    }
+    if (!hasExpectedUserAccess(context)) {
+        return { statusCode: StatusCodes.BadUserAccessDenied };
+    }
+
+    const pushCertificateManager = getPushCertificateManager(this);
+    if (!pushCertificateManager) {
+        return { statusCode: StatusCodes.BadNotImplemented };
+    }
+
+    const result = await pushCertificateManager.getCertificates(certificateGroupIdVariant.value as NodeId);
+    if (result.statusCode.isNotGood()) {
+        return { statusCode: result.statusCode };
+    }
+    return {
+        outputArguments: [
+            {
+                arrayType: VariantArrayType.Array,
+                dataType: DataType.NodeId,
+                value: result.certificateTypeIds ?? []
+            },
+            {
+                arrayType: VariantArrayType.Array,
+                dataType: DataType.ByteString,
+                value: result.certificates ?? []
+            }
+        ],
+        statusCode: StatusCodes.Good
+    };
+}
+
 async function _applyChanges(
     this: UAMethod,
     _inputArguments: Variant[],
@@ -447,6 +490,10 @@ export async function installPushCertificateManagement(
         getRejectedList?.setRolePermissions(rolePermissionAdminOnly);
         getRejectedList?.setAccessRestrictions(accessRestrictionFlag);
 
+        const getCertificates = serverConfiguration.getMethodByName("GetCertificates");
+        getCertificates?.setRolePermissions(rolePermissionAdminOnly);
+        getCertificates?.setAccessRestrictions(accessRestrictionFlag);
+
         const updateCertificate = serverConfiguration.getMethodByName("UpdateCertificate");
         updateCertificate?.setRolePermissions(rolePermissionAdminOnly);
         updateCertificate?.setAccessRestrictions(accessRestrictionFlag);
@@ -472,6 +519,22 @@ export async function installPushCertificateManagement(
             }
         }
     }
+    // The standard nodeset has no GetCertificates method on the ServerConfiguration object:
+    // make it from the optional method of ServerConfigurationType.
+    function ensureGetCertificatesMethod(): void {
+        if (serverConfiguration.getMethodByName("GetCertificates")) {
+            return;
+        }
+        const serverConfigurationType = addressSpace.findObjectType("ServerConfigurationType");
+        const getCertificatesDeclaration = serverConfigurationType?.getMethodByName("GetCertificates");
+        if (!getCertificatesDeclaration) {
+            warningLog("ServerConfigurationType has no GetCertificates method: the method is not added");
+            return;
+        }
+        getCertificatesDeclaration.clone({ componentOf: serverConfiguration, namespace: serverConfiguration.namespace });
+    }
+    ensureGetCertificatesMethod();
+
     installAccessRestrictions(serverConfiguration);
 
     serverConfigurationPriv.$pushCertificateManager = new PushCertificateManagerServerImpl(options);
@@ -493,6 +556,7 @@ export async function installPushCertificateManagement(
         serverConfigurationType.getRejectedList.bindMethod(_getRejectedList);
         serverConfigurationType.updateCertificate.bindMethod(_updateCertificate);
         serverConfigurationType.applyChanges.bindMethod(_applyChanges);
+        serverConfigurationType.getCertificates?.bindMethod(_getCertificates);
     }
 
     install_method_handle_on_type(addressSpace);
@@ -501,6 +565,7 @@ export async function installPushCertificateManagement(
     serverConfiguration.updateCertificate.bindMethod(_updateCertificate);
     serverConfiguration.getRejectedList.bindMethod(_getRejectedList);
     serverConfiguration.applyChanges?.bindMethod(_applyChanges);
+    serverConfiguration.getCertificates?.bindMethod(_getCertificates);
 
     const cg = serverConfiguration.certificateGroups.getComponents();
 

@@ -16,6 +16,14 @@ export interface GetRejectedListResult {
     certificates?: Buffer[];
 }
 
+export interface GetCertificatesResult {
+    statusCode: StatusCode;
+    /** The certificate types that have a certificate now. Same length as `certificates`. */
+    certificateTypeIds?: NodeId[];
+    /** The DER encoded certificates, in the same order as `certificateTypeIds`. */
+    certificates?: Buffer[];
+}
+
 export interface UpdateCertificateResult {
     statusCode: StatusCode;
     applyChangesRequired: boolean;
@@ -162,4 +170,18 @@ export interface PushCertificateManager {
      */
 
     getRejectedList(): Promise</*certificates*/ GetRejectedListResult>;
+
+    /**
+     * GetCertificates (OPC 10000-12, 7.10.8) returns the certificates that a certificate group has now.
+     *
+     * For each certificate type that has a certificate, the result has the type in `certificateTypeIds`
+     * and the DER encoded certificate in `certificates`, at the same position. The two lists have the same
+     * length. They are empty if the group has no certificate.
+     *
+     * The method gives BadInvalidArgument if the certificate group is not valid. It needs an
+     * authenticated and encrypted channel, and a client with the SecurityAdmin role.
+     *
+     * @param certificateGroupId The identifier of the certificate group
+     */
+    getCertificates(certificateGroupId: NodeId | string): Promise<GetCertificatesResult>;
 }
