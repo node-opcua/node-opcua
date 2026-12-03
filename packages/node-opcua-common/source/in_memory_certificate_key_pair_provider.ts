@@ -18,9 +18,9 @@ import {
     type PrivateKey,
     privateKeyToPEM
 } from "node-opcua-crypto/web";
-
 import { localKeyOperationsOfProvider } from "./local_key_operations_provider.js";
 import type { ICertificateKeyPairProvider2, ICertificateKeyPairProviderWithLocation } from "./opcua_secure_object.js";
+import { selfSignedCertificateStartDate } from "./self_signed_certificate_start_date.js";
 
 export interface EnsureCertificateExistsParams {
     applicationUri: string;
@@ -104,7 +104,7 @@ export class InMemoryCertificateKeyPairProvider implements ICertificateKeyPairPr
             dns: params.dns,
             ip: params.ip,
             validity: params.validity ?? 365 * 10,
-            notBefore: new Date(),
+            notBefore: selfSignedCertificateStartDate(),
             purpose: CertificatePurpose.ForApplication
         });
         this.#chain = [convertPEMtoDER(cert)];
