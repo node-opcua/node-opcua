@@ -20,6 +20,7 @@
  * reproducible for a reader that has seen only the first line.
  */
 
+import { isValidGuid } from "node-opcua-basic-types";
 import { QualifiedName } from "node-opcua-data-model";
 import { NodeId, NodeIdType } from "node-opcua-nodeid";
 
@@ -88,6 +89,8 @@ const MAX_UINT32 = 0xffffffff;
 /** the largest namespace index: a UInt16 */
 const MAX_UINT16 = 0xffff;
 const DIGITS = /^[0-9]+$/;
+/** standard base64 with its padding, as the writer emits it; empty for an empty ByteString */
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
 /** the `ns=` index of a NodeId or QualifiedName, refused unless it is a UInt16 */
 function namespaceIndexOf(digits: string, whole: string): number {
@@ -145,8 +148,15 @@ function identifierToNodeId(identifier: string, namespace: number, whole: string
         case "s=":
             return new NodeId(NodeIdType.STRING, value, namespace);
         case "g=":
+            if (!isValidGuid(value)) {
+                throw new Error(`not a GUID NodeId identifier: ${whole}`);
+            }
             return new NodeId(NodeIdType.GUID, value, namespace);
         case "b=":
+            // Buffer.from skips any character outside the alphabet rather than refusing it
+            if (!BASE64.test(value)) {
+                throw new Error(`not a base64 ByteString NodeId identifier: ${whole}`);
+            }
             return new NodeId(NodeIdType.BYTESTRING, Buffer.from(value, "base64"), namespace);
         default:
             throw new Error(`a NodeId identifier must start with i=, s=, g= or b=: ${whole}`);
