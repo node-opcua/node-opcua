@@ -3,7 +3,7 @@
   - **behaviour change** server: CreateSession and ActivateSession follow two rules of OPC 10000-4
     for the channel of a session. The certificate in CreateSession is the one of the SecureChannel.
     A session moves only to a SecureChannel with the same security policy and the same mode. A
-    request that does not follow a rule gets `BadSecurityChecksFailed`.
+    request that does not follow a rule gets `BadSecurityChecksFailed`. (#1943)
   - common, server: `SecurityGroupKeyRing` holds the keys of a PubSub SecurityGroup, and
     `installPubSubKeyService` gives a server SecurityGroups and the Method `GetSecurityKeys`
     (OPC 10000-14 §8.3.2). A server that does not call it does not change. The API is unstable.
