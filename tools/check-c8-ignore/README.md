@@ -40,12 +40,17 @@ node tools/check-c8-ignore.mjs --scope tests      # test trees only
 `--fix` converts a line comment to the block form, and repairs `end` to `stop`. It will not
 guess a directive for a hint that has none: that one is reported and left alone.
 
-## Why it uses the scanner
+## Why it uses the parser
 
 `// c8 ignore` is distinctive enough for a regular expression, but a text substitution would
 also rewrite it inside a string, inside a template literal, or in prose in a block comment -
 and this repository documents the convention in its own tooling and in this file. The
-TypeScript scanner tells a comment from a string, which is the same reason `check-cjs-globals`
+TypeScript parser tells a comment from a string, which is the same reason `check-cjs-globals`
 and `check-dirname` parse rather than match.
+
+The raw scanner is not enough on its own: it cannot tell the `}` that closes a `${...}`
+substitution from a brace, so the next backtick opens a template that swallows the rest of
+the file. An earlier version scanned, missed every hint after the first substitution in a
+file, and reported clean while 714 line-comment hints remained.
 
 A one-off exception takes `// check-c8-ignore: ok - why` on the same line.

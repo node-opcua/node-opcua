@@ -43,6 +43,29 @@ test("flags the older v8 spelling, which c8 also reads", () => {
     assert.equal(findViolations("// v8 ignore next\n").length, 1);
 });
 
+test("finds a hint after a template literal with a substitution", () => {
+    // the raw scanner reads the `}` closing `${x}` as a brace, and the next backtick then
+    // opens a template that swallows the rest of the file
+    const v = findViolations("const a = `<${x}>`;\n// c8 ignore next\nf();\nconst b = `${y}`;\n// c8 ignore next\ng();\n");
+    assert.deepEqual(
+        v.map((x) => x.line),
+        [2, 5]
+    );
+});
+
+test("finds a hint inside a nested template substitution", () => {
+    const v = findViolations("const a = `${`${x}`}`;\nfunction f() {\n    // c8 ignore next\n    g();\n}\n");
+    assert.deepEqual(
+        v.map((x) => x.line),
+        [3]
+    );
+});
+
+test("finds a hint in a .tsx file", () => {
+    const v = findViolations("const e = <div>{`${x}`}</div>;\n// c8 ignore next\nf();\n", "file.tsx");
+    assert.equal(v.length, 1);
+});
+
 test("flags a trailing hint on a line of code", () => {
     const v = findViolations("const x = compute(); // c8 ignore next\n");
     assert.equal(v.length, 1);

@@ -11,9 +11,9 @@
  * across 149 files against 476 working ones, so most of the lines someone had deliberately
  * marked as not-to-count were being counted.
  *
- * Scanner-based, not regex-based: `// c8 ignore` is distinctive, but a bare text substitution
+ * Parser-based, not regex-based: `// c8 ignore` is distinctive, but a bare text substitution
  * would also rewrite it inside a string or a template literal, and this repository documents
- * the convention in its own tooling. The TypeScript scanner tells a comment from a string.
+ * the convention in its own tooling. The TypeScript parser tells a comment from a string.
  */
 
 import fs from "node:fs";
@@ -58,34 +58,92 @@ const DIRECTIVE = /^(next(\s+\d+)?|start|stop)\b/;
 /** `end` is the one wrong directive with an unambiguous intent, so the only one --fix repairs */
 const DIRECTIVE_REPAIR = new Map([["end", "stop"]]);
 
+/** the script kind a file name implies, so a .tsx or .jsx file parses its markup */
+function scriptKindOf(filePath) {
+    const ext = path.extname(filePath).toLowerCase();
+    switch (ext) {
+        case ".tsx":
+            return ts.ScriptKind.TSX;
+        case ".jsx":
+            return ts.ScriptKind.JSX;
+        case ".js":
+        case ".mjs":
+        case ".cjs":
+            return ts.ScriptKind.JS;
+        default:
+            return ts.ScriptKind.TS;
+    }
+}
+
 /**
- * Every single-line comment in `text`, as {start, end, body}. `body` is what follows the
- * `//`, trimmed. The scanner is run with trivia included so comments are visible as tokens.
+ * Parse `text` once, for the comment walk and for the span rule below. Parent pointers are
+ * set, because the span rule walks from a node up to its enclosing list.
  */
-export function lineComments(text, filePath = "file.ts") {
-    const jsx = /\.[jt]sx$/.test(filePath);
-    const scanner = ts.createScanner(
-        ts.ScriptTarget.Latest,
-        /* skipTrivia */ false,
-        jsx ? ts.LanguageVariant.JSX : ts.LanguageVariant.Standard,
-        text
-    );
+export function parse(text, filePath = "file.ts") {
+    return ts.createSourceFile(filePath, text, ts.ScriptTarget.Latest, /* setParentNodes */ true, scriptKindOf(filePath));
+}
+
+/** every token of `sf`, end-of-file included, in source order */
+function tokensOf(sf) {
     const out = [];
-    let kind = scanner.scan();
-    while (kind !== ts.SyntaxKind.EndOfFileToken) {
-        const single = kind === ts.SyntaxKind.SingleLineCommentTrivia;
-        if (single || kind === ts.SyntaxKind.MultiLineCommentTrivia) {
-            const start = scanner.getTokenStart ? scanner.getTokenStart() : scanner.getTokenPos();
-            const end = scanner.getTextPos();
-            const raw = text.slice(start, end);
-            // a /** ... */ block spanning lines is prose, not a hint: only a single-line
-            // block comment can be one, and that is the only shape c8 itself reads
-            if (single || !raw.includes("\n")) {
-                const body = single ? raw.replace(/^\/\/\s*/, "") : raw.replace(/^\/\*+\s*/, "").replace(/\s*\*\/$/, "");
-                out.push({ start, end, block: !single, body: body.trimEnd() });
+    const visit = (node) => {
+        // JSDoc nodes overlay comment text; the comment itself is found as trivia of a real token
+        if (node.kind >= ts.SyntaxKind.FirstJSDocNode && node.kind <= ts.SyntaxKind.LastJSDocNode) {
+            return;
+        }
+        const children = node.getChildren(sf);
+        if (children.length === 0) {
+            out.push(node);
+            return;
+        }
+        for (const child of children) {
+            visit(child);
+        }
+    };
+    visit(sf);
+    return out;
+}
+
+/**
+ * Every comment in `text` that could be a hint, as {start, end, block, body}: the
+ * single-line ones, and the block ones that do not span lines. `body` is the text inside
+ * the comment markers, trimmed.
+ *
+ * Found by a real parse rather than the raw scanner: the scanner alone cannot tell the `}`
+ * that closes a `${...}` substitution from a brace, so the next backtick opened a template
+ * that swallowed the rest of the file, and every hint after the first substitution was
+ * missed. The parser rescans those tokens; the comments are then the leading and trailing
+ * trivia of the tokens it produced.
+ */
+export function lineComments(text, filePath = "file.ts", sf = parse(text, filePath)) {
+    const tokens = tokensOf(sf);
+    // the text of a JSX element is not code: a `//` there is shown to the user, not a comment
+    const jsxText = tokens.filter((t) => t.kind === ts.SyntaxKind.JsxText).map((t) => [t.pos, t.end]);
+    const inJsxText = (pos) => jsxText.some(([s, e]) => pos >= s && pos < e);
+    const ranges = new Map();
+    for (const token of tokens) {
+        if (token.kind === ts.SyntaxKind.JsxText) {
+            continue;
+        }
+        for (const r of [
+            ...(ts.getLeadingCommentRanges(text, token.pos) ?? []),
+            ...(ts.getTrailingCommentRanges(text, token.end) ?? [])
+        ]) {
+            if (!ranges.has(r.pos) && !inJsxText(r.pos)) {
+                ranges.set(r.pos, r);
             }
         }
-        kind = scanner.scan();
+    }
+    const out = [];
+    for (const r of [...ranges.values()].sort((a, b) => a.pos - b.pos)) {
+        const single = r.kind === ts.SyntaxKind.SingleLineCommentTrivia;
+        const raw = text.slice(r.pos, r.end);
+        // a /** ... */ block spanning lines is prose, not a hint: only a single-line
+        // block comment can be one, and that is the only shape c8 itself reads
+        if (single || !raw.includes("\n")) {
+            const body = single ? raw.replace(/^\/\/\s*/, "") : raw.replace(/^\/\*+\s*/, "").replace(/\s*\*\/$/, "");
+            out.push({ start: r.pos, end: r.end, block: !single, body: body.trimEnd() });
+        }
     }
     return out;
 }
