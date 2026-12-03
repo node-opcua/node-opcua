@@ -28,7 +28,7 @@ export interface EventStuff {
 export function fieldsToJson(fields: string[], eventFields: Variant[], flat?: boolean): EventStuff {
     function setProperty(_data: Record<string, unknown>, fieldName: string, value: Variant) {
         let name: string;
-        if (!fieldName || value === null) {
+        if (!fieldName || value === null || value === undefined) {
             return;
         }
         if (!flat) {

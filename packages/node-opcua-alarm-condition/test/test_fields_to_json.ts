@@ -31,11 +31,9 @@ describe("fieldsToJson", () => {
         should(data.severity).equal(v3);
     });
 
-    it("still returns when there are more fields than event fields", () => {
+    it("still returns when there are more fields than event fields, without keys for the missing values", () => {
         const data = fieldsToJson(["Severity", "Message"], [v1]) as unknown as Record<string, unknown>;
         should(data.severity).equal(v1);
-        // the missing value is undefined, not null: the key is kept
-        should(Object.keys(data).sort()).eql(["message", "severity"]);
-        should(data.message).eql(undefined);
+        should(Object.keys(data)).eql(["severity"]);
     });
 });
