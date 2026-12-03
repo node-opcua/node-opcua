@@ -1,7 +1,7 @@
 ## Unreleased
 
   - server-configuration: the ServerConfiguration object has the method `GetCertificates` (OPC 10000-12, 7.10.8).
-    For a certificate group, it gives each certificate type that has a certificate, and the certificate.
+    For a certificate group, it gives each certificate type that has a certificate, and the certificate. (#1950)
   - **behaviour change** server: the ServiceFault for an internal error, when a request handler fails, carries the
     status code `BadInternalError` only. Its `stringTable` is empty. The message and the stack of the error
     are in the server log. (#1945)
