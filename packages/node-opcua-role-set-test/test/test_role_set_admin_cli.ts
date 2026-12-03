@@ -39,6 +39,21 @@ describe("role-set-admin CLI (e2e against the sample server)", function () {
         return stdout;
     }
 
+    /** Run the CLI with the given arguments only; resolve with its exit code, stdout and stderr. */
+    function cli(...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
+        return new Promise((resolve) => {
+            execFile(
+                process.execPath,
+                ["--import", "tsx", CLI, "-e", endpoint, ...args],
+                { cwd: packageRoot, timeout: 60000 },
+                (err, stdout, stderr) => {
+                    const code = err ? ((err as { code?: number }).code ?? -1) : 0;
+                    resolve({ code, stdout, stderr });
+                }
+            );
+        });
+    }
+
     it("list-roles shows the well-known Roles and their seeded identities", async () => {
         const out = await admin("list-roles");
         out.should.match(/SecurityAdmin/);
@@ -59,5 +74,50 @@ describe("role-set-admin CLI (e2e against the sample server)", function () {
 
         (await admin("list-users")).should.match(/alice/);
         (await admin("remove-user", "alice")).should.match(/✓ RemoveUser 'alice': Good/);
+    });
+
+    it("add-role creates a Role without identities, remove-role deletes it", async () => {
+        (await admin("add-role", "CliTestRole")).should.match(/✓ AddRole 'CliTestRole' -> .*: Good/);
+        (await admin("show-role", "CliTestRole")).should.match(/\(no identities\)/);
+        (await admin("list-roles")).should.match(/CliTestRole/);
+
+        (await admin("remove-role", "CliTestRole")).should.match(/✓ RemoveRole 'CliTestRole': Good/);
+        (await admin("list-roles")).should.not.match(/CliTestRole/);
+    });
+
+    it("remove-identity unmaps a UserName that add-identity mapped", async () => {
+        (await admin("add-identity", "Engineer", "bob")).should.match(/✓ AddIdentity bob -> Engineer: Good/);
+        (await admin("show-role", "Engineer")).should.match(/UserName: bob/);
+
+        (await admin("remove-identity", "Engineer", "bob")).should.match(/✓ RemoveIdentity bob from Engineer: Good/);
+        (await admin("show-role", "Engineer")).should.not.match(/bob/);
+    });
+
+    it("change-password changes the password of the connected user", async () => {
+        (await admin("add-user", "carol", "Carol-pw1")).should.match(/✓ AddUser 'carol': Good/);
+        try {
+            const changed = await cli("-u", "carol", "-p", "Carol-pw1", "change-password", "Carol-pw1", "Carol-pw2");
+            changed.stdout.should.match(/✓ ChangePassword: Good/);
+            changed.code.should.eql(0);
+
+            (await cli("-u", "carol", "-p", "Carol-pw2", "list-roles")).code.should.eql(0);
+            const withOldPassword = await cli("-u", "carol", "-p", "Carol-pw1", "list-roles");
+            withOldPassword.code.should.eql(1);
+            withOldPassword.stderr.should.match(/^error: /);
+        } finally {
+            (await admin("remove-user", "carol")).should.match(/✓ RemoveUser 'carol': Good/);
+        }
+    });
+
+    it("fails when a user name is given without a password and stdin is not a terminal", async () => {
+        const result = await cli("-u", "admin", "list-roles");
+        result.code.should.eql(1);
+        result.stderr.should.match(/error: password required for 'admin': pass --password or run in an interactive terminal/);
+    });
+
+    it("connects anonymously when no user name is given", async () => {
+        const result = await cli("list-roles");
+        result.code.should.eql(0);
+        result.stdout.should.match(/Anonymous/);
     });
 });
