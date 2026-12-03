@@ -224,7 +224,8 @@ export class FrontThreadEngine {
         takeSession: 0,
         takeSubscription: 0,
         service: 0,
-        raiseEvent: 0
+        raiseEvent: 0,
+        subscriptionChanges: 0
     };
     /** the services the fronts asked the engine to run, by service: what they could not answer in place */
     public readonly serviceRequests: Record<ServiceKind, number> = {
@@ -427,7 +428,6 @@ export class FrontThreadEngine {
                     );
                 else if (message.kind === "sessionReleased") this.#sessions.released(message.id, message.state);
                 else if (message.kind === "subscriptionExported") this.#subscriptionExported(worker, message.id, message.result);
-                else if (message.kind === "subscriptionChanges") this.#sessions.subscriptionsChanged(message.changes);
                 else if (message.kind === "subscriptionMethodCalled")
                     this.#sessions.subscriptionMethodCalled(message.id, message.result);
             });
@@ -570,6 +570,9 @@ export class FrontThreadEngine {
                 return this.#sessions.take(worker, request.token);
             case "takeSubscription":
                 return this.#takeSubscription(worker, request.subscriptionId, request.identity);
+            case "subscriptionChanges":
+                this.#sessions.subscriptionsChanged(request.changes);
+                return null;
             case "service":
                 return this.#engineServices.run(request.service, request.token, request.request);
             case "checkEventFilter": {
@@ -765,6 +768,7 @@ export class FrontThreadEngine {
             case "takeSession":
             case "takeSubscription":
             case "raiseEvent":
+            case "subscriptionChanges":
                 return null;
             case "service":
                 return null;

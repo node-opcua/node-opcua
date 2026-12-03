@@ -671,7 +671,13 @@ export type FrontRequest =
     | { kind: "checkEventFilter"; filter: Uint8Array }
     | { kind: "unwatchObject"; nodeId: string }
     /** an event the front raises on the Server object: its type, and each field as an encoded Variant */
-    | { kind: "raiseEvent"; eventType: string; fields: Record<string, Uint8Array> };
+    | { kind: "raiseEvent"; eventType: string; fields: Record<string, Uint8Array> }
+    /**
+     * the Subscriptions and MonitoredItems of the sessions of a session worker, as they come and go:
+     * [session token, subscription id, item id (-1 for the Subscription itself), 1 added / 0 removed].
+     * Answered (null) once the engine has them: the worker holds its responses until then
+     */
+    | { kind: "subscriptionChanges"; changes: [string, number, number, number][] };
 
 /** start (1) or stop (0) watching a node: index and generation, three numbers per operation, in order */
 export const WATCH = 1;
@@ -702,11 +708,6 @@ export type FrontToEngine =
       }
     /** a session worker's answer to exportSubscription: the subscription, a refusal (a StatusCode value), or null when it has none */
     | { kind: "subscriptionExported"; id: number; result: TransferredSubscription | number | null }
-    /**
-     * the Subscriptions and MonitoredItems of the sessions of a session worker, as they come and go:
-     * [session token, subscription id, item id (-1 for the Subscription itself), 1 added / 0 removed]
-     */
-    | { kind: "subscriptionChanges"; changes: [string, number, number, number][] }
     /** a session worker's answer to callSubscriptionMethod: a CallMethodResult */
     | { kind: "subscriptionMethodCalled"; id: number; result: Uint8Array }
     /** the state of a session another front takes over (releaseSession); null when this front no longer has it */

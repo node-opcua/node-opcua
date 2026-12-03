@@ -41,7 +41,6 @@ import { ServerSidePublishEngineForOrphanSubscription } from "../server_publish_
 import type { ServerSession } from "../server_session.js";
 import { type DeleteMonitoredItemHook, Subscription, type SubscriptionTransferState } from "../server_subscription.js";
 import { dropValuesOfPreviousChannel, ownerIdentityOf, transferSubscriptionToSession } from "../subscription_transfer.js";
-import { TurnBatches } from "./turn_batches.js";
 
 type ServerOptionsFactory = (
     data: unknown,
@@ -92,10 +91,15 @@ class WorkerChannel extends EventEmitter {
     public clientCertificate: Certificate | null;
     public aborted = false;
     readonly #port: MessagePort;
+    readonly #reported: () => Promise<void> | null;
+    // the responses held until the engine knows the subscriptions they name, in order (see send_response)
+    #held: Promise<void> | null = null;
 
-    constructor(port: MessagePort, channelId: number, security: ChannelSecurityDescriptor) {
+    /** `reported`: the engine's acknowledgement of the subscription changes reported so far, null when it has them */
+    constructor(port: MessagePort, channelId: number, security: ChannelSecurityDescriptor, reported: () => Promise<void> | null) {
         super();
         this.#port = port;
+        this.#reported = reported;
         this.channelId = channelId;
         this.securityMode = security.securityMode as MessageSecurityMode;
         this.securityPolicy = security.securityPolicy;
@@ -114,13 +118,27 @@ class WorkerChannel extends EventEmitter {
                 response: encodeMessageBody(response as unknown as BaseUAObject),
                 name: response.schema.name
             };
-            this.#port.postMessage(answer);
+            // the client may call a method on the subscription it has just created (SetSubscriptionDurable,
+            // ConditionRefresh), which the engine checks: the engine must know it first. The call reaches the
+            // engine through the front, another port than the report: the response waits for its acknowledgement
+            const reported = this.#reported();
+            if (!reported && !this.#held) {
+                this.#port.postMessage(answer);
+            } else {
+                const held: Promise<void> = Promise.all([this.#held, reported]).then(() => {
+                    if (this.#held === held) this.#held = null;
+                    if (!this.aborted) this.#port.postMessage(answer);
+                });
+                this.#held = held;
+            }
         }
         callback?.();
     }
 
     public abort(): void {
         this.aborted = true;
+        // the responses still held for the engine are dropped: an aborted channel posts nothing
+        this.#held = null;
         this.emit("abort");
     }
 }
@@ -144,12 +162,9 @@ class WorkerEngine extends RemoteEngine implements RemoteObjectHost {
     readonly #owners = new Map<Subscription, string>();
     // the subscriptions being rebuilt here from another worker: no other transfer takes them half built
     readonly #adopting = new Set<number>();
-    // a microtask, not the end of the turn: the ids are known to the engine before the client hears of an item
-    readonly #changes = new TurnBatches<0, [string, number, number, number][]>(
-        () => [],
-        (_engine, changes) => this.#channel.send({ kind: "subscriptionChanges", changes }),
-        queueMicrotask
-    );
+    // the reports of this turn, and the engine's acknowledgement of the last ones sent (see #report)
+    #changes: [string, number, number, number][] | null = null;
+    #reported: Promise<void> | null = null;
 
     constructor(state: EngineServerState, channel: EngineChannel, backend: RemoteCompactBackend) {
         super(state, channel, backend);
@@ -279,10 +294,32 @@ class WorkerEngine extends RemoteEngine implements RemoteObjectHost {
     /**
      * tells the engine a Subscription or one of its MonitoredItems (itemId -1: the Subscription)
      * came or went for a session: a ConditionRefresh, run there, checks the ids it names. One
-     * message per turn, whatever the number of items created.
+     * request per turn, whatever the number of items created.
      */
     #report(token: string, subscriptionId: number, itemId: number, added: 0 | 1): void {
-        this.#changes.of(0).push([token, subscriptionId, itemId, added]);
+        if (!this.#changes) {
+            const changes: [string, number, number, number][] = [];
+            this.#changes = changes;
+            const reported: Promise<void> = new Promise<void>((resolve) =>
+                queueMicrotask(() => {
+                    this.#changes = null;
+                    void this.#channel.call<null>({ kind: "subscriptionChanges", changes }).then(() => {
+                        if (this.#reported === reported) this.#reported = null;
+                        resolve();
+                    });
+                })
+            );
+            this.#reported = reported;
+        }
+        this.#changes.push([token, subscriptionId, itemId, added]);
+    }
+
+    /**
+     * the engine's acknowledgement of the subscription changes reported so far, null once it has them
+     * all: a response that names a subscription or an item reaches the client after it (WorkerChannel)
+     */
+    public get reported(): Promise<void> | null {
+        return this.#reported;
     }
 
     /** the subscription, with its items, now belongs to `session` (a TransferSubscriptions in this worker) */
@@ -589,7 +626,8 @@ class SessionWorkerServer extends OPCUAServerCore<WorkerEngine> {
         const key = `${front}:${forwarded.channel}`;
         let channel = this.#channels.get(key);
         if (!channel) {
-            channel = new WorkerChannel(port, forwarded.channel, forwarded.security);
+            const engine = this.engine;
+            channel = new WorkerChannel(port, forwarded.channel, forwarded.security, () => engine.reported);
             this.#channels.set(key, channel);
         }
         const session = this.engine.getSession(resolveNodeId(forwarded.token));
