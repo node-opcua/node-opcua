@@ -83,6 +83,21 @@ const NS = /^ns=(\d+);([\s\S]*)$/;
 /** `svu=<uri>;` or `svr=<n>;`: a server-specific ExpandedNodeId, which a NodeSet never is */
 const SERVER = /^(?:svu=[^;]*|svr=\d+);([\s\S]*)$/;
 
+/** the largest NumericNodeId identifier: a UInt32 */
+const MAX_UINT32 = 0xffffffff;
+/** the largest namespace index: a UInt16 */
+const MAX_UINT16 = 0xffff;
+const DIGITS = /^[0-9]+$/;
+
+/** the `ns=` index of a NodeId or QualifiedName, refused unless it is a UInt16 */
+function namespaceIndexOf(digits: string, whole: string): number {
+    const index = Number.parseInt(digits, 10);
+    if (index > MAX_UINT16) {
+        throw new Error(`not a namespace index: ${whole}`);
+    }
+    return index;
+}
+
 /**
  * a NodeId written the Annex I way, as a NodeId whose namespace is an index into `table`.
  *
@@ -108,7 +123,7 @@ export function parseAnnexINodeId(text: string, table: string[]): NodeId {
     } else {
         const ns = NS.exec(rest);
         if (ns) {
-            namespace = Number.parseInt(ns[1], 10);
+            namespace = namespaceIndexOf(ns[1], text);
             rest = ns[2];
         }
     }
@@ -120,8 +135,9 @@ function identifierToNodeId(identifier: string, namespace: number, whole: string
     const value = identifier.slice(2);
     switch (kind) {
         case "i=": {
-            const numeric = Number.parseInt(value, 10);
-            if (!Number.isFinite(numeric)) {
+            // decimal digits only: parseInt alone would read "12abc" as 12 and "1.5" as 1
+            const numeric = DIGITS.test(value) ? Number.parseInt(value, 10) : Number.NaN;
+            if (!(numeric <= MAX_UINT32)) {
                 throw new Error(`not a numeric NodeId identifier: ${whole}`);
             }
             return new NodeId(NodeIdType.NUMERIC, numeric, namespace);
@@ -187,7 +203,7 @@ export function parseAnnexIQualifiedName(text: string, table: string[]): Qualifi
     }
     const ns = NS.exec(text);
     if (ns) {
-        return new QualifiedName({ namespaceIndex: Number.parseInt(ns[1], 10), name: ns[2] });
+        return new QualifiedName({ namespaceIndex: namespaceIndexOf(ns[1], text), name: ns[2] });
     }
     return new QualifiedName({ namespaceIndex: 0, name: text });
 }
