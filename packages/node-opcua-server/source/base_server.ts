@@ -18,7 +18,8 @@ import {
     makeApplicationUrn,
     makeSubject,
     OPCUASecureObject,
-    resolvePrivateKeyProviderIfNeeded
+    resolvePrivateKeyProviderIfNeeded,
+    selfSignedCertificateStartDate
 } from "node-opcua-common";
 import { PrivateKeyPassphraseRequiredError } from "node-opcua-crypto";
 import { type Certificate, exploreCertificate } from "node-opcua-crypto/web";
@@ -449,7 +450,7 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
             dns,
             ip,
             subject: makeSubject(this.serverInfo.applicationName.text || "<missing application name>", hostname),
-            startDate: new Date(),
+            startDate: selfSignedCertificateStartDate(),
             validity: 365 * 10 // 10 years
         };
     }

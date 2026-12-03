@@ -54,3 +54,4 @@ export * from "./opcua_secure_object.js";
 export * from "./resolve_private_key_provider.js";
 export * from "./resolved_certificate_key_pair_provider.js";
 export * from "./security_group_key_ring.js";
+export * from "./self_signed_certificate_start_date.js";

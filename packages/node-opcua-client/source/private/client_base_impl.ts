@@ -18,7 +18,8 @@ import {
     makeSubject,
     OPCUASecureObject,
     OpaqueCertificateKeyPairProvider,
-    resolvePrivateKeyProviderIfNeeded
+    resolvePrivateKeyProviderIfNeeded,
+    selfSignedCertificateStartDate
 } from "node-opcua-common";
 import { PrivateKeyPassphraseRequiredError } from "node-opcua-crypto";
 import { type Certificate, exploreCertificate, type IKeyOperations, makeSHA1Thumbprint, split_der } from "node-opcua-crypto/web";
@@ -911,7 +912,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                 // ip: await getIpAddresses(),
                 outputFile: certificateFile,
                 subject: makeSubject(applicationName, hostname),
-                startDate: new Date(),
+                startDate: selfSignedCertificateStartDate(),
                 validity: 365 * 10 // 10 years
             });
         }
@@ -1083,7 +1084,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                     applicationUri: this._getBuiltApplicationUri(),
                     dns: [hostname],
                     subject: makeSubject(this.applicationName, hostname),
-                    startDate: new Date(),
+                    startDate: selfSignedCertificateStartDate(),
                     validity: 365 * 10 // 10 years
                 });
                 warningLog(

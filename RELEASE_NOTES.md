@@ -3,6 +3,9 @@
   - common, server: `SecurityGroupKeyRing` holds the keys of a PubSub SecurityGroup, and
     `installPubSubKeyService` gives a server SecurityGroups and the Method `GetSecurityKeys`
     (OPC 10000-14 §8.3.2). A server that does not call it does not change. The API is unstable.
+  - client, server: a self-signed certificate that a client or a server makes for itself is valid from
+    5 minutes before its creation. An application with a clock a little behind accepts it at the first
+    connection. (#1942)
   - **behaviour change** server: when a server with an RSA key registers with a discovery server,
     it takes only an endpoint with an RSA policy or the policy None. The mode comes first as
     before: SignAndEncrypt, then Sign, then None. When the secure endpoints of the discovery server
