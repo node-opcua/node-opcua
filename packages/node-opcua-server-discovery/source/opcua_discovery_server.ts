@@ -50,6 +50,14 @@ import { MDNSResponder } from "./mdns_responder.js";
 const debugLog = make_debugLog("LDSSERVER");
 const doDebug = checkDebugFlag("LDSSERVER");
 const errorLog = make_errorLog("LDSSERVER");
+
+/** the ServiceFault for an internal error carries the status code only, unless the debug flag of this file is on */
+function faultDetail(err: Error): string[] {
+    if (!doDebug) {
+        return [];
+    }
+    return [err.message, ...(err.stack ? err.stack.split("\n") : [])];
+}
 const warningLog = make_warningLog("LDSSERVER");
 
 function hasCapabilities(serverCapabilities: UAString[] | null, serverCapabilityFilter: string): boolean {
@@ -436,16 +444,9 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
                 channel.send_response("MSG", response, message);
             })
             .catch((err: Error) => {
-                errorLog("What shall I do ?", err.message);
+                errorLog(`error while processing ${request.schema.name}:`, err.message);
                 errorLog(err);
-                let additional_messages = [];
-                additional_messages.push(`EXCEPTION CAUGHT WHILE PROCESSING REQUEST !!! ${request.schema.name}`);
-                additional_messages.push(err.message);
-                if (err.stack) {
-                    additional_messages = additional_messages.concat(err.stack.split("\n"));
-                }
-
-                const response = OPCUADiscoveryServer.makeServiceFault(StatusCodes.BadInternalError, additional_messages);
+                const response = OPCUADiscoveryServer.makeServiceFault(StatusCodes.BadInternalError, faultDetail(err));
                 channel.send_response("MSG", response, message);
             });
         // c8 ignore next
@@ -466,13 +467,9 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
                 channel.send_response("MSG", response, message);
             })
             .catch((err: Error) => {
-                let additional_messages = [];
-                additional_messages.push(`EXCEPTION CAUGHT WHILE PROCESSING REQUEST !!! ${request.schema.name}`);
-                additional_messages.push(err.message);
-                if (err.stack) {
-                    additional_messages = additional_messages.concat(err.stack.split("\n"));
-                }
-                const response = OPCUADiscoveryServer.makeServiceFault(StatusCodes.BadInternalError, additional_messages);
+                errorLog(`error while processing ${request.schema.name}:`, err.message);
+                errorLog(err);
+                const response = OPCUADiscoveryServer.makeServiceFault(StatusCodes.BadInternalError, faultDetail(err));
                 channel.send_response("MSG", response, message);
             });
     }
