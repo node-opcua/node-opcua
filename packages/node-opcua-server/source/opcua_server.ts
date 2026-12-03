@@ -3,7 +3,6 @@
  */
 
 import { callbackify, types } from "node:util";
-import { withLock } from "@ster5/global-mutex";
 import chalk from "chalk";
 import {
     type EventTypeLike,
@@ -43,12 +42,9 @@ import { assert } from "node-opcua-assert";
 import type { ByteString, UAString } from "node-opcua-basic-types";
 import { BinaryStream } from "node-opcua-binary-stream";
 import { getDefaultCertificateManager, type OPCUACertificateManager } from "node-opcua-certificate-manager";
-import { performCertificateSanityCheck } from "node-opcua-client";
 import {
     DiskCertificateKeyPairProvider,
-    getEcKeyOperationsFromProvider,
     type ICertificateChainProvider,
-    type OPCUASecureObject,
     OpaqueCertificateKeyPairProvider,
     ResolvedCertificateKeyPairProvider,
     ServerState
@@ -57,7 +53,6 @@ import {
     type Certificate,
     combine_der,
     exploreCertificate,
-    type IKeyOperations,
     makeSHA1Thumbprint,
     type Nonce,
     split_der
@@ -84,7 +79,6 @@ import {
     computeSignatureAsync,
     forgetEncodedNodesToWrite,
     fromURI,
-    getAsymmetricKeyType,
     getCryptoFactory,
     MAX_NONCE_LENGTH,
     type Message,
@@ -5450,89 +5444,20 @@ export abstract class OPCUAServerCore<
         if (!options.endpoints) {
             lists.push(options.securityPolicies);
         }
-        const families = new Set<"rsa" | "ec">();
-        for (const list of lists) {
-            if (!list) {
-                // the default list has policies for an RSA key only
-                families.add("rsa");
-                continue;
-            }
-            for (const policy of list.map(coerceSecurityPolicy)) {
-                const cryptoFactory = policy === SecurityPolicy.None ? null : getCryptoFactory(policy);
-                if (cryptoFactory) {
-                    families.add(getAsymmetricKeyType(cryptoFactory) === "ec" ? "ec" : "rsa");
-                }
-            }
-        }
-        return families;
+        return this.keyFamiliesOfSecurityPolicies(lists);
     }
 
     /**
-     * A security policy needs a certificate with a key of its family. When the certificate of
-     * this server has a key of the other family, the certificate store gets one more slot
-     * (`OPCUACertificateManager.ensureSlot`): a private key, and a self-signed certificate
-     * when the slot has no certificate. The trust list is the same for both certificates.
-     *
-     * Nothing is made for a server that has its key from `certificateKeyPairProvider`, or that
-     * has a certificate store with no slots: the endpoint then says which certificate is missing.
+     * A certificate for each family of key of the configured policies that the first certificate
+     * does not serve (see `makeCertificatesForKeyFamilies`). Nothing is made for a server that
+     * has its key from `certificateKeyPairProvider`.
      */
     async #prepareCertificateForEachKeyFamily(): Promise<void> {
         this.#additionalCertificateProviders = [];
-        const cm = this.serverCertificateManager as unknown as Partial<OPCUACertificateManager>;
-        if (
-            this.options.certificateKeyPairProvider ||
-            this.certificateFile === "<in-memory>" ||
-            this.certificateFile === "<unknown>" ||
-            typeof cm.ensureSlot !== "function" ||
-            typeof cm.getSlot !== "function"
-        ) {
+        if (this.options.certificateKeyPairProvider) {
             return;
         }
-        let firstFamily: "rsa" | "ec" = "rsa";
-        try {
-            firstFamily = getEcKeyOperationsFromProvider(this.getProvider()) ? "ec" : "rsa";
-        } catch (_err) {
-            // a key that cannot be read now is taken as before, as an RSA key
-        }
-        for (const family of this.#keyFamiliesOfConfiguredPolicies()) {
-            if (family === firstFamily) {
-                continue;
-            }
-            const slot =
-                family === "ec"
-                    ? await cm.ensureSlot("EccNistP256")
-                    : (cm.getSlot("RsaSha256") ?? cm.getSlot("RsaMin") ?? (await cm.ensureSlot("RsaSha256")));
-            if ((await slot.getStatus()) === "empty") {
-                await withLock({ fileToLock: `${slot.certificateFile}.mutex` }, async () => {
-                    if ((await slot.getStatus()) !== "empty") {
-                        return;
-                    }
-                    await slot.createSelfSignedCertificate(this.makeDefaultCertificateParams());
-                    warningLog(
-                        `[NODE-OPCUA-W41] a self-signed ${slot.certificateType} certificate was made for this server: ${slot.certificateFile}`
-                    );
-                });
-            }
-            // The endpoint has the operations of the key and not the key: this is also right for a
-            // slot whose key is not in this process (`keyOperations` of the slot).
-            const keyOperations = slot.getKeyOperations() as unknown as IKeyOperations;
-            const provider = new OpaqueCertificateKeyPairProvider({
-                certificateFile: slot.certificateFile,
-                keyOperations,
-                keyMetadata: await keyOperations.getKeyMetadata()
-            });
-            // the same checks as for the first certificate: the key, the dates, the ApplicationUri
-            await performCertificateSanityCheck(
-                provider as unknown as OPCUASecureObject,
-                "server",
-                this.serverCertificateManager,
-                this.serverInfo.applicationUri || ""
-            );
-            // and the host names and the chain, as for the first certificate
-            this._checkCertificateSanMismatch(provider.getCertificate(), slot.certificateFile);
-            this._checkOwnCertificateChainCompleteness(provider.getCertificateChain(), slot.certificateFile);
-            this.#additionalCertificateProviders.push(provider);
-        }
+        this.#additionalCertificateProviders = await this.makeCertificatesForKeyFamilies(this.#keyFamiliesOfConfiguredPolicies());
     }
 
     /** the engine the services run on, created once the endpoints can be described */

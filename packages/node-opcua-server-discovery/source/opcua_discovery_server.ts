@@ -10,7 +10,7 @@ import envPaths from "env-paths";
 import { assert } from "node-opcua-assert";
 import type { UAString } from "node-opcua-basic-types";
 import { OPCUACertificateManager } from "node-opcua-certificate-manager";
-import { makeApplicationUrn } from "node-opcua-common";
+import { type ICertificateChainProvider, makeApplicationUrn } from "node-opcua-common";
 import { exploreCertificate, split_der } from "node-opcua-crypto";
 import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
 import {
@@ -188,6 +188,9 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
     private _delayInit?: () => Promise<void>;
 
     readonly #allowUnsecuredRegistration: boolean;
+    readonly #securityPolicies?: SecurityPolicy[];
+    /** the certificates for the families of key that the first certificate does not serve */
+    #additionalCertificateProviders: ICertificateChainProvider[] = [];
 
     constructor(options: OPCUADiscoveryServerOptions) {
         options.serverInfo = options.serverInfo || {};
@@ -214,6 +217,7 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
         super(options);
 
         this.#allowUnsecuredRegistration = !!options.allowUnsecuredRegistration;
+        this.#securityPolicies = options.securityPolicies;
 
         // see OPC UA Spec 1.2 part 6 : 7.4 Well Known Addresses
         // opc.tcp://localhost:4840/UADiscovery
@@ -229,6 +233,7 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
                 port,
 
                 certificateKeyPairProvider: this.getCertificateChainProvider(),
+                additionalCertificateKeyPairProviders: this.#additionalCertificateProviders,
 
                 certificateManager: this.serverCertificateManager,
 
@@ -253,6 +258,18 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
                 this.on_request(message, channel);
             });
         };
+    }
+
+    /**
+     * A certificate for each family of key of `securityPolicies` that the first certificate
+     * does not serve, as for an OPCUAServer: a discovery server with an RSA certificate
+     * gets a certificate on the curve P-256 for the policies of eccSecurityPolicies.
+     */
+    public async initializeCM(): Promise<void> {
+        await super.initializeCM();
+        this.#additionalCertificateProviders = await this.makeCertificatesForKeyFamilies(
+            this.keyFamiliesOfSecurityPolicies([this.#securityPolicies])
+        );
     }
 
     public async start(): Promise<void> {

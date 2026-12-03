@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import {
+    type EndpointDescription,
     findServers,
     MessageSecurityMode,
     nodesets,
@@ -11,6 +12,7 @@ import {
     SecurityPolicy
 } from "node-opcua";
 import { CertificatePurpose, createSelfSignedCertificate, generatePrivateKey, privateKeyToPEM } from "node-opcua-crypto";
+import { exploreCertificate, split_der } from "node-opcua-crypto/web";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import should from "should";
 import "mocha";
@@ -38,14 +40,21 @@ async function makeCurveIdentity(folder: string, name: string) {
     return { applicationUri, certificateFile, privateKeyFile };
 }
 
-describe("a server with a key on a curve registers with a discovery server (experimental)", function (this: Mocha.Suite) {
+/** the family of the key of the first certificate of an endpoint description: "rsa" or "ec" */
+function keyTypeOf(endpoint: EndpointDescription): string {
+    const leaf = split_der(endpoint.serverCertificate as Buffer)[0];
+    return exploreCertificate(leaf).tbsCertificate.subjectPublicKeyInfo.keyType ?? "";
+}
+
+describe("a discovery server with an RSA certificate and a policy for a key on a curve (experimental)", function (this: Mocha.Suite) {
     this.timeout(120 * 1000);
 
     const tmpFolder = scratch("tmp_ecc_server_registration");
     let discoveryServer: OPCUADiscoveryServer;
     let discoveryCertificateManager: OPCUACertificateManager;
-    let serverCertificateManager: OPCUACertificateManager;
     let userCertificateManager: OPCUACertificateManager;
+    /** the policy of each SecureChannel that the discovery server opens */
+    const policiesOfChannels: string[] = [];
 
     before(async () => {
         fs.rmSync(tmpFolder, { recursive: true, force: true });
@@ -56,44 +65,67 @@ describe("a server with a key on a curve registers with a discovery server (expe
             automaticallyAcceptUnknownCertificate: true
         });
         await discoveryCertificateManager.initialize();
-        const discovery = await makeCurveIdentity(tmpFolder, "discovery");
+        const discoveryCertificateFile = `${tmpFolder}/discovery_certificate.pem`;
+        const discoveryApplicationUri = "urn:ecc-registration-test:discovery";
+        await discoveryCertificateManager.createSelfSignedCertificate({
+            applicationUri: discoveryApplicationUri,
+            dns: [os.hostname(), "localhost"],
+            outputFile: discoveryCertificateFile,
+            subject: "/CN=ecc-registration-test-discovery",
+            startDate: new Date(),
+            validity: 365
+        });
 
-        // a discovery server whose certificate has a key on a curve: the endpoint of
-        // ECC_nistP256_AesGcm with SignAndEncrypt, and the endpoint None for GetEndpoints
+        // an RSA policy and a policy for a key on a curve with SignAndEncrypt, and None for GetEndpoints
         discoveryServer = new OPCUADiscoveryServer({
             port: portDiscovery,
-            serverInfo: { applicationUri: discovery.applicationUri, productUri: "ecc-registration-test-discovery" },
-            certificateFile: discovery.certificateFile,
-            privateKeyFile: discovery.privateKeyFile,
+            serverInfo: { applicationUri: discoveryApplicationUri, productUri: "ecc-registration-test-discovery" },
+            certificateFile: discoveryCertificateFile,
             serverCertificateManager: discoveryCertificateManager,
-            securityPolicies: [SecurityPolicy.None, SecurityPolicy.ECC_nistP256_AesGcm],
+            securityPolicies: [SecurityPolicy.None, SecurityPolicy.Basic256Sha256, SecurityPolicy.ECC_nistP256_AesGcm],
             securityModes: [MessageSecurityMode.None, MessageSecurityMode.SignAndEncrypt]
         });
         await discoveryServer.start();
-
-        serverCertificateManager = new OPCUACertificateManager({
-            rootFolder: `${tmpFolder}/server-pki`,
-            automaticallyAcceptUnknownCertificate: true
-        });
-        userCertificateManager = new OPCUACertificateManager({ rootFolder: `${tmpFolder}/user-pki` });
-    });
-    after(async () => {
-        await discoveryServer?.shutdown();
-        discoveryCertificateManager?.dispose();
-        serverCertificateManager?.dispose();
-        userCertificateManager?.dispose();
-    });
-
-    it("ECCREG-1 the server registers through the endpoint of a policy for its key, and the discovery server lists it", async () => {
-        // the policy of each SecureChannel that the discovery server opens
-        const policiesOfChannels: string[] = [];
         for (const endpoint of discoveryServer.endpoints) {
             endpoint.on("newChannel", (channel: { securityPolicy: string; once(event: "open", listener: () => void): void }) => {
                 channel.once("open", () => policiesOfChannels.push(channel.securityPolicy));
             });
         }
+        userCertificateManager = new OPCUACertificateManager({ rootFolder: `${tmpFolder}/user-pki` });
+    });
+    after(async () => {
+        await discoveryServer?.shutdown();
+        discoveryCertificateManager?.dispose();
+        userCertificateManager?.dispose();
+    });
 
-        const identity = await makeCurveIdentity(tmpFolder, "server");
+    /** start `server`, wait until it has registered, and return the policies of the channels opened meanwhile */
+    async function registerAndCollectPolicies(server: OPCUAServer, applicationUri: string): Promise<string[]> {
+        policiesOfChannels.length = 0;
+        const registered = new Promise<void>((resolve) => server.once("serverRegistered", () => resolve()));
+        await server.start();
+        await registered;
+        const policies = [...policiesOfChannels];
+        const { servers } = await findServers(discoveryServer.getEndpointUrl());
+        should(servers.map((s) => s.applicationUri)).containEql(applicationUri);
+        return policies;
+    }
+
+    it("ECCREG-1 the discovery server offers each policy with a certificate of its family", () => {
+        const descriptions = discoveryServer.endpoints.flatMap((endpoint) => endpoint.endpointDescriptions());
+        const keyTypesOf = (policy: SecurityPolicy) => [
+            ...new Set(descriptions.filter((d) => d.securityPolicyUri === policy).map(keyTypeOf))
+        ];
+        should(keyTypesOf(SecurityPolicy.ECC_nistP256_AesGcm)).eql(["ec"]);
+        should(keyTypesOf(SecurityPolicy.Basic256Sha256)).eql(["rsa"]);
+    });
+
+    it("ECCREG-2 a server with a key on a curve registers through the endpoint of ECC_nistP256_AesGcm", async () => {
+        const serverCertificateManager = new OPCUACertificateManager({
+            rootFolder: `${tmpFolder}/ec-server-pki`,
+            automaticallyAcceptUnknownCertificate: true
+        });
+        const identity = await makeCurveIdentity(tmpFolder, "ec-server");
         const server = new OPCUAServer({
             port: portServer,
             nodeset_filename: [nodesets.standard],
@@ -101,23 +133,46 @@ describe("a server with a key on a curve registers with a discovery server (expe
             userCertificateManager,
             certificateFile: identity.certificateFile,
             privateKeyFile: identity.privateKeyFile,
-            serverInfo: { applicationUri: identity.applicationUri, productUri: "ecc-registration-test-server" },
+            serverInfo: { applicationUri: identity.applicationUri, productUri: "ecc-registration-test-ec-server" },
             securityPolicies: [SecurityPolicy.ECC_nistP256_AesGcm],
             securityModes: [MessageSecurityMode.SignAndEncrypt],
             registerServerMethod: RegisterServerMethod.LDS,
             discoveryServerEndpointUrl: discoveryServer.getEndpointUrl()
         });
         try {
-            const registered = new Promise<void>((resolve) => server.once("serverRegistered", () => resolve()));
-            await server.start();
-            await registered;
-
-            const { servers } = await findServers(discoveryServer.getEndpointUrl());
-            should(servers.map((s) => s.applicationUri)).containEql(identity.applicationUri);
-            // GetEndpoints goes through None, and the registration through the policy for the key
-            should(policiesOfChannels).containEql(SecurityPolicy.ECC_nistP256_AesGcm);
+            const policies = await registerAndCollectPolicies(server, identity.applicationUri);
+            should(policies).containEql(SecurityPolicy.ECC_nistP256_AesGcm);
+            should(policies).not.containEql(SecurityPolicy.Basic256Sha256);
         } finally {
             await server.shutdown();
+            serverCertificateManager.dispose();
+        }
+    });
+
+    it("ECCREG-3 a server with an RSA key registers through the endpoint of Basic256Sha256", async () => {
+        const serverCertificateManager = new OPCUACertificateManager({
+            rootFolder: `${tmpFolder}/rsa-server-pki`,
+            automaticallyAcceptUnknownCertificate: true
+        });
+        const applicationUri = "urn:ecc-registration-test:rsa-server";
+        const server = new OPCUAServer({
+            port: portServer,
+            nodeset_filename: [nodesets.standard],
+            serverCertificateManager,
+            userCertificateManager,
+            serverInfo: { applicationUri, productUri: "ecc-registration-test-rsa-server" },
+            securityPolicies: [SecurityPolicy.Basic256Sha256],
+            securityModes: [MessageSecurityMode.SignAndEncrypt],
+            registerServerMethod: RegisterServerMethod.LDS,
+            discoveryServerEndpointUrl: discoveryServer.getEndpointUrl()
+        });
+        try {
+            const policies = await registerAndCollectPolicies(server, applicationUri);
+            should(policies).containEql(SecurityPolicy.Basic256Sha256);
+            should(policies).not.containEql(SecurityPolicy.ECC_nistP256_AesGcm);
+        } finally {
+            await server.shutdown();
+            serverCertificateManager.dispose();
         }
     });
 });
