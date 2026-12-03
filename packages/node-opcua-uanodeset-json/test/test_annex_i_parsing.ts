@@ -244,6 +244,45 @@ describe("Annex I NodeIds and QualifiedNames against a namespace table", () => {
         should(parseAnnexINodeId("i=007", table).value).eql(7);
     });
 
+    it("AIP-27 a ByteString identifier is padded base64, and the empty one reads back", () => {
+        const table = demoTable();
+        for (const text of [
+            "b=***",
+            "b=AQIDBA",
+            "b=AQIDBA=",
+            "b=AQ=DBA==",
+            "b=AQID BA==",
+            "b=AQIDBA===",
+            "b=-_8=",
+            `nsu=${DEMO_URI};b=@@`
+        ]) {
+            should(() => parseAnnexINodeId(text, table)).throw(`not a base64 ByteString NodeId identifier: ${text}`);
+        }
+        should(Buffer.from(parseAnnexINodeId("b=+/8=", table).value as Buffer)).eql(Buffer.from([0xfb, 0xff]));
+        should(Buffer.from(parseAnnexINodeId("b=AQI=", table).value as Buffer)).eql(Buffer.from([1, 2]));
+
+        // the writer emits "b=" for an empty ByteString, so the reader takes it back
+        const empty = new NodeId(NodeIdType.BYTESTRING, Buffer.alloc(0), 1);
+        const text = formatAnnexINodeId(empty, table);
+        should(text).eql(`nsu=${DEMO_URI};b=`);
+        should(parseAnnexINodeId(text, table)).eql(empty);
+    });
+
+    it("AIP-28 a GUID identifier is a whole GUID, and the error names the input", () => {
+        const table = demoTable();
+        for (const text of [
+            "g=not-a-guid",
+            "g=72962B91-FA75-4AE6-8D28-B404DC7DAF63junk",
+            "g={72962B91-FA75-4AE6-8D28-B404DC7DAF63}",
+            `nsu=${DEMO_URI};g=`
+        ]) {
+            should(() => parseAnnexINodeId(text, table)).throw(`not a GUID NodeId identifier: ${text}`);
+        }
+        should(parseAnnexINodeId("g=72962b91-fa75-4ae6-8d28-b404dc7daf63", table).value).eql(
+            "72962B91-FA75-4AE6-8D28-B404DC7DAF63"
+        );
+    });
+
     it("AIP-26 an ns= index is a UInt16", () => {
         const table = demoTable();
         should(parseAnnexINodeId("ns=65535;i=1", table).namespace).eql(65535);
