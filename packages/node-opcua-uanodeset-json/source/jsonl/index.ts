@@ -65,15 +65,32 @@ export function isAnnexIHeaderLine(line: string): boolean {
     }
 }
 
-/** the non-empty lines of the document, with the line terminators I.4 admits */
-function documentLines(lines: string[]): string[] {
-    const out: string[] = [];
+/** a non-empty line of the document, and its 1-based line number in the file */
+interface DocumentLine {
+    text: string;
+    lineNumber: number;
+}
+
+/**
+ * the non-empty lines of the document, with the line terminators I.4 admits.
+ *
+ * Blank lines are skipped but still counted, so an error names the line an editor shows.
+ */
+function documentLines(lines: string[]): DocumentLine[] {
+    const out: DocumentLine[] = [];
+    let lineNumber = 0;
     for (const line of lines) {
         // the reader splits on LF; a CRLF document leaves the CR behind, and I.4 admits CR alone
-        for (const part of line.split("\r")) {
+        const parts = line.split("\r");
+        if (parts.length > 1 && parts[parts.length - 1] === "") {
+            // the CR of a CRLF terminator: it ends this line rather than starting another
+            parts.pop();
+        }
+        for (const part of parts) {
+            lineNumber++;
             const trimmed = part.trim();
             if (trimmed.length > 0) {
-                out.push(trimmed);
+                out.push({ text: trimmed, lineNumber });
             }
         }
     }
@@ -102,7 +119,7 @@ const annexIJsonlFormat: NodesetFormat = {
         if (lines.length === 0) {
             throw new Error(`${document.name}: the document is empty`);
         }
-        const { record } = annexIHeaderRecord(parseHeaderLine(lines[0], document.name));
+        const { record } = annexIHeaderRecord(parseHeaderLine(lines[0].text, document.name));
         // the header record and the dependency pre-pass describe the same models in two
         // shapes: the record nests requiredModels, the pre-pass wants requiredModel
         return {
@@ -120,20 +137,24 @@ const annexIJsonlFormat: NodesetFormat = {
         if (lines.length === 0) {
             throw new Error(`${document.name}: the document is empty`);
         }
-        const { record: header, namespaces } = annexIHeaderRecord(parseHeaderLine(lines[0], document.name));
+        const { record: header, namespaces } = annexIHeaderRecord(parseHeaderLine(lines[0].text, document.name));
         yield header;
 
         for (let index = 1; index < lines.length; index++) {
             let node: AnnexINode;
             try {
-                node = JSON.parse(lines[index]) as AnnexINode;
+                node = JSON.parse(lines[index].text) as AnnexINode;
             } catch (err) {
-                throw new Error(`${document.name}: line ${index + 1} is not a JSON object: ${(err as Error).message}`);
+                throw new Error(
+                    `${document.name}: line ${lines[index].lineNumber} is not a JSON object: ${(err as Error).message}`
+                );
             }
             try {
                 yield annexINodeRecord(node, namespaces);
             } catch (err) {
-                throw new Error(`${document.name}: line ${index + 1} (${node.NodeId ?? "no NodeId"}): ${(err as Error).message}`);
+                throw new Error(
+                    `${document.name}: line ${lines[index].lineNumber} (${node.NodeId ?? "no NodeId"}): ${(err as Error).message}`
+                );
             }
         }
     }

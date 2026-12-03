@@ -165,6 +165,26 @@ describe("Annex I JSONL: what a malformed document is told", () => {
         should(withoutId.records.length).eql(1);
         should(withoutId.error?.message).eql("demo.jsonl: line 2 (no NodeId): not a numeric NodeId identifier: i=oops");
     });
+
+    it("AIP-24 the line number counts blank lines, so it is the line an editor shows", async () => {
+        const notJson = await readAll('{"Models":[]}\n\n\n{not json');
+        should(notJson.error?.message).match(/^demo\.jsonl: line 4 is not a JSON object: /);
+
+        const crlf = await readAll(`${header}\r\n\r\n${goodNode}\r\n\r\n\r\n{not json\r\n`);
+        should(crlf.records.length).eql(2);
+        should(crlf.error?.message).match(/^demo\.jsonl: line 6 is not a JSON object: /);
+
+        // a CR alone is a line break too
+        const cr = await readAll(`${header}\r\r${goodNode}\r{not json`);
+        should(cr.error?.message).match(/^demo\.jsonl: line 4 is not a JSON object: /);
+
+        const badTypeId = JSON.stringify({ NodeId: "i=2000", NodeClass: 1, BrowseName: "Bad", TypeId: "x=1" });
+        const notANode = await readAll(`${header}\n\n${goodNode}\n\n${badTypeId}\n`);
+        should(notANode.records.length).eql(2);
+        should(notANode.error?.message).eql(
+            "demo.jsonl: line 5 (i=2000): a NodeId identifier must start with i=, s=, g= or b=: x=1"
+        );
+    });
 });
 
 describe("Annex I NodeIds and QualifiedNames against a namespace table", () => {
