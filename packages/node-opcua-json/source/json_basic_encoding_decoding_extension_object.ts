@@ -436,35 +436,34 @@ function adaptBody(
         if (bitSet === false) {
             continue;
         }
-        /* c8 ignore start */
         if (value === undefined) {
             if (bitSet) {
-                build(field, defaultFieldJson(field), findDecoder(field));
+                setDefault(field);
             }
             continue;
         }
-        /* c8 ignore stop */
         const decoder = findDecoder(field);
         build(field, value, decoder);
     }
     return pojo;
 
     /**
-     * The JSON of a present field that the CompactEncoding omitted because it had its default value;
-     * it is then decoded like any other field.
+     * Give its default value to a present field that the CompactEncoding omitted. Arrays, structures
+     * and enumerations are decoded from their default JSON; a built-in type takes the schema default,
+     * which is already a decoded value ([0, 0] for an Int64, not the JSON "0") and is not decoded again.
      */
-    function defaultFieldJson(field: FieldType): unknown {
+    function setDefault(field: FieldType): void {
         if (field.isArray) {
-            return [];
+            build(field, [], findDecoder(field));
+        } else if (field.category === "complex") {
+            build(field, {}, findDecoder(field));
+        } else if (field.category === "enumeration") {
+            build(field, 0, findDecoder(field));
+        } else {
+            const defaultValue = (field.schema as { defaultValue?: unknown } | undefined)?.defaultValue;
+            const value = typeof defaultValue === "function" ? defaultValue() : (defaultValue ?? null);
+            build(field, value, (v: unknown) => (Array.isArray(v) ? [...v] : v));
         }
-        if (field.category === "complex") {
-            return {};
-        }
-        if (field.category === "enumeration") {
-            return 0;
-        }
-        const defaultValue = (field.schema as { defaultValue?: unknown } | undefined)?.defaultValue;
-        return typeof defaultValue === "function" ? defaultValue() : (defaultValue ?? null);
     }
 
     function build(field: FieldType, value: unknown, decoder?: DecoderFunc<unknown> | null) {
