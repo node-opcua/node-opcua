@@ -59,7 +59,8 @@ import {
     exploreCertificate,
     type IKeyOperations,
     makeSHA1Thumbprint,
-    type Nonce
+    type Nonce,
+    split_der
 } from "node-opcua-crypto/web";
 import {
     AttributeIds,
@@ -831,6 +832,36 @@ function validate_applicationUri(channel: ServerSecureChannelLayer, request: Cre
     }
 
     return applicationUriFromCert === applicationUri;
+}
+
+/**
+ * True when the first (leaf) certificate of `a` and of `b` has the same bytes.
+ * Each value is one DER certificate or a chain of DER certificates.
+ */
+function sameLeafCertificate(a: Certificate, b: Certificate): boolean {
+    const leafA = split_der(a)[0];
+    const leafB = split_der(b)[0];
+    return !!leafA && !!leafB && leafA.equals(leafB);
+}
+
+/**
+ * OPC 10000-4 v1.05.07 CreateSession: the Certificates of OpenSecureChannel and of CreateSession
+ * shall be the same. They are not provided and not verified if the security policy is None.
+ * An empty certificate in the request is not compared here.
+ */
+function validate_clientCertificate_is_the_one_of_the_channel(
+    channel: ServerSecureChannelLayer,
+    request: CreateSessionRequest
+): boolean {
+    if (channel.securityMode === MessageSecurityMode.None) {
+        return true;
+    }
+    const requestCertificate = request.clientCertificate;
+    const channelCertificate = channel.clientCertificate;
+    if (!requestCertificate || requestCertificate.length === 0 || !channelCertificate || channelCertificate.length === 0) {
+        return true; // nothing to compare
+    }
+    return sameLeafCertificate(requestCertificate, channelCertificate);
 }
 
 /**
@@ -3219,6 +3250,11 @@ export abstract class OPCUAServerCore<
             return rejectConnection(this, StatusCodes.BadCertificateUriInvalid);
         }
 
+        // the certificate of the request shall be the one of the SecureChannel
+        if (!validate_clientCertificate_is_the_one_of_the_channel(channel, request)) {
+            return rejectConnection(this, StatusCodes.BadSecurityChecksFailed);
+        }
+
         this._warnIfEndpointHostNotInCertificate(request.endpointUrl);
 
         const { errCode, endpoint } = validate_security_endpoint(this, request, channel);
@@ -3547,6 +3583,8 @@ export abstract class OPCUAServerCore<
         // ... Subsequent calls to  ActivateSession  may be associated with different  SecureChannels.  If this is the
         // case then  the  Server  shall verify that the  Certificate  the  Client  used to create the new
         // SecureChannel  is the same as the  Certificate  used to create the original  SecureChannel.
+        // OPC 10000-4 v1.05.07: "Lastly, the Server shall verify that the SecurityPolicy and SecurityMode
+        // are the same as the original SecureChannel."
 
         if (session.status === "active") {
             if (session.channel?.channelId !== channel.channelId) {
@@ -3568,6 +3606,17 @@ export abstract class OPCUAServerCore<
 
                 if (old_channel_cert_thumbprint !== new_channel_cert_thumbprint) {
                     rejectConnection(this, StatusCodes.BadNoValidCertificates); // not sure about this code !
+                    return;
+                }
+
+                // the security policy and the security mode shall be the same as the original channel
+                const originalSecurity = session.channelSecurity;
+                if (
+                    originalSecurity &&
+                    (originalSecurity.securityPolicy !== channel.securityPolicy ||
+                        originalSecurity.securityMode !== channel.securityMode)
+                ) {
+                    rejectConnection(this, StatusCodes.BadSecurityChecksFailed);
                     return;
                 }
 
