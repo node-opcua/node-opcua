@@ -255,10 +255,10 @@ function _exploreObject(self: BaseUAObject, field: StructuredTypeField, data: Ex
             /* c8 ignore start */
             if (!s.typedEnum.get(value)) {
                 return [value, s.typedEnum.get(value)] as [number, unknown];
+                /* c8 ignore stop */
             } else {
                 return [value, s.typedEnum.get(value)?.key] as [number, unknown];
             }
-            /* c8 ignore stop */
         };
         const toS = ([n, s]: [number, unknown]) => `${n} /*(${s})*/`;
         if (field.isArray) {

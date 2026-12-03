@@ -50,6 +50,11 @@ target:
   marks that clause: the target is the clause's block;
 - a `next <n>` passes when n is exactly the number of lines down to the target's last line;
 - a hint followed by a comment line, or by nothing, ignores nothing and is reported, not fixed;
+- a hint before an `if` that has an `else` is reported, not fixed: only the unlikely branch
+  should be excluded, the one not expected to run in normal operation (a throw, an error log,
+  invalid input), and that can be the `if` branch or the `else` branch. Put `start` before the
+  `if` and `stop` as the last line of its block, or `start`/`stop` as the first and last lines
+  inside the `else` block;
 - a hint inside an existing `start` ... `stop` region is left alone.
 
 `--fix` turns `next` into `start` (keeping any reason after it) and puts a `stop` on a new line

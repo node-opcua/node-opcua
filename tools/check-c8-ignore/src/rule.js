@@ -344,6 +344,10 @@ function targetOf(sf, lines, hintLine) {
     if (!node || node.kind === ts.SyntaxKind.EndOfFileToken) {
         return { unfixable: "cannot tell which statement the hint covers" };
     }
+    if (ts.isIfStatement(node) && node.elseStatement) {
+        const last = lines.lineAt(node.end);
+        return { first, last, ifElse: true, unfixable: IF_ELSE_REASON };
+    }
     const last = lines.lineAt(node.end);
     const tail = lines.textOf(last).slice(node.end - lines.starts[last]);
     if (!TAIL_OK.test(tail)) {
@@ -351,6 +355,14 @@ function targetOf(sf, lines, hintLine) {
     }
     return { first, last };
 }
+
+/**
+ * Before an if that has an else, only the unlikely branch should be excluded: the one not
+ * expected to run in normal operation, which no unit test can reasonably reach (a throw, an
+ * error log, invalid input). That can be the if branch or the else branch, so --fix does not
+ * choose: the hint is reported, and start/stop goes around that branch by hand.
+ */
+export const IF_ELSE_REASON = "if/else: put start/stop around the unlikely branch only";
 
 /** the lines inside an existing start/stop region, which a `next` there cannot change */
 function regionsOf(comments, lines) {
@@ -421,6 +433,10 @@ function spanTargets(text, filePath, sf) {
             count === 1 && target.first === hintLine + 1
                 ? `c8 ignores one line; the statement spans ${span} lines`
                 : `c8 ignores ${count} line(s); the statement ends ${needed} line(s) below the hint`;
+        if (target.ifElse) {
+            out.push({ ...base, reason: target.unfixable, fixable: false });
+            continue;
+        }
         let fixable = target.unfixable === undefined;
         if (fixable) {
             const inner = regions.find(([s]) => s > hintLine && s <= target.last);

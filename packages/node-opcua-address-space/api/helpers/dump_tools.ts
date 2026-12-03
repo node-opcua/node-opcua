@@ -14,6 +14,7 @@ export function referenceTypeToString(addressSpace: IAddressSpace, referenceType
     /* c8 ignore start */
     if (!referenceTypeId) {
         return "<null> ";
+        /* c8 ignore stop */
     } else {
         const referenceType = addressSpace.findNode(referenceTypeId) as UAReferenceTypePublic | null;
         if (!referenceType) {
@@ -21,7 +22,6 @@ export function referenceTypeToString(addressSpace: IAddressSpace, referenceType
         }
         return `${referenceTypeId.toString()} ${referenceType.browseName.toString()}/${referenceType.inverseName?.text}`;
     }
-    /* c8 ignore stop */
 }
 
 function nodeIdInfo(addressSpace: IAddressSpace, nodeId: NodeId): string {

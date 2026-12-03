@@ -1941,6 +1941,7 @@ function _makeEndpointDescription(options: MakeEndpointDescriptionOptions, paren
                 registerIdentity3(UserTokenType.UserName, SecurityPolicy.Basic256, "username_basic256");
                 registerIdentity3(UserTokenType.UserName, SecurityPolicy.Basic128Rsa15, "username_basic128Rsa15");
                 registerIdentity3(UserTokenType.UserName, SecurityPolicy.Basic256Sha256, "username_basic256Sha256");
+                /* c8 ignore stop */
             } else {
                 // A server with certificates for more than one family of key names the security
                 // policy in each of these token policies (OPC 10000-4, 7.40.5): an empty value
@@ -1978,7 +1979,6 @@ function _makeEndpointDescription(options: MakeEndpointDescriptionOptions, paren
                     });
                 }
             }
-            /* c8 ignore stop */
         }
 
         registerIdentity({

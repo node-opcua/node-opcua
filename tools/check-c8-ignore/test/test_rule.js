@@ -10,7 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { analyze, exitCode, findViolations, fixText, formatReport, IGNORE_MARKER } from "../src/rule.js";
+import { analyze, exitCode, findViolations, fixText, formatReport, IF_ELSE_REASON, IGNORE_MARKER } from "../src/rule.js";
 
 function withTree(files, fn) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "check-c8-ignore-"));
@@ -246,6 +246,42 @@ test("wraps the else clause a hint inside the previous block marks", () => {
         fixText(before).text,
         "if (x) {\n    f();\n    /* c8 ignore start */\n} else {\n    g();\n    h();\n}\n/* c8 ignore stop */\ni();\n"
     );
+});
+
+// Before an if/else, only the unlikely branch should be excluded, and that can be either
+// one: a per-site choice --fix cannot make.
+
+test("reports a hint before an if/else as needing a per-branch choice", () => {
+    const before = "/* c8 ignore next */\nif (!x) {\n    throw new Error();\n} else {\n    return f(x);\n}\n";
+    const v = findViolations(before);
+    assert.equal(v.length, 1);
+    assert.equal(v[0].fixable, false);
+    assert.equal(v[0].reason, IF_ELSE_REASON);
+    assert.match(v[0].reason, /unlikely branch/);
+    assert.equal(fixText(before).text, before);
+});
+
+test("reports a hint before an else-if chain the same way", () => {
+    const before = "/* c8 ignore next */\nif (a) {\n    f();\n} else if (b) {\n    g();\n}\n";
+    assert.equal(findViolations(before)[0].fixable, false);
+});
+
+test("accepts a hint before a one-line if/else", () => {
+    assert.deepEqual(findViolations("/* c8 ignore next */\nif (a) f(); else g();\n"), []);
+});
+
+test("still wraps a whole if without else", () => {
+    const before = "/* c8 ignore next */\nif (a) {\n    f();\n}\ng();\n";
+    assert.equal(fixText(before).text, "/* c8 ignore start */\nif (a) {\n    f();\n}\n/* c8 ignore stop */\ng();\n");
+});
+
+test("accepts start/stop already placed around one branch of an if/else", () => {
+    const ifBranch = "/* c8 ignore start */\nif (!x) {\n    throw new Error();\n    /* c8 ignore stop */\n} else {\n    f(x);\n}\n";
+    assert.deepEqual(findViolations(ifBranch), []);
+    assert.equal(fixText(ifBranch).text, ifBranch);
+    const elseBranch = "if (x) {\n    f(x);\n} else {\n    /* c8 ignore start */\n    throw new Error();\n    /* c8 ignore stop */\n}\n";
+    assert.deepEqual(findViolations(elseBranch), []);
+    assert.equal(fixText(elseBranch).text, elseBranch);
 });
 
 test("wraps the catch clause a hint inside the try block marks", () => {
