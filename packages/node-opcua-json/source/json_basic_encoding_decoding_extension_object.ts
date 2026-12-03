@@ -23,10 +23,8 @@
  */
 
 import type { UAString } from "node-opcua-basic-types";
-import type { DiagnosticInfoOptions, LocalizedTextOptions, QualifiedNameOptions } from "node-opcua-data-model";
-import { DataValue, type DataValueOptions } from "node-opcua-data-value";
 import { make_errorLog } from "node-opcua-debug";
-import { ExtensionObject } from "node-opcua-extension-object";
+import type { ExtensionObject } from "node-opcua-extension-object";
 import {
     BasicTypeSchema,
     type FieldType,
@@ -37,7 +35,7 @@ import {
 } from "node-opcua-factory";
 import { NodeId } from "node-opcua-nodeid";
 import { NumericRange } from "node-opcua-numeric-range";
-import { DataType, type VariantOptions } from "node-opcua-variant";
+import { DataType } from "node-opcua-variant";
 import type { Pojo } from "./decode_opcua_json.js";
 import {
     bodyDecodeFunctor,
@@ -325,19 +323,28 @@ function makeUnionBody(
     }
 }
 
-function isDefault(field: FieldType, value: unknown): boolean {
-    if (value === undefined || value === null) {
+/** the Compact encoding of the DateTime default (minDate, 1601-01-01), see opcuaJsonEncodeDateTime */
+const encodedMinDate = new Date("0001-01-01T00:00:00.000Z").getTime();
+
+type EncodedObject = Record<string, unknown>;
+
+/**
+ * true when `encoded`, the Compact JSON form of a field value, is the default value of the field's
+ * type: decoding a body without the field gives that same value back. It judges the JSON the
+ * encoders write (`{ Text, Locale }`, `{ UaType }`, `"0"` ...), not the runtime object.
+ */
+function isDefault(field: FieldType, encoded: unknown): boolean {
+    if (encoded === undefined || encoded === null) {
         return true; // undefined or null is always default
     }
     const dataType = toDataType(field);
-    // detect if the filedl
     switch (dataType) {
         case DataType.Null:
             // a null value was already answered above; a non-null one of the Null type is not
             // a default, and there is nothing else it could be
             return false;
         case DataType.Boolean:
-            return value === false;
+            return encoded === false;
         case DataType.Byte:
         case DataType.Int16:
         case DataType.Int32:
@@ -346,77 +353,44 @@ function isDefault(field: FieldType, value: unknown): boolean {
         case DataType.Float:
         case DataType.Double:
         case DataType.SByte:
-            return value === 0;
+            return encoded === 0;
         case DataType.Int64:
         case DataType.UInt64:
-            if (typeof value === "number") {
-                return value === 0;
-            } else if (typeof value === "bigint") {
-                return value === BigInt(0);
-            } else if (Array.isArray(value) && value.length === 2) {
-                return value[0] === 0 && value[1] === 0;
-            }
-            return false;
+            // written as a decimal string
+            return encoded === "0" || encoded === 0;
         case DataType.DateTime:
-            return !value || (value instanceof Date && value.getTime() === 0);
+            // every date up to minDate is written as 0001-01-01; any later one, epoch included, is a value
+            return (encoded instanceof Date || typeof encoded === "string") && new Date(encoded).getTime() === encodedMinDate;
         case DataType.String:
-            return !value || value === "";
-        case DataType.LocalizedText:
-            return !value || (!(value as LocalizedTextOptions).text && !(value as LocalizedTextOptions).locale);
-        case DataType.NodeId:
-            return (
-                !value || (!(value as NodeId).identifierType && (value as NodeId).namespace === 0 && (value as NodeId).value === 0)
-            );
-        case DataType.Guid:
-            return !value || value === "00000000-0000-0000-0000-000000000000";
-        case DataType.QualifiedName:
-            return !value || (!(value as QualifiedNameOptions).name && (value as QualifiedNameOptions).namespaceIndex === 0);
-        case DataType.ExtensionObject:
-            // ExtensionObject is default if it has no body
-            return !value || (Object.keys(value).length === 0 && value.constructor === ExtensionObject);
-        case DataType.Variant:
-            // Variant is default if it has no body
-            return !value || (value as VariantOptions).dataType === DataType.Null;
-        case DataType.DataValue:
-            // DataValue is default if it has no body
-            return (
-                !value ||
-                ((value as DataValueOptions).value === null &&
-                    value instanceof DataValue &&
-                    (value as DataValue).statusCode.value === 0 &&
-                    (value as DataValueOptions).serverPicoseconds === 0 &&
-                    (value as DataValueOptions).sourcePicoseconds === 0)
-            );
-        case DataType.DiagnosticInfo: {
-            // DiagnosticInfo is default if it has no body
-            const valueAsDiag = value as DiagnosticInfoOptions;
-            return (
-                (valueAsDiag.symbolicId ?? -1) === -1 &&
-                (valueAsDiag.namespaceURI ?? -1) === -1 &&
-                (valueAsDiag.locale ?? -1) === -1 &&
-                (valueAsDiag.localizedText ?? -1) === -1 &&
-                !valueAsDiag.additionalInfo &&
-                (!valueAsDiag.innerStatusCode || valueAsDiag.innerStatusCode.value === 0) &&
-                !valueAsDiag.innerDiagnosticInfo
-            );
-        }
-        case DataType.StatusCode: {
-            // StatusCode is default if it has no body
-            const valueAsStatusCode = value as {
-                code: number;
-                description?: string;
-                symbol?: string;
-            };
-            return valueAsStatusCode.code === 0 && valueAsStatusCode.symbol === "Good" && valueAsStatusCode.description === "";
-        }
-        case DataType.ByteString:
-            // ByteString is default if it has no body
-            return value instanceof Buffer && value.length === 0;
         case DataType.XmlElement:
-            // XmlElement is default if it has no body
-            return typeof value === "string" && value.length === 0;
+        case DataType.ByteString:
+        case DataType.QualifiedName:
+            return encoded === "";
+        case DataType.Guid:
+            return encoded === "00000000-0000-0000-0000-000000000000";
+        case DataType.NodeId:
+            return encoded === "i=0";
+        case DataType.LocalizedText:
+            return !(encoded as EncodedObject).Text && !(encoded as EncodedObject).Locale;
+        case DataType.ExtensionObject:
+            // a field holding an object decodes back as that object, never as the null default
+            return false;
+        case DataType.Variant:
+            // a Null Variant: { UaType: 0 } and nothing else
+            return isEncodedNullVariant(encoded as EncodedObject);
+        case DataType.DataValue:
+            // no status, no timestamps, and a Null value
+            return isEncodedNullVariant(encoded as EncodedObject);
+        case DataType.DiagnosticInfo:
+        case DataType.StatusCode:
+            // Good is written {}; a DiagnosticInfo with no field is {}
+            return typeof encoded === "object" && Object.keys(encoded as EncodedObject).length === 0;
     }
     return false; // default value is not defined for this type
+}
+
+function isEncodedNullVariant(encoded: EncodedObject): boolean {
+    return typeof encoded === "object" && !encoded.UaType && Object.keys(encoded).every((key) => key === "UaType");
 }
 
 function adaptBody(
