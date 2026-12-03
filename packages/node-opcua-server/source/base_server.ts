@@ -13,16 +13,19 @@ import { assert } from "node-opcua-assert";
 import { getDefaultCertificateManager, type OPCUACertificateManager } from "node-opcua-certificate-manager";
 import { performCertificateSanityCheck } from "node-opcua-client";
 import {
+    getEcKeyOperationsFromProvider,
+    type ICertificateChainProvider,
     type ICertificateStore,
     type IOPCUASecureObjectOptions,
     makeApplicationUrn,
     makeSubject,
     OPCUASecureObject,
+    OpaqueCertificateKeyPairProvider,
     resolvePrivateKeyProviderIfNeeded,
     selfSignedCertificateStartDate
 } from "node-opcua-common";
 import { PrivateKeyPassphraseRequiredError } from "node-opcua-crypto";
-import { type Certificate, exploreCertificate } from "node-opcua-crypto/web";
+import { type Certificate, exploreCertificate, type IKeyOperations } from "node-opcua-crypto/web";
 import { coerceLocalizedText, coerceLocalizedTextStrict } from "node-opcua-data-model";
 import { installPeriodicClockAdjustment, uninstallPeriodicClockAdjustment } from "node-opcua-date-time";
 import { checkDebugFlag, displayTraceFromThisProjectOnly, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
@@ -34,7 +37,16 @@ import {
     ipv4ToHex,
     resolveFullyQualifiedDomainName
 } from "node-opcua-hostname";
-import type { Message, Request, Response, ServerSecureChannelLayer } from "node-opcua-secure-channel";
+import {
+    coerceSecurityPolicy,
+    getAsymmetricKeyType,
+    getCryptoFactory,
+    type Message,
+    type Request,
+    type Response,
+    SecurityPolicy,
+    type ServerSecureChannelLayer
+} from "node-opcua-secure-channel";
 import { FindServersRequest, FindServersResponse } from "node-opcua-service-discovery";
 import { ApplicationDescription, ApplicationType, GetEndpointsResponse } from "node-opcua-service-endpoints";
 import { type OpenSecureChannelRequest, ServiceFault } from "node-opcua-service-secure-channel";
@@ -502,6 +514,100 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
         this._checkCertificateSanMismatch();
         await performCertificateSanityCheck(this, "server", this.serverCertificateManager, this.serverInfo.applicationUri || "");
         this._checkOwnCertificateChainCompleteness();
+    }
+
+    /**
+     * The families of key ("rsa", "ec") of the security policies of each list. A list that is
+     * undefined is the default list, with policies for an RSA key only.
+     *
+     * @internal
+     */
+    protected keyFamiliesOfSecurityPolicies(lists: (readonly (SecurityPolicy | string)[] | undefined)[]): Set<"rsa" | "ec"> {
+        const families = new Set<"rsa" | "ec">();
+        for (const list of lists) {
+            if (!list) {
+                families.add("rsa");
+                continue;
+            }
+            for (const policy of list.map((p) => coerceSecurityPolicy(p))) {
+                const cryptoFactory = policy === SecurityPolicy.None ? null : getCryptoFactory(policy);
+                if (cryptoFactory) {
+                    families.add(getAsymmetricKeyType(cryptoFactory) === "ec" ? "ec" : "rsa");
+                }
+            }
+        }
+        return families;
+    }
+
+    /**
+     * A security policy needs a certificate with a key of its family. For each family of
+     * `families` that the certificate of this server does not serve, the certificate store gets
+     * one more slot (`OPCUACertificateManager.ensureSlot`): a private key, and a self-signed
+     * certificate when the slot has no certificate. The trust list is the same for all the
+     * certificates. The endpoints take the returned providers.
+     *
+     * Nothing is made for a server whose certificate is in memory, or that has a certificate
+     * store with no slots: the endpoint then says which certificate is missing.
+     *
+     * @internal
+     */
+    protected async makeCertificatesForKeyFamilies(families: Iterable<"rsa" | "ec">): Promise<ICertificateChainProvider[]> {
+        const providers: ICertificateChainProvider[] = [];
+        const cm = this.serverCertificateManager as unknown as Partial<OPCUACertificateManager>;
+        if (
+            this.certificateFile === "<in-memory>" ||
+            this.certificateFile === "<unknown>" ||
+            typeof cm.ensureSlot !== "function" ||
+            typeof cm.getSlot !== "function"
+        ) {
+            return providers;
+        }
+        let firstFamily: "rsa" | "ec" = "rsa";
+        try {
+            firstFamily = getEcKeyOperationsFromProvider(this.getProvider()) ? "ec" : "rsa";
+        } catch (_err) {
+            // a key that cannot be read now is taken as before, as an RSA key
+        }
+        for (const family of families) {
+            if (family === firstFamily) {
+                continue;
+            }
+            const slot =
+                family === "ec"
+                    ? await cm.ensureSlot("EccNistP256")
+                    : (cm.getSlot("RsaSha256") ?? cm.getSlot("RsaMin") ?? (await cm.ensureSlot("RsaSha256")));
+            if ((await slot.getStatus()) === "empty") {
+                await withLock({ fileToLock: `${slot.certificateFile}.mutex` }, async () => {
+                    if ((await slot.getStatus()) !== "empty") {
+                        return;
+                    }
+                    await slot.createSelfSignedCertificate(this.makeDefaultCertificateParams());
+                    warningLog(
+                        `[NODE-OPCUA-W41] a self-signed ${slot.certificateType} certificate was made for this server: ${slot.certificateFile}`
+                    );
+                });
+            }
+            // The endpoint has the operations of the key and not the key: this is also right for a
+            // slot whose key is not in this process (`keyOperations` of the slot).
+            const keyOperations = slot.getKeyOperations() as unknown as IKeyOperations;
+            const provider = new OpaqueCertificateKeyPairProvider({
+                certificateFile: slot.certificateFile,
+                keyOperations,
+                keyMetadata: await keyOperations.getKeyMetadata()
+            });
+            // the same checks as for the first certificate: the key, the dates, the ApplicationUri
+            await performCertificateSanityCheck(
+                provider as unknown as OPCUASecureObject,
+                "server",
+                this.serverCertificateManager,
+                this.serverInfo.applicationUri || ""
+            );
+            // and the host names and the chain, as for the first certificate
+            this._checkCertificateSanMismatch(provider.getCertificate(), slot.certificateFile);
+            this._checkOwnCertificateChainCompleteness(provider.getCertificateChain(), slot.certificateFile);
+            providers.push(provider);
+        }
+        return providers;
     }
 
     /**

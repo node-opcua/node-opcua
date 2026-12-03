@@ -3,6 +3,10 @@
   - **behaviour change** server: the ServiceFault for an internal error, when a request handler fails, carries the
     status code `BadInternalError` only. Its `stringTable` is empty. The message and the stack of the error
     are in the server log. (#1945)
+  - server (experimental): an `OPCUADiscoveryServer` offers the policies of `eccSecurityPolicies`
+    in its option `securityPolicies`, as an `OPCUAServer` does. When its certificate has an RSA key,
+    it makes a second certificate with a key on the curve P-256 for these endpoints. Servers with an
+    RSA key and servers with a key on a curve can then register with the same discovery server.
   - **behaviour change** server: CreateSession and ActivateSession follow two rules of OPC 10000-4
     for the channel of a session. The certificate in CreateSession is the one of the SecureChannel.
     A session moves only to a SecureChannel with the same security policy and the same mode. A
