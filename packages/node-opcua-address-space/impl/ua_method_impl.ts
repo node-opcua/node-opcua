@@ -198,14 +198,16 @@ export class UAMethodImpl extends BaseNodeImpl<UAMethodEvents> implements UAMeth
         }
         /* c8 ignore stop */
 
-        if (object.nodeClass !== NodeClass.Object && object.nodeClass !== NodeClass.ObjectType) {
+        // a NodeClass, not narrowed by the type of object: execute may be given any node
+        const objectNodeClass: NodeClass = object.nodeClass;
+        if (objectNodeClass !== NodeClass.Object && objectNodeClass !== NodeClass.ObjectType) {
             warningLog(
                 "Method " +
                     this.nodeId.toString() +
                     " " +
                     this.browseName.toString() +
                     " called for a node that is not a Object/ObjectType but " +
-                    NodeClass[context.object?.nodeClass as number]
+                    NodeClass[objectNodeClass]
             );
             callback(null, { statusCode: StatusCodes.BadNodeIdInvalid });
             return;
