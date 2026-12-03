@@ -1994,6 +1994,7 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
             /* c8 ignore start */
             if (result.statusCode.isNot(StatusCodes.Good)) {
                 callback(new Error(result.statusCode.toString()));
+                /* c8 ignore stop */
             } else {
                 result.outputArguments = result.outputArguments || [];
 
@@ -2012,7 +2013,6 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
                 assert(data.clientHandles instanceof Uint32Array);
                 callback(null, data);
             }
-            /* c8 ignore stop */
         });
     }
 

@@ -88,11 +88,13 @@ export namespace ClientMonitoredItemToolbox {
                 /* c8 ignore next */
                 doDebug &&
                     debugLog(chalk.red("ClientMonitoredItemBase#_toolbox_monitor:  ERROR in createMonitoredItems ", err.message));
+                /* c8 ignore stop */
             } else {
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (!response) {
                     return done(new Error("Internal Error"));
                 }
+                /* c8 ignore stop */
 
                 response.results = response.results || [];
 
@@ -102,7 +104,6 @@ export namespace ClientMonitoredItemToolbox {
                     monitoredItem._after_create(monitoredItemResult);
                 }
             }
-            /* c8 ignore stop */
             done(err ? err : undefined);
         });
     }

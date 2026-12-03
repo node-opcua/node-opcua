@@ -20,14 +20,14 @@ export async function callConditionRefresh(session: IBasicSessionAsync, subscrip
     const browsePath = makeBrowsePath(conditionTypeNodeId, ".ConditionRefresh");
     const translateResult = await session.translateBrowsePath(browsePath);
 
-    /* c8 ignore start */
     if (translateResult.targets && translateResult.targets.length > 0) {
         conditionRefreshId = translateResult.targets[0].targetId;
     } else {
+        /* c8 ignore start */
         // cannot find conditionRefreshId
         return StatusCodes.BadInternalError;
+        /* c8 ignore stop */
     }
-    /* c8 ignore stop */
     const methodToCall: CallMethodRequestLike = {
         inputArguments: [new Variant({ dataType: DataType.UInt32, value: subscriptionId })],
         methodId: conditionRefreshId,

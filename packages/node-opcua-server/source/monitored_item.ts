@@ -1200,6 +1200,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
                     errorLog(" SAMPLING ERROR =>", err);
                 } else if (!newDataValue) {
                     errorLog(" SAMPLING ERROR => samplingFunc completed without error but returned no dataValue");
+                    /* c8 ignore stop */
                 } else if (this._holdSample) {
                     this._heldSample = newDataValue;
                 } else {
@@ -1208,7 +1209,6 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
                     this._on_value_changed(newDataValue);
                     // xx }
                 }
-                /* c8 ignore stop */
                 this._is_sampling = false;
             };
             // only a value obtained during this call is held: one that comes later is recorded when it comes

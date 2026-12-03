@@ -945,13 +945,13 @@ export abstract class BaseNodeImpl<T extends BaseNodeEvents & ListenerSignature<
         if (this.parentNodeId) {
             const parent = this.addressSpace.findNode(this.parentNodeId) as BaseNode;
 
-            /* c8 ignore start */
             if (parent) {
                 return `${parent.fullName()}.${this.browseName.toString()}`;
             } else {
+                /* c8 ignore start */
                 return `NOT YET REGISTERED${this.parentNodeId.toString()}.${this.browseName.toString()}`;
+                /* c8 ignore stop */
             }
-            /* c8 ignore stop */
         }
         return this.browseName.toString();
     }

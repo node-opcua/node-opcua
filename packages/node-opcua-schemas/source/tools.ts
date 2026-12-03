@@ -158,6 +158,7 @@ export function getOrCreateStructuredTypeSchema(
                                         " ",
                                         dataTypeFactory.hasStructureByTypeName(fieldTypeName)
                                     );
+                                    /* c8 ignore stop */
                                 } else {
                                     if (hasBuiltInType(fieldTypeName)) {
                                         field.category = FieldCategory.basic;
@@ -165,7 +166,6 @@ export function getOrCreateStructuredTypeSchema(
                                         field.category = FieldCategory.complex;
                                     }
                                 }
-                                /* c8 ignore stop */
                             }
                             break;
                         case "opc":

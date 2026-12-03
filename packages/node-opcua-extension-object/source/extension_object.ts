@@ -209,7 +209,6 @@ function _decodeExtensionObject(stream: BinaryStream, _value?: ExtensionObject |
             warningLog("cannot construct object with dataType nodeId", nodeId.toString());
             object = null;
         }
-        /* c8 ignore start */
         if (object === null) {
             // this object is unknown to us ..
             stream.length -= 4;
@@ -222,7 +221,6 @@ function _decodeExtensionObject(stream: BinaryStream, _value?: ExtensionObject |
                 doDebug && debugLog("Cannot decode object ", err);
             }
         }
-        /* c8 ignore stop */
     }
 
     if (streamLengthBefore + length !== stream.length) {

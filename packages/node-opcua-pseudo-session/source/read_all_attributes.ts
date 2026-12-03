@@ -47,13 +47,11 @@ function composeResult(nodes: NodeIdLike[], nodesToRead: ReadValueIdOptions[], d
             }
         }
 
-        /* c8 ignore start */
         if (addedProperty > 0) {
             data.statusCode = StatusCodes.Good;
         } else {
             data.statusCode = StatusCodes.BadNodeIdUnknown;
         }
-        /* c8 ignore stop */
         results.push(data);
     }
 

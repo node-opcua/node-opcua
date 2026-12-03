@@ -182,7 +182,6 @@ function getReferenceTypeId(referenceType: undefined | string | NodeId): NodeId 
     if (!referenceType) {
         return null;
     }
-    /* c8 ignore start */
     if (referenceType.toString() === "i=45" || referenceType === "HasSubtype") {
         return NodeId.resolveNodeId("i=45");
     } else if (referenceType.toString() === "i=35" || referenceType === "Organizes") {
@@ -201,10 +200,11 @@ function getReferenceTypeId(referenceType: undefined | string | NodeId): NodeId 
     } else if (referenceType.toString() === "i=31" || referenceType === "References") {
         return NodeId.resolveNodeId("i=31");
     } else {
+        /* c8 ignore start */
         warningLog(`Invalid or Unknown reference Type${referenceType.toString()}`);
         return null;
+        /* c8 ignore stop */
     }
-    /* c8 ignore stop */
 }
 
 export type Pojo = Record<string, unknown>;

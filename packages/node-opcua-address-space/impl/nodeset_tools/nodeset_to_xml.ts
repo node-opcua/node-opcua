@@ -1087,7 +1087,6 @@ function dumpUAMethod(xw: XmlWriter, node: UAMethod) {
 }
 function resolveDataTypeName(addressSpace: IAddressSpace, dataType: string | NodeId): QualifiedName {
     let dataTypeNode = null;
-    /* c8 ignore start */
     if (typeof dataType === "string") {
         dataTypeNode = addressSpace.findDataType(dataType);
     } else {
@@ -1095,7 +1094,6 @@ function resolveDataTypeName(addressSpace: IAddressSpace, dataType: string | Nod
         const o = addressSpace.findNode(dataType.toString());
         dataTypeNode = o ? o : null;
     }
-    /* c8 ignore stop */
     if (!dataTypeNode) {
         errorLog(`resolveDataTypeName: warning cannot find DataType ${dataType.toString()}`);
         return new QualifiedName({ name: "", namespaceIndex: 0 });
