@@ -1,5 +1,8 @@
 ## Unreleased
 
+  - common, server: `SecurityGroupKeyRing` holds the keys of a PubSub SecurityGroup, and
+    `installPubSubKeyService` gives a server SecurityGroups and the Method `GetSecurityKeys`
+    (OPC 10000-14 §8.3.2). A server that does not call it does not change. The API is unstable.
   - client, server: a self-signed certificate that a client or a server makes for itself is valid from
     5 minutes before its creation. An application with a clock a little behind accepts it at the first
     connection. (#1942)

@@ -55,6 +55,13 @@ Its API documentation carries the `unstable` tag.
 | The same signature: check it | call `verifyChannelBoundData` |
 | What a policy with SecureChannelEnhancements changes in the signature of an OpenSecureChannel message | use `OpenSecureChannelSigning` in `makeOpenSecureChannelSecurityOptions` |
 | The function that seals a whole chunk for a policy with authenticated encryption | use the option `sealBufferFunc` of the security options of a chunk |
+| The keys of a PubSub SecurityGroup, with the key rotation of a Security Key Service | use `SecurityGroupKeyRing` |
+| The keys that `SecurityGroupKeyRing` returns | read `SecurityKeys` |
+| The options of `SecurityGroupKeyRing` | use `SecurityGroupKeyRingOptions` |
+| The SecurityGroups of PubSub and the Method `GetSecurityKeys` of a server | call `installPubSubKeyService` |
+| The service that `installPubSubKeyService` returns, to add a SecurityGroup | use `PubSubKeyService` |
+| The options of `installPubSubKeyService` | use `PubSubKeyServiceOptions` |
+| The options of one SecurityGroup | use `SecurityGroupOptions` |
 
 ## How to find these from the code
 

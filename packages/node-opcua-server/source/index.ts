@@ -46,6 +46,7 @@ export * from "./invalidate_server_certificate_cache.js";
 export * from "./is_self_signed_certificate.js";
 export * from "./monitored_item.js";
 export * from "./opcua_server.js";
+export * from "./pubsub_key_service.js";
 export * from "./register_server_manager.js";
 export * from "./register_server_manager_mdns_only.js";
 export * from "./reverse_connect_manager.js";
