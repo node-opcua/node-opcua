@@ -121,7 +121,7 @@ export class PushCertificateManagerServerImpl extends EventEmitter implements Pu
                     ...rsaCertificateTypesArray
                 ]; // FIXME: ECC is not yet supported
 
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (!(this.userTokenGroup instanceof CertificateManager)) {
                     errorLog(
                         "Expecting this.userTokenGroup to be instanceof CertificateManager :",
@@ -129,6 +129,7 @@ export class PushCertificateManagerServerImpl extends EventEmitter implements Pu
                     );
                     throw new Error("Expecting this.userTokenGroup to be instanceof CertificateManager ");
                 }
+                /* c8 ignore stop */
             }
             if (this.applicationGroup) {
                 this._context.map.DefaultApplicationGroup = this.applicationGroup;

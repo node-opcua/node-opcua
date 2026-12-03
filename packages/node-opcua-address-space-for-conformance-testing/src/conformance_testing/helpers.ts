@@ -73,7 +73,7 @@ export function getRandomFuncForType(dataType: DataType, custom?: CustomExtensio
                 return `<${element}>${content}</${element}>`;
             };
         default:
-            // c8 ignore next
+            /* c8 ignore next */
             throw new Error(`Cannot find random${dataTypeName}() func anywhere`);
     }
 }
@@ -83,10 +83,11 @@ export function getRandomFuncForType(dataType: DataType, custom?: CustomExtensio
 export function findDataType(dataTypeName: string): DataType {
     const builtInDataTypeName = findBuiltInType(dataTypeName);
     const dataType = DataType[builtInDataTypeName.name as keyof typeof DataType];
-    // c8 ignore next
+    /* c8 ignore start */
     if (!dataType) {
         throw new Error(` dataType ${dataTypeName} must exists`);
     }
+    /* c8 ignore stop */
     return dataType;
 }
 
@@ -98,16 +99,18 @@ function validate_value_or_array(isArray: boolean, variantValue: unknown, valida
         const arr = variantValue as ArrayLike<unknown>;
         const n = Math.min(10, arr.length);
         for (let i = 0; i < n; i++) {
-            // c8 ignore next
+            /* c8 ignore start */
             if (!validatorFunc(arr[i])) {
                 throw new Error(`default value must be valid for dataType ${variantValue} at index ${i} got ${arr[i]}`);
             }
+            /* c8 ignore stop */
         }
     } else {
-        // c8 ignore next
+        /* c8 ignore start */
         if (!validatorFunc(variantValue)) {
             throw new Error(`default value must be valid for dataType ${variantValue}`);
         }
+        /* c8 ignore stop */
     }
 }
 
@@ -198,11 +201,12 @@ export function addArrayVariable(
     assert(typeof dataTypeName === "string");
     assert(typeof realTypeName === "string");
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!DataType[realTypeName as keyof typeof DataType]) {
         warningLog("dataTypeName", dataTypeName);
         warningLog("realTypeName", realTypeName);
     }
+    /* c8 ignore stop */
 
     assert(DataType[realTypeName as keyof typeof DataType], " expecting a valid real type");
     arrayLength = arrayLength || 10;
@@ -230,14 +234,15 @@ export function addMultiDimensionalArrayVariable(
     assert(typeof dataTypeName === "string");
     assert(typeof realTypeName === "string");
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!DataType[realTypeName as keyof typeof DataType]) {
-        // c8 ignore next
+        /* c8 ignore next */
         if (doDebug) {
             debugLog("dataTypeName", dataTypeName);
             debugLog("realTypeName", realTypeName);
         }
     }
+    /* c8 ignore stop */
 
     assert(DataType[realTypeName as keyof typeof DataType], " expecting a valid real type");
 

@@ -587,7 +587,7 @@ function _merge_base_declaration(
     extraInfo: CloneExtraInfo,
     browseNameMap: Set<string>
 ): void {
-    // c8 ignore next
+    /* c8 ignore next */
     doTrace && traceLog(extraInfo.pad(), "merging base declaration ", fullPath2(baseDeclaration), " into ", fullPath2(clonedNode));
     _register_existing_children(baseDeclaration, clonedNode, extraInfo);
     // a member the clone already reaches without aggregating it (OPC 30500 LADS: Operational
@@ -669,7 +669,7 @@ function _clone_collection_new(
         // ensure node is of the correct type,
         // it may happen that the xml nodeset2 file was malformed
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (typeof node.clone !== "function") {
             warningLog(
                 chalk.red("Warning : cannot clone node ") +
@@ -681,15 +681,16 @@ function _clone_collection_new(
             );
             continue;
         }
+        /* c8 ignore stop */
         if (node && !node.modellingRule) {
-            // c8 ignore next
+            /* c8 ignore next */
             doTrace && traceLog(extraInfo.pad(), "skipping  with no modelling rule", fullPath2(node));
             // those node stays in the Type
             continue; // skip this node
         }
 
         if (optionalFilter && node && !optionalFilter.shouldKeep(node)) {
-            // c8 ignore next
+            /* c8 ignore next */
             doTrace && traceLog(extraInfo.pad(), "skipping optional that doesn't appear in the filter", fullPath2(node));
             continue; // skip this node
         }
@@ -748,7 +749,7 @@ function _clone_collection_new(
 
         const alreadyCloned = extraInfo.getCloned({ originalParent: nodeToClone, clonedParent: newParent, originalNode: node });
         if (alreadyCloned) {
-            // c8 ignore next
+            /* c8 ignore start */
             doTrace &&
                 traceLog(
                     extraInfo.pad(),
@@ -761,6 +762,7 @@ function _clone_collection_new(
                     "\nnew parent   =",
                     fullPath2(newParent)
                 );
+            /* c8 ignore stop */
 
             // this parent, not any parent: a shared child may already hang under another one
             const hasReference = alreadyCloned
@@ -773,11 +775,11 @@ function _clone_collection_new(
                     nodeId: newParent.nodeId
                 });
             } else {
-                // c8 ignore next
+                /* c8 ignore next */
                 doTrace && traceLog(extraInfo.pad(), "reference to node  ", fullPath2(alreadyCloned), " already exists !");
             }
         } else {
-            // c8 ignore next
+            /* c8 ignore start */
             doTrace &&
                 traceLog(
                     extraInfo.pad(),
@@ -787,12 +789,13 @@ function _clone_collection_new(
                     fullPath2(node),
                     chalk.magentaBright(node.typeDefinitionObj?.browseName.toString())
                 );
+            /* c8 ignore stop */
 
             extraInfo.level += 1;
             const clonedNode = node.clone(options, optionalFilter, extraInfo);
             extraInfo.level -= 1;
 
-            // c8 ignore next
+            /* c8 ignore start */
             doTrace &&
                 traceLog(
                     extraInfo.pad(),
@@ -808,6 +811,7 @@ function _clone_collection_new(
                     clonedNode.nodeId.toString(),
                     `${fullPath2(clonedNode)}`
                 );
+            /* c8 ignore stop */
 
             // also clone or instantiate interface members that may be required in the optionals
             extraInfo.level++;
@@ -853,7 +857,7 @@ function _extractInterfaces2(typeDefinitionNode: UAObjectType | UAVariableType, 
 
     const baseInterfaces: UAInterface[] = [];
     for (const iface of interfaces) {
-        // c8 ignore next
+        /* c8 ignore start */
         doTrace &&
             traceLog(
                 extraInfo.pad(),
@@ -861,6 +865,7 @@ function _extractInterfaces2(typeDefinitionNode: UAObjectType | UAVariableType, 
                 " - has interface -> ",
                 iface.browseName.toString()
             );
+        /* c8 ignore stop */
         baseInterfaces.push(iface);
         if (iface.subtypeOfObj) {
             extraInfo.level++;
@@ -870,7 +875,7 @@ function _extractInterfaces2(typeDefinitionNode: UAObjectType | UAVariableType, 
     }
     interfaces.push(...baseInterfaces);
     if (typeDefinitionNode.subtypeOfObj) {
-        // c8 ignore next
+        /* c8 ignore start */
         doTrace &&
             traceLog(
                 extraInfo.pad(),
@@ -878,13 +883,14 @@ function _extractInterfaces2(typeDefinitionNode: UAObjectType | UAVariableType, 
                 " - subtypeOf  -> ",
                 typeDefinitionNode.subtypeOfObj.browseName.toString()
             );
+        /* c8 ignore stop */
         extraInfo.level++;
         interfaces.push(..._extractInterfaces2(typeDefinitionNode.subtypeOfObj, extraInfo));
         extraInfo.level--;
     }
     const deduplicatedInterfaces = [...new Set(interfaces)];
 
-    // c8 ignore next
+    /* c8 ignore start */
     doTrace &&
         deduplicatedInterfaces.length &&
         traceLog(
@@ -893,6 +899,7 @@ function _extractInterfaces2(typeDefinitionNode: UAObjectType | UAVariableType, 
             "=",
             deduplicatedInterfaces.map((x) => x.browseName.toString()).join(" ")
         );
+    /* c8 ignore stop */
     return deduplicatedInterfaces;
 }
 
@@ -905,12 +912,13 @@ function _cloneInterface(
     extraInfo: CloneExtraInfo,
     browseNameMap: Set<string>
 ): void {
-    // c8 ignore next
+    /* c8 ignore start */
     doTrace &&
         traceLog(
             extraInfo?.pad(),
             chalk.green("-------------------- now cloning interfaces of ", node.browseName.toString(), node.nodeId.toString())
         );
+    /* c8 ignore stop */
 
     extraInfo = extraInfo || new CloneHelper();
     const addressSpace = node.addressSpace;
@@ -924,14 +932,15 @@ function _cloneInterface(
     }
     const interfaces = _extractInterfaces2(typeDefinitionNode, extraInfo);
     if (interfaces.length === 0) {
-        // c8 ignore next
+        /* c8 ignore start */
         doTrace &&
             false &&
             traceLog(extraInfo.pad(), chalk.yellow("No interface for ", node.browseName.toString(), node.nodeId.toString()));
+        /* c8 ignore stop */
         return;
     }
 
-    // c8 ignore next
+    /* c8 ignore next */
     doTrace && traceLog(extraInfo?.pad(), chalk.green("-------------------- interfaces are  ", interfaces.length));
 
     const localFilter = optionalFilter.filterFor(node);
@@ -942,7 +951,7 @@ function _cloneInterface(
             .findReferencesEx("Aggregates", BrowseDirection.Forward)
             .filter((r) => !r.node || !clonedNode.getChildByName(r.node.browseName));
         if (aggregates.length === 0) continue;
-        // c8 ignore next
+        /* c8 ignore start */
         doTrace &&
             traceLog(
                 extraInfo.pad(),
@@ -950,6 +959,7 @@ function _cloneInterface(
                 `\n${extraInfo?.pad()}`,
                 aggregates.map((r) => r.toString({ addressSpace })).join(`\n${extraInfo?.pad()}`)
             );
+        /* c8 ignore stop */
         _clone_collection_new(nodeToClone, clonedNode, aggregates, copyAlsoModellingRules, localFilter, extraInfo, browseNameMap);
     }
 }
@@ -1008,12 +1018,13 @@ function __clone_interfaces_related_references(
                 )
             );
         while (typeDefinitionNode) {
-            // c8 ignore next
+            /* c8 ignore start */
             doTrace &&
                 traceLog(
                     extraInfo?.pad(),
                     chalk.blueBright(newParent.browseName.toString(), "-----> Exploring ", typeDefinitionNode.browseName.toString())
                 );
+            /* c8 ignore stop */
             __clone_children_references(
                 typeDefinitionNode,
                 newParent,
@@ -1164,7 +1175,7 @@ export function _clone<T extends UAObject | UAVariable | UAMethod, O>(
             });
 
             while (typeDefinitionNode) {
-                // c8 ignore next
+                /* c8 ignore start */
                 doTrace &&
                     traceLog(
                         extraInfo?.pad(),
@@ -1174,6 +1185,7 @@ export function _clone<T extends UAObject | UAVariable | UAMethod, O>(
                             typeDefinitionNode.browseName.toString()
                         )
                     );
+                /* c8 ignore stop */
                 _clone_hierarchical_references(
                     typeDefinitionNode,
                     clonedNode,
@@ -1417,7 +1429,7 @@ const hasSubtype_ReferenceTypeNodeId = resolveNodeId("HasSubtype");
 export function BaseNode_add_backward_reference(this: BaseNodeImpl, reference: UAReference): void {
     const _private = BaseNode_getPrivate(this);
     const h = (<ReferenceImpl>reference).key(this.addressSpace as AddressSpacePrivate);
-    // c8 ignore next
+    /* c8 ignore next */
     const forward = _private._referenceIdx.get(h) as ReferenceImpl | undefined;
     if (forward) {
         // the reference exists already among the forward references: a NodeSet2 file declares

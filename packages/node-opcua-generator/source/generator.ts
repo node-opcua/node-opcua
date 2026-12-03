@@ -142,7 +142,7 @@ export async function generateCode(schemaName: string, localSchemaFile: string, 
             throw new Error(`module must export a Schema with name ${schemaName}_Schema  in ${generatedTypescriptSource}`);
         }
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(" generated_source_is_outdated ", schemaName, " to ", generatedTypescriptSource);
         if (verbose) {
             console.log(" generating ", schemaName, " in ", generatedTypescriptSource);

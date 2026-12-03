@@ -163,7 +163,7 @@ export async function generate(filename: string, generatedTypescriptFilename: st
                 jsonEncodingNodeId,
                 xmlEncodingNodeId
             };
-            // c8 ignore next
+            /* c8 ignore next */
             if (doDebug) {
                 debugLog(
                     " data=",

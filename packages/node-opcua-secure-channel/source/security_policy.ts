@@ -186,15 +186,17 @@ export enum SecurityPolicy {
 }
 
 export function fromURI(uri: string | null): SecurityPolicy {
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (typeof uri !== "string") {
         return SecurityPolicy.Invalid;
     }
+    /* c8 ignore stop */
     const a: string[] = uri.split("#");
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (a.length < 2) {
         return SecurityPolicy.Invalid;
     }
+    /* c8 ignore stop */
     const v = SecurityPolicy[a[1] as keyof typeof SecurityPolicy];
     return (v as SecurityPolicy) || SecurityPolicy.Invalid;
 }
@@ -202,10 +204,11 @@ export function fromURI(uri: string | null): SecurityPolicy {
 export function toURI(value: SecurityPolicy | string): string {
     if (typeof value === "string") {
         const a: string[] = value.split("#");
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (a.length < 2) {
             return SecurityPolicy[value as keyof typeof SecurityPolicy];
         }
+        /* c8 ignore stop */
         return value;
     }
 
@@ -401,10 +404,11 @@ function RSA_OAEP_SHA2_256_Encrypt(buffer: Buffer, publicKey: PublicKey): Buffer
     for (let i = 0; i < nbBlocks; i++) {
         const currentBlock = buffer.subarray(chunk_size * i, chunk_size * (i + 1));
         const encrypted_chunk = publicEncrypt_native(options, currentBlock);
-        // c8 ignore next
+        /* c8 ignore start */
         if (encrypted_chunk.length !== blockSize) {
             throw new Error(`publicEncrypt_long unexpected chunk length ${encrypted_chunk.length}  expecting ${blockSize}`);
         }
+        /* c8 ignore stop */
         encrypted_chunk.copy(outputBuffer, i * blockSize);
     }
     return outputBuffer;
@@ -1423,11 +1427,12 @@ export function makeOpenSecureChannelSecurityOptions(
 
     // for RSA the modulus length IS the signature length, under both paddings
     const keyMetadata = hasSyncFastPath ? getKeyMetadataSync.call(keyOperations) : (cachedKeyMetadata as KeyMetadata | null);
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!keyMetadata) {
         // the caller resolves the metadata of an asynchronous-only provider before it builds an OPN message
         throw new Error("Internal Error: key metadata not resolved yet for the asynchronous key-operations provider");
     }
+    /* c8 ignore stop */
     const signatureLength = keyMetadata.modulusLength;
 
     return {

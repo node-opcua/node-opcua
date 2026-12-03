@@ -222,7 +222,7 @@ export class UAProxyManager {
             proxyObject.emit("value_changed", dataValue);
         });
         proxyObject.__monitoredItem?.on("err", (err: Error) => {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("Proxy: cannot monitor variable ", itemToMonitor.nodeId?.toString(), err.message);
         });
     }

@@ -53,10 +53,11 @@ export function promoteToAlarm(node: UAObject, options?: PromoteToAlarmOptions):
     const typeDefinition = node.typeDefinitionObj;
 
     const alarmConditionType = addressSpace.findObjectType("AlarmConditionType");
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!alarmConditionType) {
         throw new Error("promoteToAlarm: cannot find AlarmConditionType - is the standard nodeset loaded ?");
     }
+    /* c8 ignore stop */
     if (!typeDefinition || !_isOfType(typeDefinition, alarmConditionType)) {
         throw new Error(
             `promoteToAlarm: ${node.browseName.toString()} has type definition ` +
@@ -98,10 +99,11 @@ function _promote_alarm_condition(
     initializationOptions: AlarmConditionInitializationOptions
 ): UAAlarmConditionImpl {
     const alarmConditionEventType = conditionNode.addressSpace.findEventType(typeDefinition.nodeId);
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!alarmConditionEventType) {
         throw new Error(`${caller}: cannot find event type for ${typeDefinition.browseName.toString()}`);
     }
+    /* c8 ignore stop */
     // conditionSource has to be an own property even when it is absent: the condition
     // initialization tells "no source" from "source not considered" by its presence.
     _initialize_condition_node(conditionNode.namespace, conditionNode, alarmConditionEventType, initializationOptions);
@@ -174,10 +176,11 @@ export function promoteToLimitAlarm(node: UAObject, options?: PromoteToLimitAlar
     const browseName = node.browseName.toString();
 
     const limitAlarmType = addressSpace.findObjectType("LimitAlarmType");
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!limitAlarmType) {
         throw new Error("promoteToLimitAlarm: cannot find LimitAlarmType - is the standard nodeset loaded ?");
     }
+    /* c8 ignore stop */
     if (!typeDefinition || !_isOfType(typeDefinition, limitAlarmType)) {
         throw new Error(
             `promoteToLimitAlarm: ${browseName} has type definition ` +

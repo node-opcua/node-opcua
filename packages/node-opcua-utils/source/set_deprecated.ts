@@ -5,7 +5,7 @@ import { assert } from "node-opcua-assert";
 
 import type { FunctionVariadic } from "./function_variadic.js";
 
-/* c8 ignore next */
+/* c8 ignore start */
 export function setDeprecated(constructorFunc: FunctionVariadic, methodName: string, helpString: string): void {
     const oldMethod = constructorFunc.prototype[methodName];
 
@@ -21,3 +21,4 @@ export function setDeprecated(constructorFunc: FunctionVariadic, methodName: str
         return oldMethod.call(this, ...args);
     };
 }
+/* c8 ignore stop */

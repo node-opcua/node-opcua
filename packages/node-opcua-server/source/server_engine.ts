@@ -911,10 +911,11 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
             .then(loadCompact)
             .then(
                 () => {
-                    /* c8 ignore next */
+                    /* c8 ignore start */
                     if (!this.addressSpace) {
                         throw new Error("Internal error");
                     }
+                    /* c8 ignore stop */
                     const addressSpace = this.addressSpace;
                     if (this.#diagnosticsNamespaceUri) {
                         this.#diagnosticsNamespaceIndex = addressSpace.registerNamespace(this.#diagnosticsNamespaceUri).index;
@@ -1018,11 +1019,12 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
                         // make sur the provided function returns a valid value for the variant type
                         // This test may not be exhaustive but it will detect obvious mistakes.
 
-                        /* c8 ignore next */
+                        /* c8 ignore start */
                         if (!isValidVariant(VariantArrayType.Scalar, dataType, func())) {
                             errorLog("func", func());
                             throw new Error(`bindStandardScalar : func doesn't provide an value of type ${DataType[dataType]}`);
                         }
+                        /* c8 ignore stop */
 
                         return bindVariableIfPresent(nodeId, {
                             get() {
@@ -1618,7 +1620,7 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
 
                         const varType = addressSpace.findVariableType("SessionSecurityDiagnosticsType");
                         if (!varType) {
-                            // c8 ignore next
+                            /* c8 ignore next */
                             doDebug && debugLog("Warning cannot find SessionSecurityDiagnosticsType variable Type");
                         } else {
                             const sessionSecurityDiagnosticsArray = sessionsDiagnosticsSummary.getComponentByName(
@@ -1884,10 +1886,11 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
 
         const session = this.getSession(authenticationToken);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!session) {
             throw new Error(`cannot find session with this authenticationToken ${authenticationToken.toString()}`);
         }
+        /* c8 ignore stop */
 
         if (!deleteSubscriptions) {
             // Live Subscriptions will not be deleted, but transferred to the orphanPublishEngine
@@ -1896,7 +1899,7 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
                 this._orphanPublishEngine = new ServerSidePublishEngineForOrphanSubscription({ maxPublishRequestInQueue: 0 });
             }
 
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("transferring remaining live subscription to orphanPublishEngine !");
             ServerSidePublishEngine.transferSubscriptionsToOrphan(session.publishEngine, this._orphanPublishEngine);
         }
@@ -1905,7 +1908,7 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
 
         assert(session.status === "closed");
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(" engine.serverDiagnosticsSummary.currentSessionCount -= 1;");
         this.serverDiagnosticsSummary.currentSessionCount -= 1;
 
@@ -2276,7 +2279,7 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
 
     private _exposeSubscriptionDiagnostics(subscription: Subscription): void {
         try {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("ServerEngine#_exposeSubscriptionDiagnostics", subscription.subscriptionId);
             const subscriptionDiagnosticsArray = this._getServerSubscriptionDiagnosticsArrayNode();
             const subscriptionDiagnostics = subscription.subscriptionDiagnostics;
@@ -2307,7 +2310,7 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
             );
             */
         }
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("ServerEngine#_unexposeSubscriptionDiagnostics", subscription.subscriptionId);
     }
 
@@ -2371,23 +2374,25 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
         if (methodNode?.bindMethod) {
             methodNode.bindMethod(func);
         } else {
-            /* c8 ignore next */
+            /* c8 ignore start */
             warningLog(
                 chalk.yellow("WARNING:  cannot bind a method with id ") +
                     chalk.cyan(nodeId.toString()) +
                     chalk.yellow(". please check your nodeset.xml file or add this node programmatically")
             );
+            /* c8 ignore stop */
             warningLog(traceFromThisProjectOnly());
         }
     }
 
     private _getServerSubscriptionDiagnosticsArrayNode(): UADynamicVariableArray<SubscriptionDiagnosticsDataType> | null {
-        // c8 ignore next
+        /* c8 ignore start */
         if (!this.addressSpace) {
             doDebug && debugLog("ServerEngine#_getServerSubscriptionDiagnosticsArray : no addressSpace");
 
             return null; // no addressSpace
         }
+        /* c8 ignore stop */
         const subscriptionDiagnosticsType = this.addressSpace.findVariableType("SubscriptionDiagnosticsType");
         if (!subscriptionDiagnosticsType) {
             doDebug && debugLog(`ServerEngine#_getServerSubscriptionDiagnosticsArray : cannot find SubscriptionDiagnosticsType`);

@@ -615,15 +615,17 @@ function _historyReadRaw(
 
     const session = context.session;
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!session) {
         throw new Error("Internal Error: context.session not defined");
     }
+    /* c8 ignore stop */
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!session.continuationPointManager) {
         throw new Error("Internal Error: context.session.continuationPointManager not defined");
     }
+    /* c8 ignore stop */
 
     if (continuationData.continuationPoint) {
         const cnt = session.continuationPointManager.getNextHistoryReadRaw(

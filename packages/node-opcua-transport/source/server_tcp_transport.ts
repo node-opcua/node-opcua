@@ -34,10 +34,11 @@ function clamp_value(value: number, minVal: number, maxVal: number): number {
     if (value < minVal) {
         return minVal;
     }
-    /* c8 ignore next*/
+    /* c8 ignore start */
     if (value >= maxVal) {
         return maxVal;
     }
+    /* c8 ignore stop */
     return value;
 }
 
@@ -141,7 +142,7 @@ export class ServerTCP_transport extends TCP_transport {
     }
 
     protected _write_chunk(messageChunk: Buffer): void {
-        // c8 ignore next
+        /* c8 ignore start */
         if (this.sendBufferSize > 0 && messageChunk.length > this.sendBufferSize) {
             errorLog(
                 "write chunk exceed sendBufferSize messageChunk length = ",
@@ -150,6 +151,7 @@ export class ServerTCP_transport extends TCP_transport {
                 this.sendBufferSize
             );
         }
+        /* c8 ignore stop */
         super._write_chunk(messageChunk);
     }
 
@@ -170,7 +172,7 @@ export class ServerTCP_transport extends TCP_transport {
      *
      */
     public init(socket: ISocketLike, callback: ErrorCallback): void {
-        // c8 ignore next
+        /* c8 ignore next */
         debugLog?.(chalk.cyan("init socket"));
 
         if (this._socket) {
@@ -203,7 +205,7 @@ export class ServerTCP_transport extends TCP_transport {
         reverseHello: { serverUri: string; endpointUrl: string },
         callback: ErrorCallback
     ): void {
-        // c8 ignore next
+        /* c8 ignore next */
         debugLog?.(chalk.cyan("initReverse socket"));
 
         if (this._socket) {
@@ -230,7 +232,7 @@ export class ServerTCP_transport extends TCP_transport {
             return;
         }
 
-        // c8 ignore next
+        /* c8 ignore next */
         doTraceHelloAck && warningLog(`sending ReverseHello\n${reverseHelloMessage.toString()}`);
 
         // send the ReverseHello, then reuse the exact same HEL receiver as a normal inbound connection.
@@ -244,13 +246,14 @@ export class ServerTCP_transport extends TCP_transport {
         // closes the TransportConnection gracefully.
         doDebug && debugLog(this.name, chalk.cyan("_abortWithError", statusCode.toString(), extraErrorDescription));
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (this._aborted) {
             errorLog("Internal Er!ror: _abortWithError already called! Should not happen here");
             // already called
             callback(new Error(statusCode.name));
             return;
         }
+        /* c8 ignore stop */
         this._aborted = 1;
 
         this._socket?.setTimeout(0);
@@ -271,13 +274,14 @@ export class ServerTCP_transport extends TCP_transport {
 
         this.setLimits(limits);
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (doTraceHelloAck) {
             warningLog(`received Hello \n${helloMessage.toString()}`);
             warningLog("Client accepts only message of size => ", this.maxMessageSize);
         }
+        /* c8 ignore stop */
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("Client accepts only message of size => ", this.maxMessageSize);
 
         const acknowledgeMessage = new AcknowledgeMessage({
@@ -288,36 +292,38 @@ export class ServerTCP_transport extends TCP_transport {
             sendBufferSize: this.sendBufferSize
         });
 
-        // c8 ignore next
+        /* c8 ignore next */
         doTraceHelloAck && warningLog(`sending Ack \n${acknowledgeMessage.toString()}`);
 
         const messageChunk = packTcpMessage("ACK", acknowledgeMessage);
 
-        /* c8 ignore next*/
+        /* c8 ignore start */
         if (doDebug) {
             verify_message_chunk(messageChunk);
             debugLog(`server send: ${chalk.yellow("ACK")}`);
             debugLog(`server send: ${hexDump(messageChunk)}`);
             debugLog("acknowledgeMessage=", acknowledgeMessage);
         }
+        /* c8 ignore stop */
 
         // send the ACK reply
         this.write(messageChunk);
     }
 
     private _install_HEL_message_receiver(callback: ErrorCallback): void {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(chalk.cyan("_install_HEL_message_receiver "));
 
         this._install_one_time_message_receiver((err?: Error | null, data?: Buffer) => {
             if (err) {
                 callback(err);
             } else {
-                // c8 ignore next
+                /* c8 ignore start */
                 if (!data) {
                     callback(new Error("No data received"));
                     return;
                 }
+                /* c8 ignore stop */
                 // pass to next stage handle the HEL message
                 this._on_HEL_message(data, callback);
             }
@@ -325,22 +331,24 @@ export class ServerTCP_transport extends TCP_transport {
     }
 
     private _on_HEL_message(data: Buffer, callback: ErrorCallback): void {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(chalk.cyan("_on_HEL_message"));
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (this._helloReceived) {
             callback(new Error("HEL message already received"));
             return;
         }
+        /* c8 ignore stop */
         const stream = new BinaryStream(data);
         const msgType = data.subarray(0, 3).toString("utf-8");
 
-        /* c8 ignore next*/
+        /* c8 ignore start */
         if (doDebug) {
             debugLog(`SERVER received ${chalk.yellow(msgType)}`);
             debugLog(`SERVER received ${hexDump(data)}`);
         }
+        /* c8 ignore stop */
 
         if (msgType === "HEL") {
             try {
@@ -356,13 +364,14 @@ export class ServerTCP_transport extends TCP_transport {
                 // OPCUA Spec 1.03 part 6 - page 41
                 // The Server shall always accept versions greater than what it supports.
                 if (helloMessage.protocolVersion !== this.protocolVersion) {
-                    // c8 ignore next
+                    /* c8 ignore start */
                     doDebug &&
                         debugLog(
                             `warning ! client sent helloMessage.protocolVersion = ` +
                                 ` 0x${helloMessage.protocolVersion.toString(16)} ` +
                                 `whereas server protocolVersion is 0x${this.protocolVersion.toString(16)}`
                         );
+                    /* c8 ignore stop */
                 }
 
                 if (helloMessage.protocolVersion === 0xdeadbeef || helloMessage.protocolVersion < this.protocolVersion) {

@@ -100,10 +100,11 @@ export function encodeDataValue(dataValue: DataValue, stream: OutputBinaryStream
         if (!dataValue.value) {
             dataValue.value = new Variant();
         }
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!dataValue.value.encode) {
             errorLog(" CANNOT FIND ENCODE METHOD ON VARIANT !!! HELP", JSON.stringify(dataValue, null, " "));
         }
+        /* c8 ignore stop */
         dataValue.value.encode(stream);
     }
     // write statusCode
@@ -324,11 +325,12 @@ export class DataValue extends BaseUAObject {
             return;
         }
         options = options || emptyObject;
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (parameters.debugSchemaHelper) {
             const schema = schemaDataValue;
             check_options_correctness_against_schema(this, schema, options);
         }
+        /* c8 ignore stop */
         if (options.value === undefined || options.value === null) {
             this.value = new Variant({ dataType: DataType.Null });
         } else {

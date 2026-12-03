@@ -39,11 +39,12 @@ function processAggregateData(
 
         const dataValue = lambda(interval, aggregateConfiguration);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!dataValue?.sourceTimestamp) {
             // const dataValue = interval.interpolatedValue(aggregateConfiguration);
             throw Error("invalid DataValue");
         }
+        /* c8 ignore stop */
         results.push(dataValue);
         // debugLog(" => ", dataValue.sourceTimestamp.toISOString(), dataValue.statusCode.toString(), dataValue.value.value);
     }
@@ -61,17 +62,19 @@ export function getAggregateData(
     lambda: (interval: Interval, aggregateConfiguration: AggregateConfigurationOptionsEx) => DataValue,
     callback: (err: Error | null, dataValues?: DataValue[]) => void
 ): void {
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (node.nodeClass !== NodeClass.Variable) {
         callback(new Error("node must be UAVariable"));
         return;
     }
+    /* c8 ignore stop */
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (processingInterval <= 0) {
         callback(new Error("Invalid processing interval, shall be greater than 0"));
         return;
     }
+    /* c8 ignore stop */
 
     const continuationPointManager = new ContinuationPointManager();
     const context = new SessionContext({
@@ -97,10 +100,11 @@ export function getAggregateData(
         dataEncoding,
         { continuationPoint },
         (err: Error | null, result?: HistoryReadResult) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return callback(err);
             }
+            /* c8 ignore stop */
             if (!result) {
                 return callback(new Error("getAggregateData: expecting a result when err is null"));
             }

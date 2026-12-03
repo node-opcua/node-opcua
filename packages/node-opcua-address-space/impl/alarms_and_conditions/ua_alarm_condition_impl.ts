@@ -66,16 +66,18 @@ export class UAAlarmConditionImplBase extends UAAcknowledgeableConditionImplBase
         assert(options.inputNode, " must provide options.inputNode (NodeId or BaseNode object)");
         const alarmConditionType = addressSpace.findEventType(alarmConditionTypeId);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!alarmConditionType) {
             throw new Error(` cannot find Alarm Condition Type for ${alarmConditionTypeId}`);
         }
+        /* c8 ignore stop */
 
         const alarmConditionTypeBase = addressSpace.findEventType("AlarmConditionType");
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!alarmConditionTypeBase) {
             throw new Error("cannot find AlarmConditionType");
         }
+        /* c8 ignore stop */
 
         options.optionals = options.optionals || [];
         // ActiveState is a TwoStateVariable whose texts and transition times an alarm client
@@ -418,11 +420,12 @@ export class UAAlarmConditionImplBase extends UAAcknowledgeableConditionImplBase
 
         // detect potential internal bugs due to misused of signalNewCondition
         if (isEqual(oldConditionInfo, newConditionInfo)) {
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog("oldConditionInfo", oldConditionInfo);
                 debugLog("oldConditionInfo", newConditionInfo);
             }
+            /* c8 ignore stop */
             throw new Error(
                 `condition values have not change, shall we really raise an event ? alarm ${this.browseName.toString()}`
             );

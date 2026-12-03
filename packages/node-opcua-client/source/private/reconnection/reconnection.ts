@@ -321,13 +321,14 @@ function attempt_subscription_transfer(
                 }
 
                 const results = transferSubscriptionsResponse.results || [];
-                // c8 ignore next
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog(
                         chalk.cyan("    =>  transfer subscriptions  done"),
                         results.map((x) => x.statusCode.toString()).join(" ")
                     );
                 }
+                /* c8 ignore stop */
 
                 const subscriptionsToRecreate = [];
 
@@ -384,16 +385,17 @@ async function repair_client_session_by_recreating_a_new_session_async(
     // and may be upgraded in between, we have to invalidate the extra data type manager
     invalidateExtraDataTypeManager(session);
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (doDebug) {
         debugLog(" repairing client session by_recreating a new session for old session ", session.sessionId.toString());
     }
+    /* c8 ignore stop */
 
     const listenerCountBefore = session.listenerCount("");
 
     // Step 1: suspend old session publish engine
     _throwIfShouldNotContinue(session);
-    // c8 ignore next
+    /* c8 ignore next */
     doDebug && debugLog(chalk.bgWhite.red("    => suspend old session publish engine...."));
     session.getPublishEngine().suspend(true);
 
@@ -585,7 +587,7 @@ export function repair_client_session(client: IClientBase, session: ClientSessio
                 return;
             }
 
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.yellow("session has been restored"), session.sessionId.toString());
             session.emit("session_restored");
             callback(err);

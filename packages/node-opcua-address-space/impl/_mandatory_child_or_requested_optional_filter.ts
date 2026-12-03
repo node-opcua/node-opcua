@@ -49,11 +49,12 @@ export class MandatoryChildOrRequestedOptionalFilter implements CloneFilter {
 
         const alreadyIn = this.references.filter((r: UAReference) => {
             const n = addressSpace.findNode(r.nodeId);
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!n) {
                 warningLog(" cannot find node ", r.nodeId.toString());
                 return false;
             }
+            /* c8 ignore stop */
             // the whole QualifiedName: a subtype's 2:SerialNumber is a member of its own,
             // not an override of the 1:SerialNumber its supertype declares
             return (

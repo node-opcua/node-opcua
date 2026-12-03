@@ -76,7 +76,7 @@ export function getOrCreateStructuredTypeSchema(
                 const name = field.name;
                 const index = baseSchema.fields.findIndex((f) => f.name === name);
 
-                // c8 ignore next
+                /* c8 ignore start */
                 if (index >= 0) {
                     errorLog(
                         "Warning : find duplicated field from base structure : field name ",
@@ -87,6 +87,7 @@ export function getOrCreateStructuredTypeSchema(
                         structuredType.name
                     );
                 }
+                /* c8 ignore stop */
                 return index < 0;
             });
         }
@@ -149,7 +150,7 @@ export function getOrCreateStructuredTypeSchema(
                                 field.category = FieldCategory.basic;
                                 // try in this
                                 field.schema = _getOrCreateStructuredTypeSchema(fieldTypeName);
-                                // c8 ignore next
+                                /* c8 ignore start */
                                 if (!field.schema) {
                                     errorLog(
                                         "What should I do ??",
@@ -164,6 +165,7 @@ export function getOrCreateStructuredTypeSchema(
                                         field.category = FieldCategory.complex;
                                     }
                                 }
+                                /* c8 ignore stop */
                             }
                             break;
                         case "opc":

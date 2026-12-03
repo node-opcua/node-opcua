@@ -61,13 +61,14 @@ export function encode_ArgumentList(definition: ArgumentDef[], args: unknown[], 
 }
 
 export function decode_ArgumentList(definition: ArgumentDef[], stream: BinaryStream): unknown[] {
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!Array.isArray(definition)) {
         throw new Error(
             "This BaseDataType cannot be decoded because it has no definition.\n" +
                 "Please construct a BaseDataType({definition : [{dataType: DataType.UInt32 }]});"
         );
     }
+    /* c8 ignore stop */
 
     const args: unknown[] = [];
     let value: unknown;
@@ -135,10 +136,11 @@ export function getMethodDeclaration_ArgumentList(
         //  return {statusCode: StatusCodes.BadMethodInvalid};
         return { statusCode: StatusCodes.Good, methodDeclaration: objectMethod };
     }
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (methodDeclaration.nodeClass !== NodeClass.Method) {
         throw new Error("Expecting a Method here");
     }
+    /* c8 ignore stop */
     return { statusCode: StatusCodes.Good, methodDeclaration };
 }
 
@@ -186,12 +188,13 @@ export function isArgumentValid(addressSpace: IAddressSpace, argDefinition: Argu
     const argDefDataType = addressSpace.findDataType(argDefinition.dataType);
     const argDataType = addressSpace.findDataType(resolveNodeId(arg.dataType));
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!argDefDataType) {
         /* c8 ignore next */
         doDebug && debugLog("dataType ", argDefinition.dataType.toString(), "doesn't exist");
         return false;
     }
+    /* c8 ignore stop */
 
     if (argDefinition.valueRank >= 0 && arg.dataType === DataType.Null) {
         // this is valid to receive an empty array ith DataType.Null;
@@ -202,19 +205,21 @@ export function isArgumentValid(addressSpace: IAddressSpace, argDefinition: Argu
         return false;
     }
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!argDataType) {
         doDebug && debugLog(" cannot find dataType ", arg.dataType, resolveNodeId(arg.dataType));
         doDebug && debugLog(" arg = ", arg.toString());
         doDebug && debugLog(" def =", argDefinition.toString());
         return false;
     }
+    /* c8 ignore stop */
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (doDebug) {
         doDebug && debugLog(" checking argDefDataType ", argDefDataType.toString());
         doDebug && debugLog(" checking argDataType ", argDataType.toString());
     }
+    /* c8 ignore stop */
 
     if (argDataType.nodeId.value === argDefDataType?.nodeId.value) {
         return true;
@@ -262,7 +267,7 @@ export function verifyArguments_ArgumentList(
     });
 
     if (methodInputArguments.length > inputArguments.length) {
-        /* c8 ignore next */
+        /* c8 ignore start */
         doDebug &&
             debugLog(
                 "verifyArguments_ArgumentList " +
@@ -273,12 +278,13 @@ export function verifyArguments_ArgumentList(
                     "\n        actual   : " +
                     inputArguments.length
             );
+        /* c8 ignore stop */
 
         return { inputArgumentResults, statusCode: StatusCodes.BadArgumentsMissing };
     }
 
     if (methodInputArguments.length < inputArguments.length) {
-        /* c8 ignore next */
+        /* c8 ignore start */
         doDebug &&
             debugLog(
                 " verifyArguments_ArgumentList " +
@@ -289,6 +295,7 @@ export function verifyArguments_ArgumentList(
                     "\n        actual   : " +
                     inputArguments.length
             );
+        /* c8 ignore stop */
 
         return { inputArgumentResults, statusCode: StatusCodes.BadTooManyArguments };
     }

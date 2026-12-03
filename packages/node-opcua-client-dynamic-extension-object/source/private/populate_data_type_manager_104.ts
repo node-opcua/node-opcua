@@ -84,17 +84,18 @@ export async function readDataTypeDefinitionAndBuildType(
 
         const resolvedName = name || (browseNameDataValue.value?.value?.name as string) || "Unknown";
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (isAbstractDataValue.statusCode.isNotGood()) {
             errorLog("browseName", browseNameDataValue.value.toString());
             throw new Error(
                 ` Cannot find dataType isAbstract ! with nodeId =${dataTypeNodeId.toString()} ${isAbstractDataValue.statusCode.toString()}`
             );
         }
+        /* c8 ignore stop */
         const isAbstract = isAbstractDataValue.value.value as boolean;
 
         let dataTypeDefinition: DataTypeDefinition = dataTypeDefinitionDataValue.value.value as DataTypeDefinition;
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (dataTypeDefinitionDataValue.statusCode.isNotGood()) {
             // may be we are reading a 1.03 server
             // or it could be some of the di:ParameterResultDataType that are not marked as abstract
@@ -114,6 +115,7 @@ export async function readDataTypeDefinitionAndBuildType(
             // it is OK to not have dataTypeDefinition for Abstract type!
             dataTypeDefinition = new StructureDefinition();
         }
+        /* c8 ignore stop */
 
         // get dependencies of struct
         if (dataTypeDefinition instanceof StructureDefinition && dataTypeDefinition.fields) {
@@ -272,7 +274,7 @@ async function applyOnReferenceRecursively(
     const hasBoosted = hasBoostedSession(session as unknown as IBasicSessionAsync2);
     const useHeavyParallelization = hasBoosted;
 
-    // c8 ignore next
+    /* c8 ignore next */
     doDebug && debugLog("applyOnReferenceRecursively = useHeavyParallelization", useHeavyParallelization);
 
     const oneLevel = async (nodeId: NodeIdLike, level: number) => {

@@ -61,7 +61,7 @@ export class UAObjectImpl<T extends UAObjectEvents & ListenerSignature<T> = UAOb
     public readonly symbolicName: string | null;
 
     get typeDefinitionObj(): UAObjectType {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (super.typeDefinitionObj.nodeClass !== NodeClass.ObjectType) {
             const msg = `Invalid type definition node class , expecting a ObjectType got ${
                 NodeClass[super.typeDefinitionObj.nodeClass]
@@ -69,6 +69,7 @@ export class UAObjectImpl<T extends UAObjectEvents & ListenerSignature<T> = UAOb
             errorLog(msg);
             throw new Error(msg);
         }
+        /* c8 ignore stop */
         return super.typeDefinitionObj as UAObjectType;
     }
 
@@ -185,10 +186,11 @@ export class UAObjectImpl<T extends UAObjectEvents & ListenerSignature<T> = UAOb
         eventType = eventType as UAEventType;
 
         let eventTypeNode: UAEventType = eventType as UAEventType;
-        // c8 ignore next
+        /* c8 ignore start */
         if (!eventTypeNode) {
             throw new Error(`UAObject#raiseEventType : Cannot find event type : ${eventType.toString()}`);
         }
+        /* c8 ignore stop */
 
         // coerce EventType
         eventTypeNode = addressSpace.findEventType(eventType as UAEventType) as UAEventType;

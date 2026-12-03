@@ -566,7 +566,7 @@ export class AddressSpaceAccessor implements IAddressSpaceAccessor, IAddressSpac
             // Object Not Found
             return new HistoryReadResult({ statusCode: StatusCodes.BadNodeIdUnknown });
         } else {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!obj.historyRead) {
                 // note : Object and View may also support historyRead to provide Event historical data
                 //        todo implement historyRead for Object and View
@@ -587,6 +587,7 @@ export class AddressSpaceAccessor implements IAddressSpaceAccessor, IAddressSpac
                 }
                 throw new Error(msg);
             }
+            /* c8 ignore stop */
             // check access
             //    BadUserAccessDenied
             //    BadNotReadable

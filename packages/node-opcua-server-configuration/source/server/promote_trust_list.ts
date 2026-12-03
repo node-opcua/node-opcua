@@ -769,7 +769,7 @@ export async function promoteTrustList(trustList: UATrustList) {
                 MemFs.unlinkSync(filename);
             }
         } catch (err) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("could not release trust list backing file", filename, (err as Error).message);
         }
     });

@@ -34,16 +34,18 @@ export class UAExclusiveLimitAlarmImplBase extends UALimitAlarmImpl implements U
 
         const exclusiveAlarmType = addressSpace.findEventType(type);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!exclusiveAlarmType) {
             throw new Error(` cannot find Alarm Condition Type for ${type}`);
         }
+        /* c8 ignore stop */
 
         const exclusiveLimitAlarmType = addressSpace.findEventType("ExclusiveLimitAlarmType");
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!exclusiveLimitAlarmType) {
             throw new Error("cannot find ExclusiveLimitAlarmType");
         }
+        /* c8 ignore stop */
 
         const node = UALimitAlarmImplBase.instantiate(namespace, type, options, data);
         Object.setPrototypeOf(node, UAExclusiveLimitAlarmImplBase.prototype);

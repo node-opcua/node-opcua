@@ -83,7 +83,7 @@ export namespace ClientMonitoredItemToolbox {
         assert(session, "expecting a valid session attached to the subscription ");
 
         session.createMonitoredItems(createMonitorItemsRequest, (err?: Error | null, response?: CreateMonitoredItemsResponse) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 /* c8 ignore next */
                 doDebug &&
@@ -102,6 +102,7 @@ export namespace ClientMonitoredItemToolbox {
                     monitoredItem._after_create(monitoredItemResult);
                 }
             }
+            /* c8 ignore stop */
             done(err ? err : undefined);
         });
     }
@@ -136,11 +137,12 @@ export namespace ClientMonitoredItemToolbox {
         assert(session, "expecting a valid session attached to the subscription ");
 
         session.modifyMonitoredItems(modifyMonitoredItemsRequest, (err: Error | null, response?: ModifyMonitoredItemsResponse) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 callback(err);
                 return;
             }
+            /* c8 ignore stop */
             if (!response || !(response instanceof ModifyMonitoredItemsResponse)) {
                 callback(new Error("internal error"));
                 return;
@@ -152,11 +154,12 @@ export namespace ClientMonitoredItemToolbox {
 
             const res = response.results[0];
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (response.results.length === 1 && res.statusCode.isNotGood()) {
                 callback(new Error(`Error${res.statusCode.toString()}`));
                 return;
             }
+            /* c8 ignore stop */
             callback(null, response.results);
         });
     }

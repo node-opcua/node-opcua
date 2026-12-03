@@ -163,10 +163,11 @@ function _getSequenceNumbers(arr: NotificationMessage[]): number[] {
 }
 
 function analyzeEventFilterResult(node: BaseNode, eventFilter: EventFilter): EventFilterResult {
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!(eventFilter instanceof EventFilter)) {
         throw new Error("Internal Error");
     }
+    /* c8 ignore stop */
 
     // a node of a session worker: the engine, where the event types are, checked the filter
     const checked = (node as Pick<CompactMonitorableNode, "analyzeEventFilter">).analyzeEventFilter?.(eventFilter);
@@ -207,7 +208,7 @@ function _process_filter(node: BaseNode, filter: MonitoringFilter | null): Event
     } else if (filter instanceof AggregateFilter) {
         return analyzeAggregateFilterResult(node, filter);
     }
-    // c8 ignore next
+    /* c8 ignore next */
     throw new Error("invalid filter");
 }
 
@@ -738,7 +739,7 @@ export class Subscription extends EventEmitter {
         this.timerId = null;
         this._start_timer({ firstTime: true });
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(chalk.green(`creating subscription ${this.id}`));
 
         this.serverCapabilities = options.serverCapabilities;
@@ -893,7 +894,7 @@ export class Subscription extends EventEmitter {
      *
      */
     public terminate(): void {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("Subscription#terminate status", SubscriptionState[this.state]);
 
         if (this.state === SubscriptionState.CLOSED) {
@@ -904,7 +905,7 @@ export class Subscription extends EventEmitter {
         // stop timer
         this._stop_timer();
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("terminating Subscription  ", this.id, " with ", this.monitoredItemCount, " monitored items");
 
         // dispose all monitoredItem
@@ -981,10 +982,11 @@ export class Subscription extends EventEmitter {
         };
     }
     public dispose(): void {
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog("Subscription#dispose", this.id, this.monitoredItemCount);
         }
+        /* c8 ignore stop */
 
         assert(this.monitoredItemCount === 0, "MonitoredItems haven't been  deleted first !!!");
         assert(this.timerId === null, "Subscription timer haven't been terminated");
@@ -1078,7 +1080,7 @@ export class Subscription extends EventEmitter {
             // - Any negative number is interpreted as -1.
             samplingInterval = this.publishingInterval;
         } else if (samplingInterval === 0) {
-            // c8 ignore next
+            /* c8 ignore next */
             if (!node) throw new Error("Internal Error");
 
             // OPCUA 1.0.3 Part 4 - 5.12.1.2
@@ -1206,10 +1208,11 @@ export class Subscription extends EventEmitter {
         assert(createResult.statusCode.isGood());
 
         const monitoredItem = this.getMonitoredItem(createResult.monitoredItemId);
-        // c8 ignore next
+        /* c8 ignore start */
         if (!monitoredItem) {
             throw new Error("internal error");
         }
+        /* c8 ignore stop */
 
         // TODO: fix old way to set node. !!!!
         monitoredItem.setNode(node);
@@ -1288,7 +1291,7 @@ export class Subscription extends EventEmitter {
             const n = this._pending_notifications.filterOut(
                 (e) => e.monitoredItemId !== undefined && removed.has(e.monitoredItemId)
             );
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(`Removed ${n} notifications for ${removed.size} monitored items`);
         }
         return statuses;
@@ -1296,7 +1299,7 @@ export class Subscription extends EventEmitter {
 
     /** everything removing a monitored item does, except purging its pending notifications */
     private _detachMonitoredItem(monitoredItemId: number): StatusCode {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("Removing monitoredIem ", monitoredItemId);
         const monitoredItem = this.monitoredItems.get(monitoredItemId);
         if (!monitoredItem) {
@@ -1467,7 +1470,7 @@ export class Subscription extends EventEmitter {
      * acknowledges a notification identified by its sequence number
      */
     public acknowledgeNotification(sequenceNumber: number): StatusCode {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("acknowledgeNotification ", sequenceNumber);
         let foundIndex = -1;
         this._sent_notification_messages.forEach((e: NotificationMessage, index: number) => {
@@ -1477,16 +1480,18 @@ export class Subscription extends EventEmitter {
         });
 
         if (foundIndex === -1) {
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(chalk.red("acknowledging sequence FAILED !!! "), chalk.cyan(sequenceNumber.toString()));
             }
+            /* c8 ignore stop */
             return StatusCodes.BadSequenceNumberUnknown;
         } else {
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(chalk.yellow("acknowledging sequence "), chalk.cyan(sequenceNumber.toString()));
             }
+            /* c8 ignore stop */
             this._sent_notification_messages.splice(foundIndex, 1);
             this.subscriptionDiagnostics.unacknowledgedMessageCount--;
             return StatusCodes.Good;
@@ -1512,10 +1517,11 @@ export class Subscription extends EventEmitter {
         for (let index = 0; index < monitoredItemCount; index++) {
             const serverHandle = monitoredItems[index];
             const monitoredItem = this.getMonitoredItem(serverHandle);
-            // c8 ignore next
+            /* c8 ignore start */
             if (!monitoredItem) {
                 throw new Error("monitoredItem is null");
             }
+            /* c8 ignore stop */
             result.clientHandles[index] = monitoredItem.clientHandle;
             // TODO:  serverHandle is defined anywhere in the OPCUA Specification 1.02
             //        I am not sure what shall be reported for serverHandle...
@@ -1568,7 +1574,7 @@ export class Subscription extends EventEmitter {
         // If the Server transfers the Subscription to the new Session, the Server shall issue
         // a StatusChangeNotification notificationMessage with the status code
         // Good_SubscriptionTransferred to the old Session.
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(chalk.red(" Subscription => Notifying Transfer                                  "));
 
         const notificationData = new StatusChangeNotification({
@@ -1578,17 +1584,18 @@ export class Subscription extends EventEmitter {
         if (this.publishEngine?.pendingPublishRequestCount) {
             // the GoodSubscriptionTransferred can be processed immediately
             this._addNotificationMessage(notificationData);
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.red("pendingPublishRequestCount"), this.publishEngine?.pendingPublishRequestCount);
             this._publish_pending_notifications();
         } else {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.red("Cannot  send GoodSubscriptionTransferred => lets create a TransferredSubscription "));
-            // c8 ignore next
+            /* c8 ignore start */
             if (!this.publishEngine) {
                 warningLog("notifyTransfer: publishEngine is not available");
                 return;
             }
+            /* c8 ignore stop */
             const ts = new TransferredSubscription({
                 generator: this._sequence_number_generator,
                 id: this.id,
@@ -1641,10 +1648,11 @@ export class Subscription extends EventEmitter {
      */
     public _publish_pending_notifications(): void {
         const publishEngine = this.publishEngine;
-        // c8 ignore next
+        /* c8 ignore start */
         if (!publishEngine) {
             throw new Error("publishEngine is null");
         }
+        /* c8 ignore stop */
         const subscriptionId = this.id;
         // preconditions
         assert(publishEngine.pendingPublishRequestCount > 0);
@@ -1692,7 +1700,7 @@ export class Subscription extends EventEmitter {
 
         this.resetLifeTimeAndKeepAliveCounters();
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog(
                 "Subscription sending a notificationMessage subscriptionId=",
@@ -1703,11 +1711,12 @@ export class Subscription extends EventEmitter {
             );
             // debugLog(notificationMessage.toString());
         }
+        /* c8 ignore stop */
 
         if (this.state !== SubscriptionState.CLOSED) {
             assert((notificationMessage.notificationData?.length || 0) > 0, "We are not expecting a keep-alive message here");
             this.state = SubscriptionState.NORMAL;
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(`subscription ${this.id}${chalk.bgYellow(" set to NORMAL")}`);
         }
     }
@@ -1717,7 +1726,7 @@ export class Subscription extends EventEmitter {
 
         if (!this.publishingEnabled) {
             // no publish to do, except keep alive
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("    -> no publish to do, except keep alive");
             this._process_keepAlive();
             return;
@@ -1733,10 +1742,11 @@ export class Subscription extends EventEmitter {
             this._publish_pending_notifications();
 
             if (this.state !== SubscriptionState.CLOSED) {
-                // c8 ignore next
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog("    -> message sent => flush what is left with the next queued PublishRequest");
                 }
+                /* c8 ignore stop */
                 setImmediate(this._flushRemainingNotifications.bind(this));
             }
         } else {
@@ -1772,7 +1782,7 @@ export class Subscription extends EventEmitter {
             return;
         }
         if (publishEngine.pendingPublishRequestCount === 0) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(`subscription ${this.id} set to LATE: more notifications, no PublishRequest`);
             this.state = SubscriptionState.LATE;
             return;
@@ -1800,17 +1810,18 @@ export class Subscription extends EventEmitter {
         this.increaseKeepAliveCounter();
 
         if (this.keepAliveCounterHasExpired) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(`     ->  _process_keepAlive => keepAliveCounterHasExpired`);
             if (this._sendKeepAliveResponse()) {
                 this.resetLifeTimeAndKeepAliveCounters();
             } else {
-                // c8 ignore next
+                /* c8 ignore start */
                 doDebug &&
                     debugLog(
                         "     -> subscription.state === LATE , " +
                             "because keepAlive Response cannot be send due to lack of PublishRequest"
                     );
+                /* c8 ignore stop */
                 if (this.messageSent || this.keepAliveCounterHasExpired) {
                     this.state = SubscriptionState.LATE;
                 }
@@ -1820,7 +1831,7 @@ export class Subscription extends EventEmitter {
 
     private _stop_timer() {
         if (this.timerId) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.bgWhite.blue("Subscription#_stop_timer subscriptionId="), this.id);
             clearInterval(this.timerId);
             this.timerId = null;
@@ -1828,7 +1839,7 @@ export class Subscription extends EventEmitter {
     }
 
     private _start_timer({ firstTime }: { firstTime: boolean }) {
-        // c8 ignore next
+        /* c8 ignore start */
         doDebug &&
             debugLog(
                 chalk.bgWhite.blue("Subscription#_start_timer  subscriptionId="),
@@ -1836,6 +1847,7 @@ export class Subscription extends EventEmitter {
                 " publishingInterval = ",
                 this.publishingInterval
             );
+        /* c8 ignore stop */
 
         assert(this.timerId === null);
         // from the spec:
@@ -1877,10 +1889,11 @@ export class Subscription extends EventEmitter {
      * @private
      */
     private _tick() {
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog(`Subscription#_tick id ${this.id} aborted=${this.aborted} state=${SubscriptionState[this.state]}`);
         }
+        /* c8 ignore stop */
         if (this.state === SubscriptionState.CLOSED) {
             warningLog(`Warning: Subscription#_tick id ${this.id}  called while subscription is CLOSED`);
             return;
@@ -1888,7 +1901,7 @@ export class Subscription extends EventEmitter {
 
         this.discardOldSentNotifications();
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog(
                 `${t(new Date())}  ${this._life_time_counter}/${this.lifeTimeCount}${chalk.cyan("   Subscription#_tick")}`,
@@ -1900,6 +1913,7 @@ export class Subscription extends EventEmitter {
                 this.publishIntervalCount
             );
         }
+        /* c8 ignore stop */
 
         // give a chance to the publish engine to cancel timed out publish requests
         this.publishEngine?._on_tick();
@@ -1936,7 +1950,7 @@ export class Subscription extends EventEmitter {
             throw new Error("publishEngine is null");
         }
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("Subscription#_tick  self._pending_notifications= ", this._pending_notifications.size);
 
         // A disabled subscription holds its notifications back (SetPublishingMode, Part 4 5.13.4)
@@ -1947,7 +1961,7 @@ export class Subscription extends EventEmitter {
             this.publishingEnabled && (this.hasPendingNotifications || this.hasUncollectedMonitoredItemNotifications);
 
         if (publishEngine.pendingPublishRequestCount === 0 && hasNotificationsToPublish) {
-            // c8 ignore next
+            /* c8 ignore start */
             doDebug &&
                 debugLog(
                     "subscription set to LATE  hasPendingNotifications = ",
@@ -1955,6 +1969,7 @@ export class Subscription extends EventEmitter {
                     " hasUncollectedMonitoredItemNotifications =",
                     this.hasUncollectedMonitoredItemNotifications
                 );
+            /* c8 ignore stop */
 
             this.state = SubscriptionState.LATE;
             return;
@@ -1993,11 +2008,12 @@ export class Subscription extends EventEmitter {
 
         if (this.publishEngine?.send_keep_alive_response(this.id, future_sequence_number)) {
             this.messageSent = true;
-            // c8 ignore next
+            /* c8 ignore start */
             doDebug &&
                 debugLog(
                     `    -> Subscription#_sendKeepAliveResponse subscriptionId ${this.id} future_sequence_number ${future_sequence_number}`
                 );
+            /* c8 ignore stop */
             /**
              * notify the subscription owner that a keepalive message has to be sent.
              * @event keepalive
@@ -2019,7 +2035,7 @@ export class Subscription extends EventEmitter {
     private resetKeepAliveCounter(): void {
         this._keep_alive_counter = 0;
 
-        // c8 ignore next
+        /* c8 ignore start */
         doDebug &&
             debugLog(
                 "     -> subscriptionId",
@@ -2028,6 +2044,7 @@ export class Subscription extends EventEmitter {
                 this._keep_alive_counter,
                 this.maxKeepAliveCount
             );
+        /* c8 ignore stop */
     }
 
     /**
@@ -2036,7 +2053,7 @@ export class Subscription extends EventEmitter {
     private increaseKeepAliveCounter() {
         this._keep_alive_counter += 1;
 
-        // c8 ignore next
+        /* c8 ignore start */
         doDebug &&
             debugLog(
                 "     -> subscriptionId",
@@ -2045,13 +2062,14 @@ export class Subscription extends EventEmitter {
                 this._keep_alive_counter,
                 this.maxKeepAliveCount
             );
+        /* c8 ignore stop */
     }
 
     /**
      * @private
      */
     private _addNotificationMessage(notificationData: QueueItem | StatusChangeNotification, monitoredItemId?: number) {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(chalk.yellow("Subscription#_addNotificationMessage"), notificationData.toString());
 
         const { notification, size } = this._degradeIfUndeliverable(notificationData);

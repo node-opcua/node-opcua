@@ -23,10 +23,11 @@ export function getOrCreateDataTypeSystem(namespace: INamespace): UAObject {
     const addressSpace = namespace.addressSpace;
 
     const opcBinaryTypeSystem = addressSpace.findNode("OPCBinarySchema_TypeSystem") as UAObject;
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!opcBinaryTypeSystem) {
         throw new Error("Cannot find OPCBinarySchema_TypeSystem");
     }
+    /* c8 ignore stop */
     assert(opcBinaryTypeSystem.nodeId.toString() === "ns=0;i=93");
     assert(opcBinaryTypeSystem.browseName.toString() === "OPC Binary");
 
@@ -47,15 +48,17 @@ export async function addExtensionObjectDataType(namespace: INamespace, options:
 
     // encodings
     const dataTypeEncodingType = addressSpace.findObjectType("DataTypeEncodingType");
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!dataTypeEncodingType) {
         throw new Error("Cannot find DataTypeEncodingType");
     }
+    /* c8 ignore stop */
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!options.browseName.toString().match(/DataType$/)) {
         throw new Error(`DataType name must end up with DataType ! ${options.browseName.toString()}`);
     }
+    /* c8 ignore stop */
 
     const baseSuperType = "Structure";
     const subtypeOf = addressSpace.findDataType(options.subtypeOf ? options.subtypeOf : baseSuperType);
@@ -138,10 +141,11 @@ export function addVariableTypeForDataType(namespace: INamespace, dataType: UADa
 
     // get Definition
     const definition = dataType.getStructureDefinition();
-    // c8 ignore next
+    /* c8 ignore start */
     if (!definition || !(definition instanceof StructureDefinition)) {
         throw new Error("dataType is not a structure");
     }
+    /* c8 ignore stop */
 
     const variableTypeName = dataType.browseName.name?.replace("DataType", "Type");
     const variableType = namespace.addVariableType({
@@ -150,28 +154,32 @@ export function addVariableTypeForDataType(namespace: INamespace, dataType: UADa
     });
 
     const structure = addressSpace.findDataType("Structure");
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!structure) {
         throw new Error("Cannot find Structure");
     }
+    /* c8 ignore stop */
     for (const field of definition.fields || []) {
         let typeDefinition: UAVariableType | string = "BaseVariableType";
         const fType = addressSpace.findDataType(field.dataType);
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!fType) {
             throw new Error(`Cannot find dataType${field.dataType.toString()}`);
         }
+        /* c8 ignore stop */
         if (fType.isSubtypeOf(structure)) {
             const name = fType.browseName.name?.replace("DataType", "Type");
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!name) {
                 throw new Error(`Cannot find name for dataType${field.dataType.toString()}`);
             }
+            /* c8 ignore stop */
             typeDefinition = addressSpace.findVariableType(name, field.dataType.namespace) as UAVariableType;
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!typeDefinition) {
                 throw new Error(`Cannot find typeDefinition for dataType${field.dataType.toString()}`);
             }
+            /* c8 ignore stop */
             typeDefinition.instantiate({
                 browseName: field.name || "",
                 componentOf: variableType,

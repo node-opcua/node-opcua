@@ -141,10 +141,11 @@ function _makeHashKey(nodeId: NodeId): string | number {
         case NodeIdType.NUMERIC:
             return nodeId.value as number;
         default:
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (nodeId.identifierType !== NodeIdType.BYTESTRING) {
                 throw new Error("invalid nodeIdType");
             }
+            /* c8 ignore stop */
             return nodeId.value ? nodeId.value.toString() : "OPAQUE:0";
     }
 }
@@ -267,18 +268,21 @@ export class NamespaceImpl implements NamespacePrivate {
     readonly #defaultPermissionsListeners: (() => void)[] = [];
 
     constructor(options: NamespaceConstructorOptions) {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!(typeof options.namespaceUri === "string")) {
             throw new Error(`NamespaceImpl constructor: namespaceUri must exists and be a string : got ${options.namespaceUri}`);
         }
-        // c8 ignore next
+        /* c8 ignore stop */
+        /* c8 ignore start */
         if (typeof options.index !== "number") {
             throw new Error("NamespaceImpl constructor: index must be a number");
         }
-        // c8 ignore next
+        /* c8 ignore stop */
+        /* c8 ignore start */
         if (!options.addressSpace) {
             throw new Error("NamespaceImpl constructor: Must specify a valid address space");
         }
+        /* c8 ignore stop */
 
         this.namespaceUri = options.namespaceUri;
         this.addressSpace = options.addressSpace;
@@ -771,26 +775,29 @@ export class NamespaceImpl implements NamespacePrivate {
         if (nodeOrNodeId instanceof NodeId) {
             nodeId = nodeOrNodeId;
             node = this.findNode(nodeId) as BaseNodeImpl;
-            // c8 ignore next
+            /* c8 ignore start */
             if (!node) {
                 throw new Error(` deleteNode : cannot find node with nodeId${nodeId.toString()}`);
             }
+            /* c8 ignore stop */
         } else if (nodeOrNodeId instanceof BaseNodeImpl) {
             node = nodeOrNodeId;
             nodeId = node.nodeId;
         }
-        // c8 ignore next
+        /* c8 ignore start */
         if (nodeId.namespace !== this.index) {
             throw new Error("this node doesn't belong to this namespace");
         }
+        /* c8 ignore stop */
 
         const addressSpace = this.addressSpace;
 
         addressSpace.modelChangeTransaction(() => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!node) {
                 throw new Error("this node doesn't belong to this namespace");
             }
+            /* c8 ignore stop */
             // notify parent that node is being removed
             const hierarchicalReferences = node.findReferencesEx("HierarchicalReferences", BrowseDirection.Inverse);
             for (const ref of hierarchicalReferences) {
@@ -1711,18 +1718,20 @@ export class NamespaceImpl implements NamespacePrivate {
 
         const fromStateNode = _component.getComponentByName(fromState);
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (!fromStateNode) {
             throw new Error(`Cannot find state with name ${fromState}`);
         }
+        /* c8 ignore stop */
         assert(fromStateNode.browseName.name?.toString() === fromState);
 
         const toStateNode = _component.getComponentByName(toState);
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (!toStateNode) {
             throw new Error(`Cannot find state with name ${toState}`);
         }
+        /* c8 ignore stop */
         assert(toStateNode.browseName.name?.toString() === toState);
 
         const transitionType = addressSpace.findObjectType("TransitionType");
@@ -1891,7 +1900,7 @@ export class NamespaceImpl implements NamespacePrivate {
     public _register(node: BaseNode): void {
         assert(node instanceof BaseNodeImpl, "Expecting a instance of BaseNode in _register");
         assert(node.nodeId instanceof NodeId, "Expecting a NodeId");
-        // c8 ignore next
+        /* c8 ignore start */
         if (node.nodeId.namespace !== this.index) {
             throw new Error(
                 "node must belong to this namespace : " +
@@ -1903,12 +1912,13 @@ export class NamespaceImpl implements NamespacePrivate {
                     this.index
             );
         }
+        /* c8 ignore stop */
         assert(node.nodeId.namespace === this.index, "node must belongs to this namespace");
         assert(Object.hasOwn(node, "browseName"), "Node must have a browseName");
 
         const hashKey = _makeHashKey(node.nodeId);
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (this._nodeid_index.has(hashKey)) {
             const existingNode = this.findNode(node.nodeId);
             throw new Error(
@@ -1930,6 +1940,7 @@ export class NamespaceImpl implements NamespacePrivate {
                     node.parentNodeId?.toString()
             );
         }
+        /* c8 ignore stop */
 
         this._nodeid_index.set(hashKey, node);
 
@@ -2038,10 +2049,11 @@ export class NamespaceImpl implements NamespacePrivate {
         this._register(node);
 
         // object shall now be registered
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             assert(this.findNode(node.nodeId) !== null && typeof this.findNode(node.nodeId) === "object");
         }
+        /* c8 ignore stop */
         return node;
     }
 
@@ -2049,10 +2061,11 @@ export class NamespaceImpl implements NamespacePrivate {
         assert(node instanceof BaseNodeImpl);
 
         const hashKey = _makeHashKey(node.nodeId);
-        // c8 ignore next
+        /* c8 ignore start */
         if (!this._nodeid_index.has(hashKey)) {
             throw new Error(`deleteNode : nodeId ${node.nodeId.displayText()} is not registered ${node.nodeId.toString()}`);
         }
+        /* c8 ignore stop */
         switch (node.nodeClass) {
             case NodeClass.ObjectType:
                 this._unregisterObjectType(node as UAObjectType);
@@ -2252,19 +2265,21 @@ export class NamespaceImpl implements NamespacePrivate {
 
         options.historizing = !!options.historizing;
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (Object.hasOwn(options, "hasTypeDefinition")) {
             throw new Error("hasTypeDefinition option is invalid. Do you mean typeDefinition instead ?");
         }
+        /* c8 ignore stop */
         // ------------------------------------------ TypeDefinition
         let typeDefinition = options.typeDefinition || baseDataVariableTypeId;
         if (typeDefinition instanceof BaseNodeImpl) {
-            // c8 ignore next
+            /* c8 ignore start */
             if (typeDefinition.nodeClass !== NodeClass.VariableType) {
                 const message = `invalid typeDefinition expecting a VariableType got ${NodeClass[typeDefinition.nodeClass]}`;
                 errorLog(message);
                 throw new Error(message);
             }
+            /* c8 ignore stop */
         }
         typeDefinition = addressSpace._coerce_VariableTypeIds(typeDefinition);
         assert(typeDefinition instanceof NodeId);
@@ -2287,7 +2302,7 @@ export class NamespaceImpl implements NamespacePrivate {
             return typeof options.value?.get === "function" || typeof options.value?.timestamped_get === "function";
         };
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (options.minimumSamplingInterval === undefined && hasGetter(options)) {
             // a getter has been specified and no options.minimumSamplingInterval has been specified
             warningLog(
@@ -2297,16 +2312,18 @@ export class NamespaceImpl implements NamespacePrivate {
             );
             options.minimumSamplingInterval = 1000;
         }
+        /* c8 ignore stop */
 
         options.minimumSamplingInterval = options.minimumSamplingInterval !== undefined ? +options.minimumSamplingInterval : 0;
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (options.minimumSamplingInterval === 0 && hasGetter(options)) {
             warningLog(
                 "[NODE-OPCUA-W31",
                 "namespace#addVariable a getter has been specified and minimumSamplingInterval is 0.\nThis may conduct to an unpredictable behavior.\nPlease specify a non zero minimum sampling interval"
             );
         }
+        /* c8 ignore stop */
 
         let references = options.references || ([] as AddReferenceOpts[]);
 
@@ -2436,10 +2453,11 @@ function _create_node_version_if_needed(node: BaseNode, options: { nodeVersion?:
     assert(options);
     if (typeof options.nodeVersion === "string") {
         assert(node.nodeClass === NodeClass.Variable || node.nodeClass === NodeClass.Object);
-        // c8 ignore next
+        /* c8 ignore start */
         if (node.getNodeVersion()) {
             return; // already exists
         }
+        /* c8 ignore stop */
 
         const namespace = node.namespace;
         const nodeVersion = namespace.addVariable({

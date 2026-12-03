@@ -14,16 +14,18 @@ const _errorLog = make_errorLog("decode_xml_extension_object");
 function encodingNodeIdToDataTypeNode(addressSpace: IAddressSpace, encodingNodeId: NodeId): UADataType {
     const encodingNode = addressSpace.findNode(encodingNodeId);
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!encodingNode) {
         throw new Error(`findDataTypeNode:  Cannot find encoding NodeId${encodingNodeId.toString()}`);
     }
+    /* c8 ignore stop */
     const refs = encodingNode.findReferences("HasEncoding", false);
     const dataTypes = refs.map((ref) => addressSpace.findNode(ref.nodeId)).filter((obj) => obj !== null);
-    // c8 ignore next
+    /* c8 ignore start */
     if (dataTypes.length !== 1) {
         throw new Error("Internal Error");
     }
+    /* c8 ignore stop */
     const dataTypeNode = dataTypes[0] as UADataType;
     return dataTypeNode;
 }
@@ -71,10 +73,11 @@ export function decodeXmlExtensionObject(
 
     const userDefinedExtensionObject = addressSpace.constructExtensionObject(dataType, pojo);
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (doDebug) {
         debugLog("userDefinedExtensionObject", userDefinedExtensionObject.toString());
     }
+    /* c8 ignore stop */
     //
     return userDefinedExtensionObject;
 }

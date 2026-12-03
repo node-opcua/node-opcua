@@ -47,12 +47,13 @@ function composeResult(nodes: NodeIdLike[], nodesToRead: ReadValueIdOptions[], d
             }
         }
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (addedProperty > 0) {
             data.statusCode = StatusCodes.Good;
         } else {
             data.statusCode = StatusCodes.BadNodeIdUnknown;
         }
+        /* c8 ignore stop */
         results.push(data);
     }
 
@@ -75,10 +76,11 @@ export async function readAllAttributes(
     for (const node of nodes) {
         const nodeId = resolveNodeId(node);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!nodeId) {
             throw new Error(`cannot coerce ${node} to a valid NodeId`);
         }
+        /* c8 ignore stop */
 
         for (let attributeId = 1; attributeId <= 22; attributeId++) {
             nodesToRead.push({

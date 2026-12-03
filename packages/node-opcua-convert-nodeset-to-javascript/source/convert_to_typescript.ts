@@ -1002,13 +1002,14 @@ export async function _convertTypeToTypescript(
     const ch = calculateChevrons(classDef);
     if (nodeClass === NodeClass.VariableType) {
         if (classDef.dataTypeImport) {
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(chalk.red(" ----------------> ", classDef.browseName));
                 classDef.dataTypeImport.forEach((a) => {
                     debugLog(chalk.red(" ------------------------> ", a.module, a.name, a.namespace));
                 });
             }
+            /* c8 ignore stop */
             classDef.dataTypeImport.forEach(cache.ensureImported.bind(cache));
         }
         cache.referenceBasicType("DataType");

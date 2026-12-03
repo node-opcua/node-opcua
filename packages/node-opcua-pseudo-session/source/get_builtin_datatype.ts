@@ -15,12 +15,13 @@ export async function getBuiltInDataType(
         nodeId: variableNodeId
     };
     const dataValue = await session.read(nodeToRead);
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (dataValue.statusCode.isNot(StatusCodes.Good)) {
         throw new Error(
             `cannot read DataType Attribute ${dataValue.statusCode.toString()} for nodeId ${variableNodeId.toString()}`
         );
     }
+    /* c8 ignore stop */
     dataTypeId = dataValue.value.value;
     return await findBasicDataType(session, dataTypeId);
 }

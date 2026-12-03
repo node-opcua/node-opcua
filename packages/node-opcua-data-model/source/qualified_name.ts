@@ -59,11 +59,12 @@ export class QualifiedName extends BaseUAObject {
         if (typeof options === "string") {
             options = { name: options };
         }
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (parameters.debugSchemaHelper) {
             const schema = QualifiedName.schema;
             check_options_correctness_against_schema(this, schema, options);
         }
+        /* c8 ignore stop */
         this.namespaceIndex = options.namespaceIndex || 0;
         this.name = options.name || null;
     }

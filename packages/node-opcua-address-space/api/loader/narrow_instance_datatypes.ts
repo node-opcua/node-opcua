@@ -259,7 +259,7 @@ export function narrowInstanceDataTypes(addressSpace: IAddressSpace): NarrowedDa
             variable.dataType = declaredDataType.nodeId;
             (variable as unknown as VariableWithBasicDataTypeCache)._basicDataType = null;
             narrowed.push({ node: variable, from, to: declaredDataType.nodeId });
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(
                     `narrowed the DataType of ${variable.nodeId.toString()} ${variable.browseName.toString()} ` +
@@ -267,11 +267,13 @@ export function narrowInstanceDataTypes(addressSpace: IAddressSpace): NarrowedDa
                         `to the declared ${declaredDataType.browseName.toString()} (${declaredDataType.nodeId.toString()})`
                 );
             }
+            /* c8 ignore stop */
         }
     }
-    // c8 ignore next
+    /* c8 ignore start */
     if (doDebug && narrowed.length > 0) {
         debugLog(`narrowed the DataType of ${narrowed.length} instance variable(s) to the one their type declares`);
     }
+    /* c8 ignore stop */
     return narrowed;
 }

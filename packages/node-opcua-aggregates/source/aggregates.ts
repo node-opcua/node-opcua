@@ -58,17 +58,19 @@ const historicalCapabilitiesDefaultProperties /*: HistoryServerCapabilities */ =
 };
 
 export function createHistoryServerCapabilities(addressSpace: AddressSpace, serverCapabilities: UAServerCapabilities): UAObject {
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (serverCapabilities.browseName.toString() !== "ServerCapabilities") {
         throw new Error("Expecting server Capabilities");
     }
+    /* c8 ignore stop */
 
     const historyServerCapabilitiesType = addressSpace.getNamespace(0).findObjectType("HistoryServerCapabilitiesType");
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!historyServerCapabilitiesType) {
         throw new Error("Cannot find HistoryServerCapabilitiesType");
     }
+    /* c8 ignore stop */
     return historyServerCapabilitiesType.instantiate({
         browseName: "HistoryServerCapabilities",
         componentOf: serverCapabilities
@@ -79,32 +81,36 @@ function setHistoricalServerCapabilities(historyServerCapabilities: UAObject, de
     function setBoolean(propName: string) {
         const lowerCase = lowerFirstLetter(propName);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!Object.hasOwn(defaultProperties, lowerCase)) {
             throw new Error(`cannot find ${lowerCase}`);
         }
+        /* c8 ignore stop */
         const value = defaultProperties[lowerCase];
         const prop = historyServerCapabilities.getChildByName(propName) as UAVariable | null;
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!prop) {
             throw new Error(` Cannot find property ${propName}`);
         }
+        /* c8 ignore stop */
         prop.setValueFromSource({ dataType: DataType.Boolean, value });
     }
 
     function setUInt32(propName: string) {
         const lowerCase = lowerFirstLetter(propName);
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!Object.hasOwn(defaultProperties, lowerCase)) {
             throw new Error(`cannot find ${lowerCase}`);
         }
+        /* c8 ignore stop */
         const value = defaultProperties[lowerCase];
         const prop = historyServerCapabilities.getChildByName(propName) as UAVariable | null;
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!prop) {
             throw new Error(` Cannot find property ${propName}`);
         }
+        /* c8 ignore stop */
         prop.setValueFromSource({ dataType: DataType.UInt32, value });
     }
 
@@ -136,10 +142,11 @@ interface UAHistoryServerCapabilitiesWithH extends UAServerCapabilities {
 export function addAggregateFunctionSupport(addressSpace: AddressSpace, aggregateFunctionNodeId: NodeIdLike): void {
     const serverCapabilities = addressSpace.rootFolder.objects.server.serverCapabilities as UAHistoryServerCapabilitiesWithH;
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!serverCapabilities.historyServerCapabilities) {
         throw new Error("missing serverCapabilities.historyServerCapabilities");
     }
+    /* c8 ignore stop */
 
     const aggregateFunctions = serverCapabilities.aggregateFunctions;
 
@@ -147,18 +154,21 @@ export function addAggregateFunctionSupport(addressSpace: AddressSpace, aggregat
 
     const functionNode = addressSpace.findNode(aggregateFunctionNodeId);
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!functionNode) {
         throw new Error(`Cannot find node ${aggregateFunctionNodeId.toString()} in addressSpace`);
     }
-    /* c8 ignore next */
+    /* c8 ignore stop */
+    /* c8 ignore start */
     if (functionNode.nodeClass !== NodeClass.Object) {
         throw new Error("Expecting an object Node");
     }
-    /* c8 ignore next */
+    /* c8 ignore stop */
+    /* c8 ignore start */
     if (!sameNodeId((functionNode as UAObject).typeDefinition, coerceNodeId(ObjectTypeIds.AggregateFunctionType))) {
         throw new Error("Expecting an object with TypeDefinition AggregateFunctionType");
     }
+    /* c8 ignore stop */
 
     aggregateFunctions.addReference({
         nodeId: functionNode.nodeId,
@@ -171,10 +181,11 @@ export function addAggregateFunctionSupport(addressSpace: AddressSpace, aggregat
 }
 
 export function addAggregateStandardFunctionSupport(addressSpace: AddressSpace, functionName: AggregateFunction): void {
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!functionName) {
         throw new Error("Invalid function name");
     }
+    /* c8 ignore stop */
     const functionNodeId = makeNodeId(functionName);
     addAggregateFunctionSupport(addressSpace, functionNodeId);
 }
@@ -189,40 +200,45 @@ export function addAggregateSupport(addressSpace: AddressSpace, aggregatedFuncti
 
     const aggregateConfigurationType = addressSpace.getNamespace(0).findObjectType("AggregateConfigurationType");
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!aggregateConfigurationType) {
         throw new Error("addressSpace do not expose AggregateConfigurationType");
     }
+    /* c8 ignore stop */
 
     const aggregateFunctionType = addressSpace.getNamespace(0).findObjectType("AggregateFunctionType");
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!aggregateFunctionType) {
         throw new Error("addressSpace do not expose AggregateFunctionType");
     }
+    /* c8 ignore stop */
 
     const serverObject = addressSpace.rootFolder.objects.getFolderElementByName("Server");
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!serverObject) {
         throw new Error("addressSpace do not expose a ServerObject");
     }
+    /* c8 ignore stop */
     // xx serverObject.
 
     const serverCapabilities = serverObject.getChildByName("ServerCapabilities") as UAServerCapabilities | null;
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!serverCapabilities) {
         throw new Error("addressSpace do not expose a ServerCapabilities object");
     }
+    /* c8 ignore stop */
 
     // Let see if HistoryServer Capabilities object exists
     let historyServerCapabilities = serverCapabilities.getChildByName("HistoryServerCapabilities") as UAObject | null;
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!historyServerCapabilities) {
         historyServerCapabilities = createHistoryServerCapabilities(addressSpace, serverCapabilities);
     }
+    /* c8 ignore stop */
 
     setHistoricalServerCapabilities(historyServerCapabilities, historicalCapabilitiesDefaultProperties);
 
@@ -270,12 +286,13 @@ export function installAggregateConfigurationOptions(
 ): void {
     const nodePriv = node as BaseNodeWithHistoricalDataConfiguration;
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!nodePriv.historizing) {
         throw new Error(
             "variable.historizing is not set\n make sure addressSpace.installHistoricalDataNode(variable) has been called"
         );
     }
+    /* c8 ignore stop */
 
     const aggregateConfiguration = nodePriv.$historicalDataConfiguration.aggregateConfiguration;
 
@@ -328,10 +345,11 @@ export function installAggregateConfigurationOptions(
 export function getAggregateConfiguration(node: BaseNode): AggregateConfigurationOptionsEx {
     const nodePriv = node as BaseNodeWithHistoricalDataConfiguration;
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!nodePriv.$historicalDataConfiguration) {
         throw new Error("internal error");
     }
+    /* c8 ignore stop */
     const aggregateConfiguration = nodePriv.$historicalDataConfiguration.aggregateConfiguration;
 
     // Beware ! Stepped value comes from Historical Configuration !

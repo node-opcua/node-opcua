@@ -133,11 +133,12 @@ function findEncoder(field: FieldType): EncoderFunc<unknown> | null {
         }
     })();
 
-    // istanbul ignore next
+    /* c8 ignore start */
     if (!encoderFunc) {
         errorLog("findEncoder: Cannot find encoderFunc for ", DataType[dataType], field);
         return null;
     }
+    /* c8 ignore stop */
     return encoderFunc as EncoderFunc<unknown>;
 }
 
@@ -179,11 +180,12 @@ function findDecoder(field: FieldType): DecoderFunc<unknown> | null {
                 return (a: number) => a;
         }
     })();
-    // istanbul ignore next
+    /* c8 ignore start */
     if (!decoderFunc) {
         errorLog("findEncoder: Cannot find decoderFunc for ", DataType[dataType], field);
         return null;
     }
+    /* c8 ignore stop */
     return decoderFunc as DecoderFunc<unknown>;
 }
 
@@ -228,11 +230,12 @@ export function makeBody(
             encodingMask |= 1 << field.switchBit;
         }
 
-        // istanbul ignore next
+        /* c8 ignore start */
         if (!encoder) {
             errorLog("cannot find encoder for field", field);
             continue;
         }
+        /* c8 ignore stop */
         if (field.isArray) {
             if (!value) {
                 // xx pojo[name] = null;
@@ -296,11 +299,12 @@ function makeUnionBody(
         return scheme === JsonEncodingScheme.DeprecatedNonReversible ? (null as unknown as Pojo) : {};
     }
     const encoder = findEncoder(field);
-    // istanbul ignore next
+    /* c8 ignore start */
     if (!encoder) {
         errorLog("cannot find encoder for field", field);
         return {};
     }
+    /* c8 ignore stop */
     const value = (extensionObject as unknown as Record<string, unknown>)[field.name];
     const encoded = field.isArray
         ? ((value as unknown[] | null | undefined) ?? []).map((a) =>
@@ -458,13 +462,14 @@ function adaptBody(
         if (bitSet === false) {
             continue;
         }
-        // istanbul ignore next
+        /* c8 ignore start */
         if (value === undefined) {
             if (bitSet) {
                 build(field, defaultFieldJson(field), findDecoder(field));
             }
             continue;
         }
+        /* c8 ignore stop */
         const decoder = findDecoder(field);
         build(field, value, decoder);
     }

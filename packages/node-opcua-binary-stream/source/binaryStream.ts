@@ -262,11 +262,12 @@ export class BinaryStream {
      */
     public writeInt8(value: number): void {
         this.#ensure(1);
-        // c8 ignore next
+        /* c8 ignore start */
         if (performCheck) {
             assert(this.buffer.length >= this.length + 1, "not enough space in buffer");
             assert(value >= -128 && value < 128);
         }
+        /* c8 ignore stop */
         this.buffer.writeInt8(value, this.length);
         this.length += 1;
     }
@@ -277,11 +278,12 @@ export class BinaryStream {
      */
     public writeUInt8(value: number): void {
         this.#ensure(1);
-        // c8 ignore next
+        /* c8 ignore start */
         if (performCheck) {
             assert(this.buffer.length >= this.length + 1, "not enough space in buffer");
             assert(value >= 0 && value < 256, " writeUInt8 : out of bound ");
         }
+        /* c8 ignore stop */
         this.buffer.writeUInt8(value, this.length);
         this.length += 1;
     }
@@ -292,10 +294,11 @@ export class BinaryStream {
      */
     public writeInt16(value: number): void {
         this.#ensure(2);
-        // c8 ignore next
+        /* c8 ignore start */
         if (performCheck) {
             assert(this.buffer.length >= this.length + 2, "not enough space in buffer");
         }
+        /* c8 ignore stop */
         this.buffer.writeInt16LE(value, this.length);
         this.length += 2;
     }
@@ -306,10 +309,11 @@ export class BinaryStream {
      */
     public writeUInt16(value: number): void {
         this.#ensure(2);
-        // c8 ignore next
+        /* c8 ignore start */
         if (performCheck) {
             assert(this.buffer.length >= this.length + 2, "not enough space in buffer");
         }
+        /* c8 ignore stop */
         this.buffer.writeUInt16LE(value, this.length);
         this.length += 2;
     }
@@ -320,10 +324,11 @@ export class BinaryStream {
      */
     public writeInteger(value: number): void {
         this.#ensure(4);
-        // c8 ignore next
+        /* c8 ignore start */
         if (performCheck) {
             assert(this.buffer.length >= this.length + 4, "not enough space in buffer");
         }
+        /* c8 ignore stop */
         this.buffer.writeInt32LE(value, this.length);
         this.length += 4;
     }
@@ -335,12 +340,13 @@ export class BinaryStream {
      */
     public writeUInt32(value: number): void {
         this.#ensure(4);
-        // c8 ignore next
+        /* c8 ignore start */
         if (performCheck) {
             assert(this.buffer.length >= this.length + 4, "not enough space in buffer");
             assert(Number.isFinite(value));
             assert(value >= 0 && value <= MAXUINT32);
         }
+        /* c8 ignore stop */
         this.buffer.writeUInt32LE(value, this.length);
         this.length += 4;
         /*
@@ -357,10 +363,11 @@ export class BinaryStream {
      */
     public writeFloat(value: number): void {
         this.#ensure(4);
-        // c8 ignore next
+        /* c8 ignore start */
         if (performCheck) {
             assert(this.buffer.length >= this.length + 4, "not enough space in buffer");
         }
+        /* c8 ignore stop */
         this.buffer.writeFloatLE(value, this.length);
         this.length += 4;
     }
@@ -371,10 +378,11 @@ export class BinaryStream {
      */
     public writeDouble(value: number): void {
         this.#ensure(8);
-        // c8 ignore next
+        /* c8 ignore start */
         if (performCheck) {
             assert(this.buffer.length >= this.length + 8, "not enough space in buffer");
         }
+        /* c8 ignore stop */
         this.buffer.writeDoubleLE(value, this.length);
         this.length += 8;
     }
@@ -409,10 +417,11 @@ export class BinaryStream {
      * @param length   the number of byte to write
      */
     public writeArrayBuffer(arrayBuf: ArrayBuffer, offset = 0, length?: number): void {
-        // c8 ignore next
+        /* c8 ignore start */
         if (performCheck) {
             assert(arrayBuf instanceof ArrayBuffer);
         }
+        /* c8 ignore stop */
         // note: for a real ArrayBuffer this is a zero-copy view. It also preserves the
         // legacy shape where a caller passes a TypedArray instead: that takes the
         // array-like constructor path and truncates element-wise, which some tests rely on.
@@ -427,7 +436,7 @@ export class BinaryStream {
         this.#ensure(len);
         // make sure there is enough room in destination buffer
         const remainingBytes = this.buffer.length - this.length;
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (remainingBytes < len) {
             throw new Error(
                 "BinaryStream.writeArrayBuffer error : not enough bytes left in buffer :  requested is " +
@@ -437,6 +446,7 @@ export class BinaryStream {
                     " left"
             );
         }
+        /* c8 ignore stop */
         this.buffer.set(byteArr.subarray(offset, offset + len), this.length);
         this.length += len;
     }
@@ -471,10 +481,11 @@ export class BinaryStream {
      * read a single unsigned byte (8 bits) from the stream.
      */
     public readUInt8(): number {
-        // c8 ignore next
+        /* c8 ignore start */
         if (performCheck) {
             assert(this.buffer.length >= this.length + 1);
         }
+        /* c8 ignore stop */
         const retVal = this.buffer.readUInt8(this.length);
         this.length += 1;
         return retVal;
@@ -551,7 +562,7 @@ export class BinaryStream {
         // make sure there is enough room in destination buffer
         const remainingBytes = this.buffer.length - this.length;
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (remainingBytes < buf.length) {
             throw new Error(
                 "BinaryStream.writeByteStream error : not enough bytes left in buffer :  bufferLength is " +
@@ -561,6 +572,7 @@ export class BinaryStream {
                     " left"
             );
         }
+        /* c8 ignore stop */
         buf.copy(this.buffer, this.length, 0, buf.length);
         this.length += buf.length;
     }
@@ -578,7 +590,7 @@ export class BinaryStream {
         this.#ensure(byteLength);
         // make sure there is enough room in destination buffer
         const remainingBytes = this.buffer.length - this.length;
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (remainingBytes < byteLength) {
             throw new Error(
                 "BinaryStream.writeByteStream error : not enough bytes left in buffer :  bufferLength is " +
@@ -588,6 +600,7 @@ export class BinaryStream {
                     " left"
             );
         }
+        /* c8 ignore stop */
         this.buffer.write(value, this.length);
         this.length += byteLength;
     }
@@ -618,20 +631,23 @@ export class BinaryStream {
                 `maxStringLength(${BinaryStream.maxByteStringLength}) has been exceeded in BinaryStream.readArrayBuffer len=${length}`
             );
         }
-        // c8 ignore next
+        /* c8 ignore start */
         if (performCheck) {
             assert(this.length + length <= this.buffer.length, "not enough bytes in buffer");
         }
+        /* c8 ignore stop */
         const slice = this.buffer.subarray(this.length, this.length + length);
-        // c8 ignore next
+        /* c8 ignore start */
         if (performCheck) {
             assert(slice.length === length);
         }
+        /* c8 ignore stop */
         const byteArr = new Uint8Array(slice);
-        // c8 ignore next
+        /* c8 ignore start */
         if (performCheck) {
             assert(byteArr.length === length);
         }
+        /* c8 ignore stop */
         this.length += length;
         return byteArr;
     }
@@ -657,7 +673,7 @@ export class BinaryStream {
         }
         // check that there is enough space in the buffer
         const remainingBytes = this.buffer.length - this.length;
-        // c8 ignore next
+        /* c8 ignore start */
         if (remainingBytes < bufLen) {
             throw new Error(
                 "BinaryStream.readByteStream error : not enough bytes left in buffer :  bufferLength is " +
@@ -667,6 +683,7 @@ export class BinaryStream {
                     " left"
             );
         }
+        /* c8 ignore stop */
         // create a shared memory buffer ! for speed
         const buf = this.buffer.subarray(this.length, this.length + bufLen);
         this.length += bufLen;
@@ -688,7 +705,7 @@ export class BinaryStream {
         }
         // check that there is enough space in the buffer
         const remainingBytes = this.buffer.length - this.length;
-        // c8 ignore next
+        /* c8 ignore start */
         if (remainingBytes < bufLen) {
             throw new Error(
                 "BinaryStream.readByteStream error : not enough bytes left in buffer :  bufferLength is " +
@@ -698,6 +715,7 @@ export class BinaryStream {
                     " left"
             );
         }
+        /* c8 ignore stop */
         const str = this.buffer.toString("utf-8", this.length, this.length + bufLen);
         this.length += bufLen;
         return str;

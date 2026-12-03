@@ -772,10 +772,11 @@ const old_encode = (variant: Variant, stream: BinaryStream) => {
     }
     encodeUInt8(encodingByte, stream);
     const encode = findBuiltInType(DataType[variant.dataType]).encode;
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!encode) {
         throw new Error(`Cannot find encode function for dataType ${DataType[variant.dataType]}`);
     }
+    /* c8 ignore stop */
     if (variant.arrayType === VariantArrayType.Array) {
         const arr = variant.value || [];
         encodeUInt32(arr.length, stream);

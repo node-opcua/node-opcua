@@ -224,7 +224,7 @@ export class UAMultiStateValueDiscreteImplBase<T extends Number, DT extends Data
         // MultiStateValueDiscrete Variables can have any numeric Data Type;
         // this includes signed and unsigned integers from 8 to 64 Bit length.
 
-        // c8 ignore next
+        /* c8 ignore next */
         validateIsNumericDataType(this.dataType.value);
 
         // find the enum value type

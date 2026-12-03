@@ -230,13 +230,14 @@ export function utest_alarm_condition(test: MochaSuiteExWithEngine): void {
                     clearInterval(_timer);
                 }
 
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog(
                         "                     unshelveTime value history = ",
                         samples.map((sample) => sample.value)
                     );
                 }
+                /* c8 ignore stop */
 
                 should(newValue.value.value.text).eql("Unshelved");
                 should(samples.length).be.greaterThan(2);

@@ -23,10 +23,11 @@ export function addSimulationVariables(namespace: Namespace, scalarFolder: UAObj
         const dataType = findDataType(realTypeName);
         const randomFunc = getRandomFuncForType(dataType, custom);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (typeof randomFunc !== "function") {
             throw new Error(`a random function must exist for basicType ${dataTypeName}`);
         }
+        /* c8 ignore stop */
 
         const variable = addVariable(namespace, parent, dataTypeName, realTypeName, defaultValue, -1, null, "");
         values_to_change.push({ dataType, randomFunc, variable });
@@ -64,7 +65,6 @@ export function addSimulationVariables(namespace: Namespace, scalarFolder: UAObj
             try {
                 clearInterval(timer);
             } catch (_err) {
-                /* c8 ignore next */
                 // the leak detector may throw if the timer handle is already disposed
             }
             timer = undefined;

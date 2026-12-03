@@ -46,10 +46,11 @@ export function readHistoryServerCapabilities(
         if (err) {
             return callback(err);
         }
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!result) {
             return callback(new Error("Internal Error"));
         }
+        /* c8 ignore stop */
         if (result.statusCode.isNotGood()) {
             return callback(new Error(`StatusCode = ${result.statusCode.toString()}`));
         }
@@ -98,10 +99,11 @@ export function readHistoryServerCapabilities(
             if (innerErr) {
                 return callback(innerErr);
             }
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!results) {
                 return callback(new Error("Internal Error"));
             }
+            /* c8 ignore stop */
 
             const nodeIds = results.map((innerResult: BrowsePathResult) =>
                 innerResult.statusCode.isGood() && innerResult.targets ? innerResult.targets[0].targetId : new NodeId()
@@ -118,10 +120,11 @@ export function readHistoryServerCapabilities(
                 if (err2) {
                     return callback(err2);
                 }
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (!dataValues) {
                     return callback(new Error("Internal Error"));
                 }
+                /* c8 ignore stop */
 
                 for (let i = 0; i < dataValues.length; i++) {
                     const propName = lowerFirstLetter(properties[i]);

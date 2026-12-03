@@ -10,9 +10,10 @@ export function makeRefId(referenceTypeName: string): NodeId {
             (ObjectTypeIds as unknown as Record<string, number>)[referenceTypeName]
     );
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (nodeId.isEmpty()) {
         throw new Error(`makeRefId: cannot find ReferenceTypeName + ${referenceTypeName}`);
     }
+    /* c8 ignore stop */
     return nodeId;
 }

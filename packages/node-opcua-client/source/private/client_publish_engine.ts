@@ -285,7 +285,7 @@ export class ClientSidePublishEngine {
             }
 
             if (err) {
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog(
                         chalk.cyan("ClientSidePublishEngine.prototype.internalSendPublishRequest callback : "),
@@ -293,21 +293,23 @@ export class ClientSidePublishEngine {
                     );
                     debugLog(`'${err.message}'`);
                 }
+                /* c8 ignore stop */
 
                 if (err.message.match("not connected")) {
-                    /* c8 ignore next */
+                    /* c8 ignore start */
                     if (doDebug) {
                         debugLog(
                             chalk.bgWhite.red(" WARNING :  CLIENT IS NOT CONNECTED :" + " MAY BE RECONNECTION IS IN PROGRESS")
                         );
                         debugLog("this.activeSubscriptionCount =", this.activeSubscriptionCount);
                     }
+                    /* c8 ignore stop */
                     // the previous publish request has ended up with an error because
                     // the connection has failed ...
                     // There is no need to send more publish request for the time being until reconnection is completed
                     active = false;
                 }
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (err.message.match(/BadNoSubscription/) && this.activeSubscriptionCount >= 1) {
                     // there is something wrong happening here.
                     // the server tells us that there is no subscription for this session
@@ -320,6 +322,7 @@ export class ClientSidePublishEngine {
                     }
                     active = false;
                 }
+                /* c8 ignore stop */
 
                 if (err.message.match(/BadSessionClosed|BadSessionIdInvalid/)) {
                     //
@@ -327,13 +330,14 @@ export class ClientSidePublishEngine {
                     // may be the session timeout is shorted than the subscription life time
                     // and the client does not send intermediate keepAlive request to keep the connection working.
                     //
-                    /* c8 ignore next */
+                    /* c8 ignore start */
                     if (doDebug) {
                         debugLog(chalk.bgWhite.red(" WARNING : Server tells that the session has closed ..."));
                         debugLog(
                             "   the ClientSidePublishEngine shall now be disabled," + " as server will reject any further request"
                         );
                     }
+                    /* c8 ignore stop */
                     // close all active subscription....
                     active = false;
                 }
@@ -364,20 +368,22 @@ export class ClientSidePublishEngine {
                     // completed the session transfer. We should pause and let the
                     // reconnection flow replenish publish requests once the session
                     // transfer completes.
-                    /* c8 ignore next */
+                    /* c8 ignore start */
                     doDebug &&
                         debugLog(
                             chalk.bgWhite.yellow(
                                 " WARNING: BadSecureChannelIdInvalid on PublishRequest" + " - session transfer may be in progress"
                             )
                         );
+                    /* c8 ignore stop */
                     active = false;
                 }
             } else if (response) {
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog(chalk.cyan("ClientSidePublishEngine.prototype.internalSendPublishRequest callback "));
                 }
+                /* c8 ignore stop */
                 this._receive_publish_response(response);
             }
 
@@ -429,19 +435,21 @@ export class ClientSidePublishEngine {
                 // delegate notificationData to the subscription callback
                 subscription.onNotificationMessage(notificationMessage);
             } catch (err) {
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog(err);
                     debugLog("Exception in onNotificationMessage");
                 }
+                /* c8 ignore stop */
             }
         } else {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(" ignoring notificationMessage", notificationMessage, " for subscription", subscriptionId);
                 debugLog(" because there is no subscription.");
                 debugLog(" or because there is no session for the subscription (session terminated ?).");
             }
+            /* c8 ignore stop */
         }
     }
 }

@@ -66,7 +66,7 @@ const minimumMaxKeepAliveCount = 3;
 function displayKeepAliveWarning(sessionTimeout: number, maxKeepAliveCount: number, publishingInterval: number): boolean {
     const keepAliveInterval = maxKeepAliveCount * publishingInterval;
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (sessionTimeout < keepAliveInterval) {
         warningLog(
             chalk.yellowBright(
@@ -113,6 +113,7 @@ function displayKeepAliveWarning(sessionTimeout: number, maxKeepAliveCount: numb
         }
         return true;
     }
+    /* c8 ignore stop */
     return false;
 }
 
@@ -183,7 +184,7 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
             options.requestedMaxKeepAliveCount,
             options.requestedPublishingInterval
         );
-        // c8 ignore next
+        /* c8 ignore start */
         if (warningEmitted) {
             warningLog(
                 JSON.stringify(
@@ -195,6 +196,7 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
                 )
             );
         }
+        /* c8 ignore stop */
 
         options.maxNotificationsPerPublish = isNullOrUndefined(options.maxNotificationsPerPublish)
             ? 0
@@ -249,7 +251,7 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
     public terminate(): Promise<void>;
     public terminate(callback: ErrorCallback): void;
     public terminate(callback?: ErrorCallback): Promise<void> | void {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("Terminating client subscription ", this.subscriptionId);
 
         if (this.subscriptionId === TERMINATED_SUBSCRIPTION_ID || this.subscriptionId === TERMINATING_SUBSCRIPTION_ID) {
@@ -277,7 +279,7 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
                 },
                 (err: Error | null, response?: DeleteSubscriptionsResponse) => {
                     if (response && response?.results?.[0] !== StatusCodes.Good) {
-                        // c8 ignore next
+                        /* c8 ignore next */
                         doDebug && debugLog("warning: deleteSubscription returned ", response.results);
                     }
                     if (err) {
@@ -292,7 +294,7 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
                 }
             );
         } else {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("subscriptionId is not value ", this.subscriptionId);
             assert(this.subscriptionId === PENDING_SUBSCRIPTION_ID);
             this._terminate_step2(callback as ErrorCallback);
@@ -430,11 +432,12 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
                 callback?.(err);
                 return;
             }
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!statusCode) {
                 callback?.(new Error("Internal Error"));
                 return;
             }
+            /* c8 ignore stop */
             if (statusCode.isNotGood()) {
                 callback?.(null, statusCode);
                 return;
@@ -494,11 +497,12 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
                     return;
                 }
             }
-            // c8 ignore next
+            /* c8 ignore start */
             if (!response) {
                 callback?.(new Error("Internal Error"));
                 return;
             }
+            /* c8 ignore stop */
             callback?.(null, response);
         });
         return undefined;
@@ -686,16 +690,17 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
                 }
             }
         }
-        // c8 ignore next
+        /* c8 ignore start */
         if (repeated > 1) {
             warningLog("previous message repeated", repeated, "times");
         }
+        /* c8 ignore stop */
     }
 
     private __on_publish_response_StatusChangeNotification(notification: StatusChangeNotification) {
         assert(notification.schema.name === "StatusChangeNotification");
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("Client has received a Status Change Notification ", notification.status.toString());
 
         if (notification.status === StatusCodes.GoodSubscriptionTransferred) {
@@ -703,7 +708,7 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
             // If the Server transfers the Subscription to the new Session, the Server shall issue
             // a StatusChangeNotification  notificationMessage with the status code
             // Good_SubscriptionTransferred to the old Session.
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("ClientSubscription#__on_publish_response_StatusChangeNotification : GoodSubscriptionTransferred");
 
             // may be it has been transferred after a reconnection.... in this case should do nothing about it
@@ -759,7 +764,7 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
 
         if (notificationData.length === 0) {
             // this is a keep alive message
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.yellow("Client : received a keep alive notification from client"));
             /**
              * notify the observers that a keep alive Publish Response has been received from the server.
@@ -780,10 +785,11 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
                     () => {
                         // now process all notifications
                         for (const notification of notificationData) {
-                            // c8 ignore next
+                            /* c8 ignore start */
                             if (!notification) {
                                 continue;
                             }
+                            /* c8 ignore stop */
 
                             // DataChangeNotification / StatusChangeNotification / EventNotification
                             switch (notification.schema.name) {
@@ -876,7 +882,7 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
         timestampsToReturn: TimestampsToReturn,
         monitoringMode: MonitoringMode = MonitoringMode.Reporting
     ): ClientMonitoredItem {
-        /* c8 ignore next*/
+        /* c8 ignore start */
         const monitoredItem = new ClientMonitoredItemImpl(
             this,
             itemToMonitor,
@@ -884,6 +890,7 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
             timestampsToReturn,
             monitoringMode
         );
+        /* c8 ignore stop */
         return monitoredItem;
     }
 }
@@ -948,13 +955,14 @@ ClientSubscription.create = (clientSession: ClientSession, options: ClientSubscr
 };
 
 export function __create_subscription(subscription: ClientSubscriptionImpl, callback: ErrorCallback) {
-    // c8 ignore next
+    /* c8 ignore start */
     if (!subscription.hasSession) {
         return callback(new Error("__create_subscription: subscription has no Session"));
     }
+    /* c8 ignore stop */
     const session = subscription.session;
 
-    // c8 ignore next
+    /* c8 ignore next */
     doDebug && debugLog(chalk.yellow.bold("ClientSubscription created "));
 
     const request = new CreateSubscriptionRequest({
@@ -976,10 +984,11 @@ export function __create_subscription(subscription: ClientSubscriptionImpl, call
             return;
         }
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!response) {
             return callback(new Error("internal error"));
         }
+        /* c8 ignore stop */
 
         if (!subscription.hasSession) {
             return callback(new Error("createSubscription has failed = > no session"));
@@ -996,7 +1005,7 @@ export function __create_subscription(subscription: ClientSubscriptionImpl, call
         displayKeepAliveWarning(subscription.session.timeout, subscription.maxKeepAliveCount, subscription.publishingInterval);
         ClientSubscription.ignoreNextWarning = false;
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog(chalk.yellow.bold("registering callback"));
             debugLog(chalk.yellow.bold("publishingInterval               "), subscription.publishingInterval);
@@ -1006,6 +1015,7 @@ export function __create_subscription(subscription: ClientSubscriptionImpl, call
             debugLog(chalk.yellow.bold("hasTimedOut                      "), subscription.hasTimedOut);
             debugLog(chalk.yellow.bold("timeoutHint for publish request  "), subscription.timeoutHint);
         }
+        /* c8 ignore stop */
 
         subscription.publishEngine.registerSubscription(subscription);
 

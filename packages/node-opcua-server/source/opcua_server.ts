@@ -660,7 +660,7 @@ function build_scanning_node_function(nodeFinder: INodeFinder, itemToMonitor: Re
 
     const node = nodeFinder.findNode(itemToMonitor.nodeId) as unknown as UAVariable;
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!node) {
         errorLog(" INVALID NODE ID  , ", itemToMonitor.nodeId.toString());
         dump(itemToMonitor);
@@ -678,6 +678,7 @@ function build_scanning_node_function(nodeFinder: INodeFinder, itemToMonitor: Re
             );
         };
     }
+    /* c8 ignore stop */
 
     ///// !!monitoredItem.setNode(node);
 
@@ -739,10 +740,11 @@ function _installRegisterServerManager(self: OPCUAServerCore) {
     assert(self instanceof OPCUAServerCore);
     assert(!self.registerServerManager);
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!self.registerServerMethod) {
         throw new Error("Internal Error");
     }
+    /* c8 ignore stop */
 
     switch (self.registerServerMethod) {
         case RegisterServerMethod.HIDDEN:
@@ -761,9 +763,10 @@ function _installRegisterServerManager(self: OPCUAServerCore) {
                 server: self
             });
             break;
-        /* c8 ignore next */
+        /* c8 ignore start */
         default:
             throw new Error("Invalid switch");
+        /* c8 ignore stop */
     }
 
     self.registerServerManager.on("serverRegistrationPending", () => {
@@ -824,12 +827,13 @@ function validate_applicationUri(channel: ServerSecureChannelLayer, request: Cre
     const applicationUriFromCert =
         uniformResourceIdentifier && uniformResourceIdentifier.length > 0 ? uniformResourceIdentifier[0] : null;
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (applicationUriFromCert !== applicationUri) {
         errorLog("BadCertificateUriInvalid!");
         errorLog("applicationUri           = ", applicationUri);
         errorLog("applicationUriFromCert   = ", applicationUriFromCert);
     }
+    /* c8 ignore stop */
 
     return applicationUriFromCert === applicationUri;
 }
@@ -2189,10 +2193,11 @@ export abstract class OPCUAServerCore<
         // note: we need to delay initialization of endpoint as certain resources
         // such as %FQDN% might not be ready yet at this stage
         this._delayInit = async () => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!options) {
                 throw new Error("Internal Error");
             }
+            /* c8 ignore stop */
             // to check => this.serverInfo.applicationName = this.serverInfo.productName || buildInfo.productName;
 
             // note: applicationUri is handled in a special way
@@ -2297,11 +2302,12 @@ export abstract class OPCUAServerCore<
         assert(!this.initialized, "server is already initialized"); // already initialized ?
 
         this._preInitTask.push(async () => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (this._delayInit) {
                 await this._delayInit();
                 this._delayInit = undefined;
             }
+            /* c8 ignore stop */
         });
 
         this.performPreInitialization()
@@ -2463,7 +2469,7 @@ export abstract class OPCUAServerCore<
         const timeout = args.length === 1 ? OPCUAServer.defaultShutdownTimeout : (args[0] as number);
         const callback = (args.length === 1 ? args[0] : args[1]) as (err?: Error) => void;
         assert(typeof callback === "function");
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("OPCUAServer#shutdown (timeout = ", timeout, ")");
 
         // A shutdown already requested for this start cycle - in progress, or done -
@@ -2474,13 +2480,14 @@ export abstract class OPCUAServerCore<
             return;
         }
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!this.engine?.isStarted()) {
             // server was never started, already shut down, or cleaned itself up after
             // a failed start: shutting down a server that isn't running already gets
             // us to the state the caller wants, so this is a no-op, not an error.
             return callback();
         }
+        /* c8 ignore stop */
 
         this.#shutdownPromise = new Promise<void>((resolve, reject) => {
             // stop dialing reverse-connect clients before endpoints are torn down, so no new
@@ -2495,7 +2502,7 @@ export abstract class OPCUAServerCore<
             const shutdownTime = new Date(Date.now() + timeout);
             this.engine.setShutdownTime(shutdownTime);
 
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("OPCUAServer is now un-registering itself from  the discovery server ", this.buildInfo);
             if (!this.registerServerManager) {
                 reject(new Error("invalid register server manager"));
@@ -2504,21 +2511,21 @@ export abstract class OPCUAServerCore<
             this.registerServerManager
                 .stop()
                 .then(() => {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog("OPCUAServer unregistered from discovery server successfully");
                 })
                 .catch((err) => {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog("OPCUAServer unregistered from discovery server with err: ", err.message);
                 })
                 .finally(() => {
                     setTimeout(async () => {
                         await this.engine.shutdown();
 
-                        // c8 ignore next
+                        /* c8 ignore next */
                         doDebug && debugLog("OPCUAServer#shutdown: started");
                         OPCUABaseServer.prototype.shutdown.call(this, (err1?: Error | null) => {
-                            // c8 ignore next
+                            /* c8 ignore next */
                             doDebug && debugLog("OPCUAServer#shutdown: completed");
 
                             this.dispose();
@@ -2549,10 +2556,11 @@ export abstract class OPCUAServerCore<
         }
         OPCUAServer.registry.unregister(this);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (this.engine) {
             this.engine.dispose();
         }
+        /* c8 ignore stop */
     }
 
     public raiseEvent(eventType: "AuditSessionEventType", options: RaiseEventAuditSessionEventData): void;
@@ -2569,19 +2577,21 @@ export abstract class OPCUAServerCore<
     public raiseEvent(eventType: "AuditCertificateMismatchEventType", options: RaiseAuditCertificateMismatchEventData): void;
 
     public raiseEvent(eventType: EventTypeLike | UAObjectType, options: RaiseEventData): void {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!this.engine.addressSpace) {
             errorLog("addressSpace missing");
             return;
         }
+        /* c8 ignore stop */
 
         const server = this.engine.addressSpace.findNode("Server") as UAObject;
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!server) {
             // xx throw new Error("OPCUAServer#raiseEvent : cannot find Server object");
             return;
         }
+        /* c8 ignore stop */
 
         let eventTypeNode: EventTypeLike | UAObjectType | null = eventType;
         if (typeof eventType === "string") {
@@ -2601,10 +2611,11 @@ export abstract class OPCUAServerCore<
      * @private
      */
     protected createSession(options: CreateSessionOption): ServerSession {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!this.engine) {
             throw new Error("Internal Error");
         }
+        /* c8 ignore stop */
         return this.engine.createSession(options);
     }
 
@@ -2777,16 +2788,17 @@ export abstract class OPCUAServerCore<
         }
         const cryptoFactory = getCryptoFactory(securityPolicy);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!cryptoFactory) {
             callback(null, StatusCodes.BadSecurityPolicyRejected);
             return;
         }
+        /* c8 ignore stop */
 
         // a policy for a key on an elliptic curve has no asymmetric encryption: the password is an
         // EccEncryptedSecret, and the token names no encryption algorithm
         const secretIsFromKeyAgreement = usesEccEncryptedSecret(securityPolicy);
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!secretIsFromKeyAgreement && userIdentityToken.encryptionAlgorithm !== cryptoFactory.asymmetricEncryptionAlgorithm) {
             errorLog("invalid encryptionAlgorithm");
             errorLog("userTokenPolicy", userTokenPolicy.toString());
@@ -2794,6 +2806,7 @@ export abstract class OPCUAServerCore<
             callback(null, StatusCodes.BadIdentityTokenInvalid);
             return;
         }
+        /* c8 ignore stop */
         const userName = userIdentityToken.userName;
         const password = userIdentityToken.password;
         if (!userName || !password) {
@@ -2854,11 +2867,12 @@ export abstract class OPCUAServerCore<
         const securityPolicy = adjustSecurityPolicy(channel, userTokenPolicy.securityPolicyUri);
 
         const cryptoFactory = getCryptoFactory(securityPolicy);
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!cryptoFactory) {
             callback(null, StatusCodes.BadSecurityPolicyRejected);
             return;
         }
+        /* c8 ignore stop */
 
         // no audit event here: this validates the token of an ActivateSession call, and the caller
         // (_on_ActivateSessionRequest) raises the AuditActivateSessionEventType for any rejection,
@@ -2893,10 +2907,11 @@ export abstract class OPCUAServerCore<
 
         // verify if certificate is Valid
         this.userCertificateManager.checkCertificate(certificate, (err, certificateStatus) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err) {
                 return callback(err);
             }
+            /* c8 ignore stop */
             if (this.isAuditing) {
                 switch (certificateStatus) {
                     case StatusCodes.Good:
@@ -2973,7 +2988,7 @@ export abstract class OPCUAServerCore<
                     StatusCodes.BadSecurityChecksFailed.equals(certificateStatus) ||
                     !StatusCodes.Good.equals(certificateStatus))
             ) {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("isValidX509IdentityToken => certificateStatus = ", certificateStatus?.toString());
 
                 return callback(null, StatusCodes.BadIdentityTokenRejected);
@@ -3036,11 +3051,12 @@ export abstract class OPCUAServerCore<
         }
 
         const cryptoFactory = getCryptoFactory(securityPolicy);
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!cryptoFactory) {
             callback(new Error(" Unsupported security Policy"));
             return;
         }
+        /* c8 ignore stop */
 
         if (usesEccEncryptedSecret(securityPolicy)) {
             // the password is an EccEncryptedSecret for the ephemeral key that this server gave
@@ -3062,7 +3078,7 @@ export abstract class OPCUAServerCore<
                 result = { statusCode: StatusCodes.BadIdentityTokenInvalid };
             }
             if (!result.secret) {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("the secret of the user name token is refused:", result.reason);
                 callback(null, false, result.statusCode);
                 return;
@@ -3108,10 +3124,11 @@ export abstract class OPCUAServerCore<
         callback: (err: Error | null, statusCode?: StatusCode) => void
     ): void {
         assert(typeof callback === "function");
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!userIdentityToken) {
             throw new Error("Invalid token");
         }
+        /* c8 ignore stop */
 
         const userTokenType = getTokenType(userIdentityToken);
 
@@ -3154,11 +3171,12 @@ export abstract class OPCUAServerCore<
 
         const userTokenType = getTokenType(userIdentityToken);
         const userTokenPolicy = findUserTokenByPolicy(session.getEndpointDescription(), userTokenType, userIdentityToken.policyId);
-        /** c8 ignore next */
+        /* c8 ignore start */
         if (!userTokenPolicy) {
             callback(null, false);
             return;
         }
+        /* c8 ignore stop */
         // find if a userToken exists
         if (userIdentityToken instanceof UserNameIdentityToken) {
             this.userNameIdentityTokenAuthenticateUser(channel, session, userTokenPolicy, userIdentityToken, callback);
@@ -3202,12 +3220,13 @@ export abstract class OPCUAServerCore<
             // see also #198
             // let's the server assign a sessionName for this lazy client.
 
-            // c8 ignore next
+            /* c8 ignore start */
             doDebug &&
                 debugLog(
                     "assigning OPCUAServer.fallbackSessionName because client's sessionName is null ",
                     OPCUAServer.fallbackSessionName
                 );
+            /* c8 ignore stop */
 
             request.sessionName = OPCUAServer.fallbackSessionName;
         }
@@ -3552,16 +3571,17 @@ export abstract class OPCUAServerCore<
             }
         }
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!session) {
             // this may happen when the server has been restarted and a client tries to reconnect, thinking
             // that the previous session may still be active
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.yellow.bold(" Bad Session in  _on_ActivateSessionRequest"), authenticationToken.toString());
 
             rejectConnection(this, StatusCodes.BadSessionIdInvalid);
             return;
         }
+        /* c8 ignore stop */
 
         session.keepAlive ? session.keepAlive() : void 0;
 
@@ -3690,10 +3710,11 @@ export abstract class OPCUAServerCore<
                     session,
                     request.userIdentityToken as UserIdentityToken,
                     (err1: Error | null, authorized?: boolean, statusCode?: StatusCode) => {
-                        /* c8 ignore next */
+                        /* c8 ignore start */
                         if (err1) {
                             return rejectConnection(this, StatusCodes.BadInternalError);
                         }
+                        /* c8 ignore stop */
 
                         if (!authorized) {
                             return rejectConnection(this, statusCode || StatusCodes.BadUserAccessDenied);
@@ -3994,9 +4015,9 @@ export abstract class OPCUAServerCore<
                 return channel.send_response("MSG", response1, message);
             } catch (err) {
                 warningLog(err);
-                // c8 ignore next
+                /* c8 ignore start */
                 if (types.isNativeError(err)) {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     errorLog(
                         "Internal error in issuing response\nplease contact support@sterfive.com",
                         message.request.toString(),
@@ -4004,7 +4025,8 @@ export abstract class OPCUAServerCore<
                         response1.toString()
                     );
                 }
-                // c8 ignore next
+                /* c8 ignore stop */
+                /* c8 ignore next */
                 throw err;
             }
         }
@@ -4016,17 +4038,18 @@ export abstract class OPCUAServerCore<
             return g_sendError(channel, message, ResponseClass, statusCode);
         }
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!message.session || message.session_statusCode !== StatusCodes.Good) {
             const sessionStatusCode = message.session_statusCode ?? StatusCodes.BadInternalError;
             const errMessage = `=>${sessionStatusCode.toString()}`;
             const response = new ServiceFault({
                 responseHeader: { serviceResult: sessionStatusCode }
             });
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.red.bold(errMessage), chalk.yellow(sessionStatusCode.toString()), response.constructor.name);
             return sendResponse(response);
         }
+        /* c8 ignore stop */
 
         assert(message.session_statusCode.isGood());
 
@@ -4164,10 +4187,11 @@ export abstract class OPCUAServerCore<
             message,
             channel,
             async (session: ServerSession, subscriptionId: number) => {
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (isSubscriptionIdInvalid(subscriptionId)) {
                     return StatusCodes.BadSubscriptionIdInvalid;
                 }
+                /* c8 ignore stop */
                 const subscription = session.getSubscription(subscriptionId);
                 if (!subscription) {
                     return StatusCodes.BadSubscriptionIdInvalid;
@@ -4634,7 +4658,7 @@ export abstract class OPCUAServerCore<
             channel,
             async (session: ServerSession, subscriptionId: number) => {
                 let subscription = this.engine.findOrphanSubscription(subscriptionId);
-                // c8 ignore next
+                /* c8 ignore start */
                 if (subscription) {
                     // OPC 10000-4: only the owning user may delete an orphaned subscription, the same
                     // ownership rule TransferSubscriptions enforces. Check before the pre-delete hook
@@ -4647,6 +4671,7 @@ export abstract class OPCUAServerCore<
                     await this._beforeDeleteSubscription(subscription);
                     return this.engine.deleteOrphanSubscription(subscription);
                 }
+                /* c8 ignore stop */
 
                 subscription = session.getSubscription(subscriptionId);
                 if (subscription) {
@@ -4819,12 +4844,13 @@ export abstract class OPCUAServerCore<
                     return sendError(StatusCodes.BadNothingToDo);
                 }
 
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (this.engine.serverCapabilities.operationLimits.maxMonitoredItemsPerCall > 0) {
                     if (request.itemsToModify.length > this.engine.serverCapabilities.operationLimits.maxMonitoredItemsPerCall) {
                         return sendError(StatusCodes.BadTooManyOperations);
                     }
                 }
+                /* c8 ignore stop */
 
                 const itemsToModify = request.itemsToModify; // MonitoredItemModifyRequest
 
@@ -4900,17 +4926,19 @@ export abstract class OPCUAServerCore<
                 sendResponse: (response: Response) => void,
                 sendError: (statusCode: StatusCode) => void
             ) => {
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (!request.monitoredItemIds || request.monitoredItemIds.length === 0) {
                     return sendError(StatusCodes.BadNothingToDo);
                 }
+                /* c8 ignore stop */
 
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (this.engine.serverCapabilities.operationLimits.maxMonitoredItemsPerCall > 0) {
                     if (request.monitoredItemIds.length > this.engine.serverCapabilities.operationLimits.maxMonitoredItemsPerCall) {
                         return sendError(StatusCodes.BadTooManyOperations);
                     }
                 }
+                /* c8 ignore stop */
 
                 try {
                     // The onDeleteMonitoredItem hook is per item and may be async, so it
@@ -5062,17 +5090,19 @@ export abstract class OPCUAServerCore<
                 sendResponse: (response: Response) => void,
                 sendError: (statusCode: StatusCode) => void
             ) => {
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (!request.monitoredItemIds || request.monitoredItemIds.length === 0) {
                     return sendError(StatusCodes.BadNothingToDo);
                 }
+                /* c8 ignore stop */
 
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (this.engine.serverCapabilities.operationLimits.maxMonitoredItemsPerCall > 0) {
                     if (request.monitoredItemIds.length > this.engine.serverCapabilities.operationLimits.maxMonitoredItemsPerCall) {
                         return sendError(StatusCodes.BadTooManyOperations);
                     }
                 }
+                /* c8 ignore stop */
                 const monitoringMode = request.monitoringMode;
 
                 if (!isMonitoringModeValid(monitoringMode)) {
@@ -5268,50 +5298,58 @@ export abstract class OPCUAServerCore<
         );
     }
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     protected _on_Cancel(message: Message, channel: ServerSecureChannelLayer): void {
         g_sendError(channel, message, CancelResponse, StatusCodes.BadServiceUnsupported);
     }
+    /* c8 ignore stop */
 
     // NodeManagement Service Set Overview
     // This Service Set defines Services to add and delete AddressSpace Nodes and References between them. All added
     // Nodes continue to exist in the AddressSpace even if the Client that created them disconnects from the Server.
     //
-    /* c8 ignore next */
+    /* c8 ignore start */
     protected _on_AddNodes(message: Message, channel: ServerSecureChannelLayer): void {
         g_sendError(channel, message, AddNodesResponse, StatusCodes.BadServiceUnsupported);
     }
+    /* c8 ignore stop */
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     protected _on_AddReferences(message: Message, channel: ServerSecureChannelLayer): void {
         g_sendError(channel, message, AddReferencesResponse, StatusCodes.BadServiceUnsupported);
     }
+    /* c8 ignore stop */
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     protected _on_DeleteNodes(message: Message, channel: ServerSecureChannelLayer): void {
         g_sendError(channel, message, DeleteNodesResponse, StatusCodes.BadServiceUnsupported);
     }
+    /* c8 ignore stop */
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     protected _on_DeleteReferences(message: Message, channel: ServerSecureChannelLayer): void {
         g_sendError(channel, message, DeleteReferencesResponse, StatusCodes.BadServiceUnsupported);
     }
+    /* c8 ignore stop */
 
     // Query Service
-    /* c8 ignore next */
+    /* c8 ignore start */
     protected _on_QueryFirst(message: Message, channel: ServerSecureChannelLayer): void {
         g_sendError(channel, message, QueryFirstResponse, StatusCodes.BadServiceUnsupported);
     }
+    /* c8 ignore stop */
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     protected _on_QueryNext(message: Message, channel: ServerSecureChannelLayer): void {
         g_sendError(channel, message, QueryNextResponse, StatusCodes.BadServiceUnsupported);
     }
+    /* c8 ignore stop */
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     protected _on_HistoryUpdate(message: Message, channel: ServerSecureChannelLayer): void {
         g_sendError(channel, message, HistoryUpdateResponse, StatusCodes.BadServiceUnsupported);
     }
+    /* c8 ignore stop */
 
     private createEndpoint(
         port1: number,
@@ -5370,15 +5408,16 @@ export abstract class OPCUAServerCore<
         serverOption: OPCUAServerOptions,
         endpointOptions: OPCUAServerEndpointOptions
     ): OPCUAServerEndPoint {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!endpointOptions) {
             throw new Error("internal error");
         }
+        /* c8 ignore stop */
         const hostname = getFullyQualifiedDomainName();
         endpointOptions.hostname = endpointOptions.hostname || hostname;
         endpointOptions.port = endpointOptions.port === undefined ? 26543 : endpointOptions.port;
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (
             !Object.hasOwn(endpointOptions, "port") ||
             !Number.isFinite(endpointOptions.port) ||
@@ -5388,6 +5427,7 @@ export abstract class OPCUAServerCore<
                 "expecting a valid port (number) when specified. alternatively you can specify port:0 and node-opcua will choose the first available port"
             );
         }
+        /* c8 ignore stop */
 
         const port = Number(endpointOptions.port || 0);
 

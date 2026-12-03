@@ -26,10 +26,11 @@ export class UADiscreteAlarmImplBase extends UAAlarmConditionImplBase {
         const addressSpace = namespace.addressSpace;
 
         const discreteAlarmType = addressSpace.findEventType(discreteAlarmTypeId);
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!discreteAlarmType) {
             throw new Error(` cannot find Condition Type for ${discreteAlarmType}`);
         }
+        /* c8 ignore stop */
 
         const discreteAlarmTypeBase = addressSpace.findObjectType("DiscreteAlarmType");
         assert(discreteAlarmTypeBase, "expecting DiscreteAlarmType - please check you nodeset xml file!");
@@ -38,10 +39,11 @@ export class UADiscreteAlarmImplBase extends UAAlarmConditionImplBase {
         }
 
         /* eventTypeNode should be subtypeOf("DiscreteAlarmType"); */
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!discreteAlarmType.isSubtypeOf(discreteAlarmTypeBase)) {
             throw new Error("UADiscreteAlarm.instantiate : event found is not subType of DiscreteAlarmType");
         }
+        /* c8 ignore stop */
 
         const alarmNode = UAAlarmConditionImplBase.instantiate(
             namespace,

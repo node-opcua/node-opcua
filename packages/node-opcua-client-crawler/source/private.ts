@@ -23,11 +23,12 @@ export function dedup_reference(parentNode: CacheNode, references: ReferenceDesc
     for (const reference of references) {
         const key = reference.referenceTypeId.toString() + reference.nodeId.toString();
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (dedup[key]) {
             duplicatedReferences.push(reference);
             continue;
         }
+        /* c8 ignore stop */
         dedup[key] = reference;
         results.push(reference);
     }

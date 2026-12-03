@@ -62,10 +62,11 @@ export function innerBrowse(
         // handle continuation points
         results = results.map((result: BrowseResult, _index) => {
             assert(!result.continuationPoint);
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!engine.continuationPointManager) {
                 return new BrowseResult({ statusCode: StatusCodes.BadNoContinuationPoints });
             }
+            /* c8 ignore stop */
 
             if (engine.continuationPointManager.hasReachedMaximum(engine.maxBrowseContinuationPoints)) {
                 return new BrowseResult({ statusCode: StatusCodes.BadNoContinuationPoints });

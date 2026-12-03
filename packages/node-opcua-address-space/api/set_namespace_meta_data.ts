@@ -12,23 +12,26 @@ export function setNamespaceMetaData(namespace: INamespace): void {
     const namespaceMetadataType = addressSpace.findObjectType("NamespaceMetadataType");
     const namespaces = addressSpace.rootFolder.objects.server.getChildByName("Namespaces") as UAObject;
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!namespaces) {
         throw new Error("Cannot find namespacesType node under server object");
     }
-    /* c8 ignore next */
+    /* c8 ignore stop */
+    /* c8 ignore start */
     if (!namespaceMetadataType) {
         throw new Error("cannot find NamespaceMetadataType");
     }
+    /* c8 ignore stop */
 
     const deriveName = specialEncode(namespace.namespaceUri);
 
     const existingMetaData = namespaces.getComponentByName(deriveName, namespace.index);
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (existingMetaData) {
         throw new Error(`INamespace meta data already exists for ${deriveName}`);
     }
+    /* c8 ignore stop */
     const metaData = namespaceMetadataType.instantiate({
         browseName: deriveName,
         componentOf: namespaces,

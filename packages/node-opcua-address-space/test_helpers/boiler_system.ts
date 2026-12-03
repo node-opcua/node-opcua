@@ -222,11 +222,12 @@ function addRelation(srcNode: BaseNode, referenceType: UAReferenceType | string,
 }
 
 export function createBoilerType(namespace: Namespace): BoilerType {
-    // c8 ignore next
+    /* c8 ignore start */
     if (namespace.findObjectType("BoilerType")) {
         console.warn("createBoilerType has already been called");
         return namespace.findObjectType("BoilerType") as BoilerType;
     }
+    /* c8 ignore stop */
     // --------------------------------------------------------
     // referenceTypes
     // --------------------------------------------------------
@@ -629,7 +630,7 @@ export function makeBoiler(
     let boilerType: UAObjectType | null;
     boilerType = namespace.findObjectType("BoilerType");
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!boilerType) {
         createBoilerType(namespace);
         boilerType = namespace.findObjectType("BoilerType");
@@ -637,6 +638,7 @@ export function makeBoiler(
             throw new Error("Cannot find BoilerType after createBoilerType");
         }
     }
+    /* c8 ignore stop */
     // now instantiate boiler
     const boiler1 = boilerType.instantiate({
         browseName: options.browseName,

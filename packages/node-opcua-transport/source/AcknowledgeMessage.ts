@@ -61,10 +61,11 @@ export class AcknowledgeMessage extends BaseUAObject implements IHelloAckLimits 
 
         super();
         const schema = schemaAcknowledgeMessage;
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (parameters.debugSchemaHelper) {
             check_options_correctness_against_schema(this, schema, options);
         }
+        /* c8 ignore stop */
 
         this.protocolVersion = initialize_field(schema.fields[0], options.protocolVersion);
         this.receiveBufferSize = initialize_field(schema.fields[1], options.receiveBufferSize);

@@ -54,10 +54,11 @@ export function getOrCreateConstructor(
     }
     const schema = dataTypeFactory.getStructuredTypeSchema(dataTypeName);
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!schema) {
         throw new Error(`Unknown type in dictionary ${dataTypeName}`);
     }
+    /* c8 ignore stop */
 
     // biome-ignore lint/suspicious/noShadowRestrictedNames: local var/param genuinely holds a constructor function
     const constructor = createDynamicObjectConstructor(schema, dataTypeFactory);
@@ -65,12 +66,13 @@ export function getOrCreateConstructor(
     if (!constructor) {
         return ExtensionObject as AnyConstructorFunc;
     }
-    // c8 ignore next
+    /* c8 ignore start */
     if (!dataTypeFactory.hasStructureByTypeName(dataTypeName)) {
         dataTypeFactory.registerClassDefinition(schema.dataTypeNodeId, dataTypeName, constructor as ConstructorFuncWithSchema);
         return constructor;
         // how new Error("constructor should now be registered - " + fieldType);
     }
+    /* c8 ignore stop */
 
     associateEncoding(dataTypeFactory, constructor, { encodingDefaultBinary });
 
@@ -90,10 +92,11 @@ function encodeElement(
     if (encodeFunc) {
         encodeFunc(element, stream);
     } else {
-        // c8 ignore next
+        /* c8 ignore start */
         if (!element.encode) {
             throw new Error(`encodeArrayOrElement: object field ${field.name} has no encode method and encodeFunc is missing`);
         }
+        /* c8 ignore stop */
         if (field.allowSubTypes) {
             encodeExtensionObject(element as unknown as ExtensionObject, stream);
             // new Variant({ dataType: DataType.ExtensionObject, value: element }).encode(stream);
@@ -683,10 +686,10 @@ class UnionBaseClass extends BaseUAObject {
             // dealing with optional fields
 
             const value = getFieldValue(field, options);
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (uniqueFieldHasBeenFound && value !== undefined) {
                 // let try to be helpful for the developper by providing some hint
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog(this.schema);
                 throw new Error(
                     "union must have only one choice in " +
@@ -697,6 +700,7 @@ class UnionBaseClass extends BaseUAObject {
                         switchFieldName
                 );
             }
+            /* c8 ignore stop */
 
             if (options[switchFieldName] !== undefined) {
                 // then options[switchFieldName] must equal
@@ -756,7 +760,7 @@ class UnionBaseClass extends BaseUAObject {
                 // throw new Error(this.schema.name + ": cannot find field with value "
                 // +  options[switchFieldName]);
             } else {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog(this.schema);
                 throw new Error(`${this.schema.name}: At least one of [ ${r} ] must be specified in ${JSON.stringify(options)}`);
             }

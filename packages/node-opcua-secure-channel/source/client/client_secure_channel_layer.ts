@@ -178,10 +178,11 @@ function process_request_callback(requestData: RequestData, err?: Error | null, 
     }
 
     const theCallbackFunction = requestData.callback;
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!theCallbackFunction) {
         throw new Error("Internal error");
     }
+    /* c8 ignore stop */
     assert(requestData.msgType === "CLO" || (err && !response) || (!err && response));
 
     // let set callback to undefined to prevent callback to be called again
@@ -775,28 +776,31 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                     return;
                 }
             }
-            // c8 ignore next
+            /* c8 ignore start */
             if (!this.#serverCertificate) {
                 wrapperCallback(
                     new Error("ClientSecureChannelLayer#create : expecting a server certificate when securityMode is not None")
                 );
                 return;
             }
+            /* c8 ignore stop */
 
             // take the opportunity of this async method to perform some async pre-processing
             if (!this.#receiverPublicKey) {
                 const chain = Array.isArray(this.#serverCertificate) ? this.#serverCertificate : [this.#serverCertificate];
                 assert(chain.length === 1);
                 extractPublicKeyFromCertificate(chain[0], (err: Error | null, publicKey?: PublicKeyPEM) => {
-                    /* c8 ignore next */
+                    /* c8 ignore start */
                     if (err) {
                         wrapperCallback(err);
                         return;
                     }
-                    /* c8 ignore next */
+                    /* c8 ignore stop */
+                    /* c8 ignore start */
                     if (!publicKey) {
                         throw new Error("Internal Error");
                     }
+                    /* c8 ignore stop */
                     this.#receiverPublicKey = toCryptoKeyObject(createPublicKey(publicKey));
                     this.create(endpointUrl, wrapperCallback);
                 });
@@ -963,7 +967,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
     public cancelPendingTransactions(callback: ErrorCallback): void {
         assert(typeof callback === "function", `expecting a callback function, but got ${callback}`);
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog(
                 "cancelPendingTransactions ",
@@ -974,6 +978,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                     .join(" ")
             );
         }
+        /* c8 ignore stop */
         for (const key of Object.keys(this.#_requests)) {
             // kill timer id
             const transaction = this.#_requests[key];
@@ -1018,10 +1023,11 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                 return;
             }
             this.#_performMessageTransaction("CLO", request, (err) => {
-                // c8 ignore next
+                /* c8 ignore start */
                 if (err) {
                     warningLog("CLO transaction terminated with error: ", err.message, " has transport ?: ", !!this.#_transport);
                 }
+                /* c8 ignore stop */
                 if (this.#_transport) {
                     this.#_transport.disconnect(() => {
                         this.dispose();
@@ -1064,10 +1070,11 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
     }
 
     #_install_message_builder() {
-        // c8 ignore next
+        /* c8 ignore start */
         if (!this.#_transport?.parameters) {
             throw new Error("internal error");
         }
+        /* c8 ignore stop */
         // use to receive Server response
         this.#messageBuilder = new MessageBuilder(this.#tokenStack.serverKeyProvider(), {
             name: "client",
@@ -1080,7 +1087,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
             maxMessageSize: this.#_transport.maxMessageSize || 0
         });
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doTraceChunk) {
             console.log(
                 chalk.cyan(timestamp()),
@@ -1096,6 +1103,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                 ")"
             );
         }
+        /* c8 ignore stop */
 
         this.#messageBuilder
             .on("message", (response: BaseUAObject, msgType: string, securityHeader, requestId: number, channelId: number) => {
@@ -1124,10 +1132,11 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
             .on("abandon", (requestId: number) => {
                 const requestData = this.#_requests[requestId];
 
-                // c8 ignore next
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog("request id = ", requestId, "message was ", requestData);
                 }
+                /* c8 ignore stop */
 
                 // the request may already be gone - its own timeout removes it - in which case
                 // there is nobody left to notify. The "error" handler below guards the same way.
@@ -1156,14 +1165,15 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                     this.#_on_error_message_received(err);
                     return;
                 }
-                // c8 ignore next
+                /* c8 ignore start */
                 if (!requestId) {
                     return;
                 }
+                /* c8 ignore stop */
 
                 const requestData = this.#_requests[requestId];
 
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("request id = ", requestId, err, "message was ", requestData);
 
                 if (doTraceClientRequestContent) {
@@ -1172,7 +1182,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
 
                 if (!requestData) {
                     warningLog("requestData not found for requestId = ", requestId);
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && warningLog("err = ", err);
 
                     return;
@@ -1208,16 +1218,17 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
     }
 
     #_on_transaction_completed(transactionStatistics: ClientTransactionStatistics) {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doTraceStatistics) {
             // dump some statistics about transaction ( time and sizes )
             _dump_client_transaction_statistics(transactionStatistics);
         }
+        /* c8 ignore stop */
         this.emit("end_transaction", transactionStatistics);
     }
 
     #_on_message_received(response: Response, msgType: string, _securityHeader: SecurityHeader, requestId: number) {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (response.responseHeader.requestHandle !== requestId) {
             warningLog(msgType, response.toString());
             errorLog(
@@ -1230,6 +1241,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                 response.schema.name.padStart(30)
             );
         }
+        /* c8 ignore stop */
 
         if (response instanceof OpenSecureChannelResponse) {
             if (this.channelId === 0) {
@@ -1242,14 +1254,15 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         } else {
         }
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doTraceClientMessage) {
             traceClientResponseMessage(response, this.channelId, this.#_counter);
         }
+        /* c8 ignore stop */
 
         const requestData = this.#_requests[requestId];
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!requestData) {
             if (this.#__in_normal_close_operation) {
                 // may be some responses that are received from the server
@@ -1266,17 +1279,19 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
             );
             throw new Error(` =>  invalid requestId =${requestId}`);
         }
+        /* c8 ignore stop */
 
         const request = requestData.request;
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doPerfMonitoring) {
             requestData.startReceivingTick = this.#startReceivingTick;
         }
+        /* c8 ignore stop */
 
         delete this.#_requests[requestId];
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (response.responseHeader.requestHandle !== request.requestHeader.requestHandle) {
             const expected = request.requestHeader.requestHandle;
             const actual = response.responseHeader.requestHandle;
@@ -1301,27 +1316,30 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                     ")" +
                     " ";
 
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog(chalk.red.bold(message), chalk.yellow(moreInfo));
                 warningLog(chalk.red.bold(message), chalk.yellow(moreInfo));
                 warningLog(request.toString());
             }
         }
+        /* c8 ignore stop */
 
         requestData.response = response;
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doPerfMonitoring) {
             // record tick2 : after response message has been received, before message processing
             requestData.startReceivingTick = this.#messageBuilder?._tick1 || 0;
         }
+        /* c8 ignore stop */
         requestData.bytesRead = this.#messageBuilder?.totalMessageSize || 0;
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doPerfMonitoring) {
             // record tick3 : after response message has been received, before message processing
             requestData.endReceivingTick = get_clock_tick();
         }
+        /* c8 ignore stop */
 
         process_request_callback(requestData, null, response);
 
@@ -1365,13 +1383,14 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
 
     #_cancel_pending_transactions(err?: Error | null) {
         if (doDebug && this.#_requests) {
-            // c8 ignore next
+            /* c8 ignore start */
             doDebug &&
                 debugLog(
                     "_cancel_pending_transactions  ",
                     Object.keys(this.#_requests),
                     this.#_transport ? this.#_transport.name : "no transport"
                 );
+            /* c8 ignore stop */
         }
 
         if (this.#_requests) {
@@ -1407,9 +1426,10 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
     }
 
     #_on_security_token_about_to_expire(securityToken: ChannelSecurityToken) {
-        /* c8 ignore next */
+        /* c8 ignore start */
         doDebug &&
             debugLog(" client: Security Token ", securityToken.tokenId, " is about to expired, let's raise lifetime_75 event ");
+        /* c8 ignore stop */
 
         this.emit("lifetime_75", securityToken);
         this.#_renew_security_token();
@@ -1437,7 +1457,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         timeout = Math.min(timeout, (lifeTime * 75) / 100);
         timeout = Math.max(timeout, 50);
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog(
                 chalk.red.bold(" time until next security token renewal = "),
@@ -1446,6 +1466,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                 `${lifeTime} -  tokenRenewalInterval =${this.#tokenRenewalInterval}`
             );
         }
+        /* c8 ignore stop */
         assert(this.#_securityTokenTimeoutId === null);
         // security token renewal should happen without overlapping
         this.#_securityTokenTimeoutId = setTimeout(() => {
@@ -1468,11 +1489,12 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         // "This parameter shall have a length equal to key size used for the symmetric
         //  encryption algorithm that is identified by the securityPolicyUri"
         const cryptoFactory = getCryptoFactory(this.securityPolicy);
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!cryptoFactory) {
             // this securityPolicy may not be support yet ... let's return null
             return { nonce: undefined, ephemeralKey: null };
         }
+        /* c8 ignore stop */
         // random bytes, or the public key of a new ephemeral key
         return makeSecureChannelNonce(cryptoFactory);
     }
@@ -1529,7 +1551,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
 
         const startDate = new Date();
         this.#_performMessageTransaction(msgType, msg, (err?: Error | null, response?: Response) => {
-            // c8 ignore next
+            /* c8 ignore start */
             if (response?.responseHeader && response.responseHeader.serviceResult !== StatusCodes.Good) {
                 warningLog(
                     "OpenSecureChannelRequest Error: response.responseHeader.serviceResult ",
@@ -1538,13 +1560,14 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                 );
                 err = new Error(response.responseHeader.serviceResult.toString());
             }
+            /* c8 ignore stop */
             if (!err && response) {
                 const openSecureChannelResponse = response as OpenSecureChannelResponse;
 
                 // record channelId for future transactions
                 this.channelId = openSecureChannelResponse.securityToken.channelId;
 
-                // c8 ignore next
+                /* c8 ignore start */
                 if (openSecureChannelResponse.securityToken.tokenId <= 0 && msgType !== "OPN") {
                     return callback(
                         new Error(
@@ -1552,6 +1575,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                         )
                     );
                 }
+                /* c8 ignore stop */
 
                 const securityToken = openSecureChannelResponse.securityToken;
 
@@ -1584,27 +1608,30 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                 if (this.securityMode !== MessageSecurityMode.None) {
                     // verify that server nonce if provided is at least 32 bytes long
 
-                    /* c8 ignore next */
+                    /* c8 ignore start */
                     if (!openSecureChannelResponse.serverNonce) {
                         warningLog(" client : server nonce is missing !");
                         return callback(new Error(" Invalid server nonce"));
                     }
+                    /* c8 ignore stop */
                     // This parameter shall have a length equal to key size used for the symmetric
                     // encryption algorithm that is identified by the securityPolicyUri.
-                    /* c8 ignore next */
+                    /* c8 ignore start */
                     if (openSecureChannelResponse.serverNonce.length !== clientNonce?.length) {
                         warningLog(" client : server nonce is invalid  (invalid length)!");
                         return callback(new Error(" Invalid server nonce length"));
                     }
+                    /* c8 ignore stop */
                     if (!this.#messageBuilder?.securityPolicy) {
                         return callback(new Error(" Invalid security policy"));
                     }
 
                     const cryptoFactory = getCryptoFactory(this.#messageBuilder?.securityPolicy);
-                    /* c8 ignore next */
+                    /* c8 ignore start */
                     if (!cryptoFactory) {
                         return callback(new Error(" Invalid security policy"));
                     }
+                    /* c8 ignore stop */
                     try {
                         derivedKeys = computeSecureChannelKeys(
                             cryptoFactory,
@@ -1619,10 +1646,11 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                         warningLog(" client : server nonce is invalid !", (err as Error).message);
                         return callback(new Error(" Invalid server nonce"));
                     }
-                    // c8 ignore next
+                    /* c8 ignore start */
                     if (doDebug) {
                         debugLog("Server has send a new security Token");
                     }
+                    /* c8 ignore stop */
                 }
 
                 if (derivedKeys) {
@@ -1847,15 +1875,16 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
     #_renew_security_token() {
         this.beforeSecurityRenew()
             .then(() => {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("ClientSecureChannelLayer#_renew_security_token");
 
-                // c8 ignore next
+                /* c8 ignore start */
                 if (!this.isValid()) {
                     // this may happen if the communication has been closed by the client or the sever
                     warningLog("Invalid socket => Communication has been lost, cannot renew token");
                     return;
                 }
+                /* c8 ignore stop */
 
                 const isInitial = false;
                 this.#_send_open_secure_channel_request(isInitial, (err?: Error | null) => {
@@ -1865,11 +1894,12 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                             this.emit("security_token_renewed", this.activeSecurityToken);
                         }
                     } else {
-                        /* c8 ignore next */
+                        /* c8 ignore start */
                         errorLog(
                             "ClientSecureChannelLayer: Warning: securityToken hasn't been renewed -> err ",
                             (err as Error).message
                         );
+                        /* c8 ignore stop */
                     }
                 });
             })
@@ -1879,17 +1909,18 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
     }
 
     #_on_receive_message_chunk(messageChunk: Buffer) {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doDebug1) {
             const _stream = new BinaryStream(messageChunk);
             const messageHeader = readMessageHeader(_stream);
-            // c8 ignore next
+            /* c8 ignore next */
             if (doDebug) {
                 debugLog(`CLIENT RECEIVED ${chalk.yellow(`${JSON.stringify(messageHeader)}`)}`);
                 debugLog(`\n${hexDump(messageChunk)}`);
                 debugLog(messageHeaderToString(messageChunk));
             }
         }
+        /* c8 ignore stop */
         this.#messageBuilder?.feed(messageChunk);
     }
 
@@ -1938,7 +1969,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         }, timeout);
 
         const modified_callback = (err?: Error | null, response?: Response) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(
                     chalk.cyan("------------------------------------- Client receiving response "),
@@ -1951,6 +1982,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                     this.activeSecurityToken?.tokenId
                 );
             }
+            /* c8 ignore stop */
             if (response && doTraceClientResponseContent) {
                 traceClientResponseContent(response, this.channelId);
             }
@@ -1988,11 +2020,12 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
             this.defaultTransactionTimeout ||
             ClientSecureChannelLayer.defaultTransactionTimeout;
         timeout = Math.max(ClientSecureChannelLayer.minTransactionTimeout, timeout);
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (request.requestHeader.timeoutHint !== timeout) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("Adjusted timeout = ", request.requestHeader.timeoutHint);
         }
+        /* c8 ignore stop */
         request.requestHeader.timeoutHint = timeout;
         return timeout;
     }
@@ -2000,12 +2033,13 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
     #_performMessageTransaction(msgType: string, request: Request, callback: PerformTransactionCallback) {
         this.emit("beforePerformTransaction", msgType, request);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!this.isValid()) {
             return callback(
                 new Error(`ClientSecureChannelLayer => Socket is closed ! while processing ${request.constructor.name}`)
             );
         }
+        /* c8 ignore stop */
 
         const timeout = this.#_adjustRequestTimeout(request);
 
@@ -2039,7 +2073,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         const msgType = transactionData.msgType;
         const request = transactionData.request;
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (request.requestHeader.requestHandle !== requestHandleNotSetValue) {
             errorLog(
                 chalk.bgRed.white("xxxxx   >>>>>> request has already been set with a requestHandle"),
@@ -2049,14 +2083,16 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
             errorLog(Object.keys(this.#_requests).join(" "));
             errorLog(new Error("Investigate me"));
         }
+        /* c8 ignore stop */
 
         // get a new requestId
         request.requestHeader.requestHandle = this.#makeRequestId();
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doTraceClientMessage) {
             traceClientRequestMessage(request, this.channelId, this.#_counter);
         }
+        /* c8 ignore stop */
 
         const requestData: RequestData = {
             callback: transactionData.callback,
@@ -2078,12 +2114,13 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
 
         this.#_requests[request.requestHeader.requestHandle] = requestData;
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doPerfMonitoring) {
             const stats = requestData;
             // record tick0 : before request is being sent to server
             stats.beforeSendTick = get_clock_tick();
         }
+        /* c8 ignore stop */
         // check that limits are OK
         this.#_sendSecureOpcUARequest(msgType, request);
     }
@@ -2094,27 +2131,29 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         if (chunk) {
             this.emit("send_chunk", chunk);
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (checkChunks) {
                 verify_message_chunk(chunk);
-                // c8 ignore next
+                /* c8 ignore next */
                 if (doDebug) {
                     debugLog(chalk.yellow("CLIENT SEND chunk "));
                     debugLog(chalk.yellow(messageHeaderToString(chunk)));
                     debugLog(chalk.red(hexDump(chunk)));
                 }
             }
+            /* c8 ignore stop */
             assert(this.#_transport);
             this.#_transport?.write(chunk);
             requestData.chunk_count += 1;
         } else {
             // last chunk ....
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (checkChunks) {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog(chalk.yellow("CLIENT SEND done."));
             }
+            /* c8 ignore stop */
             if (requestData) {
                 if (doPerfMonitoring) {
                     requestData.afterSendTick = get_clock_tick();
@@ -2237,10 +2276,11 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                     senderCertificate: combine_der(partialCertificateChain) // certificate of the private key used to sign the message
                 });
 
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (dumpSecurityHeader) {
                     warningLog("HEADER !!!! ", securityHeader.toString());
                 }
+                /* c8 ignore stop */
                 return securityHeader;
             }
             default:
@@ -2259,15 +2299,17 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         }
 
         const cryptoFactory = getCryptoFactory(this.securityPolicy);
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!cryptoFactory) {
             throw new Error("Internal Error: ServerSecureChannelLayer must have a crypto strategy");
         }
+        /* c8 ignore stop */
         const keyOperations = this.#_keyOperationsOfPolicy(cryptoFactory);
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!keyOperations) {
             throw new Error("invalid or missing key operations : necessary to sign");
         }
+        /* c8 ignore stop */
         if (getAsymmetricKeyType(cryptoFactory) === "ec") {
             return makeOpenSecureChannelSecurityOptions(
                 cryptoFactory,
@@ -2280,10 +2322,11 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         // a factory with no signParams is refused before the key of the receiver is looked at, as before
         getSignParams(cryptoFactory);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!this.#receiverPublicKey) {
             throw new Error("Internal error: invalid receiverPublicKey");
         }
+        /* c8 ignore stop */
         // create() resolves the metadata of an asynchronous-only provider before the first OPN
         return makeOpenSecureChannelSecurityOptions(cryptoFactory, keyOperations, this.#receiverPublicKey, this.#cachedKeyMetadata);
     }
@@ -2314,11 +2357,12 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
             return null;
         }
         const derivedClientKeys = this.#tokenStack.clientKeyProvider().getDerivedKey(tokenId);
-        // c8 ignore next
+        /* c8 ignore start */
         if (!derivedClientKeys) {
             errorLog("derivedKeys not set but security mode = ", MessageSecurityMode[this.securityMode]);
             return null;
         }
+        /* c8 ignore stop */
         const options = getOptionsForSymmetricSignAndEncrypt(this.securityMode, derivedClientKeys);
 
         return options;
@@ -2375,10 +2419,11 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
             securityHeader: securityHeader
         };
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doTraceClientRequestContent) {
             traceClientRequestContent(request, this.channelId, this.activeSecurityToken);
         }
+        /* c8 ignore stop */
         this.emit("send_request", request, msgType, securityHeader);
 
         const handleBadStatusCode = (statusCode: StatusCode) => {

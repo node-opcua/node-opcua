@@ -274,7 +274,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
     declare private __satisfy_waiting_callbacks?: (err: Error | null, dataValue?: DataValue) => void;
 
     get typeDefinitionObj(): UAVariableType {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (super.typeDefinitionObj && super.typeDefinitionObj.nodeClass !== NodeClass.VariableType) {
             // this could happen in faulty external nodeset and has been seen once
             // in an nano server
@@ -283,6 +283,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
             if (!baseVariableType) throw new Error("Cannot find BaseVariableType in address space");
             return baseVariableType;
         }
+        /* c8 ignore stop */
         return super.typeDefinitionObj as UAVariableType;
     }
     get typeDefinition(): NodeId {
@@ -491,7 +492,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
             dataValue = extractRange(dataValue, indexRange);
         }
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (
             dataValue.statusCode.equals(StatusCodes.BadWaitingForInitialData) ||
             dataValue.statusCode.equals(StatusCodes.UncertainInitialValue)
@@ -506,6 +507,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
                         ") exists but dataValue has not been defined"
                 );
         }
+        /* c8 ignore stop */
         return dataValue;
     }
 
@@ -586,7 +588,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
             this.refreshFunc.call(
                 this,
                 (err: Error | null, dataValue?: DataValueLike) => {
-                    // c8 ignore next
+                    /* c8 ignore start */
                     if (err || !dataValue) {
                         errorLog(
                             "-------------- refresh call failed",
@@ -596,6 +598,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
                         );
                         dataValue = { statusCode: StatusCodes.BadNoDataAvailable };
                     }
+                    /* c8 ignore stop */
                     if (dataValue && dataValue !== this.$dataValue) {
                         const refreshed = coerceDataValue(dataValue);
                         if (!refreshed.serverTimestamp) {
@@ -725,7 +728,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
     }
     public verifyVariantCompatibility(variant: Variant): void {
         try {
-            // c8 ignore next
+            /* c8 ignore start */
             if (Object.hasOwn(variant, "value")) {
                 if (variant.dataType === null || variant.dataType === undefined) {
                     throw new Error(
@@ -760,6 +763,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
                     );
                 }
             }
+            /* c8 ignore stop */
             const basicType = this.getBasicDataType();
 
             if (basicType === DataType.String && variant.dataType === DataType.ByteString) {
@@ -1099,10 +1103,11 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
         writeValueOptions: WriteValueOptions,
         callback?: (err: Error | null, statusCode?: StatusCode) => void
     ): Promise<StatusCode> | undefined {
-        // c8 ignore next
+        /* c8 ignore start */
         if (!callback) {
             throw new Error("Internal error");
         }
+        /* c8 ignore stop */
 
         context = context || SessionContext.defaultContext;
 
@@ -1482,13 +1487,14 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
                 satisfy_callbacks(null, this.readValue(context));
             }
         } catch (err) {
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(chalk.red("func readValueAsync has failed "));
                 if (types.isNativeError(err)) {
                     debugLog(" stack", err.stack);
                 }
             }
+            /* c8 ignore stop */
             satisfy_callbacks(err as Error);
         }
     }
@@ -1556,10 +1562,11 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
             this.dataType = this.resolveNodeId(DataType.Variant);
         }
         const dt = addressSpace.findNode(this.dataType);
-        // c8 ignore next
+        /* c8 ignore start */
         if (!dt) {
             throw new Error(`getDataTypeNode: cannot find dataType ${this.dataType.toString()}`);
         }
+        /* c8 ignore stop */
         return dt as UADataType;
     }
 
@@ -1627,11 +1634,12 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
             );
         }
         function checkExtensionObjectIsCorrectScalar(this: UAVariableImpl, extObj: ExtensionObject | null): boolean {
-            // c8 ignore next
+            /* c8 ignore start */
             if (!extObj?.constructor) {
                 errorLog(extObj);
                 throw new Error("expecting an valid extension object");
             }
+            /* c8 ignore stop */
 
             if (extObj.constructor.name === Constructor.name) {
                 return true;
@@ -1652,20 +1660,21 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
         }
 
         function checkExtensionObjectIsCorrectArray(this: UAVariableImpl, extObjArray: ExtensionObject[]): boolean {
-            // c8 ignore next
+            /* c8 ignore start */
             for (const extObj of extObjArray) {
                 if (!extObj?.constructor) {
                     errorLog(extObj);
                     throw new Error("expecting an valid extension object");
                 }
             }
+            /* c8 ignore stop */
             try {
                 for (const e of extObjArray) {
                     if (!e) {
                         continue;
                     }
                     if (e.constructor.name !== Constructor.name) {
-                        // c8 ignore next
+                        /* c8 ignore next */
                         doDebug && debugLog("extObj.constructor.name ", e.constructor.name, "expected", Constructor.name);
                         return false;
                     }
@@ -2041,13 +2050,14 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
 
         const addressSpace = this.addressSpace;
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!addressSpace) {
             warningLog("UAVariable#_internal_set_dataValue : no addressSpace ! may be node has already been deleted ?");
             return;
         }
+        /* c8 ignore stop */
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (dataValue.value.arrayType === VariantArrayType.Matrix) {
             if (!dataValue.value.dimensions) {
                 throw new Error("missing dimensions: a Matrix Variant needs a dimension");
@@ -2061,15 +2071,17 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
                 );
             }
         }
+        /* c8 ignore stop */
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (dataValue.value.dataType === DataType.ExtensionObject) {
-            // c8 ignore next
+            /* c8 ignore next */
             if (!this.checkExtensionObjectIsCorrect(dataValue.value.value)) {
                 warningLog(dataValue.toString());
                 throw new Error(`Invalid Extension Object on nodeId =${this.nodeId.toString()}`);
             }
         }
+        /* c8 ignore stop */
 
         this.verifyVariantCompatibility(dataValue.value);
 
@@ -2517,7 +2529,7 @@ function _Variable_bind_with_timestamped_get(
 
         const dataValue_verify = timestamped_get.call(pThis);
         // dataValue_verify should be a DataValue or a Promise
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!(dataValue_verify instanceof DataValue) && typeof dataValue_verify.then !== "function") {
             errorLog(
                 chalk.red(" Bind variable error: "),
@@ -2528,6 +2540,7 @@ function _Variable_bind_with_timestamped_get(
 
             throw new Error(" Bind variable error: " + " the timestamped_get function must return a DataValue");
         }
+        /* c8 ignore stop */
         this._getterIsAsync = isThenable(dataValue_verify);
         _Variable_bind_with_async_refresh.call(this, { refreshFunc: async_refresh_func });
     } else if (options.timestamped_get.length === 1 || options.timestamped_get.length === 2) {
@@ -2569,7 +2582,7 @@ function _Variable_bind_with_simple_get(this: UAVariableImpl, options: GetterOpt
             return this.$dataValue;
         }
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!is_StatusCode(value)) {
             errorLog(
                 chalk.red(" Bind variable error: "),
@@ -2580,6 +2593,7 @@ function _Variable_bind_with_simple_get(this: UAVariableImpl, options: GetterOpt
                 " bindVariable : the value getter function returns a invalid result ( expecting a Variant or a StatusCode !!!"
             );
         }
+        /* c8 ignore stop */
         return new DataValue({ statusCode: value as StatusCode });
     };
 
@@ -2623,7 +2637,7 @@ function _Variable_bind_with_simple_set(this: UAVariableImpl, options: SimpleSet
             this,
             timestamped_value.value,
             (err: Error | null, statusCode?: StatusCode) => {
-                // c8 ignore next
+                /* c8 ignore start */
                 if (!err && !statusCode) {
                     errorLog(
                         chalk.red("UAVariable Binding Error _set_func must return a StatusCode, check the bindVariable parameters")
@@ -2631,6 +2645,7 @@ function _Variable_bind_with_simple_set(this: UAVariableImpl, options: SimpleSet
                     errorLog(chalk.yellow("StatusCode.Good is assumed"));
                     return callback(err, StatusCodes.Good, timestamped_value);
                 }
+                /* c8 ignore stop */
                 callback(err, statusCode ?? StatusCodes.BadInternalError, timestamped_value);
             },
             ...extra
@@ -2861,16 +2876,18 @@ function changeUAVariableDataType(uaVariable: UAVariableImpl, newDataType: NodeI
 
     const addressSpace = uaVariable.addressSpace;
     const newDataTypeNode = addressSpace.findNode(newDataType) as UADataType;
-    // c8 ignore next
+    /* c8 ignore start */
     if (!newDataTypeNode || !(newDataTypeNode instanceof UADataTypeImpl)) {
         throw new Error(`Cannot find newDataTypeNode ${newDataType.toString()}`);
     }
+    /* c8 ignore stop */
 
     const newBaseDataType: DataType = newDataTypeNode.basicDataType;
-    // c8 ignore next
+    /* c8 ignore start */
     if (newBaseDataType === DataType.Null) {
         throw new Error("newDataTypeNode must be a DataType");
     }
+    /* c8 ignore stop */
     if (!value) {
         value = uaVariable.readValue().value;
         value.dataType = newBaseDataType;

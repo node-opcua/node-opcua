@@ -114,10 +114,11 @@ function write_enumeration_setter(write: WriteFunc, _schema: IStructuredTypeSche
         write(`        }`);
         write(`        this.${member} = value.map((element: EnumItemLike) => {`);
         write(`            const coercedValue = _enumeration${field.fieldType}.get(element);`);
-        write(`            /* c8 ignore next */`);
+        write(`            /* c8 ignore start */`);
         write(`            if (coercedValue === undefined || coercedValue === null) {`);
         write(`               throw new Error("value cannot be coerced to ${field.fieldType} :" + element);`);
         write(`            }`);
+        write(`            /* c8 ignore stop */`);
         write(`            return coercedValue.value as ${field.fieldType};`);
         write(`        });`);
         write(`        return this.${member};`);
@@ -126,10 +127,11 @@ function write_enumeration_setter(write: WriteFunc, _schema: IStructuredTypeSche
     }
     write(`    public set${capMember}(value: any): ${field.fieldType} {`);
     write(`        const coercedValue = _enumeration${field.fieldType}.get(value);`);
-    write(`        /* c8 ignore next */`);
+    write(`        /* c8 ignore start */`);
     write(`        if (coercedValue === undefined || coercedValue === null) {`);
     write(`           throw new Error("value cannot be coerced to ${field.fieldType} :" + value);`);
     write(`        }`);
+    write(`        /* c8 ignore stop */`);
     write(`        this.${member} = coercedValue.value as ${field.fieldType};`);
     write(`        return this.${member};`);
     write(`    }`);
@@ -375,10 +377,11 @@ function write_constructor(write: WriteFunc, schema: IStructuredTypeSchema): voi
     }
     //    write("        if (options === undefined) { options = {}; }");
 
-    write("        /* c8 ignore next */");
+    write("        /* c8 ignore start */");
     write("        if (parameters.debugSchemaHelper) {");
     write("            check_options_correctness_against_schema(this, schema, options);");
     write("        }");
+    write("        /* c8 ignore stop */");
 
     // -----------------------------------------------------------------------------------------------------------------
 

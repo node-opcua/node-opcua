@@ -415,10 +415,11 @@ export class OPCUACertificateManager extends CertificateManager implements ICert
         certificateChain: Certificate | Certificate[],
         callback?: StatusCodeCallback
     ): Promise<StatusCode> | undefined {
-        // c8 ignore next
+        /* c8 ignore start */
         if (!callback || typeof callback !== "function") {
             throw new Error("Internal error");
         }
+        /* c8 ignore stop */
         this.#checkCertificate(certificateChain)
             .then((status) => callback(null, status))
             .catch((err) => callback(err));
@@ -431,17 +432,18 @@ export class OPCUACertificateManager extends CertificateManager implements ICert
 
         const statusCode = StatusCodes[status];
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(`checkCertificate => StatusCode = ${statusCode.toString()}`);
         if (statusCode.equals(StatusCodes.BadCertificateUntrusted)) {
             const topCertificateInChain = certificates[0];
             const thumbprint = makeSHA1Thumbprint(topCertificateInChain).toString("hex");
             if (this.automaticallyAcceptUnknownCertificate) {
-                // c8 ignore next
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog("automaticallyAcceptUnknownCertificate = true");
                     debugLog(`certificate with thumbprint ${thumbprint} is now trusted (was: ${statusCode.toString()})`);
                 }
+                /* c8 ignore stop */
                 try {
                     await this.#bookkeeping("trust", thumbprint, this.trustCertificate(topCertificateInChain));
                 } catch (err) {
@@ -450,7 +452,7 @@ export class OPCUACertificateManager extends CertificateManager implements ICert
                         // from rejected to trusted — verify it's now trusted.
                         const trustStatus = await this.getTrustStatus(topCertificateInChain);
                         if (trustStatus.equals(StatusCodes.Good)) {
-                            // c8 ignore next
+                            /* c8 ignore next */
                             doDebug && debugLog(`certificate with thumbprint ${thumbprint} was already trusted by another caller`);
                             return StatusCodes.Good;
                         }
@@ -459,11 +461,12 @@ export class OPCUACertificateManager extends CertificateManager implements ICert
                 }
                 return StatusCodes.Good;
             } else {
-                // c8 ignore next
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog("automaticallyAcceptUnknownCertificate = false");
                     debugLog(`certificate with thumbprint ${thumbprint} is now rejected`);
                 }
+                /* c8 ignore stop */
                 await this.#bookkeeping("reject", thumbprint, this.rejectCertificate(topCertificateInChain));
                 return StatusCodes.BadCertificateUntrusted;
             }
@@ -475,11 +478,12 @@ export class OPCUACertificateManager extends CertificateManager implements ICert
             const topCertificateInChain = certificates[0];
             if (this.automaticallyAcceptUnknownCertificate) {
                 const thumbprint = makeSHA1Thumbprint(topCertificateInChain).toString("hex");
-                // c8 ignore next
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog("automaticallyAcceptUnknownCertificate = true (revocation unknown)");
                     debugLog(`certificate with thumbprint ${thumbprint} is now trusted despite unknown revocation status`);
                 }
+                /* c8 ignore stop */
                 await this.trustCertificate(topCertificateInChain);
                 return StatusCodes.Good;
             }
@@ -527,10 +531,11 @@ export class OPCUACertificateManager extends CertificateManager implements ICert
     public async getTrustStatus(certificate: Certificate): Promise<StatusCode>;
     public getTrustStatus(certificate: Certificate, callback: StatusCodeCallback): void;
     public getTrustStatus(certificate: Certificate, callback?: StatusCodeCallback): Promise<StatusCode> | undefined {
-        // c8 ignore next
+        /* c8 ignore start */
         if (!callback || typeof callback !== "function") {
             throw new Error("Internal error");
         }
+        /* c8 ignore stop */
         this.isCertificateTrusted(certificate)
             .then((trustedStatus) =>
                 callback(null, StatusCodes[trustedStatus as unknown as keyof typeof StatusCodes] as StatusCode)

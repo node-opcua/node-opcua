@@ -177,13 +177,14 @@ export class NodeSetLoader {
                 dataType: DataType.String,
                 value: addressSpace1.getNamespaceArray().map((ns) => ns.namespaceUri)
             });
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(
                     "addressSpace NS = ",
                     addressSpace1.rootFolder.objects.server.namespaceArray.readValue().value.value.join(" ")
                 );
             }
+            /* c8 ignore stop */
         }
         doDebug &&
             debugLog(
@@ -208,13 +209,14 @@ export class NodeSetLoader {
                 try {
                     await task(addressSpace1);
                 } catch (err) {
-                    /* c8 ignore next */
+                    /* c8 ignore start */
                     if (types.isNativeError(err)) {
                         errorLog(
                             `[NODE-OPCUA-W36] generateAddressSpace: post-loading task failed during "${stage}" and was skipped: ${err.message}`
                         );
                         doDebug && debugLog(err);
                     }
+                    /* c8 ignore stop */
                 }
             }
             tasks.splice(0);

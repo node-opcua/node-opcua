@@ -70,11 +70,12 @@ async function convertNodeIdToDataTypeAsync(
     };
     const dataValue = await session.read(nodeToRead);
     let dataType: DataType;
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (dataValue.statusCode.isNotGood()) {
         dataType = DataType.Null;
         return dataType;
     }
+    /* c8 ignore stop */
 
     const dataTypeName = dataValue.value.value;
 
@@ -436,12 +437,13 @@ export async function readUAStructure(proxyManager: UAProxyManager, obj: ProxyNo
         }
     ];
     const browseResults = await session.browse(nodesToBrowse);
-    // c8 ignore next
+    /* c8 ignore start */
     if (doDebug) {
         debugLog("Components", t(browseResults[0].references));
         debugLog("Properties", t(browseResults[1].references));
         debugLog("Methods", t(browseResults[2].references));
     }
+    /* c8 ignore stop */
 
     const promises: Promise<void>[] = [];
 

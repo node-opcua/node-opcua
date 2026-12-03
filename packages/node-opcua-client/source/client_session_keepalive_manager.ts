@@ -51,18 +51,20 @@ export class ClientSessionKeepAliveManager extends EventEmitter implements Clien
 
     public start(keepAliveInterval?: number): void {
         assert(!this.timerId);
-        /* c8 ignore next*/
+        /* c8 ignore start */
         if (this.session.timeout < 600) {
             warningLog(
                 `[NODE-OPCUA-W13] ClientSessionKeepAliveManager detected that the session timeout (${this.session.timeout} ms) is really too small: please adjust it to a greater value ( at least 1000))`
             );
         }
-        /* c8 ignore next*/
+        /* c8 ignore stop */
+        /* c8 ignore start */
         if (this.session.timeout < 100) {
             throw new Error(
                 `ClientSessionKeepAliveManager detected that the session timeout (${this.session.timeout} ms) is really too small: please adjust it to a greater value ( at least 1000))`
             );
         }
+        /* c8 ignore stop */
 
         const selectedCheckInterval =
             keepAliveInterval ||
@@ -77,12 +79,12 @@ export class ClientSessionKeepAliveManager extends EventEmitter implements Clien
 
     public stop(): void {
         if (this.timerId) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("ClientSessionKeepAliveManager#stop");
             clearTimeout(this.timerId);
             this.timerId = undefined;
         } else {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("warning ClientSessionKeepAliveManager#stop ignore (already stopped)");
         }
     }
@@ -122,7 +124,7 @@ export class ClientSessionKeepAliveManager extends EventEmitter implements Clien
     private async _ping_server(): Promise<number> {
         const session = this.session;
         if (!session || session.isReconnecting) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("ClientSessionKeepAliveManager#ping_server => no session available");
             return this.checkInterval;
         }
@@ -134,7 +136,7 @@ export class ClientSessionKeepAliveManager extends EventEmitter implements Clien
 
         const timeSinceLastServerContact = now - session.lastResponseReceivedTime.getTime();
         if (timeSinceLastServerContact < this.pingTimeout) {
-            // c8 ignore next
+            /* c8 ignore start */
             doDebug &&
                 debugLog(
                     "ClientSessionKeepAliveManager#ping_server skipped because last communication with server was not that long ago ping timeout=",
@@ -142,21 +144,22 @@ export class ClientSessionKeepAliveManager extends EventEmitter implements Clien
                     "timeSinceLastServerContact  = ",
                     timeSinceLastServerContact
                 );
+            /* c8 ignore stop */
             // no need to send a ping yet: come back when the quiet period is actually over
             return this.pingTimeout - timeSinceLastServerContact;
         }
 
         if (session.isReconnecting) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("ClientSessionKeepAliveManager#ping_server skipped because client is reconnecting");
             return this.checkInterval;
         }
         if (session.hasBeenClosed()) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("ClientSessionKeepAliveManager#ping_server skipped because client is reconnecting");
             return this.checkInterval;
         }
-        // c8 ignore next
+        /* c8 ignore start */
         doDebug &&
             debugLog(
                 "ClientSessionKeepAliveManager#ping_server timeSinceLastServerContact=",
@@ -164,6 +167,7 @@ export class ClientSessionKeepAliveManager extends EventEmitter implements Clien
                 "timeout",
                 this.session.timeout
             );
+        /* c8 ignore stop */
 
         if (this.transactionInProgress) {
             // readVariable already taking place ! Ignore
@@ -216,11 +220,12 @@ export class ClientSessionKeepAliveManager extends EventEmitter implements Clien
                                     // See: https://reference.opcfoundation.org/Core/Part4/v105/docs/7.38.2
                                     //      https://reference.opcfoundation.org/Core/Part4/v105/docs/7.32
                                     this.consecutiveFailures = 0;
-                                    // c8 ignore next
+                                    /* c8 ignore start */
                                     doDebug &&
                                         debugLog(
                                             "emit keepalive (BadInvalidTimestamp: session alive, clock skew on request timestamp)"
                                         );
+                                    /* c8 ignore stop */
                                     this.emit("keepalive", this.lastKnownState ?? ServerState.Unknown, this.count);
                                     resolve(this.checkInterval);
                                     return;
@@ -253,7 +258,7 @@ export class ClientSessionKeepAliveManager extends EventEmitter implements Clien
 
                     if (dataValue.statusCode.isGood()) {
                         const newState = dataValue.value.value as ServerState;
-                        // c8 ignore next
+                        /* c8 ignore start */
                         if (newState !== this.lastKnownState && this.lastKnownState) {
                             warningLog(
                                 "ClientSessionKeepAliveManager#Server state has changed = ",
@@ -262,11 +267,12 @@ export class ClientSessionKeepAliveManager extends EventEmitter implements Clien
                                 ServerState[this.lastKnownState]
                             );
                         }
+                        /* c8 ignore stop */
                         this.lastKnownState = newState;
                         this.count++; // increase successful counter
                     }
                     this.consecutiveFailures = 0;
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog("emit keepalive");
                     this.emit("keepalive", this.lastKnownState, this.count);
                     resolve(this.checkInterval);

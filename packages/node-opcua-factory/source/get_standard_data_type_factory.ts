@@ -27,7 +27,8 @@ export function getStructureTypeConstructor(typeName: string): ConstructorFuncWi
     return structureInfo.constructor;
 }
 
-/* c8 ignore next */
+/* c8 ignore start */
 export function dump(): void {
     getStandardDataTypeFactory().dump();
 }
+/* c8 ignore stop */

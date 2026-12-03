@@ -124,17 +124,18 @@ export class BonjourHolder {
      * @returns
      */
     public async announcedOnMulticastSubnet(announcement: Announcement): Promise<boolean> {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(chalk.yellow("\n\nentering announcedOnMulticastSubnet"));
         const serviceConfig = announcementToServiceConfig(announcement);
         if (this.#_service && this.serviceConfig) {
             // verify that Announcement has changed
             if (isSameService(serviceConfig, this.serviceConfig)) {
-                // c8 ignore next
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog(" Announcement ignored as it has been already made", announcement.name);
                     debugLog("exiting announcedOnMulticastSubnet-2", false);
                 }
+                /* c8 ignore stop */
                 return false; // nothing changed
             }
         }
@@ -151,7 +152,7 @@ export class BonjourHolder {
             // stopAnnouncedOnMulticastSubnet retry forever and never release the instance
             this.#pendingAnnouncement = false;
         }
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(chalk.yellow("exiting announcedOnMulticastSubnet-3", true));
         return true;
     }
@@ -165,17 +166,18 @@ export class BonjourHolder {
      */
     public async stopAnnouncedOnMulticastSubnet(): Promise<void> {
         if (this.#pendingAnnouncement) {
-            // c8 ignore next
+            /* c8 ignore start */
             doDebug &&
                 debugLog(
                     chalk.bgWhite.redBright("stopAnnnouncedOnMulticastSubnet is pending : let's wait a little bit and try again")
                 );
+            /* c8 ignore stop */
             // wait until announcement is done
             await new Promise((resolve) => setTimeout(resolve, 500));
             return this.stopAnnouncedOnMulticastSubnet();
         }
 
-        // c8 ignore next
+        /* c8 ignore start */
         doDebug &&
             debugLog(
                 chalk.green(
@@ -183,6 +185,7 @@ export class BonjourHolder {
                     this.serviceConfig ? serviceToString(this.serviceConfig) : "<null>"
                 )
             );
+        /* c8 ignore stop */
 
         // Take ownership of both handles first, then work on the locals. Everything below has
         // to reach releaseMulticastDNS: a Bonjour instance holds a socket on udp/5353, and one
@@ -195,7 +198,7 @@ export class BonjourHolder {
 
         if (!that_multicastDNS) {
             // nothing was ever acquired
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.green("leaving stop_announcedOnMulticastSubnet = no multicast DNS"));
             return;
         }
@@ -206,7 +209,7 @@ export class BonjourHolder {
         if (that_service?.stop) {
             await new Promise<void>((resolve) => {
                 that_service.stop((err?: Error) => {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog(chalk.green("service stopped err=", err));
                     err && warningLog(err.message);
                     that_multicastDNS.unpublishAll(() => {
@@ -217,10 +220,11 @@ export class BonjourHolder {
         }
         await releaseMulticastDNS(that_multicastDNS);
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog(chalk.green("leaving stop_announcedOnMulticastSubnet = done"));
             debugLog(chalk.green("leaving stop_announcedOnMulticastSubnet stop announcement completed"));
         }
+        /* c8 ignore stop */
     }
 }

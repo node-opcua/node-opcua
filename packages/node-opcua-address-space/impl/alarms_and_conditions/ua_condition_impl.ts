@@ -709,19 +709,21 @@ function UACondition_instantiate(
 
     const conditionType = addressSpace.findEventType(conditionTypeId);
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!conditionType) {
         throw new Error(` cannot find Condition Type for ${conditionTypeId}`);
     }
+    /* c8 ignore stop */
 
     // reminder : abstract event type cannot be instantiated directly !
     assert(!conditionType.isAbstract, "Cannot instantiate abstract conditionType");
 
     const baseConditionEventType = addressSpace.findEventType("ConditionType");
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!baseConditionEventType) {
         throw new Error("cannot find  ConditionType");
     }
+    /* c8 ignore stop */
 
     assert(conditionType.isSubtypeOf(baseConditionEventType));
 
@@ -869,10 +871,11 @@ export function _initialize_condition_node(
         // check that Variant DataType is compatible with the UAVariable dataType
         // xx var nodeDataType = addressSpace.findNode(varNode.dataType).browseName;
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!varNode._validate_DataType(variant.dataType)) {
             throw new Error(` Invalid variant dataType ${variant} ${varNode.browseName.toString()}`);
         }
+        /* c8 ignore stop */
         varNode.setValueFromSource(variant);
     });
 
@@ -917,7 +920,7 @@ export function _initialize_condition_node(
             !options.conditionSource ||
             (options.conditionSource.nodeClass !== NodeClass.Object && options.conditionSource.nodeClass !== NodeClass.Variable)
         ) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(options.conditionSource);
             throw new Error("Expecting condition source to be NodeClass.Object or Variable");
         }
@@ -939,7 +942,7 @@ export function _initialize_condition_node(
             //   Types. The Server Object shall be the root of this hierarchy.
             if (!sameNodeId(conditionSourceNode.nodeId, coerceNodeId("ns=0;i=2253"))) {
                 // server object
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (conditionSourceNode.getEventSourceOfs().length === 0) {
                     errorLog("conditionSourceNode = ", conditionSourceNode.browseName.toString());
                     errorLog("conditionSourceNode = ", conditionSourceNode.nodeId.toString());
@@ -949,6 +952,7 @@ export function _initialize_condition_node(
                             conditionSourceNode.nodeId.toString()
                     );
                 }
+                /* c8 ignore stop */
             }
 
             // set source Node (defined in UABaseEventType)
@@ -1074,14 +1078,15 @@ function _disable_method(inputArguments: VariantLike[], context: ISessionContext
     const conditionNode = context.object;
     assert(conditionNode);
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (!(conditionNode instanceof UAConditionImpl)) {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("conditionNode is not a UACondition ", conditionNode?.toString());
         return callback(null, {
             statusCode: StatusCodes.BadNodeIdInvalid
         });
     }
+    /* c8 ignore stop */
     const statusCode = conditionNode._setEnabledState(false);
     return callback(null, {
         statusCode
@@ -1112,10 +1117,11 @@ function _condition_refresh_method(
     // arguments : IntegerId SubscriptionId
     assert(inputArguments.length === 1);
     const addressSpace = context.object?.addressSpace as AddressSpacePrivate;
-    // c8 ignore next
+    /* c8 ignore start */
     if (doDebug) {
         debugLog(chalk.red(" ConditionType.ConditionRefresh ! subscriptionId ="), inputArguments[0].toString());
     }
+    /* c8 ignore stop */
     const subscriptionId = inputArguments[0].value;
 
     // a rejected argument is answered in the Call result, never thrown: the Call service
@@ -1169,11 +1175,12 @@ function _perform_condition_refresh(addressSpace: AddressSpacePrivate, inputArgu
     //                            that owns the Subscription
     //
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (addressSpace._condition_refresh_in_progress) {
         // a refresh operation is already in progress....
         return StatusCodes.BadRefreshInProgress;
     }
+    /* c8 ignore stop */
 
     const server = context.object?.addressSpace.rootFolder.objects.server;
     const refreshStartEventType = addressSpace.findEventType("RefreshStartEventType");
@@ -1220,10 +1227,11 @@ function _condition_refresh2_method(
     }
     const addressSpace = context.object.addressSpace as AddressSpacePrivate;
 
-    // c8 ignore next
+    /* c8 ignore start */
     if (doDebug) {
         debugLog(chalk.cyan.bgWhite(" ConditionType.conditionRefresh2 !"));
     }
+    /* c8 ignore stop */
 
     const subscriptionId = inputArguments[0].value;
     const monitoredItemId = inputArguments[1].value;
@@ -1353,10 +1361,11 @@ function _getCompositeKey(node: BaseNode, key: string): UAVariableImpl {
     let cur: BaseNode = node;
     for (const e of key.split(".")) {
         const next = resolveChildAccessor(cur, e);
-        // c8 ignore next
+        /* c8 ignore start */
         if (!next) {
             throw new Error(` cannot extract '${key}' from ${node.browseName.toString()}`);
         }
+        /* c8 ignore stop */
         cur = next;
     }
     return cur as UAVariableImpl;

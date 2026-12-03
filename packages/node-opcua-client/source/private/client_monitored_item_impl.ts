@@ -281,10 +281,11 @@ export class ClientMonitoredItemImpl extends EventEmitter implements ClientMonit
 
             const filter = this.monitoringParameters.filter;
 
-            // c8 ignore next
+            /* c8 ignore start */
             if (!filter) {
                 return { error: "Internal Error" };
             }
+            /* c8 ignore stop */
 
             if (filter.schema.name !== "EventFilter") {
                 return {

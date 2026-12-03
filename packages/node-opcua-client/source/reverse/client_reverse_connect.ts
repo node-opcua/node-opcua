@@ -156,7 +156,7 @@ export class ClientReverseConnect {
                 server.removeListener("error", onListenError);
                 const addr = server.address();
                 this.#listeningPort = addr && typeof addr === "object" ? addr.port : port;
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog(`ClientReverseConnect listening on ${host}:${this.#listeningPort}`);
                 resolve();
             });
@@ -340,7 +340,7 @@ export class ClientReverseConnect {
             }
 
             // no waiter yet: hold the validated connection briefly in case a client registers imminently.
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(`reverse connection from ${serverUri} held (no matching client yet)`);
             timer = setTimeout(() => {
                 timer = undefined;

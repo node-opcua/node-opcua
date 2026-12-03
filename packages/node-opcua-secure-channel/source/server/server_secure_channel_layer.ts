@@ -537,7 +537,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
         this.timeout = options.timeout || 30000; // connection timeout
 
         this.#defaultSecureTokenLifetime = options.defaultSecureTokenLifetime || 600000;
-        // c8 ignore next
+        /* c8 ignore start */
         doDebug &&
             debugLog(
                 "server secure channel layer timeout = ",
@@ -545,6 +545,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
                 "defaultSecureTokenLifetime = ",
                 this.#defaultSecureTokenLifetime
             );
+        /* c8 ignore stop */
 
         // at first use a anonymous connection
         const securityHeader = new AsymmetricAlgorithmSecurityHeader({
@@ -620,7 +621,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
     }
 
     public dispose(): void {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("ServerSecureChannelLayer#dispose");
         this.#_stop_open_channel_watch_dog();
         assert(!this.#timeoutId, "timeout must have been cleared");
@@ -808,14 +809,14 @@ export class ServerSecureChannelLayer extends EventEmitter {
         const minTimeout = 2000;
         // set the transport timeout
         this.#transport.timeout = Math.max(minTimeout, this.timeout);
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("Setting socket timeout to ", this.#transport.timeout);
     }
 
     #_installTransportCloseListener(): void {
         // detect transport closure
         this.#transport_socket_close_listener = (err: Error | null) => {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(`transport has send 'close' event ${err ? err.message : "null"}`);
             this.#_abort(err || new Error("Transport closed abruptly"));
         };
@@ -827,7 +828,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
         if (err) {
             // failed to initialize the transport ( most likely a timeout has occurred)
             // or a errorneous Hello message has been received
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("ServerSecureChannelLayer : Transport layer has failed to initialize");
             callback(err);
             return;
@@ -845,17 +846,19 @@ export class ServerSecureChannelLayer extends EventEmitter {
 
         // bind low level TCP transport to messageBuilder
         this.#transport.on("chunk", (messageChunk: Buffer) => {
-            // c8 ignore next
+            /* c8 ignore start */
             if (doTraceIncomingChunk) {
                 console.log(hexDump(messageChunk));
             }
+            /* c8 ignore stop */
             this.#messageBuilder?.feed(messageChunk);
         });
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog("ServerSecureChannelLayer : Transport layer has been initialized");
             debugLog("... now waiting for OpenSecureChannelRequest...");
         }
+        /* c8 ignore stop */
 
         ServerSecureChannelLayer.registry.register(this);
 
@@ -872,7 +875,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
         assert(allowNullRequestId || requestId !== 0);
 
         if (this.aborted) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("channel has been terminated , cannot send responses");
             callback?.(new Error("Aborted"));
             return;
@@ -895,7 +898,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
             }
         }
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             assert(request.schema);
             assert(allowNullRequestId || requestId > 0);
@@ -906,6 +909,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
             assert(!this.#idVerification[requestId], " response for requestId has already been sent !! - Internal Error");
             this.#idVerification[requestId] = requestId;
         }
+        /* c8 ignore stop */
 
         if (doPerfMonitoring) {
             // record tick : send response received.
@@ -942,16 +946,16 @@ export class ServerSecureChannelLayer extends EventEmitter {
         } else {
             // #  to do
         }
-        /* c8 ignore next */
         // if (0 && doDebug) {
         //     debugLog(" options ", options);
         //     analyze_object_binary_encoding(response as any as BaseUAObject);
         // }
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doTraceServerMessage) {
             traceResponseMessage(response, tokenId, channelId, this.#counter);
         }
+        /* c8 ignore stop */
 
         if (this.#onResponse) {
             this.#onResponse(msgType, response, message);
@@ -973,7 +977,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
                 this.#_send_chunk(chunk);
             } else {
                 this.#_responseSent(message, responseBytes);
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (doPerfMonitoring) {
                     // record tick 3 : transaction completed.
                     this.#endSendResponseTick = get_clock_tick();
@@ -981,6 +985,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
                     // dump some statistics about transaction ( time and sizes )
                     _dump_transaction_statistics(this.#last_transaction_stats);
                 }
+                /* c8 ignore stop */
                 callback?.();
                 this.emit("transaction_done");
             }
@@ -1067,7 +1072,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
             }
             return;
         }
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("ServerSecureChannelLayer.close");
         this.#status = "closing";
         // close socket
@@ -1084,10 +1089,11 @@ export class ServerSecureChannelLayer extends EventEmitter {
         if (!certificate) {
             return StatusCodes.Good;
         }
-        // c8 ignore next
+        /* c8 ignore start */
         if (!this.certificateManager) {
             return StatusCodes.BadInternalError;
         }
+        /* c8 ignore stop */
         let statusCode = await this.certificateManager.checkCertificate(certificate);
         if (statusCode.isGood()) {
             const certInfo = exploreCertificate(certificate);
@@ -1225,19 +1231,21 @@ export class ServerSecureChannelLayer extends EventEmitter {
                 return lean.call(parent, this, typeId, body, offset, sequenceHeader.requestId, securityHeader);
             };
         }
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog(" this.transport.maxChunkCount", this.#transport.maxChunkCount);
             debugLog(" this.transport.maxMessageSize", this.#transport.maxMessageSize);
         }
+        /* c8 ignore stop */
 
         this.#messageBuilder.on("error", (err, statusCode) => {
             warningLog("ServerSecureChannel:MessageBuilder: ", err.message, statusCode.toString());
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(chalk.red("Error "), err.message /* err.stack */);
                 debugLog(chalk.red("Server is now closing socket, without further notice"));
             }
+            /* c8 ignore stop */
 
             this.#transport.sendErrorMessage(statusCode, err.message);
             // close socket immediately
@@ -1248,7 +1256,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
     }
 
     #_sendFatalErrorAndAbort(statusCode: StatusCode, description: string, _message: Message, callback: ErrorCallback): void {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("_sendFatalErrorAndAbort", statusCode.toString(), description);
         this.#transport.sendErrorMessage(statusCode, description);
         if (!this.#transport) {
@@ -1344,7 +1352,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
 
     #_stop_open_channel_watch_dog() {
         if (this.#timeoutId) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("stopping open channel watch dog");
             clearTimeout(this.#timeoutId);
             this.#timeoutId = null;
@@ -1370,22 +1378,24 @@ export class ServerSecureChannelLayer extends EventEmitter {
     }
 
     #_install_wait_for_open_secure_channel_request_timeout(timeoutFoOpenChannelRequest: number) {
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             debugLog("_install_wait_for_open_secure_channel_request_timeout:");
             debugLog("  Installing wait of OpenSecureChannelRequest");
             debugLog("    timeoutFoOpenChannelRequest =", timeoutFoOpenChannelRequest, "ms");
             debugLog("    transport.timeout           =", this.#transport.timeout, "ms");
         }
+        /* c8 ignore stop */
         assert(!this.#timeoutId, " timeout already started");
         assert(!this.#open_secure_channel_onceClose, " close listener already installed");
 
         this.#open_secure_channel_onceClose = (_err: Error | null) => {
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog("_install_wait_for_open_secure_channel_request_timeout:");
                 debugLog("    transport has been closed");
             }
+            /* c8 ignore stop */
             this.#open_secure_channel_onceClose = null;
             this.#_stop_open_channel_watch_dog();
 
@@ -1397,11 +1407,12 @@ export class ServerSecureChannelLayer extends EventEmitter {
         this.#transport.prependOnceListener("close", this.#open_secure_channel_onceClose);
 
         this.#timeoutId = setTimeout(() => {
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog("_install_wait_for_open_secure_channel_request_timeout:");
                 debugLog("     Timeout has expired !");
             }
+            /* c8 ignore stop */
             this.#timeoutId = null;
             this.#_stop_open_channel_watch_dog();
 
@@ -1412,11 +1423,12 @@ export class ServerSecureChannelLayer extends EventEmitter {
             /* c8 ignore next */
             doDebug && debugLog(err.message);
             this.close((_err) => {
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (doDebug) {
                     debugLog("_install_wait_for_open_secure_channel_request_timeout:");
                     debugLog("  closed()");
                 }
+                /* c8 ignore stop */
             });
         }, timeoutFoOpenChannelRequest);
     }
@@ -1426,12 +1438,13 @@ export class ServerSecureChannelLayer extends EventEmitter {
         doDebug && debugLog("Just received first OpenSecureChannelRequest");
         this.#status = "connecting";
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doTraceServerMessage) {
             traceRequestMessage(request as Request, channelId, this.#counter);
         }
+        /* c8 ignore stop */
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!(this.#messageBuilder?.sequenceHeader && this.#messageBuilder.securityHeader)) {
             const securityHeader = new AsymmetricAlgorithmSecurityHeader({ securityPolicyUri: SecurityPolicy.None });
             return this.#_on_OpenSecureChannelRequestError(StatusCodes.BadCommunicationError, "internal error", {
@@ -1440,6 +1453,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
                 securityHeader
             });
         }
+        /* c8 ignore stop */
 
         const message = {
             request,
@@ -1448,19 +1462,21 @@ export class ServerSecureChannelLayer extends EventEmitter {
         };
 
         //xx  requestId = this.messageBuilder.sequenceHeader.requestId;
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (requestId < 0) {
             return this.#_on_OpenSecureChannelRequestError(StatusCodes.BadCommunicationError, "Invalid requestId", message);
         }
+        /* c8 ignore stop */
 
         let description: string = "";
 
         // expecting a OpenChannelRequest as first communication message
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!(request instanceof OpenSecureChannelRequest)) {
             description = "Expecting OpenSecureChannelRequest";
             return this.#_on_OpenSecureChannelRequestError(StatusCodes.BadCommunicationError, description, message);
         }
+        /* c8 ignore stop */
         this.emit("openSecureChannelRequest", request);
         // the signature of the request: the first response is signed after it (OPC 10000-6, 6.7.5)
         this.#firstRequestSignature =
@@ -1470,12 +1486,13 @@ export class ServerSecureChannelLayer extends EventEmitter {
 
         // check that the request is a OpenSecureChannelRequest
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doDebug) {
             debugLog(this.#messageBuilder.sequenceHeader.toString());
             debugLog(this.#messageBuilder.securityHeader.toString());
             debugLog(request.toString());
         }
+        /* c8 ignore stop */
 
         const asymmetricSecurityHeader = this.#messageBuilder.securityHeader as AsymmetricAlgorithmSecurityHeader;
 
@@ -1513,20 +1530,22 @@ export class ServerSecureChannelLayer extends EventEmitter {
                 });
             })
             .on("startChunk", () => {
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (doPerfMonitoring) {
                     // record tick 0: when the first chunk is received
                     this.#startReceiveTick = get_clock_tick();
                 }
+                /* c8 ignore stop */
             });
 
         // handle initial OpenSecureChannelRequest
         this.#_process_certificates(message, (err: Error | null, statusCode?: StatusCode) => {
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (err || !statusCode) {
                 description = `Internal Error ${err?.message}`;
                 return this.#_on_OpenSecureChannelRequestError(statusCode || StatusCodes.BadInternalError, description, message);
             }
+            /* c8 ignore stop */
 
             if (statusCode.isNotGood()) {
                 warningLog("Sender Certificate thumbprint ", getThumbprint(asymmetricSecurityHeader.senderCertificate));
@@ -1614,18 +1633,20 @@ export class ServerSecureChannelLayer extends EventEmitter {
         }
 
         const keyOperations = this.#_ecKeyOperations() ?? this.getKeyOperations();
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!this.#messageBuilder) {
             throw new Error("invalid or missing message builder : necessary to sign");
         }
+        /* c8 ignore stop */
         if (!keyOperations) {
             throw new Error("invalid or missing key operations : necessary to sign");
         }
         const cryptoFactory = getCryptoFactory(this.#messageBuilder.securityPolicy);
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!cryptoFactory) {
             throw new Error("Internal Error: ServerSecureChannelLayer must have a crypto strategy");
         }
+        /* c8 ignore stop */
         if (getAsymmetricKeyType(cryptoFactory) === "ec") {
             // send_response resolves the metadata of an asynchronous-only provider before building the OPN response
             return makeOpenSecureChannelSecurityOptions(
@@ -1656,7 +1677,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
             return null;
         }
         let derivedKeys = this.#tokenStack.getTokenDerivedKeys(tokenId);
-        // c8 ignore next
+        /* c8 ignore start */
         if (!derivedKeys?.derivedServerKeys) {
             // The request's token has expired or been removed.
             // Per OPC UA Part 6 §6.7.3, the server should use
@@ -1674,6 +1695,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
                 return null;
             }
         }
+        /* c8 ignore stop */
         if (!derivedKeys.derivedServerKeys) {
             errorLog("derivedServerKeys is null despite having a valid token");
             return null;
@@ -1709,10 +1731,11 @@ export class ServerSecureChannelLayer extends EventEmitter {
                 this.#clientPublicKeyLength = 0;
 
                 // ignore receiverCertificate that have a zero length
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (clientCertificate && clientCertificate.length === 0) {
                     clientCertificate = null;
                 }
+                /* c8 ignore stop */
 
                 if (clientCertificate) {
                     // extract public key
@@ -1753,7 +1776,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
         const evaluateReceiverThumbprint = () => {
             if (this.securityMode === MessageSecurityMode.None) return null;
 
-            // c8 ignore next: this should never happen
+            /* c8 ignore next: this should never happen */
             if (!this.#clientCertificate) return null;
 
             const part1 = split_der(this.#clientCertificate)[0];
@@ -1790,7 +1813,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
                     warningLog("Invalid Security Policy", this.securityPolicy);
                 }
 
-                // c8 ignore next
+                /* c8 ignore start */
                 securityHeader = new AsymmetricAlgorithmSecurityHeader({
                     securityPolicyUri: asymmClientSecurityHeader.securityPolicyUri,
                     /**
@@ -1820,6 +1843,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
                      */
                     senderCertificate: combine_der(partialCertificateChain) // certificate of the private key used to sign the message
                 });
+                /* c8 ignore stop */
                 break;
             }
             default:
@@ -1830,10 +1854,11 @@ export class ServerSecureChannelLayer extends EventEmitter {
 
     #_check_client_nonce(clientNonce: Nonce): StatusCode {
         if (this.securityMode !== MessageSecurityMode.None) {
-            // c8 ignore next
+            /* c8 ignore start */
             if (!this.#messageBuilder?.securityPolicy) {
                 return StatusCodes.BadSecurityModeRejected;
             }
+            /* c8 ignore stop */
             const cryptoFactory = getCryptoFactory(this.#messageBuilder.securityPolicy);
             if (!cryptoFactory) {
                 return StatusCodes.BadSecurityModeRejected;
@@ -1856,7 +1881,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
                 return StatusCodes.BadSecurityModeRejected; // ToDo check code
             }
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (nonceAlreadyBeenUsed(clientNonce)) {
                 warningLog(
                     chalk.red("OPCUAServer with secure connection: this client nonce has already been used"),
@@ -1864,6 +1889,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
                 );
                 return StatusCodes.BadNonceInvalid;
             }
+            /* c8 ignore stop */
         }
         return StatusCodes.Good;
     }
@@ -1886,15 +1912,17 @@ export class ServerSecureChannelLayer extends EventEmitter {
     }
     #_make_derivedKeys(serverNonce: Nonce | null, clientNonce: Nonce | null, isRenewal: boolean): SecureChannelKeys | null {
         if (this.securityMode !== MessageSecurityMode.None) {
-            // c8 ignore next
+            /* c8 ignore start */
             if (!serverNonce || !clientNonce || !this.#messageBuilder) {
                 throw new Error("Internal Error");
             }
+            /* c8 ignore stop */
             const cryptoFactory = getCryptoFactory(this.#messageBuilder.securityPolicy);
-            // c8 ignore next
+            /* c8 ignore start */
             if (!cryptoFactory) {
                 throw new Error("Internal Error");
             }
+            /* c8 ignore stop */
             const ephemeralKey = this.#ephemeralKey;
             this.#ephemeralKey = null;
             return computeSecureChannelKeys(
@@ -1914,7 +1942,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
             let description: string = "";
             // If the SecurityMode is not None then the Server shall verify that a SenderCertificate and a
             // ReceiverCertificateThumbprint were specified in the SecurityHeader.
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!messageRequest.securityHeader) {
                 return this.#_on_OpenSecureChannelRequestError(
                     StatusCodes.BadSecurityModeRejected,
@@ -1922,11 +1950,12 @@ export class ServerSecureChannelLayer extends EventEmitter {
                     messageRequest
                 );
             }
+            /* c8 ignore stop */
 
             const request = messageRequest.request as OpenSecureChannelRequest;
             const requestId = messageRequest.requestId;
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (request.securityMode === MessageSecurityMode.Invalid) {
                 return this.#_on_OpenSecureChannelRequestError(
                     StatusCodes.BadSecurityModeRejected,
@@ -1934,15 +1963,17 @@ export class ServerSecureChannelLayer extends EventEmitter {
                     messageRequest
                 );
             }
+            /* c8 ignore stop */
 
             // let prepare self.securityHeader;
             const securityHeader = this.#_prepare_response_security_header(request, messageRequest);
 
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (!(requestId !== 0 && requestId > 0)) {
                 warningLog("OpenSecureChannelRequest: requestId");
                 return this.#_on_OpenSecureChannelRequestError(StatusCodes2.BadTcpInternalError, "invalid request", messageRequest);
             }
+            /* c8 ignore stop */
 
             const statusCodeClientNonce = this.#_check_client_nonce(request.clientNonce);
             if (statusCodeClientNonce.isNotGood()) {
@@ -1981,11 +2012,12 @@ export class ServerSecureChannelLayer extends EventEmitter {
                 serverNonce: serverNonce || undefined,
                 serverProtocolVersion: this.#protocolVersion
             });
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (doTraceServerMessage) {
                 console.log("Transport maxMessageSize = ", this.#transport.maxMessageSize);
                 console.log("Transport maxChunkCount  = ", this.#transport.maxChunkCount);
             }
+            /* c8 ignore stop */
 
             const messageResponse = {
                 ...messageRequest,
@@ -2009,11 +2041,11 @@ export class ServerSecureChannelLayer extends EventEmitter {
     #_abort(err: Error) {
         this.#status = "closed";
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("ServerSecureChannelLayer#_abort");
 
         if (this.#abort_has_been_called) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("Warning => ServerSecureChannelLayer#_abort has already been called");
             return;
         }
@@ -2037,7 +2069,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
          * @event abort
          */
         this.emit("abort", err);
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("ServerSecureChannelLayer emitted abort event");
     }
 
@@ -2087,15 +2119,17 @@ export class ServerSecureChannelLayer extends EventEmitter {
     }
 
     #_on_common_message(request: Request, msgType: string, securityHeader: SecurityHeader, requestId: number, channelId: number) {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doTraceServerMessage) {
             traceRequestMessage(request, channelId, this.#counter);
         }
+        /* c8 ignore stop */
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!this.#messageBuilder?.sequenceHeader) {
             throw new Error("Internal Error");
         }
+        /* c8 ignore stop */
 
         requestId = this.#messageBuilder.sequenceHeader.requestId;
 
@@ -2121,11 +2155,12 @@ export class ServerSecureChannelLayer extends EventEmitter {
                 warningLog("WARNING : RECEIVED a CloseSecureChannelRequest with msgType=", msgType);
                 this.close();
             } else {
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (doPerfMonitoring) {
                     // record tick 1 : after message has been received, before message processing
                     this.#endReceiveTick = get_clock_tick();
                 }
+                /* c8 ignore stop */
 
                 const getTokenId = (securityHeader: SecurityHeader): number => {
                     if (securityHeader instanceof SymmetricAlgorithmSecurityHeader) {
@@ -2241,12 +2276,13 @@ export class ServerSecureChannelLayer extends EventEmitter {
             const receiverCertificateThumbprintHex = clientSecurityHeader.receiverCertificateThumbprint.toString("hex");
             const thisIsMyCertificate = myCertificateThumbPrintHex === receiverCertificateThumbprintHex;
             if (doDebug && !thisIsMyCertificate) {
-                // c8 ignore next
+                /* c8 ignore start */
                 doDebug &&
                     debugLog(
                         "receiverCertificateThumbprint do not match server certificate",
                         `${receiverCertificateThumbprintHex} <> ${myCertificateThumbPrintHex}`
                     );
+                /* c8 ignore stop */
             }
             return thisIsMyCertificate;
         }

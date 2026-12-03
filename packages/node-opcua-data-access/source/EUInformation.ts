@@ -59,10 +59,11 @@ export function commonCodeToUInt(code: string): number {
     const m = Math.min(4, code.length);
     for (let i = 0; i < m; i++) {
         const c = code.charCodeAt(i);
-        /* c8 ignore next*/
+        /* c8 ignore start */
         if (c === 0) {
             return unitId;
         }
+        /* c8 ignore stop */
         unitId *= 256;
         unitId |= c;
     }

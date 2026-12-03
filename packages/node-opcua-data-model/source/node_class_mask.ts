@@ -38,9 +38,10 @@ function makeFlagFromString<Type>(type: Enum, str: string): Type {
 //      makeNodeClassMask("Method | Object").should.eql(5);
 export function makeNodeClassMask(str: string): NodeClassMask {
     const classMask = makeFlagFromString<NodeClassMask>(NodeClassMask, str);
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!classMask) {
         throw new Error(` cannot find class mask for ${str}`);
     }
+    /* c8 ignore stop */
     return classMask;
 }

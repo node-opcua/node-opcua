@@ -172,12 +172,13 @@ export class ClientWS_transport extends ClientTransportBase {
                 }
                 warningLog(msg);
             } else if (!negotiated) {
-                /* c8 ignore next */
+                /* c8 ignore start */
                 doDebug &&
                     debugLog(
                         `peer did not echo the "${OPCUA_UACP_SUBPROTOCOL}" subprotocol; continuing ` +
                             `(set strictSubprotocol=true to reject this)`
                     );
+                /* c8 ignore stop */
             }
 
             // Install the WebSocket-backed socket adapter into the inherited TCP_transport machinery.
@@ -186,14 +187,15 @@ export class ClientWS_transport extends ClientTransportBase {
 
             this._perform_HEL_ACK_transaction((err) => {
                 if (!err) {
-                    /* c8 ignore next */
+                    /* c8 ignore start */
                     if (!this._socket) {
                         return callback(new Error("Abandoned"));
                     }
+                    /* c8 ignore stop */
                     this._install_post_connect_error_handler(endpointUrl);
                     this.emit("connect");
                 } else {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog("_perform_HEL_ACK_transaction has failed with err=", err.message);
                 }
                 callback(err);

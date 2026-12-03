@@ -36,21 +36,23 @@ export class UATwoStateDiscreteImplBase extends UAVariableImplT<boolean, DataTyp
         // impl/data_access/semantics_changed.ts; all this has to do is warn about a missing Property.
         const falseState = this.getPropertyByName("FalseState");
         if (!falseState) {
-            /* c8 ignore next */
+            /* c8 ignore start */
             console.warn(
                 "warning: UATwoStateDiscrete -> a FalseState property is mandatory ",
                 this.browseName.toString(),
                 this.nodeId.toString()
             );
+            /* c8 ignore stop */
         }
         const trueState = this.getPropertyByName("TrueState");
         if (!trueState) {
-            /* c8 ignore next */
+            /* c8 ignore start */
             console.warn(
                 "waring: UATwoStateDiscrete -> a TrueState property is mandatory",
                 this.browseName.toString(),
                 this.nodeId.toString()
             );
+            /* c8 ignore stop */
         }
     }
     setValue(value: boolean | LocalizedTextLike, options?: ISetStateOptions): void {

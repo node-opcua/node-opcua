@@ -41,7 +41,7 @@ function constructRegisteredServer(server: IPartialServer, isOnline: boolean): R
     const _commonName = info.tbsCertificate.subject.commonName ?? "";
 
     const serverUri = info.tbsCertificate.extensions?.subjectAltName?.uniformResourceIdentifier[0];
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (serverUri !== server.serverInfo.applicationUri) {
         warningLog(
             chalk.yellow("Warning certificate uniformResourceIdentifier doesn't match serverInfo.applicationUri"),
@@ -55,12 +55,14 @@ function constructRegisteredServer(server: IPartialServer, isOnline: boolean): R
             server.serverInfo.applicationUri
         );
     }
+    /* c8 ignore stop */
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!server.serverInfo.applicationName.text) {
         /* c8 ignore next */
         doDebug && debugLog("warning: application name is missing");
     }
+    /* c8 ignore stop */
     // The globally unique identifier for the Server instance. The serverUri matches
     // the applicationUri from the ApplicationDescription defined in 7.1.
     const s = {
@@ -135,16 +137,17 @@ async function sendRegisterServerRequest(server: IPartialServer, client: ClientB
         client.performMessageTransaction(request, (err: Error | null, _response?: RegisterServer2Response) => {
             if (!err) {
                 // RegisterServerResponse
-                /* c8 ignore next */
+                /* c8 ignore start */
                 doDebug &&
                     debugLog(
                         "RegisterServerManager#_registerServer sendRegisterServer2Request has succeeded (isOnline",
                         isOnline,
                         ")"
                     );
+                /* c8 ignore stop */
                 return resolve();
             }
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog(
                     "RegisterServerManager#_registerServer sendRegisterServer2Request has failed " + "(isOnline",
@@ -153,26 +156,29 @@ async function sendRegisterServerRequest(server: IPartialServer, client: ClientB
                 );
                 debugLog("RegisterServerManager#_registerServer" + " falling back to using sendRegisterServerRequest instead");
             }
+            /* c8 ignore stop */
             // fall back to
             const request1 = constructRegisterServerRequest(server, isOnline);
             client.performMessageTransaction(request1, (err1: Error | null, _response1?: RegisterServerResponse) => {
                 if (!err1) {
-                    /* c8 ignore next */
+                    /* c8 ignore start */
                     doDebug &&
                         debugLog(
                             "RegisterServerManager#_registerServer sendRegisterServerRequest " + "has succeeded (isOnline",
                             isOnline,
                             ")"
                         );
+                    /* c8 ignore stop */
                     return resolve();
                 }
-                /* c8 ignore next */
+                /* c8 ignore start */
                 doDebug &&
                     debugLog(
                         "RegisterServerManager#_registerServer sendRegisterServerRequest " + "has failed (isOnline",
                         isOnline,
                         ")"
                     );
+                /* c8 ignore stop */
                 reject(err1);
             });
         });
@@ -281,7 +287,7 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
 
     #_setState(status: RegisterServerManagerStatus): void {
         const previousState = this.state || RegisterServerManagerStatus.INACTIVE;
-        /* c8 ignore next */
+        /* c8 ignore start */
         doDebug &&
             debugLog(
                 "RegisterServerManager#setState : ",
@@ -289,6 +295,7 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
                 " => ",
                 RegisterServerManagerStatus[status]
             );
+        /* c8 ignore stop */
         this.state = status;
     }
 
@@ -321,7 +328,7 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
      */
     async #_runRegistrationProcess(): Promise<void> {
         while (this.getState() !== RegisterServerManagerStatus.WAITING && !this.#_isTerminating()) {
-            // c8 ignore next
+            /* c8 ignore start */
             doDebug &&
                 debugLog(
                     "RegisterServerManager#_runRegistrationProcess - state =",
@@ -329,6 +336,7 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
                     "isTerminating =",
                     this.#_isTerminating()
                 );
+            /* c8 ignore stop */
             try {
                 if (this.getState() === RegisterServerManagerStatus.INACTIVE) {
                     this.#_setState(RegisterServerManagerStatus.INITIALIZING);
@@ -336,7 +344,7 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
                 await this.#_establish_initial_connection();
 
                 if (this.getState() !== RegisterServerManagerStatus.INITIALIZING) {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog("RegisterServerManager#_runRegistrationProcess: aborted during initialization");
                     return;
                 }
@@ -348,7 +356,7 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
                 await this.#_registerOrUnregisterServer(true);
 
                 if (this.getState() !== RegisterServerManagerStatus.REGISTERING) {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog("RegisterServerManager#_runRegistrationProcess: aborted during registration");
                     return;
                 }
@@ -359,7 +367,7 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
                 this.#_trigger_next();
                 return;
             } catch (err) {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("RegisterServerManager#_runRegistrationProcess - operation failed!", (err as Error).message);
                 if (!this.#_isTerminating()) {
                     this.#_setState(RegisterServerManagerStatus.INACTIVE);
@@ -390,11 +398,11 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
             return;
         }
         if (this.state !== RegisterServerManagerStatus.INITIALIZING) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("RegisterServerManager#_establish_initial_connection: aborting due to state change");
             return;
         }
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("RegisterServerManager#_establish_initial_connection");
 
         assert(!this._registration_client);
@@ -426,7 +434,7 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
         registrationClient.on("backoff", (nbRetry: number, delay: number) => {
             if (this.state !== RegisterServerManagerStatus.INITIALIZING) return; // Ignore event if state has changed
             debugLog("RegisterServerManager - received backoff");
-            // c8 ignore next
+            /* c8 ignore start */
             doDebug &&
                 debugLog(
                     registrationClient.clientName,
@@ -438,6 +446,7 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
                     delay / 1000.0,
                     " seconds"
                 );
+            /* c8 ignore stop */
             this.#_emitEvent("serverRegistrationPending");
         });
 
@@ -451,7 +460,7 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
 
             // Re-check state after the long-running connect operation
             if (this.state !== RegisterServerManagerStatus.INITIALIZING) {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("RegisterServerManager#_establish_initial_connection: aborted after connection");
                 return;
             }
@@ -501,33 +510,34 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
         assert(!this._registrationTimerId);
         assert(this.state === RegisterServerManagerStatus.WAITING);
 
-        // c8 ignore next
+        /* c8 ignore start */
         doDebug &&
             debugLog(
                 "RegisterServerManager#_trigger_next " + ": installing timeout to perform registerServer renewal (timeout =",
                 this.timeout,
                 ")"
             );
+        /* c8 ignore stop */
         if (this._registrationTimerId) clearTimeout(this._registrationTimerId);
         this._registrationTimerId = setTimeout(() => {
             if (!this._registrationTimerId) {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("RegisterServerManager => cancelling re registration");
                 return;
             }
             this._registrationTimerId = null;
 
             if (this.#_isTerminating()) {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("RegisterServerManager#_trigger_next : cancelling re registration");
                 return;
             }
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("RegisterServerManager#_trigger_next : renewing RegisterServer");
 
             const after_register = (err?: Error) => {
                 if (!this.#_isTerminating()) {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog("RegisterServerManager#_trigger_next : renewed ! err:", err?.message);
                     this.#_setState(RegisterServerManagerStatus.WAITING);
                     this.#_emitEvent("serverRegistrationRenewed");
@@ -546,10 +556,10 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
     }
 
     public async stop(): Promise<void> {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("RegisterServerManager#stop");
         if (this.#_isTerminating()) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("Already stopping  or stopped...");
             return;
         }
@@ -598,12 +608,12 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
     async #_registerOrUnregisterServer(isOnline: boolean): Promise<void> {
         const expectedState = isOnline ? RegisterServerManagerStatus.REGISTERING : RegisterServerManagerStatus.UNREGISTERING;
         if (this.getState() !== expectedState) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("RegisterServerManager#_registerServer: aborting due to state change");
             return;
         }
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("RegisterServerManager#_registerServer isOnline:", isOnline);
 
         assert(this.selectedEndpoint, "must have a selected endpoint");
@@ -643,7 +653,7 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
             privateKeyFile: server.privateKeyFile
         }) as ClientBaseEx;
         client.on("backoff", (nbRetry, delay) => {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(client.clientCertificateManager, "backoff trying to connect to the LDS has failed", nbRetry, delay);
         });
 
@@ -653,7 +663,7 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
         if (!endpointUrl) {
             throw new Error("selectedEndpoint.endpointUrl is missing — cannot connect to LDS");
         }
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("lds endpoint uri : ", endpointUrl);
 
         const state = isOnline ? "RegisterServer" : "UnRegisterServer";
@@ -673,7 +683,7 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
                     }
                 }
             } else {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("RegisterServerManager#_registerServer: aborted ");
             }
         } catch (err) {
@@ -699,14 +709,15 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
      * @private
      */
     async #_cancel_pending_client_if_any(): Promise<void> {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("RegisterServerManager#_cancel_pending_client_if_any");
         if (this._registration_client) {
             const client = this._registration_client;
             this._registration_client = null;
-            // c8 ignore next
+            /* c8 ignore start */
             doDebug &&
                 debugLog("RegisterServerManager#_cancel_pending_client_if_any " + "=> wee need to disconnect_registration_client");
+            /* c8 ignore stop */
             try {
                 await client.disconnect();
             } catch (err) {
@@ -714,7 +725,7 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
             }
             await this.#_cancel_pending_client_if_any(); // Recursive call to ensure all are handled
         } else {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("RegisterServerManager#_cancel_pending_client_if_any : done (nothing to do)");
         }
     }

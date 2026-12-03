@@ -569,10 +569,11 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
     public incrementRequestTotalCounter(counterName: string): void {
         if (this._sessionDiagnostics) {
             const propName = serviceCounterName(counterName);
-            // c8 ignore next
+            /* c8 ignore start */
             if (!this._incrementServiceCounter(propName, "totalCount")) {
                 errorLog("incrementRequestTotalCounter: cannot find", propName);
             }
+            /* c8 ignore stop */
         }
     }
 
@@ -580,10 +581,11 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
         this.parent?.incrementRejectedRequestsCount();
         if (this._sessionDiagnostics) {
             const propName = serviceCounterName(counterName);
-            // c8 ignore next
+            /* c8 ignore start */
             if (!this._incrementServiceCounter(propName, "errorCount")) {
                 errorLog("incrementRequestErrorCounter: cannot find", propName);
             }
+            /* c8 ignore stop */
         }
     }
 
@@ -693,7 +695,7 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
      *        the wait for the shutdown tasks run synchronously.
      */
     public close(deleteSubscriptions: boolean, reason: string, auditEntryId?: string): Promise<void> {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(" closing session deleteSubscriptions = ", deleteSubscriptions);
         if (this.publishEngine) {
             this.publishEngine.onSessionClose();
@@ -879,12 +881,13 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
     public _detach_channel(): void {
         const channel = this.channel;
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (!channel) {
             return;
             // already detached !
             // throw new Error("expecting a valid channel");
         }
+        /* c8 ignore stop */
         assert(this.nonce && this.nonce instanceof Buffer);
         assert(this.authenticationToken);
         const key = this.authenticationToken.toString();
@@ -906,7 +909,7 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
     }
 
     public _exposeSubscriptionDiagnostics(subscription: Subscription): void {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("ServerSession#_exposeSubscriptionDiagnostics");
         assert(subscription.$session === this);
         const subscriptionDiagnosticsArray = this._getSubscriptionDiagnosticsArray();
@@ -931,7 +934,7 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
             // subscription.id,"on session", session.nodeId.toString());
             removeElement(subscriptionDiagnosticsArray, (a) => a.subscriptionId === subscription.id);
         }
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("ServerSession#_unexposeSubscriptionDiagnostics");
     }
     /**
@@ -939,7 +942,7 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
      * @private
      */
     public watchdogReset(): void {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("Session#watchdogReset: the server session has expired and must be removed from the server");
         // the server session has expired and must be removed from the server
         this.emit("timeout");
@@ -953,7 +956,7 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
 
         this.sessionObject = null;
         if (!this.addressSpace) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("ServerSession#_createSessionObjectInAddressSpace : no addressSpace");
             return; // no addressSpace
         }
@@ -961,12 +964,12 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
         assert(root, "expecting a root object");
 
         if (!root.objects) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("ServerSession#_createSessionObjectInAddressSpace : no object folder");
             return false;
         }
         if (!root.objects.server) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("ServerSession#_createSessionObjectInAddressSpace : no server object");
             return false;
         }
@@ -975,9 +978,10 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
         const serverDiagnosticsNode = root.objects.server.serverDiagnostics;
 
         if (!serverDiagnosticsNode?.sessionsDiagnosticsSummary) {
-            // c8 ignore next
+            /* c8 ignore start */
             doDebug &&
                 debugLog("ServerSession#_createSessionObjectInAddressSpace :" + " no serverDiagnostics.sessionsDiagnosticsSummary");
+            /* c8 ignore stop */
             return false;
         }
 
@@ -1275,10 +1279,11 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
      */
     private _getSubscriptionDiagnosticsArray() {
         if (!this.addressSpace) {
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 console.warn("ServerSession#_getSubscriptionDiagnosticsArray : no addressSpace");
             }
+            /* c8 ignore stop */
             return null; // no addressSpace
         }
 

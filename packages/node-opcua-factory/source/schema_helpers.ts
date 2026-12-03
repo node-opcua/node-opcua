@@ -55,7 +55,7 @@ export function initialize_field<T = any>(field: StructuredTypeField, value: unk
         if (field.fieldTypeConstructor) {
             return new field.fieldTypeConstructor(value as Record<string, unknown>) as T;
         } else {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("xxxx => missing constructor for field type", field.fieldType);
         }
     }

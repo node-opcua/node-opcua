@@ -164,10 +164,11 @@ function _decodeNodeId(encodingByte: number, stream: BinaryStream, _nodeId?: Nod
             identifierType = NodeIdType.BYTESTRING;
             break;
         default:
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (encodingByte !== EnumNodeIdEncoding.Guid) {
                 throw new Error(`decodeNodeId: unknown encoding_byte = 0x${encodingByte.toString(16)}`);
             }
+            /* c8 ignore stop */
             namespace = stream.readUInt16();
             value = decodeGuid(stream);
             identifierType = NodeIdType.GUID;

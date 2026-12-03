@@ -115,10 +115,11 @@ export class DiagnosticInfo extends BaseUAObject {
     constructor(options: DiagnosticInfoOptions = {}) {
         super();
         const schema = schemaDiagnosticInfo;
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (parameters.debugSchemaHelper) {
             check_options_correctness_against_schema(this, schema, options);
         }
+        /* c8 ignore stop */
         this.symbolicId = initialize_field(schema.fields[0], options.symbolicId) as Int32;
         this.namespaceURI = initialize_field(schema.fields[1], options.namespaceURI) as Int32;
         this.locale = initialize_field(schema.fields[2], options.locale) as Int32;

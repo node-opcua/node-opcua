@@ -140,7 +140,7 @@ export function appendToTimer(monitoredItem: MonitoredItem): string {
                     sampleGroup();
                 }
             }
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (doDebug) {
                 const elapsed = hrtime(start);
                 debugLog(
@@ -149,6 +149,7 @@ export function appendToTimer(monitoredItem: MonitoredItem): string {
                     ).toFixed(3)} milliseconds for ${counter} elements`
                 );
             }
+            /* c8 ignore stop */
         };
         const tick = () => {
             scheduleNextTick(_t, samplingInterval, tick);
@@ -172,7 +173,7 @@ export function removeFromTimer(monitoredItem: MonitoredItem): void {
     const key = monitoredItem._samplingId as string;
     const _t = timers[key];
     if (!_t) {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("cannot find common timer for samplingInterval", key);
         return;
     }

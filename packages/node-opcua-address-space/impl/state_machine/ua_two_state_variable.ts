@@ -153,10 +153,11 @@ export function promoteToTwoStateVariable(node: UAVariable): UATwoStateVariableE
     if (node instanceof UATwoStateVariableImpl) {
         return node;
     }
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!(node instanceof UAVariableImpl)) {
         throw new Error("Trying to promote a invalid object");
     }
+    /* c8 ignore stop */
     Object.setPrototypeOf(node, UATwoStateVariableImpl.prototype);
     return node as UATwoStateVariableImpl;
 }

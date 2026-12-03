@@ -48,7 +48,7 @@ function _sendRepublish(session: ClientSessionImpl, subscription: ClientSubscrip
             subscriptionId: subscription.subscriptionId
         });
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (doDebug) {
             /* c8 ignore next */
             debugLog(
@@ -58,6 +58,7 @@ function _sendRepublish(session: ClientSessionImpl, subscription: ClientSubscrip
                 request.retransmitSequenceNumber
             );
         }
+        /* c8 ignore stop */
 
         if (!session || session._closeEventHasBeenEmitted) {
             /* c8 ignore next */
@@ -106,11 +107,12 @@ async function _republish(engine: ClientSidePublishEngine, subscription: ClientS
         isDone = result.isDone;
     }
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (doDebug) {
         debugLog("nbPendingPublishRequest = ", engine.nbPendingPublishRequests);
         debugLog(" _republish ends with ", "null");
     }
+    /* c8 ignore stop */
 }
 
 async function __askSubscriptionRepublish(engine: ClientSidePublishEngine, subscription: ClientSubscriptionImpl): Promise<void> {
@@ -144,11 +146,12 @@ async function __askSubscriptionRepublish(engine: ClientSidePublishEngine, subsc
             // In this case, Client must recreate a subscription and recreate monitored item without altering
             // the event handlers
             //
-            /* c8 ignore next */
+            /* c8 ignore start */
             doDebug &&
                 debugLog(
                     chalk.bgWhite.red("__askSubscriptionRepublish failed " + " subscriptionId is not valid anymore on server side.")
                 );
+            /* c8 ignore stop */
             await recreateSubscriptionAndMonitoredItem(subscription);
             return;
         }

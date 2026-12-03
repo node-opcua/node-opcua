@@ -139,9 +139,10 @@ export class ReverseConnectManager {
         const serverUri = this.#context.getServerUri();
         const endpointUrl = this.#context.getEndpointUrl();
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         doDebug &&
             debugLog(`reverse connect: dialing ${state.clientEndpointUrl} (serverUri=${serverUri}, endpointUrl=${endpointUrl})`);
+        /* c8 ignore stop */
 
         state.pendingSocket = endpoint.createReverseConnection(
             state.clientEndpointUrl,
@@ -156,7 +157,7 @@ export class ReverseConnectManager {
                     return;
                 }
                 if (err || !channel) {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog(`reverse connect: dial to ${state.clientEndpointUrl} failed: ${err?.message}`);
                     this.#scheduleRetry(state);
                     return;
@@ -196,7 +197,7 @@ export class ReverseConnectManager {
         if (backoff) {
             state.currentDelay = Math.min(state.currentDelay * 2, this.#maxReconnectDelay);
         }
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && warningLog(`reverse connect: re-dialing ${state.clientEndpointUrl} in ${delay} ms`);
         state.retryTimer = setTimeout(() => {
             state.retryTimer = undefined;

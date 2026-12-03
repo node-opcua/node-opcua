@@ -132,11 +132,12 @@ export abstract class ClientTransportBase extends TCP_transport {
     }
 
     protected _perform_HEL_ACK_transaction(callback: ErrorCallback): void {
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (!this._socket) {
             callback(new Error("No socket available to perform HEL/ACK transaction"));
             return;
         }
+        /* c8 ignore stop */
         this._counter = 0;
         /* c8 ignore next */
         doDebug && debugLog("entering _perform_HEL_ACK_transaction");
@@ -175,13 +176,14 @@ export abstract class ClientTransportBase extends TCP_transport {
         /* c8 ignore next */
         doDebug && debugLog("entering _on_ACK_response");
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (this._counter !== 0) {
             // the one-time receiver hands over a single message; a second call would
             // report the handshake twice to the caller, so drop it.
             warningLog("ACK response received more than once, ignoring");
             return;
         }
+        /* c8 ignore stop */
         this._counter += 1;
 
         if (err || !data) {
@@ -206,7 +208,7 @@ export abstract class ClientTransportBase extends TCP_transport {
         const _stream = new BinaryStream(messageChunk);
         const messageHeader = readMessageHeader(_stream);
         let err: Error | null = null;
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (messageHeader.isFinal !== "F") {
             err = new Error(" invalid ACK message");
             // a failed handshake must not leave a half-open socket alive if the
@@ -215,6 +217,7 @@ export abstract class ClientTransportBase extends TCP_transport {
             callback(err);
             return;
         }
+        /* c8 ignore stop */
 
         let responseClass: typeof AcknowledgeMessage | typeof TCPErrorMessage;
         let response: AcknowledgeMessage | TCPErrorMessage;
@@ -236,7 +239,7 @@ export abstract class ClientTransportBase extends TCP_transport {
             err = new Error(`ACK: ERR received ${response.statusCode.toString()} : ${response.reason}`);
             // biome-ignore lint/suspicious/noExplicitAny: legacy diagnostic field tacked onto Error
             (err as any).statusCode = response.statusCode;
-            // c8 ignore next
+            /* c8 ignore next */
             doTraceHelloAck && warningLog("receiving ERR instead of Ack", response.toString());
 
             // a well-formed ERR reply still ends the handshake in failure: release
@@ -278,7 +281,7 @@ export abstract class ClientTransportBase extends TCP_transport {
             this.parameters = response;
             this.setLimits(response);
 
-            // c8 ignore next
+            /* c8 ignore next */
             doTraceHelloAck && warningLog("receiving Ack\n", response.toString());
 
             callback();

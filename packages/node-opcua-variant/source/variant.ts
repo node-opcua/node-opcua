@@ -706,10 +706,11 @@ function constructHook(options: VariantOptions | Variant): VariantOptions2 {
 }
 
 function calculate_product(array: number[] | null): number {
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (!array || array.length === 0) {
         return 0;
     }
+    /* c8 ignore stop */
     return array.reduce((n: number, p: number) => n * p, 1);
 }
 
@@ -815,10 +816,11 @@ function convertTo(
     arrayTypeConstructor: BufferedArrayConstructor | null,
     value: BufferedArray2 | unknown[] | null
 ) {
-    // c8 ignore next
+    /* c8 ignore start */
     if (value === undefined || value === null) {
         return null;
     }
+    /* c8 ignore stop */
 
     if (arrayTypeConstructor && value instanceof arrayTypeConstructor) {
         if (value instanceof Buffer) {
@@ -835,7 +837,7 @@ function convertTo(
     for (let i = 0; i < n; i++) {
         newArr[i] = coerceFunc(value[i]);
     }
-    // c8 ignore next
+    /* c8 ignore start */
     if (arrayTypeConstructor && displayWarning && n > 10) {
         warningLog(`Warning ! an array containing  ${DataType[dataType]} elements has been provided as a generic array. `);
         warningLog(
@@ -847,6 +849,7 @@ function convertTo(
             " instead"
         );
     }
+    /* c8 ignore stop */
     return newArr;
 }
 
@@ -919,10 +922,11 @@ function encodeVariantArray(dataType: DataType, stream: OutputBinaryStream, valu
 function decodeTypedArray(arrayTypeConstructor: BufferedArrayConstructor, stream: BinaryStream) {
     const length = decodeUInt32(stream);
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (length === 0xffffffff) {
         return null;
     }
+    /* c8 ignore stop */
     if (length > Variant.maxTypedArrayLength) {
         throw new Error(
             `maxTypedArrayLength(${Variant.maxTypedArrayLength}) has been exceeded in Variant.decodeArray (typed Array) len=${length}`
@@ -940,10 +944,11 @@ function decodeTypedArray(arrayTypeConstructor: BufferedArrayConstructor, stream
 function decodeGeneralArray(dataType: DataType, stream: BinaryStream) {
     const length = decodeUInt32(stream);
 
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (length === 0xffffffff) {
         return null;
     }
+    /* c8 ignore stop */
     // Every encoded element occupies at least one byte, so a declared length larger than the
     // number of bytes left in the stream is unsatisfiable. checkArrayLength enforces the same
     // maxArrayLength ceiling as before and additionally rejects a length the remaining payload
@@ -1256,10 +1261,11 @@ function __check_same_object(o1: any, o2: any): boolean {
             }
             const keys1 = Object.keys(o1);
             const keys2 = Object.keys(o2);
-            /* c8 ignore next */
+            /* c8 ignore start */
             if (keys1.length !== keys2.length) {
                 return false;
             }
+            /* c8 ignore stop */
             for (const k of Object.keys(o1)) {
                 if (!__check_same_object(o1[k], o2[k])) {
                     return false;

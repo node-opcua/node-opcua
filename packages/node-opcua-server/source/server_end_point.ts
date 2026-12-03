@@ -809,14 +809,16 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         securityPolicy: SecurityPolicy,
         options: EndpointDescriptionParams
     ): void {
-        // c8 ignore next
+        /* c8 ignore start */
         if (securityMode === MessageSecurityMode.None && securityPolicy !== SecurityPolicy.None) {
             throw new Error(" invalid security ");
         }
-        // c8 ignore next
+        /* c8 ignore stop */
+        /* c8 ignore start */
         if (securityMode !== MessageSecurityMode.None && securityPolicy === SecurityPolicy.None) {
             throw new Error(" invalid security ");
         }
+        /* c8 ignore stop */
         this.#assertOneProviderForEachKeyFamily();
         // an endpoint is not made for a policy that it has no certificate for
         const cryptoFactory = securityPolicy === SecurityPolicy.None ? null : getCryptoFactory(securityPolicy);
@@ -844,10 +846,11 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
 
         const endpoint_desc = this.getEndpointDescription(securityMode, securityPolicy, endpointUrl);
 
-        /* c8 ignore next */
+        /* c8 ignore start */
         if (endpoint_desc) {
             throw new Error(" endpoint already exist");
         }
+        /* c8 ignore stop */
 
         const userTokenTypes = options.userTokenTypes;
 
@@ -1059,7 +1062,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
             this._end_listen(err);
         });
         this._server.on("listening", () => {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("server is listening");
         });
 
@@ -1115,7 +1118,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         }
         return new Promise<void>((resolve) => {
             server.close(() => {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog(`Connection has been closed !${this.port}`);
                 resolve();
             });
@@ -1148,7 +1151,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
             callback();
         };
         const guard = setTimeout(() => {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(`suspendConnection: still had connections on ${this.port}`);
             notify();
         }, 1000);
@@ -1172,7 +1175,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
     /**
      */
     public shutdown(callback: (err?: Error) => void): void {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("OPCUAServerEndPoint#shutdown ");
 
         if (!this._started) {
@@ -1201,10 +1204,11 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         );
         Promise.all(promises)
             .then(() => {
-                /* c8 ignore next */
+                /* c8 ignore start */
                 if (!(Object.keys(this._channels).length === 0)) {
                     errorLog(" Bad !");
                 }
+                /* c8 ignore stop */
                 assert(Object.keys(this._channels).length === 0, "channel must have unregistered themselves");
                 // sockets that never completed the handshake are not in
                 // _channels yet still hold the 'close' event; sweep them so
@@ -1275,10 +1279,10 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
 
     private _dump_statistics() {
         this._server?.getConnections((_err: Error | null, count: number) => {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.cyan("CONCURRENT CONNECTION = "), count);
         });
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog(chalk.cyan("MAX CONNECTIONS = "), this._server?.maxConnections);
     }
 
@@ -1294,19 +1298,20 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
             .on("connection", (socket: Socket) => {
                 this.#acceptedSockets.add(socket);
                 socket.on("close", () => this.#acceptedSockets.delete(socket));
-                // c8 ignore next
+                /* c8 ignore start */
                 if (doDebug) {
                     this._dump_statistics();
                     debugLog(`server connected  with : ${socket.remoteAddress}:${socket.remotePort}`);
                 }
+                /* c8 ignore stop */
             })
             .on("close", () => {
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog("server closed : all connections have ended");
             })
             .on("error", (err: Error) => {
                 // this could be because the port is already in use
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog(chalk.red.bold("server error: "), err.message);
             });
     }
@@ -1315,10 +1320,10 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         // a client is attempting a connection on the socket
         socket.setNoDelay(true);
 
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("OPCUAServerEndPoint#_on_client_connection", this._started);
         if (!this._started) {
-            // c8 ignore next
+            /* c8 ignore start */
             doDebug &&
                 debugLog(
                     chalk.bgWhite.cyan(
@@ -1326,6 +1331,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
                             "SERVER END POINT IS PROBABLY SHUTTING DOWN !!! - Connection is refused"
                     )
                 );
+            /* c8 ignore stop */
             socket.end();
             return;
         }
@@ -1358,7 +1364,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
                 return;
             }
 
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("OPCUAServerEndPoint._on_client_connection successful => New Channel");
 
             const channel = new ServerSecureChannelLayer({
@@ -1369,7 +1375,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
                 adjustTransportLimits: this.transportSettings?.adjustTransportLimits
             });
 
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("channel Timeout = >", channel.timeout);
 
             socket.resume();
@@ -1378,7 +1384,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
 
             channel.init(socket, (err?: Error) => {
                 this._un_pre_registerChannel(channel);
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog(chalk.yellow.bold("Channel#init done"), err);
                 if (err) {
                     const reason = `openSecureChannel has Failed ${err.message}`;
@@ -1389,7 +1395,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
                     socket.end();
                     socket.destroy();
                 } else {
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog("server receiving a client connection");
                     this._registerChannel(channel);
                 }
@@ -1485,7 +1491,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
                 return;
             }
 
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("OPCUAServerEndPoint#createReverseConnection successful => New Channel");
 
             const channel = new ServerSecureChannelLayer({
@@ -1499,7 +1505,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
 
             channel.initReverse(socket, { serverUri: options.serverUri, endpointUrl: options.endpointUrl }, (err?: Error) => {
                 this._un_pre_registerChannel(channel);
-                // c8 ignore next
+                /* c8 ignore next */
                 doDebug && debugLog(chalk.yellow.bold("reverse Channel#initReverse done"), err);
                 if (err) {
                     if (settled) return;
@@ -1512,7 +1518,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
                     callback(err);
                 } else {
                     settled = true;
-                    // c8 ignore next
+                    /* c8 ignore next */
                     doDebug && debugLog("server established a reverse connection");
                     this._registerChannel(channel);
                     callback(null, channel);
@@ -1543,7 +1549,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
 
         this._channels[channel.hashKey] = channel;
         const onAbort = () => {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("Channel received an abort event during the preregistration phase");
             this._un_pre_registerChannel(channel);
             channel.dispose();
@@ -1554,7 +1560,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
 
     private _un_pre_registerChannel(channel: ServerSecureChannelLayer) {
         if (!this._channels[channel.hashKey]) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog("Already un preregistered ?", channel.hashKey);
             return;
         }
@@ -1571,7 +1577,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
      */
     private _registerChannel(channel: ServerSecureChannelLayer) {
         if (this._started) {
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(chalk.red("_registerChannel = "), "channel.hashKey = ", channel.hashKey);
 
             assert(!this._channels[channel.hashKey]);
@@ -1598,11 +1604,12 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
                 this._unregisterChannel(channel);
             });
         } else {
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 debugLog("OPCUAServerEndPoint#_registerChannel called when end point is shutdown !");
                 debugLog("  -> channel will be forcefully terminated");
             }
+            /* c8 ignore stop */
             channel.close(() => {
                 channel.dispose();
             });
@@ -1612,7 +1619,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
     /**
      */
     private _unregisterChannel(channel: ServerSecureChannelLayer): void {
-        // c8 ignore next
+        /* c8 ignore next */
         doDebug && debugLog("_un-registerChannel channel.hashKey", channel.hashKey);
         if (!Object.hasOwn(this._channels, channel.hashKey)) {
             return;
@@ -1632,11 +1639,12 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         this.transactionsCountOldChannels += channel.transactionsCount;
         delete this._channels[channel.hashKey];
 
-        // c8 ignore next
+        /* c8 ignore start */
         if (doDebug) {
             this._dump_statistics();
             debugLog("un-registering channel  - Count = ", this.currentChannelCount);
         }
+        /* c8 ignore stop */
 
         /// channel.dispose();
     }
@@ -1671,7 +1679,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         const nbConnections = this.activeChannelCount;
 
         if (nbConnections >= this.maxConnections) {
-            // c8 ignore next
+            /* c8 ignore next */
             errorLog(chalk.bgRed.white(`PREVENTING DDOS ATTACK => maxConnection =${this.maxConnections}`));
 
             // OPC UA Part 6: at the cap the server closes the oldest SecureChannel that has
@@ -1697,30 +1705,33 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
                     );
                 // all channels are in used , we cannot get any
                 errorLog(`All channels are in used ! we cannot cancel any ${this.getChannels().length}`);
-                // c8 ignore next
+                /* c8 ignore start */
                 if (doDebug) {
                     console.log("  - all channels are used !!!!");
                     false && dumpChannelInfo(this.getChannels());
                 }
+                /* c8 ignore stop */
                 setTimeout(deny_connection, 1000);
                 return;
             }
-            // c8 ignore next
+            /* c8 ignore start */
             if (doDebug) {
                 console.log(
                     "   - Unused channels that can be clobbered",
                     unused_channels.map((channel1: ServerSecureChannelLayer) => channel1.hashKey).join(" ")
                 );
             }
+            /* c8 ignore stop */
             const channel = unused_channels[0];
             errorLog(
                 `${unused_channels.length} : Forcefully closing oldest channel that has no activated session: ${channel.hashKey}`
             );
             channel.close(() => {
-                // c8 ignore next
+                /* c8 ignore start */
                 if (doDebug) {
                     console.log("   _ Unused channel has been closed ", channel.hashKey);
                 }
+                /* c8 ignore stop */
                 this._unregisterChannel(channel);
                 establish_connection();
             });
@@ -1912,7 +1923,7 @@ function _makeEndpointDescription(options: MakeEndpointDescriptionOptions, paren
             //  when channel session security is not "None",
             //  userIdentityTokens can be left to null.
             //  in this case this mean that secure policy will be the same as connection security policy
-            // c8 ignore next
+            /* c8 ignore start */
             if (process.env.NODEOPCUA_SERVER_EMULATE_SIEMENS && !policyIsForCurve) {
                 // However, for some reason SIEMENS plc requires that password get encrypted even though
                 // the secure channel is also encrypted ....
@@ -1967,6 +1978,7 @@ function _makeEndpointDescription(options: MakeEndpointDescriptionOptions, paren
                     });
                 }
             }
+            /* c8 ignore stop */
         }
 
         registerIdentity({

@@ -351,7 +351,7 @@ export async function generateAddressSpaceRaw(
         for (let index = 0; index < order.length; index++) {
             const nodesetIndex = order[index];
             const nodeset = nodesetDesc[nodesetIndex];
-            // c8 ignore next
+            /* c8 ignore next */
             doDebug && debugLog(" loading ", nodesetIndex, nodeset.reader.name);
             try {
                 if (nodeset.format.name === NDJSON_IMAGE_FORMAT) {

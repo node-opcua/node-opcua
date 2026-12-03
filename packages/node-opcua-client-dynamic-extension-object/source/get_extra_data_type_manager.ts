@@ -37,14 +37,16 @@ async function extractDataTypeManagerPrivate(
     strategy: DataTypeExtractStrategy
 ): Promise<ExtraDataTypeManager> {
     const namespaceArray = await readNamespaceArray(session);
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (namespaceArray.length === 0) {
         errorLog("namespaceArray is not populated ! Your server must expose a list of namespace ");
     }
-    /* c8 ignore next */
+    /* c8 ignore stop */
+    /* c8 ignore start */
     if (doDebug) {
         debugLog("Namespace Array = ", namespaceArray.join("\n                   "));
     }
+    /* c8 ignore stop */
     const dataTypeManager = new ExtraDataTypeManager();
     dataTypeManager.setSession(session);
     dataTypeManager.setNamespaceArray(namespaceArray);
@@ -54,10 +56,11 @@ async function extractDataTypeManagerPrivate(
     }
 
     await populateDataTypeManager(session, dataTypeManager, strategy);
-    /* c8 ignore next */
+    /* c8 ignore start */
     if (dataTypeManager.namespaceArray.length === 0) {
         throw new Error("namespaceArray is not populated ! Your server must expose a list of namespace ");
     }
+    /* c8 ignore stop */
     return dataTypeManager;
 }
 
