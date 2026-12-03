@@ -19,7 +19,7 @@ import {
     opcuaJsonEncodeQualifiedNameAsString,
     opcuaJsonEncodeUInt64
 } from "../source/index.js";
-import { opcuaJsonEncodeDateTime } from "../source/json_basic_encoding_decoding_date_time.js";
+import { opcuaJsonDecodeDateTime, opcuaJsonEncodeDateTime } from "../source/json_basic_encoding_decoding_date_time.js";
 import { fakeBuilder } from "./helper.js";
 
 describe("JSON DateTime encoding range", () => {
@@ -33,6 +33,18 @@ describe("JSON DateTime encoding range", () => {
     it("keeps a date inside the range", () => {
         const date = new Date("2026-12-03T10:00:00.000Z");
         should(opcuaJsonEncodeDateTime(date, JsonEncodingScheme.Compact)).equal(date);
+    });
+    it("reads 0001-01-01 back as the OPC UA minimum (5.4.2.6)", () => {
+        should(opcuaJsonDecodeDateTime("0001-01-01T00:00:00Z").getTime()).eql(minDate.getTime());
+        should(opcuaJsonDecodeDateTime(new Date("0001-01-01T00:00:00Z")).getTime()).eql(minDate.getTime());
+    });
+    it("reads a date before 1601-01-01 as the OPC UA minimum", () => {
+        should(opcuaJsonDecodeDateTime("1500-06-01T00:00:00Z").getTime()).eql(minDate.getTime());
+    });
+    it("reads the minimum, 9999-12-31T23:59:59Z and a date in between as they are", () => {
+        for (const text of ["1601-01-01T00:00:00.000Z", "9999-12-31T23:59:59.000Z", "2026-12-03T10:00:00.000Z"]) {
+            should(opcuaJsonDecodeDateTime(text).toISOString()).eql(text);
+        }
     });
 });
 

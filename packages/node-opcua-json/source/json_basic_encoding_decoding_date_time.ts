@@ -22,7 +22,7 @@
  * ==========================================================================
  */
 
-import { minDate } from "node-opcua-date-time";
+import { getMinOPCUADate, minDate } from "node-opcua-date-time";
 import type { JsonEncodingScheme } from "./json_encoding_scheme.js";
 
 const maxDate = new Date("9999-12-31T23:59:59.000Z");
@@ -38,5 +38,11 @@ export function opcuaJsonEncodeDateTime(date: Date, _scheme: JsonEncodingScheme,
     return date;
 }
 export function opcuaJsonDecodeDateTime(pojo: Date | string): Date {
-    return typeof pojo === "string" ? new Date(pojo) : (pojo as Date);
+    const date = typeof pojo === "string" ? new Date(pojo) : (pojo as Date);
+    // Part 6 5.4.2.6: 0001-01-01 stands for the platform minimum, which is 1601-01-01 here as in
+    // the binary encoding (5.2.2.5); an earlier date cannot be represented either
+    if (date.getTime() < minDate.getTime()) {
+        return getMinOPCUADate();
+    }
+    return date;
 }
