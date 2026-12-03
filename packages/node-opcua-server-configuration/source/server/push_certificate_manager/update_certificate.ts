@@ -21,13 +21,14 @@ import {
     toPem
 } from "node-opcua-crypto/web";
 import { checkDebugFlag, make_debugLog, make_warningLog } from "node-opcua-debug";
-import type { NodeId } from "node-opcua-nodeid";
-import { StatusCodes } from "node-opcua-status-code";
+import { NodeId, resolveNodeId, sameNodeId } from "node-opcua-nodeid";
+import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 
 import type { UpdateCertificateResult } from "../../push_certificate_manager.js";
 import { validateCertificateAndChain } from "../certificate_validation.js";
+import { resolveCertificateTarget, type SlotCertificateTarget, slotHasPlainKeyFile } from "./certificate_target.js";
 import type { PushCertificateManagerInternalContext } from "./internal_context.js";
-import { certificateTypesForKey, keyKindOfCertificate } from "./key_certificate_types.js";
+import { certificateTypeMatchesKey, certificateTypesForKey, keyKindOfCertificate } from "./key_certificate_types.js";
 import { findCertificateGroupName, resolveCertificateGroupContext, validateCertificateType } from "./util.js";
 
 const warningLog = make_warningLog("ServerConfiguration");
@@ -135,6 +136,125 @@ async function preInstallPrivateKey(
     }
 }
 
+/** The certificate type as a NodeId, or undefined when none is given (empty, null NodeId) or it is not a NodeId. */
+function certificateTypeNodeIdOrUndefined(certificateTypeId: NodeId | string): NodeId | undefined {
+    if (!certificateTypeId) {
+        return undefined;
+    }
+    try {
+        const typeNodeId = resolveNodeId(certificateTypeId);
+        return sameNodeId(typeNodeId, NodeId.nullNodeId) ? undefined : typeNodeId;
+    } catch {
+        return undefined;
+    }
+}
+
+function isGiven(value: Buffer | string | undefined | null): boolean {
+    return value !== undefined && value !== null && value !== "" && !(value instanceof Buffer && value.length === 0);
+}
+
+/**
+ * UpdateCertificate for the certificate of another slot of the store. The checks of the
+ * first certificate that do not depend on the slot (type, chain, ApplicationUri) are done
+ * by the caller. The certificate is checked against the new key of this slot that the
+ * transaction made, else the key of the slot; the chain goes to the certificate file of the
+ * slot, a given private key to its key file. Issuers go to the issuers folder of the store.
+ */
+async function updateSlotCertificate(
+    serverImpl: PushCertificateManagerInternalContext,
+    target: SlotCertificateTarget,
+    certificateGroupId: NodeId | string,
+    certificate: Certificate,
+    issuerCertificates: ByteString[],
+    privateKeyFormat?: string,
+    privateKey?: Buffer | string
+): Promise<UpdateCertificateResult> {
+    const fail = async (statusCode: StatusCode): Promise<UpdateCertificateResult> => {
+        await serverImpl.fileTransactionManager.abortTransaction();
+        return { statusCode, applyChangesRequired: false };
+    };
+    const hasPrivateKeyFormat = isGiven(privateKeyFormat);
+    const hasPrivateKey = isGiven(privateKey);
+    if (hasPrivateKeyFormat !== hasPrivateKey) {
+        warningLog("privateKeyFormat and privateKey must both be provided or both be omitted");
+        return await fail(StatusCodes.BadInvalidArgument);
+    }
+    // the key of the certificate is the kind of key of the slot
+    const certificateKey = keyKindOfCertificate(certificate);
+    if (!certificateKey || !certificateTypeMatchesKey(target.entry.certificateTypeId, certificateKey)) {
+        warningLog(`updateCertificate: the key of the certificate is not the kind of key of the slot ${target.id}`);
+        return await fail(StatusCodes.BadCertificateInvalid);
+    }
+
+    if (!hasPrivateKey) {
+        const pendingKeyManager = serverImpl.tmpCertificateManagers.get(target.id);
+        // The certificate is checked against the public half of the key: the new key of this
+        // slot that the transaction made, else the key of the slot (opaque or not).
+        // (the slot of the key of the store of the new key: it gives the operations of a key on a curve too)
+        const keySlot = pendingKeyManager ? pendingKeyManager.slots.find((slot) => slot.isDefault) : target.slot;
+        const keyOperations = keySlot?.getKeyOperations();
+        if (!keyOperations?.getPublicKey) {
+            warningLog(`updateCertificate: the key of the slot ${target.id} cannot give its public key`);
+            return await fail(StatusCodes.BadNotSupported);
+        }
+        let keySpki: Buffer;
+        try {
+            keySpki = Buffer.from(await keyOperations.getPublicKey());
+        } catch (err) {
+            warningLog(`updateCertificate: cannot read the key of the slot ${target.id}:`, (err as Error).message);
+            return await fail(StatusCodes.BadNotSupported);
+        }
+        const certificateSpki = createPublicKey(extractPublicKeyFromCertificateSync(certificate)).export({
+            type: "spki",
+            format: "der"
+        });
+        if (!keySpki.equals(certificateSpki)) {
+            warningLog(`certificate doesn't match the private key of the slot ${target.id}`);
+            return await fail(StatusCodes.BadSecurityChecksFailed);
+        }
+    } else {
+        if (!(await slotHasPlainKeyFile(target))) {
+            warningLog(
+                `updateCertificate: a private key for the slot ${target.id} needs a plain key file: the key is opaque, or protected by a passphrase`
+            );
+            return await fail(StatusCodes.BadNotSupported);
+        }
+        if (privateKeyFormat !== "PEM") {
+            warningLog(`in NodeOPCUA we only support PEM for the moment privateKeyFormat =${privateKeyFormat}`);
+            return await fail(StatusCodes.BadNotSupported);
+        }
+        let privateKeyObj: PrivateKey;
+        try {
+            const pem = privateKey instanceof Buffer ? privateKey.toString("utf-8") : (privateKey as string);
+            privateKeyObj = coercePEMorDerToPrivateKey(pem);
+        } catch {
+            return await fail(StatusCodes.BadNotSupported);
+        }
+        if (!certificateMatchesPrivateKey(certificate, privateKeyObj)) {
+            warningLog(`certificate doesn't match privateKey (slot ${target.id})`);
+            return await fail(StatusCodes.BadSecurityChecksFailed);
+        }
+        await serverImpl.fileTransactionManager.stageFile(target.privateKeyFile, coercePrivateKeyPem(privateKeyObj), "utf-8");
+    }
+    if (target.key.type === "ec") {
+        reportEllipticCurveKeyIsExperimental();
+    }
+
+    await preInstallIssuerCertificates(serverImpl, target.certificateManager, issuerCertificates);
+    const certificateChain: Certificate[] = [certificate, ...(issuerCertificates ?? [])];
+    await serverImpl.fileTransactionManager.stageFile(
+        target.certificateFile,
+        toPem(combine_der(certificateChain), "CERTIFICATE"),
+        "utf-8"
+    );
+    serverImpl.changedSlots.set(target.id, target.slot);
+    serverImpl.fileTransactionManager.addCleanupTask(async () => {
+        serverImpl.changedSlots.delete(target.id);
+    });
+    serverImpl.emit("certificateUpdated", certificateGroupId, certificate);
+    return { statusCode: StatusCodes.Good, applyChangesRequired: true };
+}
+
 // Main Execute Function
 export async function executeUpdateCertificate(
     serverImpl: PushCertificateManagerInternalContext,
@@ -183,6 +303,15 @@ export async function executeUpdateCertificate(
             return { statusCode: StatusCodes.BadCertificateInvalid, applyChangesRequired: false };
         }
 
+        // The certificate of the group that the type names: the first one, or the one of another slot.
+        // Without a private key, a certificate of a type the group has no certificate for cannot match
+        // any key of the group: push never adds a slot.
+        const target = await resolveCertificateTarget(context, certificateTypeNodeIdOrUndefined(certificateTypeId));
+        if (!target && !isGiven(privateKey)) {
+            warningLog(`updateCertificate: the group has no certificate of type ${certificateTypeId?.toString()}`);
+            return { statusCode: StatusCodes.BadNotSupported, applyChangesRequired: false };
+        }
+
         const isApplicationGroup = certificateManager === serverImpl.applicationGroup;
         const validationResult = await validateCertificateAndChain(
             certificateManager as OPCUACertificateManager,
@@ -212,6 +341,18 @@ export async function executeUpdateCertificate(
         }
 
         doDebug && debugLog(" updateCertificate ", makeSHA1Thumbprint(certificate).toString("hex"));
+
+        if (target?.kind === "slot") {
+            return await updateSlotCertificate(
+                serverImpl,
+                target,
+                certificateGroupId,
+                certificate,
+                issuerCertificates,
+                privateKeyFormat,
+                privateKey
+            );
+        }
 
         const hasPrivateKeyFormat = privateKeyFormat !== undefined && privateKeyFormat !== null && privateKeyFormat !== "";
         const hasPrivateKey =

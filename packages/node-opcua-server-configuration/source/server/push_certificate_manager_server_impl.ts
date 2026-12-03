@@ -33,6 +33,8 @@ const errorLog = make_errorLog("ServerConfiguration");
  * - `applyChangesCompleted` — fired after a successful `applyChanges()` call.
  * - `certificateUpdated`    — fired after a successful `updateCertificate()` call,
  *                             with the resolved group id and the leaf certificate.
+ * - `AdditionalCertificatesChanged`: fired by `applyChanges()` after `CertificateChanged`,
+ *                             with the names of the other slots of a store whose certificate changed.
  * - `trustListUpdated`      — fired after a successful TrustList mutation
  *                             (`CloseAndUpdate`, `AddCertificate`, `RemoveCertificate`),
  *                             with the certificate-group browse-name.
@@ -43,6 +45,8 @@ export interface PushCertificateManagerEvents {
     trustListUpdated: (certificateGroupId: string) => void;
     CertificateAboutToChange: (actionQueue: ActionQueue) => void;
     CertificateChanged: (actionQueue: ActionQueue) => void;
+    /** after `CertificateChanged`, when ApplyChanges changed the certificate of other slots of a store: their names */
+    AdditionalCertificatesChanged: (actionQueue: ActionQueue, slotNames: string[]) => void;
 }
 
 export interface PushCertificateManagerServerOptions {

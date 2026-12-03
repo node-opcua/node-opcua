@@ -9,13 +9,17 @@ import { type ClientSession, makeApplicationUrn, OPCUAClient, type UserIdentityI
 import { VariableIds } from "node-opcua-constants";
 import {
     type Certificate,
+    CertificatePurpose,
     certificateMatchesPrivateKey,
     convertPEMtoDER,
+    createSelfSignedCertificate,
     exploreCertificate,
     exploreCertificateSigningRequest,
+    generatePrivateKey,
     makePrivateKeyThumbPrint,
     makeSHA1Thumbprint,
     type PrivateKey,
+    privateKeyToPEM,
     readCertificateChain,
     readPrivateKey,
     split_der,
@@ -29,12 +33,13 @@ import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import { NodeId } from "node-opcua-nodeid";
 import { nodesets } from "node-opcua-nodesets";
 import { MessageSecurityMode, SecurityPolicy } from "node-opcua-secure-channel";
-import { OPCUAServer } from "node-opcua-server";
+import { OPCUAServer, type OPCUAServerOptions } from "node-opcua-server";
 import { UserTokenType } from "node-opcua-types";
 import { randomBytes } from "node-opcua-utils";
 import should from "should";
 import {
     ClientPushCertificateManagement,
+    eccCertificateTypes,
     GLOBAL_CERTIFICATE_MANAGEMENT_PROFILE_URI,
     installPushCertificateManagementOnServer
 } from "../../dist/index.js";
@@ -374,7 +379,7 @@ describe("Testing server configured with push certificate management", function 
         });
     }
 
-    async function constructServerWithPushCertificate(): Promise<OPCUAServer> {
+    async function constructServerWithPushCertificate(serverOptions: Partial<OPCUAServerOptions> = {}): Promise<OPCUAServer> {
         // given that the server user manager is able to identify a  system administrator
         const mockUserManager = {
             isValidUser: (userName: string, password: string) => {
@@ -418,7 +423,8 @@ describe("Testing server configured with push certificate management", function 
             userManager: mockUserManager,
 
             serverCertificateManager: certificateManager,
-            userCertificateManager: certificateManager
+            userCertificateManager: certificateManager,
+            ...serverOptions
         });
         await server.initialize();
 
@@ -811,6 +817,108 @@ describe("Testing server configured with push certificate management", function 
         } finally {
             await stopOnGoingConnection();
             // now stop the server
+            await server.shutdown();
+        }
+    });
+    it("SCT-6 a new P-256 certificate pushed to the second certificate of a server serves the new ECC_nistP256 channels", async () => {
+        step("Given a server with an RSA certificate and a P-256 certificate, with push management");
+        // a store of its own: the slot of the P-256 certificate stays out of the store of the other tests
+        const eccServerCertificateManager = new OPCUACertificateManager({ rootFolder: path.join(_folder, "FakePKI-ecc") });
+        await eccServerCertificateManager.initialize();
+        const { certificate: caCertificate, crl } = await _getFakeAuthorityCertificate(_folder);
+        await eccServerCertificateManager.addIssuer(caCertificate);
+        await eccServerCertificateManager.addRevocationList(crl);
+        await eccServerCertificateManager.trustCertificate(caCertificate);
+        const server = await constructServerWithPushCertificate({
+            serverCertificateManager: eccServerCertificateManager,
+            userCertificateManager: eccServerCertificateManager,
+            securityPolicies: [SecurityPolicy.Basic256Sha256, SecurityPolicy.ECC_nistP256]
+        });
+        const p256Type = eccCertificateTypes.EccNistP256ApplicationCertificateType;
+        await server.start();
+        const endpointUrl = server.getEndpointUrl() ?? "";
+        const rsaCertificateBefore = server.getCertificate();
+        const eccCertificateBefore = split_der(
+            server.endpoints[0].getCombinedCertificate(SecurityPolicy.ECC_nistP256) as Buffer
+        )[0];
+
+        try {
+            step("When an administrative client renews the P-256 certificate by push, over an RSA channel");
+            const client = OPCUAClient.create({
+                clientCertificateManager,
+                certificateFile: clientCertificateFile,
+                securityMode: MessageSecurityMode.SignAndEncrypt,
+                securityPolicy: SecurityPolicy.Basic256Sha256,
+                clientName: "6 test_server_with_push_certificate_management"
+            });
+            let newCertificate: Certificate = Buffer.alloc(0);
+            await client.connect(endpointUrl);
+            try {
+                const session = await client.createSession({ type: UserTokenType.UserName, userName: "admin", password: "secret" });
+                const pm = new ClientPushCertificateManagement(session);
+                const request = await pm.createSigningRequest("DefaultApplicationGroup", p256Type, "CN=MyEccApplication");
+                should(request.statusCode.name).eql("Good");
+                should(
+                    exploreCertificateSigningRequest(request.certificateSigningRequest as Buffer).subjectPublicKeyInfo.algorithm
+                ).eql("prime256v1");
+                const chain = await produceCertificate(_folder, request.certificateSigningRequest);
+                newCertificate = chain[0];
+                const update = await pm.updateCertificate("DefaultApplicationGroup", p256Type, chain[0], chain.slice(1));
+                should(update.statusCode.name).eql("Good");
+                should((await pm.applyChanges()).name).eql("Good");
+                await session.close();
+            } finally {
+                await client.disconnect();
+            }
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+
+            step("Then the endpoint gives the new certificate for ECC_nistP256, and the RSA certificate did not change");
+            const eccCertificateAfter = split_der(
+                server.endpoints[0].getCombinedCertificate(SecurityPolicy.ECC_nistP256) as Buffer
+            )[0];
+            should(eccCertificateAfter.toString("hex")).eql(newCertificate.toString("hex"));
+            should(eccCertificateAfter.toString("hex")).not.eql(eccCertificateBefore.toString("hex"));
+            should(server.getCertificate().toString("hex")).eql(rsaCertificateBefore.toString("hex"));
+
+            step("And a new client channel with ECC_nistP256 sees the new certificate and has a session");
+            const cryptoKey = await generatePrivateKey({ type: "ec", namedCurve: "prime256v1" } as never);
+            const { privPem } = await privateKeyToPEM(cryptoKey);
+            const curveApplicationUri = "urn:test_server_with_push_certificate_management:ecc-client";
+            const { cert } = await createSelfSignedCertificate({
+                privateKey: cryptoKey,
+                subject: "CN=ecc-client",
+                applicationUri: curveApplicationUri,
+                purpose: CertificatePurpose.ForApplication
+            });
+            const curveCertificateFile = path.join(_folder, "ecc_client_certificate.pem");
+            const curvePrivateKeyFile = path.join(_folder, "ecc_client_private_key.pem");
+            fs.writeFileSync(curveCertificateFile, cert);
+            fs.writeFileSync(curvePrivateKeyFile, privPem);
+            await server.serverCertificateManager.trustCertificate(convertPEMtoDER(cert));
+
+            const curveClient = OPCUAClient.create({
+                clientCertificateManager,
+                applicationUri: curveApplicationUri,
+                certificateFile: curveCertificateFile,
+                privateKeyFile: curvePrivateKeyFile,
+                securityMode: MessageSecurityMode.SignAndEncrypt,
+                securityPolicy: SecurityPolicy.ECC_nistP256,
+                connectionStrategy: { maxRetry: 0 },
+                endpointMustExist: false,
+                clientName: "7 test_server_with_push_certificate_management"
+            });
+            await curveClient.connect(endpointUrl);
+            try {
+                const serverCertificate = split_der(curveClient.serverCertificate as Buffer)[0];
+                should(serverCertificate.toString("hex")).eql(newCertificate.toString("hex"));
+                const session = await curveClient.createSession();
+                const dataValue = await session.read({ nodeId: "i=2259", attributeId: AttributeIds.Value });
+                should(dataValue.statusCode.name).eql("Good");
+                await session.close();
+            } finally {
+                await curveClient.disconnect();
+            }
+        } finally {
             await server.shutdown();
         }
     });

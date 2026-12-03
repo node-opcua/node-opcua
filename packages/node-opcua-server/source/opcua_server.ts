@@ -5500,6 +5500,21 @@ export abstract class OPCUAServerCore<
         this.#additionalCertificateProviders = await this.makeCertificatesForKeyFamilies(this.#keyFamiliesOfConfiguredPolicies());
     }
 
+    /**
+     * Make again the providers of the certificates for the other families of key, from the
+     * files of their slots, and give them to the endpoints. Push certificate management calls
+     * it after ApplyChanges changed the certificate or the key of one of these slots: new
+     * channels use the new pair, channels that are open keep theirs.
+     * Part of an Experimental feature: see `eccSecurityPolicies`.
+     * @internal
+     */
+    public async refreshAdditionalCertificateProviders(): Promise<void> {
+        await this.#prepareCertificateForEachKeyFamily();
+        for (const endpoint of this.endpoints) {
+            endpoint.setAdditionalCertificateProviders(this.#additionalCertificateProviders);
+        }
+    }
+
     /** the engine the services run on, created once the endpoints can be described */
     protected abstract createEngine(options: ServerEngineOptions): E;
 }

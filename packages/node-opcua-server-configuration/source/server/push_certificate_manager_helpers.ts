@@ -21,7 +21,7 @@ import { ObjectIds, ObjectTypeIds } from "node-opcua-constants";
 import { type Certificate, readCertificateChainAsync } from "node-opcua-crypto";
 import { AccessRestrictionsFlag, BrowseDirection, coerceQualifiedName, NodeClass } from "node-opcua-data-model";
 import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
-import { NodeId, resolveNodeId } from "node-opcua-nodeid";
+import { NodeId, resolveNodeId, sameNodeId } from "node-opcua-nodeid";
 import { StatusCodes } from "node-opcua-status-code";
 import type { CallMethodResultOptions } from "node-opcua-types";
 import { DataType, type Variant, VariantArrayType } from "node-opcua-variant";
@@ -30,7 +30,7 @@ import type { CreateSigningRequestResult, PushCertificateManager } from "../push
 import { markSharedTrustListStore } from "./application_setup.js";
 import { installCertificateFileWatcher } from "./install_certificate_file_watcher.js";
 import { installAccessRestrictionOnTrustList, promoteTrustList } from "./promote_trust_list.js";
-import { certificateTypesForKey } from "./push_certificate_manager/key_certificate_types.js";
+import { certificateTypeEntryOfSlot, certificateTypesForKey } from "./push_certificate_manager/key_certificate_types.js";
 import {
     PushCertificateManagerServerImpl,
     type PushCertificateManagerServerOptions
@@ -435,7 +435,8 @@ interface UAServerConfigurationPriv extends UAServerConfiguration {
 /**
  * The value of the CertificateTypes property of DefaultApplicationGroup: what
  * CreateSigningRequest and UpdateCertificate accept for the group. It is the
- * list given for the group, or the type of the key in use.
+ * list given for the group, or the type of the key in use followed by the type
+ * of each other slot of the store that has a certificate.
  */
 async function applicationCertificateTypes(options: PushCertificateManagerServerOptions): Promise<NodeId[]> {
     if (options.applicationGroupCertificateTypes) {
@@ -452,7 +453,22 @@ async function applicationCertificateTypes(options: PushCertificateManagerServer
     } catch {
         // no key yet: the key that the store generates
     }
-    return key.type === "ec" ? certificateTypesForKey(key) : rsaType;
+    const types = key.type === "ec" ? [...certificateTypesForKey(key)] : rsaType;
+    for (const slot of applicationGroup.slots) {
+        const entry = certificateTypeEntryOfSlot(slot.certificateType);
+        if (slot.isDefault || !entry || types.some((t) => sameNodeId(t, entry.certificateTypeId))) {
+            continue;
+        }
+        try {
+            if ((await slot.getStatus()) === "empty") {
+                continue;
+            }
+        } catch {
+            continue;
+        }
+        types.push(entry.certificateTypeId);
+    }
+    return types;
 }
 
 export async function installPushCertificateManagement(

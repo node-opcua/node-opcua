@@ -147,8 +147,8 @@ export interface OPCUAServerEndPointOptions {
      * refused when the endpoint descriptions are made. The endpoint with no
      * security shows the certificate with the RSA key when there is one.
      *
-     * These providers stay for the life of the endpoint:
-     * `setCertificateProvider` replaces the first one only.
+     * `setCertificateProvider` replaces the first one only;
+     * `setAdditionalCertificateProviders` replaces these.
      * Part of an Experimental feature: see `eccSecurityPolicies`.
      */
     additionalCertificateKeyPairProviders?: ICertificateChainProvider[];
@@ -586,6 +586,20 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
      */
     public setCertificateProvider(provider: ICertificateChainProvider): void {
         this.#certProvider = provider;
+        this.#combinedDerCache.clear();
+        this.#keyFamilyCache.clear();
+    }
+
+    /**
+     * Replace the providers of the other certificates of this endpoint
+     * (see `additionalCertificateKeyPairProviders`). Push certificate
+     * management calls it after ApplyChanges changed one of them: new
+     * channels use the new certificate, channels that are open keep theirs.
+     * Part of an Experimental feature: see `eccSecurityPolicies`.
+     * @internal
+     */
+    public setAdditionalCertificateProviders(providers: ICertificateChainProvider[]): void {
+        this.#additionalCertProviders = [...providers];
         this.#combinedDerCache.clear();
         this.#keyFamilyCache.clear();
     }
