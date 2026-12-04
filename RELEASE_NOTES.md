@@ -2,7 +2,7 @@
 
   - server: `OPCUAServer` raises `certificateRefused (statusCode, certificate, channel, endpoint)` when it refuses
     the certificate of a client in OpenSecureChannel, and `securityTokenRenewed (securityToken, channel, endpoint)`
-    when a client renews the security token of a channel. The certificate is the chain that the client sent.
+    when a client renews the security token of a channel. The certificate is the chain that the client sent. (#1959)
   - server-configuration (experimental): the CertificateExpired alarm of a certificate group follows the
     certificate of the group that expires first, and its CertificateType property gives the type of that certificate. (#1957)
   - server-configuration (experimental): CreateSigningRequest, UpdateCertificate and ApplyChanges take the
