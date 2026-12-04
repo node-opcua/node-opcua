@@ -458,7 +458,6 @@ export class ServerSecureChannelLayer extends EventEmitter {
     /** the close scheduled after a refused OpenSecureChannel has been answered */
     #refusalCloseTimer: NodeJS.Timeout | null = null;
     #open_secure_channel_onceClose: ((err: Error | null) => void) | null = null;
-    #securityTokenTimeout: NodeJS.Timeout | null;
     #transactionsCount: number;
     /** the requests started and not answered yet, with the bytes each is expected to answer */
     readonly #inProgress = new Map<Message, number>();
@@ -483,6 +482,8 @@ export class ServerSecureChannelLayer extends EventEmitter {
     #idVerification: Record<number, number>;
     #transport_socket_close_listener?: (err: Error | null) => void;
     #tokenStack: TokenStack;
+    /** the newest token that the client has secured a message with */
+    #newestTokenIdOfClient = 0;
 
     public get status() {
         return this.#status;
@@ -571,7 +572,6 @@ export class ServerSecureChannelLayer extends EventEmitter {
         });
 
         this.#timeoutId = null;
-        this.#securityTokenTimeout = null;
 
         this.#transactionsCount = 0;
 
@@ -595,8 +595,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
      */
     public getMaxResponseBodySize(): number {
         if (this.#maxResponseBodySize?.securityMode !== this.securityMode) {
-            const tokenId = this.#tokenStack.getLatestTokenDerivedKeys()?.tokenId ?? 0;
-            const securityOptions = this.#_get_security_options_for_MSG(tokenId);
+            const { tokenId, securityOptions } = this.#_get_security_for_MSG(this.#newestTokenIdOfClient);
             if (this.securityMode !== MessageSecurityMode.None && !securityOptions) {
                 // no keys yet to size a secured chunk: nothing better than the message size
                 return this.#transport.maxMessageSize;
@@ -625,7 +624,6 @@ export class ServerSecureChannelLayer extends EventEmitter {
         doDebug && debugLog("ServerSecureChannelLayer#dispose");
         this.#_stop_open_channel_watch_dog();
         assert(!this.#timeoutId, "timeout must have been cleared");
-        assert(!this.#securityTokenTimeout, "_securityTokenTimeout must have been cleared");
 
         this.#parent = null;
         this.#objectFactory = undefined;
@@ -916,12 +914,24 @@ export class ServerSecureChannelLayer extends EventEmitter {
             this.#startSendResponseTick = get_clock_tick();
         }
 
-        const tokenId = message.securityHeader instanceof SymmetricAlgorithmSecurityHeader ? message.securityHeader.tokenId : 0;
+        const requestTokenId =
+            message.securityHeader instanceof SymmetricAlgorithmSecurityHeader ? message.securityHeader.tokenId : 0;
         const channelId = this.channelId;
-        const securityHeader = message.securityHeader;
 
-        const securityOptions =
-            msgType === "OPN" ? this.#_get_security_options_for_OPN(response) : this.#_get_security_options_for_MSG(tokenId);
+        let securityHeader = message.securityHeader;
+        let tokenId = requestTokenId;
+        let securityOptions: SecureMessageData | null;
+        if (msgType === "OPN") {
+            securityOptions = this.#_get_security_options_for_OPN(response);
+        } else {
+            const security = this.#_get_security_for_MSG(requestTokenId);
+            securityOptions = security.securityOptions;
+            if (security.tokenId !== requestTokenId && securityHeader instanceof SymmetricAlgorithmSecurityHeader) {
+                // the header names the token whose keys secure the message: the client reads it with these keys
+                tokenId = security.tokenId;
+                securityHeader = new SymmetricAlgorithmSecurityHeader({ tokenId });
+            }
+        }
 
         const chunkSize = this.#transport.receiveBufferSize;
         const options: ChunkMessageParameters = {
@@ -1228,6 +1238,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
                 // the admission of #_admit: a request answered at once must not overtake those waiting for room,
                 // nor add to a transport already holding the response budget
                 if (this.#waiting.length > 0 || this.#transport.queuedBytes >= CHANNEL_RESPONSE_BUDGET) return false;
+                this.#_note_token_of_client(securityHeader.tokenId);
                 return lean.call(parent, this, typeId, body, offset, sequenceHeader.requestId, securityHeader);
             };
         }
@@ -1287,29 +1298,6 @@ export class ServerSecureChannelLayer extends EventEmitter {
         }
     }
 
-    #_stop_security_token_watch_dog() {
-        if (this.#securityTokenTimeout) {
-            clearTimeout(this.#securityTokenTimeout);
-            this.#securityTokenTimeout = null;
-        }
-    }
-
-    #_start_security_token_watch_dog(securityToken: ChannelSecurityToken) {
-        // install securityToken timeout watchdog
-        this.#securityTokenTimeout = setTimeout(
-            () => {
-                warningLog(
-                    " Security token has really expired and shall be discarded !!!! (lifetime is = ",
-                    securityToken.revisedLifetime,
-                    ")"
-                );
-                warningLog(" Server will now refuse message with token ", securityToken.tokenId);
-                this.#securityTokenTimeout = null;
-            },
-            (securityToken.revisedLifetime * 125) / 100
-        );
-    }
-
     #_prepare_security_token(
         openSecureChannelRequest: OpenSecureChannelRequest,
         derivedKeys: DerivedKeys1 | null
@@ -1324,10 +1312,6 @@ export class ServerSecureChannelLayer extends EventEmitter {
             }
             return revisedLifetime;
         };
-
-        if (openSecureChannelRequest.requestType === SecurityTokenRequestType.Renew) {
-            this.#_stop_security_token_watch_dog();
-        }
 
         const requestedLifetime = openSecureChannelRequest.requestedLifetime;
         const revisedLifetime = adjustLifetime(requestedLifetime);
@@ -1345,7 +1329,6 @@ export class ServerSecureChannelLayer extends EventEmitter {
         if (hasTokenExpired(securityToken)) {
             warningLog("Token has already expired", securityToken);
         }
-        this.#_start_security_token_watch_dog(securityToken);
         this.#tokenStack.pushNewToken(securityToken, derivedKeys);
         return securityToken;
     }
@@ -1364,8 +1347,6 @@ export class ServerSecureChannelLayer extends EventEmitter {
     }
 
     #_cleanup_pending_timers() {
-        // there is no need for the security token expiration event to trigger anymore
-        this.#_stop_security_token_watch_dog();
         this.#_stop_open_channel_watch_dog();
         if (this.#refusalCloseTimer) {
             clearTimeout(this.#refusalCloseTimer);
@@ -1672,36 +1653,42 @@ export class ServerSecureChannelLayer extends EventEmitter {
         return makeOpenSecureChannelSecurityOptions(cryptoFactory, keyOperations, receiverPublicKey, this.#cachedKeyMetadata);
     }
 
-    #_get_security_options_for_MSG(tokenId: number): SecureMessageData | null {
+    /**
+     * The keys that secure a message of the server, and the id of their token, which the header
+     * of the message must name: the client reads the message with the keys of that token.
+     * {@link TokenStack.chooseTokenForSending} holds the choice.
+     */
+    #_get_security_for_MSG(requestTokenId: number): { tokenId: number; securityOptions: SecureMessageData | null } {
         if (this.securityMode === MessageSecurityMode.None) {
-            return null;
+            return { tokenId: requestTokenId, securityOptions: null };
         }
-        let derivedKeys = this.#tokenStack.getTokenDerivedKeys(tokenId);
-        /* c8 ignore start */
-        if (!derivedKeys?.derivedServerKeys) {
-            // The request's token has expired or been removed.
-            // Per OPC UA Part 6 §6.7.3, the server should use
-            // the current active token to secure outgoing messages.
-            const fallbackToken = this.#tokenStack.getLatestTokenDerivedKeys();
-            if (fallbackToken) {
-                warningLog(
-                    `tokenId ${tokenId} expired — falling back to` +
-                        ` latest valid token ${fallbackToken.tokenId}` +
-                        ` (securityMode=${MessageSecurityMode[this.securityMode]})`
-                );
-                derivedKeys = fallbackToken.derivedKeys;
-            } else {
-                errorLog(`no valid token available at all, securityMode=${MessageSecurityMode[this.securityMode]}`);
-                return null;
-            }
+        const chosen = this.#tokenStack.chooseTokenForSending(requestTokenId, this.#newestTokenIdOfClient);
+        if (!chosen) {
+            /* c8 ignore start */
+            errorLog(`no valid token available at all, securityMode=${MessageSecurityMode[this.securityMode]}`);
+            return { tokenId: requestTokenId, securityOptions: null };
+            /* c8 ignore stop */
         }
-        /* c8 ignore stop */
-        if (!derivedKeys.derivedServerKeys) {
+        if (chosen.tokenId !== requestTokenId) {
+            debugLog(`response to a request of token ${requestTokenId} secured with token ${chosen.tokenId}`);
+        }
+        if (!chosen.derivedKeys.derivedServerKeys) {
+            /* c8 ignore start */
             errorLog("derivedServerKeys is null despite having a valid token");
-            return null;
+            return { tokenId: chosen.tokenId, securityOptions: null };
+            /* c8 ignore stop */
         }
-        const options = getOptionsForSymmetricSignAndEncrypt(this.securityMode, derivedKeys.derivedServerKeys);
-        return options;
+        return {
+            tokenId: chosen.tokenId,
+            securityOptions: getOptionsForSymmetricSignAndEncrypt(this.securityMode, chosen.derivedKeys.derivedServerKeys)
+        };
+    }
+
+    /** records the token of a message of the client: from then on the server secures its messages with it */
+    #_note_token_of_client(tokenId: number): void {
+        if (tokenId > this.#newestTokenIdOfClient) {
+            this.#newestTokenIdOfClient = tokenId;
+        }
     }
 
     /**
@@ -2197,6 +2184,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
                         /** */
                     });
                 }
+                this.#_note_token_of_client(tokenId);
                 /**
                  * notify the observer that a OPCUA message has been received.
                  * It is up to one observer to call send_response or _send_ServiceFault_and_abort to complete

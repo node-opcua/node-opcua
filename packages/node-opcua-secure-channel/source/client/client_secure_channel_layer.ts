@@ -1165,13 +1165,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                     this.#_on_error_message_received(err);
                     return;
                 }
-                /* c8 ignore start */
-                if (!requestId) {
-                    return;
-                }
-                /* c8 ignore stop */
-
-                const requestData = this.#_requests[requestId];
+                const requestData = requestId ? this.#_requests[requestId] : undefined;
 
                 /* c8 ignore next */
                 doDebug && debugLog("request id = ", requestId, err, "message was ", requestData);
@@ -1180,21 +1174,18 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                     errorLog(" message was 2:", requestData?.request?.toString() || "<null>");
                 }
 
-                if (!requestData) {
-                    warningLog("requestData not found for requestId = ", requestId);
-                    /* c8 ignore next */
-                    doDebug && warningLog("err = ", err);
-
-                    return;
+                if (requestId && requestData) {
+                    const callback = requestData.callback;
+                    delete this.#_requests[requestId];
+                    callback?.(err, undefined);
+                } else {
+                    // an error found before the sequence header is read (a token that this client
+                    // does not know) names no request
+                    warningLog("requestData not found for requestId = ", requestId, err.message);
                 }
-
-                const callback = requestData.callback;
-                delete this.#_requests[requestId];
-
-                callback?.(err, undefined);
-
+                // the message builder drops every chunk after an error: the channel cannot carry
+                // another message, and the pending requests and the renewal would wait forever
                 this.#_closeWithError(err, statusCode);
-                return;
             });
     }
     /**
@@ -1894,17 +1885,15 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                             this.emit("security_token_renewed", this.activeSecurityToken);
                         }
                     } else {
-                        /* c8 ignore start */
-                        errorLog(
-                            "ClientSecureChannelLayer: Warning: securityToken hasn't been renewed -> err ",
-                            (err as Error).message
-                        );
-                        /* c8 ignore stop */
+                        warningLog("ClientSecureChannelLayer: securityToken hasn't been renewed -> err ", err.message);
+                        // the client would keep the old token, and the channel would die when it ends
+                        this.#_closeWithError(err, StatusCodes.BadSecureChannelClosed);
                     }
                 });
             })
             .catch((err) => {
-                errorLog("ClientSecureChannelLayer#beforeSecurityRenew error", err);
+                warningLog("ClientSecureChannelLayer#beforeSecurityRenew error", err);
+                this.#_closeWithError(err instanceof Error ? err : new Error(String(err)), StatusCodes.BadSecureChannelClosed);
             });
     }
 
