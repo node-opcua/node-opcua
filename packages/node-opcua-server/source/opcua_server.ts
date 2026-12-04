@@ -120,7 +120,7 @@ import {
     UnregisterNodesRequest,
     UnregisterNodesResponse
 } from "node-opcua-service-register-node";
-import type { OpenSecureChannelRequest } from "node-opcua-service-secure-channel";
+import type { ChannelSecurityToken, OpenSecureChannelRequest } from "node-opcua-service-secure-channel";
 import {
     ActivateSessionRequest,
     ActivateSessionResponse,
@@ -1754,6 +1754,22 @@ export interface OPCUAServerEvents {
      * OpenSecureChannelResponse, or the ServiceFault that refuses the channel.
      */
     openSecureChannelResponse: [response: Response, channel: ServerSecureChannelLayer];
+    /**
+     * event raised when the server refuses the certificate of a client during OpenSecureChannel.
+     * certificate is the sender certificate chain as received (null when the client sent none).
+     * The channel is closed after the refusal.
+     */
+    certificateRefused: [
+        statusCode: StatusCode,
+        certificate: Buffer | null,
+        channel: ServerSecureChannelLayer,
+        endpoint: OPCUAServerEndPoint
+    ];
+    /**
+     * event raised after a client has renewed the security token of a secure channel
+     * (OpenSecureChannel with requestType Renew). Not raised when the channel is first opened.
+     */
+    securityTokenRenewed: [securityToken: ChannelSecurityToken, channel: ServerSecureChannelLayer, endpoint: OPCUAServerEndPoint];
 }
 
 /**

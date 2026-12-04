@@ -31,6 +31,7 @@ import {
     toURI
 } from "node-opcua-secure-channel";
 import { ApplicationDescription, EndpointDescription, UserTokenType } from "node-opcua-service-endpoints";
+import type { ChannelSecurityToken } from "node-opcua-service-secure-channel";
 import type { StatusCode } from "node-opcua-status-code";
 import { type IHelloAckLimits, parseEndpointUrl } from "node-opcua-transport";
 import type { UserTokenPolicyOptions } from "node-opcua-types";
@@ -406,6 +407,8 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
     public _on_close_channel?: (channel: ServerSecureChannelLayer) => void;
     public _on_connectionRefused?: (socketData: ISocketData) => void;
     public _on_openSecureChannelFailure?: (socketData: ISocketData, channelData: IChannelData) => void;
+    public _on_certificateRefused?: (statusCode: StatusCode, certificate: Buffer | null, channel: ServerSecureChannelLayer) => void;
+    public _on_securityTokenRenewed?: (securityToken: ChannelSecurityToken, channel: ServerSecureChannelLayer) => void;
 
     /**
      * Optional callback to adjust the certificate status code
@@ -1395,6 +1398,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
             socket.resume();
 
             this._preregisterChannel(channel);
+            this._forwardChannelEvents(channel);
 
             channel.init(socket, (err?: Error) => {
                 this._un_pre_registerChannel(channel);
@@ -1516,6 +1520,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
             });
 
             this._preregisterChannel(channel);
+            this._forwardChannelEvents(channel);
 
             channel.initReverse(socket, { serverUri: options.serverUri, endpointUrl: options.endpointUrl }, (err?: Error) => {
                 this._un_pre_registerChannel(channel);
@@ -1550,6 +1555,27 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         socket.once("timeout", onTimeout);
 
         return socket;
+    }
+
+    /**
+     * forward the events of the channel that an application may react to,
+     * with the channel as last argument.
+     */
+    private _forwardChannelEvents(channel: ServerSecureChannelLayer) {
+        channel.on("certificateRefused", (statusCode: StatusCode, certificate: Buffer | null) => {
+            /**
+             * @event certificateRefused fired when the certificate of the client is refused
+             * during OpenSecureChannel. certificate is the sender certificate chain as received.
+             */
+            this.emit("certificateRefused", statusCode, certificate, channel);
+        });
+        channel.on("securityTokenRenewed", (securityToken: ChannelSecurityToken) => {
+            /**
+             * @event securityTokenRenewed fired after the client has renewed the security token
+             * of the channel (OpenSecureChannel with requestType Renew).
+             */
+            this.emit("securityTokenRenewed", securityToken, channel);
+        });
     }
 
     private _preregisterChannel(channel: ServerSecureChannelLayer) {

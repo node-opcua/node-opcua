@@ -83,7 +83,6 @@ import {
     moveCommand,
     red,
     section,
-    stripAnsi,
     table,
     thumbprints,
     title,
@@ -95,27 +94,11 @@ const DEMO_NAMESPACE_URI = "urn:sterfive:ecc-demo";
 const PORT = Number(process.env.DEMO_PORT ?? 26560);
 
 const verbose = process.env.DEMO_VERBOSE === "1";
-/** Set by attachEventLogs. It is called when node-opcua refuses the certificate of a client. */
-let certificateRefusalHook: ((status: string, thumbprint?: string) => void) | undefined;
-let lastSenderThumbprint: string | undefined;
-
 // node-opcua writes its warnings, errors and debug lines through loggers that an application can replace.
-// The server hides them, but it reads one warning: the refusal of a client certificate has no event.
-// With DEMO_VERBOSE=1, the lines are shown as before.
+// The server hides them: it explains each event itself. With DEMO_VERBOSE=1, the lines are shown as before.
 const hide = (): void => undefined;
-setWarningLogger((_context?: unknown, ...args: unknown[]) => {
-    const text = stripAnsi(args.map((a) => String(a)).join(" "));
-    const status = /Sender Certificate Error (Bad[A-Za-z]+)/.exec(text)?.[1];
-    const sender = /Sender Certificate = *([0-9a-f]{40})/i.exec(text)?.[1];
-    if (sender) lastSenderThumbprint = sender.toLowerCase();
-    if (status) {
-        lastSenderThumbprint = undefined;
-        // the next warning of node-opcua gives the thumbprint of the sender certificate
-        setTimeout(() => certificateRefusalHook?.(status, lastSenderThumbprint), 150);
-    }
-    if (verbose) console.log(dim(text));
-});
 if (!verbose) {
+    setWarningLogger(hide);
     setErrorLogger(hide);
     setDebugLogger(hide);
 }
@@ -431,13 +414,22 @@ function attachEventLogs(server: OPCUAServer, certificateManager: OPCUACertifica
         event(context?.id, mark.fail(), red(`Connection from ${address} REFUSED at OpenSecureChannel.`), details);
     };
 
-    // node-opcua does not emit an event when it refuses the certificate of a client. It writes
-    // a warning in its log. The server reads that warning here (setWarningLogger).
-    certificateRefusalHook = (status: string, thumbprint?: string) => {
-        const open = [...channels.values()].filter((c) => !c.secured && !c.refusalReported);
-        const context = open[open.length - 1];
-        void reportRefusal(context, context?.address ?? "?", status, "", undefined, undefined, thumbprint);
-    };
+    // the server raises certificateRefused with the certificate chain that the client sent
+    server.on("certificateRefused", (statusCode, certificate, channel) => {
+        const context = channels.get(channel.channelId);
+        const address = context?.address ?? formatAddress(channel.remoteAddress, channel.remotePort);
+        const leaf = certificate && certificate.length > 0 ? crypto_utils.split_der(certificate)[0] : undefined;
+        const thumbprint = leaf ? thumbprints(new X509Certificate(leaf)).sha1 : undefined;
+        void reportRefusal(context, address, statusCode.name, "", undefined, undefined, thumbprint);
+    });
+
+    // the client renews the security token of its channel at about 75% of its lifetime
+    server.on("securityTokenRenewed", (securityToken, channel) => {
+        const createdAt = securityToken.createdAt?.getTime() ?? Date.now();
+        const next = new Date(createdAt + securityToken.revisedLifetime * 0.75);
+        const at = `${pad2(next.getHours())}:${pad2(next.getMinutes())}:${pad2(next.getSeconds())}`;
+        event(channel.channelId, mark.ok(), `Keys renewed: token ${securityToken.tokenId}. Next renewal expected at about ${at}.`);
+    });
 
     server.on("openSecureChannelFailure", (socketData, channelData) => {
         const context =
