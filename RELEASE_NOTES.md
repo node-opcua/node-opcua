@@ -1,3 +1,7 @@
+## Unreleased
+
+  - address-space: a role resolver receives `clientCertificate`, the leaf certificate of the Client on the SecureChannel of the Session.
+
 ## Release 2.190.0
 
   - secure-channel: the client checks that each answer to OpenSecureChannel is signed with the certificate of the

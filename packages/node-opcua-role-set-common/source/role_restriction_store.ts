@@ -35,6 +35,11 @@ export interface ResolutionContext {
      * The Application and TrustedApplication criteria then never match.
      */
     clientCertificateTrustRelaxed?: boolean;
+    /**
+     * The leaf certificate (DER) of the Client on the SecureChannel of the Session.
+     * Absent when the channel has no certificate (security mode None).
+     */
+    clientCertificate?: Buffer;
     endpointUrl?: string;
     securityPolicyUri?: string;
     transportProfileUri?: string;
