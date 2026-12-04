@@ -150,6 +150,9 @@ export interface IRoleResolutionContext {
     /**
      * The leaf certificate (DER) of the Client on the SecureChannel of the Session.
      * Absent when the channel has no certificate (security mode None).
+     * The certificate may be untrusted: it is also given in Sign mode and when it was
+     * admitted only by a relaxation. A resolver that grants a Role by this certificate
+     * should also check `clientCertificateTrustRelaxed` and `securityMode`.
      */
     clientCertificate?: Buffer;
 }
