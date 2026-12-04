@@ -1724,6 +1724,12 @@ export class ServerSecureChannelLayer extends EventEmitter {
                     warningLog(chalk.cyan(description), chalk.bgCyan.yellow(statusCode?.toString()));
                     const chain = split_der(clientCertificate || Buffer.alloc(0));
                     warningLog("Sender Certificate = ", chain.map((c) => getThumbprint(c)?.toString("hex")).join("\n"));
+                    /**
+                     * notify the observers that the certificate of the client has been refused.
+                     * certificate is the sender certificate chain as received, or null.
+                     * @event certificateRefused
+                     */
+                    this.emit("certificateRefused", statusCode, clientCertificate || null);
                 }
 
                 this.#clientCertificate = null;
@@ -2033,6 +2039,14 @@ export class ServerSecureChannelLayer extends EventEmitter {
                 } else {
                     this.#status = "open";
                     this.emit("open");
+                    if (request.requestType === SecurityTokenRequestType.Renew) {
+                        /**
+                         * notify the observers that the client has renewed the security token
+                         * of the channel. The token carries no key material.
+                         * @event securityTokenRenewed
+                         */
+                        this.emit("securityTokenRenewed", securityToken);
+                    }
                 }
             });
         });

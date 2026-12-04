@@ -49,7 +49,7 @@ import {
 } from "node-opcua-secure-channel";
 import { FindServersRequest, FindServersResponse } from "node-opcua-service-discovery";
 import { ApplicationDescription, ApplicationType, GetEndpointsResponse } from "node-opcua-service-endpoints";
-import { type OpenSecureChannelRequest, ServiceFault } from "node-opcua-service-secure-channel";
+import { type ChannelSecurityToken, type OpenSecureChannelRequest, ServiceFault } from "node-opcua-service-secure-channel";
 import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 import { parseEndpointUrl } from "node-opcua-transport";
 import { type ApplicationDescriptionOptions, EndpointDescription, type GetEndpointsRequest } from "node-opcua-types";
@@ -238,6 +238,14 @@ function cleanupEndpoint(endpoint: OPCUAServerEndPoint) {
         endpoint.removeListener("channelSecured", endpoint._on_channel_secured);
         endpoint._on_channel_secured = undefined;
     }
+    if (endpoint._on_certificateRefused) {
+        endpoint.removeListener("certificateRefused", endpoint._on_certificateRefused);
+        endpoint._on_certificateRefused = undefined;
+    }
+    if (endpoint._on_securityTokenRenewed) {
+        endpoint.removeListener("securityTokenRenewed", endpoint._on_securityTokenRenewed);
+        endpoint._on_securityTokenRenewed = undefined;
+    }
 }
 
 /**
@@ -268,6 +276,13 @@ export interface OPCUABaseServerEvents {
     openSecureChannelFailure: [socketData: ISocketData, channelData: IChannelData, endpoint: OPCUAServerEndPoint];
     openSecureChannelRequest: [request: OpenSecureChannelRequest, channel: ServerSecureChannelLayer];
     openSecureChannelResponse: [response: Response, channel: ServerSecureChannelLayer];
+    certificateRefused: [
+        statusCode: StatusCode,
+        certificate: Buffer | null,
+        channel: ServerSecureChannelLayer,
+        endpoint: OPCUAServerEndPoint
+    ];
+    securityTokenRenewed: [securityToken: ChannelSecurityToken, channel: ServerSecureChannelLayer, endpoint: OPCUAServerEndPoint];
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: must propagate EventEmitter generic
@@ -957,6 +972,23 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
             server.emit("openSecureChannelFailure", socketData, channelData, this);
         };
 
+        const _on_certificateRefused = function (
+            this: OPCUAServerEndPoint,
+            statusCode: StatusCode,
+            certificate: Buffer | null,
+            channel: ServerSecureChannelLayer
+        ) {
+            server.emit("certificateRefused", statusCode, certificate, channel, this);
+        };
+
+        const _on_securityTokenRenewed = function (
+            this: OPCUAServerEndPoint,
+            securityToken: ChannelSecurityToken,
+            channel: ServerSecureChannelLayer
+        ) {
+            server.emit("securityTokenRenewed", securityToken, channel, this);
+        };
+
         const promises: Promise<void>[] = [];
 
         for (const endpoint of this.endpoints) {
@@ -976,6 +1008,12 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
 
             endpoint._on_openSecureChannelFailure = _on_openSecureChannelFailure;
             endpoint.on("openSecureChannelFailure", endpoint._on_openSecureChannelFailure);
+
+            endpoint._on_certificateRefused = _on_certificateRefused;
+            endpoint.on("certificateRefused", endpoint._on_certificateRefused);
+
+            endpoint._on_securityTokenRenewed = _on_securityTokenRenewed;
+            endpoint.on("securityTokenRenewed", endpoint._on_securityTokenRenewed);
 
             promises.push(new Promise<void>((resolve, reject) => endpoint.start((err) => (err ? reject(err) : resolve()))));
         }
