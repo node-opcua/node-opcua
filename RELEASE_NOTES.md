@@ -1,7 +1,7 @@
 ## Unreleased
 
   - server-configuration (experimental): the CertificateExpired alarm of a certificate group follows the
-    certificate of the group that expires first, and its CertificateType property gives the type of that certificate.
+    certificate of the group that expires first, and its CertificateType property gives the type of that certificate. (#1957)
   - server-configuration (experimental): CreateSigningRequest, UpdateCertificate and ApplyChanges take the
     certificate type of the second certificate of a server (for example EccNistP256ApplicationCertificateType
     next to an RSA certificate). A type for which the group has no certificate gives `BadNotSupported`. (#1956)
