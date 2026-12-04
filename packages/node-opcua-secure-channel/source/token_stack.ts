@@ -22,18 +22,18 @@ export interface SecurityTokenAndDerivedKeys {
     derivedKeys: DerivedKeys1 | null;
 }
 
-/** the time after which a token is refused: 25% after the end of its revised lifetime */
-function tokenDeadline(token: ISecurityToken): number {
-    return (token.createdAt?.getTime() ?? 0) + token.revisedLifetime * 1.25;
-}
-
 interface TokenEntry extends SecurityTokenAndDerivedKeys {
-    /** tokenDeadline, computed once: the keys of every chunk are looked up, and Date objects add up */
+    /**
+     * The end of the revised lifetime, and the time after which the token is refused (25% later).
+     * They are on the monotonic clock, from the time the token is pushed: a step of the wall
+     * clock (NTP, resume of a virtual machine) must not end a token. `createdAt` stays for display.
+     */
+    end: number;
     deadline: number;
 }
 
 function hasTokenReallyExpired(entry: TokenEntry): boolean {
-    return Date.now() > entry.deadline;
+    return performance.now() > entry.deadline;
 }
 
 export interface IDerivedKeyProvider {
@@ -78,7 +78,8 @@ export class TokenStack {
         _tokenStack.push({
             derivedKeys,
             securityToken,
-            deadline: tokenDeadline(securityToken)
+            end: performance.now() + securityToken.revisedLifetime,
+            deadline: performance.now() + securityToken.revisedLifetime * 1.25
         });
         /* c8 ignore start */
         if (doDebug) {
@@ -105,25 +106,45 @@ export class TokenStack {
     }
 
     /**
-     * Returns the derived keys for the most recent (newest) token
-     * that has not "really expired".
+     * Chooses the token whose keys secure a response, and so the token id the header of the
+     * response names. The choice follows the two rules of the specification:
+     *  - OPC 10000-4, 5.6.2.1 and OPC 10000-6, 6.7.4: the server uses the existing token until it
+     *    expires (the end of its revised lifetime, 100%), or until it receives a message from the
+     *    client secured with the new token. The client reads a response with the keys of the token
+     *    that the header names.
+     *  - OPC 10000-6, 6.7.4: a receiver accepts a message secured with an expired token for up to
+     *    25% of the lifetime, to cover network delays. This is the case of a response that was
+     *    sent with a token while the client dropped it.
      *
-     * This is used as a fallback when the tokenId from the original
-     * request has expired: as per OPC UA Part 6 §6.7.3, the server
-     * should use the current active token to secure outgoing messages.
+     * In order:
+     *  a. the newest token the client has used, if it has not expired;
+     *  b. the token of the request, if it has not expired;
+     *  c. the newest token that has not expired (the one made at the 75% renewal);
+     *  d. the token of the request, if it is within the 25% after its expiry;
+     *  e. none.
      */
-    public getLatestTokenDerivedKeys(): { tokenId: number; derivedKeys: DerivedKeys1 } | null {
-        // Walk backwards — newest tokens are at the end
+    public chooseTokenForSending(
+        requestTokenId: number,
+        newestTokenIdOfClient: number
+    ): { tokenId: number; derivedKeys: DerivedKeys1 } | null {
+        const now = performance.now();
+        const pick = (entry: TokenEntry | undefined, graceDeadline: boolean) => {
+            if (!entry?.derivedKeys) return null;
+            const limit = graceDeadline ? entry.deadline : entry.end;
+            if (now > limit) return null;
+            return { tokenId: entry.securityToken.tokenId, derivedKeys: entry.derivedKeys };
+        };
+        const byId = (id: number) => this.#tokenStack.find((a) => a.securityToken.tokenId === id);
+
+        const a = pick(byId(newestTokenIdOfClient), false);
+        if (a) return a;
+        const b = pick(byId(requestTokenId), false);
+        if (b) return b;
         for (let i = this.#tokenStack.length - 1; i >= 0; i--) {
-            const entry = this.#tokenStack[i];
-            if (!hasTokenReallyExpired(entry) && entry.derivedKeys) {
-                return {
-                    tokenId: entry.securityToken.tokenId,
-                    derivedKeys: entry.derivedKeys
-                };
-            }
+            const c = pick(this.#tokenStack[i], false);
+            if (c) return c;
         }
-        return null;
+        return pick(byId(requestTokenId), true);
     }
 
     public removeOldTokens() {

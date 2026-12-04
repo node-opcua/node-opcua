@@ -242,6 +242,11 @@ export class MessageBuilderBase extends EventEmitter {
             return false;
         }
 
+        if (this.messageChunks.length === 0) {
+            // a new message: an error found before its sequence header is read concerns no request
+            this.sequenceHeader = null;
+        }
+
         if (this.messageChunks.length + 1 > this.maxChunkCount) {
             return this._report_error(StatusCodes2.BadTcpMessageTooLarge, `max chunk count exceeded: ${this.maxChunkCount}`);
         }

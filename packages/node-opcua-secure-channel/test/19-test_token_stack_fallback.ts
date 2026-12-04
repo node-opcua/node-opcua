@@ -2,7 +2,7 @@
  * Unit test for TokenStack token fallback behavior.
  *
  * Proves that when a request's original token (T1) has expired,
- * getLatestTokenDerivedKeys returns the newer token (T2), allowing
+ * chooseTokenForSending returns the newer token (T2), allowing
  * the server to sign the response with a different token than the
  * one the request was signed with.
  *
@@ -69,7 +69,7 @@ describe("TokenStack – expired token fallback", function (this: Mocha.Suite) {
         should(result).be.null();
     });
 
-    it("getLatestTokenDerivedKeys should return the newest valid token", () => {
+    it("chooseTokenForSending should return the newest token that has not expired", () => {
         const stack = new TokenStack(1);
         const keysT1 = makeMockDerivedKeys("T1");
         const keysT2 = makeMockDerivedKeys("T2");
@@ -79,7 +79,7 @@ describe("TokenStack – expired token fallback", function (this: Mocha.Suite) {
         clock.tick(45000);
         stack.pushNewToken({ tokenId: 2, createdAt: new Date(), revisedLifetime: 60000, channelId: 1 }, keysT2);
 
-        const latest = stack.getLatestTokenDerivedKeys();
+        const latest = stack.chooseTokenForSending(0, 0);
         should(latest).not.be.null();
         should(latest?.tokenId).equal(2);
         should(latest?.derivedKeys).equal(keysT2);
@@ -114,15 +114,15 @@ describe("TokenStack – expired token fallback", function (this: Mocha.Suite) {
         should(stack.getTokenDerivedKeys(2)).equal(keysT2);
 
         // Step 4: Server uses fallback to sign PublishResponse
-        //   This is what #_get_security_options_for_MSG does:
+        //   This is what #_get_security_for_MSG does:
         //   if getTokenDerivedKeys(requestTokenId) is null,
-        //   fall back to getLatestTokenDerivedKeys()
+        //   fall back to chooseTokenForSending()
         const requestTokenId = 1; // from the original PublishRequest
         let derivedKeys = stack.getTokenDerivedKeys(requestTokenId);
 
         if (!derivedKeys) {
             // Fallback — this is the new behavior
-            const fallback = stack.getLatestTokenDerivedKeys();
+            const fallback = stack.chooseTokenForSending(requestTokenId, 0);
             should(fallback).not.be.null();
             should(fallback?.tokenId).equal(2, "fallback should use T2 (the latest valid token)");
             should(fallback?.tokenId).not.equal(requestTokenId, "fallback token should be DIFFERENT from the request's token");
@@ -135,7 +135,7 @@ describe("TokenStack – expired token fallback", function (this: Mocha.Suite) {
         should(mockKeys.derivedServerKeys.label).equal("T2-server", "response should be signed with T2's server keys, not T1's");
     });
 
-    it("getLatestTokenDerivedKeys should return null when all tokens have expired", () => {
+    it("chooseTokenForSending should return null when all tokens have expired", () => {
         const stack = new TokenStack(1);
         const keysT1 = makeMockDerivedKeys("T1");
 
@@ -144,7 +144,7 @@ describe("TokenStack – expired token fallback", function (this: Mocha.Suite) {
         // Expire everything
         clock.tick(1000 * 1.25 + 1);
 
-        const latest = stack.getLatestTokenDerivedKeys();
+        const latest = stack.chooseTokenForSending(0, 0);
         should(latest).be.null();
     });
 
@@ -173,14 +173,14 @@ describe("TokenStack – expired token fallback", function (this: Mocha.Suite) {
         should(t2?.tokenId).equal(2);
     });
 
-    it("getLatestTokenDerivedKeys should return null on empty stack", () => {
+    it("chooseTokenForSending should return null on empty stack", () => {
         const stack = new TokenStack(1);
 
-        const latest = stack.getLatestTokenDerivedKeys();
+        const latest = stack.chooseTokenForSending(0, 0);
         should(latest).be.null();
     });
 
-    it("getLatestTokenDerivedKeys should skip tokens with null derivedKeys", () => {
+    it("chooseTokenForSending should skip tokens with null derivedKeys", () => {
         const stack = new TokenStack(1);
         const keysT1 = makeMockDerivedKeys("T1");
 
@@ -191,10 +191,34 @@ describe("TokenStack – expired token fallback", function (this: Mocha.Suite) {
         clock.tick(10000);
         stack.pushNewToken({ tokenId: 2, createdAt: new Date(), revisedLifetime: 60000, channelId: 1 }, null);
 
-        // getLatestTokenDerivedKeys should skip T2 (null keys) and return T1
-        const latest = stack.getLatestTokenDerivedKeys();
+        // chooseTokenForSending should skip T2 (null keys) and return T1
+        const latest = stack.chooseTokenForSending(0, 0);
         should(latest).not.be.null();
         should(latest?.tokenId).equal(1, "should skip T2 (null keys) and fall back to T1");
         should(latest?.derivedKeys).equal(keysT1);
+    });
+
+    it("chooseTokenForSending keeps the token of the request until it expires, then uses the new one, then the request token again for 25%", () => {
+        const stack = new TokenStack(1);
+        const keysT1 = makeMockDerivedKeys("T1");
+        const keysT2 = makeMockDerivedKeys("T2");
+        stack.pushNewToken({ tokenId: 1, createdAt: new Date(), revisedLifetime: 1000, channelId: 1 }, keysT1);
+        clock.tick(750);
+        stack.pushNewToken({ tokenId: 2, createdAt: new Date(), revisedLifetime: 1000, channelId: 1 }, keysT2);
+
+        // the client has not used T2: T1 until it expires
+        should(stack.chooseTokenForSending(1, 1)?.tokenId).equal(1);
+        // the client has used T2: T2
+        should(stack.chooseTokenForSending(1, 2)?.tokenId).equal(2);
+        // T1 has expired (100%), within the 25% after: T2
+        clock.tick(300);
+        should(stack.chooseTokenForSending(1, 1)?.tokenId).equal(2);
+        // no other token: T1 within the 25% after its expiry
+        const alone = new TokenStack(1);
+        alone.pushNewToken({ tokenId: 1, createdAt: new Date(), revisedLifetime: 1000, channelId: 1 }, keysT1);
+        clock.tick(1100);
+        should(alone.chooseTokenForSending(1, 1)?.tokenId).equal(1);
+        clock.tick(200);
+        should(alone.chooseTokenForSending(1, 1)).be.null();
     });
 });
