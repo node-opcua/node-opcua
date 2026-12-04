@@ -1,4 +1,4 @@
-## Unreleased
+## Release 2.190.0
 
   - secure-channel: the client checks that each answer to OpenSecureChannel is signed with the certificate of the
     server, with every security policy except None (OPC 10000-6, 6.7.4), and closes the channel when it is not. (#1962)

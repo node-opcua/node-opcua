@@ -3,7 +3,7 @@
     "type": "module",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
-    "version": "2.189.0",
+    "version": "2.190.0",
     "description": "pure nodejs OPCUA SDK - module nodeid",
     "scripts": {
         "build": "tsc -b",
@@ -16,13 +16,13 @@
         "node": ">=22.13.0"
     },
     "dependencies": {
-        "node-opcua-assert": "2.186.7",
+        "node-opcua-assert": "2.190.0",
         "node-opcua-constants": "2.185.0",
-        "node-opcua-guid": "2.184.0"
+        "node-opcua-guid": "2.190.0"
     },
     "devDependencies": {
-        "node-opcua-benchmarker": "2.189.0",
-        "node-opcua-debug": "2.186.7"
+        "node-opcua-benchmarker": "2.190.0",
+        "node-opcua-debug": "2.190.0"
     },
     "author": "Etienne Rossignon",
     "license": "MIT",

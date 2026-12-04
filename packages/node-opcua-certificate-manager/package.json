@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-certificate-manager",
     "type": "module",
-    "version": "2.189.0",
+    "version": "2.190.0",
     "description": "pure nodejs OPCUA SDK - module certificate-manager",
     "scripts": {
         "clean": "npx rimraf -g node_modules dist *.tsbuildinfo certificates",
@@ -28,17 +28,17 @@
     },
     "dependencies": {
         "env-paths": "4.0.0",
-        "node-opcua-assert": "2.186.7",
-        "node-opcua-common": "2.189.0",
+        "node-opcua-assert": "2.190.0",
+        "node-opcua-common": "2.190.0",
         "node-opcua-crypto": "6.8.0",
-        "node-opcua-debug": "2.186.7",
-        "node-opcua-object-registry": "2.186.7",
+        "node-opcua-debug": "2.190.0",
+        "node-opcua-object-registry": "2.190.0",
         "node-opcua-pki": "7.4.1",
-        "node-opcua-status-code": "2.189.0",
+        "node-opcua-status-code": "2.190.0",
         "thenify-ex": "4.4.0"
     },
     "devDependencies": {
-        "node-opcua-leak-detector": "2.189.0",
+        "node-opcua-leak-detector": "2.190.0",
         "node-opcua-test-helpers": "2.189.0"
     },
     "eslintConfig": {

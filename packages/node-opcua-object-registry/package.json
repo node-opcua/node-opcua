@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-object-registry",
     "type": "module",
-    "version": "2.186.7",
+    "version": "2.190.0",
     "description": "pure nodejs OPCUA SDK - module object-registry",
     "main": "./dist/index.js",
     "scripts": {
@@ -18,7 +18,7 @@
         "node": ">=22.13.0"
     },
     "dependencies": {
-        "node-opcua-debug": "2.186.7"
+        "node-opcua-debug": "2.190.0"
     },
     "repository": {
         "type": "git",

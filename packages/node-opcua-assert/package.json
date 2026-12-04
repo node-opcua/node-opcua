@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-assert",
     "type": "module",
-    "version": "2.186.7",
+    "version": "2.190.0",
     "description": "pure nodejs OPCUA SDK - module assert",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",

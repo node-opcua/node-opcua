@@ -1,6 +1,6 @@
 {
     "name": "node-opcua-nodeset-di",
-    "version": "2.189.0",
+    "version": "2.190.0",
     "type": "module",
     "description": "pure nodejs OPCUA SDK - module node-opcua-nodeset-di",
     "main": "dist/index.js",
@@ -15,15 +15,15 @@
         "node": ">=22.13.0"
     },
     "dependencies": {
-        "node-opcua-address-space-base": "2.189.0",
-        "node-opcua-basic-types": "2.189.0",
-        "node-opcua-data-access": "2.189.0",
-        "node-opcua-data-model": "2.189.0",
-        "node-opcua-extension-object": "2.189.0",
-        "node-opcua-nodeid": "2.189.0",
-        "node-opcua-nodeset-ua": "2.189.0",
-        "node-opcua-status-code": "2.189.0",
-        "node-opcua-variant": "2.189.0"
+        "node-opcua-address-space-base": "2.190.0",
+        "node-opcua-basic-types": "2.190.0",
+        "node-opcua-data-access": "2.190.0",
+        "node-opcua-data-model": "2.190.0",
+        "node-opcua-extension-object": "2.190.0",
+        "node-opcua-nodeid": "2.190.0",
+        "node-opcua-nodeset-ua": "2.190.0",
+        "node-opcua-status-code": "2.190.0",
+        "node-opcua-variant": "2.190.0"
     },
     "files": [
         "dist",

@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-service-discovery",
     "type": "module",
-    "version": "2.189.0",
+    "version": "2.190.0",
     "description": "pure nodejs OPCUA SDK - module service-discovery",
     "scripts": {
         "build": "tsc -b",
@@ -17,14 +17,14 @@
     },
     "dependencies": {
         "chalk": "6.0.1",
-        "node-opcua-assert": "2.186.7",
-        "node-opcua-debug": "2.186.7",
-        "node-opcua-object-registry": "2.186.7",
-        "node-opcua-types": "2.189.0",
+        "node-opcua-assert": "2.190.0",
+        "node-opcua-debug": "2.190.0",
+        "node-opcua-object-registry": "2.190.0",
+        "node-opcua-types": "2.190.0",
         "sterfive-bonjour-service": "1.1.4"
     },
     "devDependencies": {
-        "node-opcua-leak-detector": "2.189.0"
+        "node-opcua-leak-detector": "2.190.0"
     },
     "author": "Etienne Rossignon",
     "license": "MIT",
