@@ -93,3 +93,8 @@ generated_doc/
 docs-output/
 commit_message.txt
 .nx/
+
+# .claude holds one tracked thing, the skills that every maintainer should get.
+# Everything else under it is local to one machine.
+.claude/*
+!.claude/skills/

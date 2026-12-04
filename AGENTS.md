@@ -77,6 +77,10 @@ they are. Write a new section as `## Unreleased`.
 
 ### GitHub release note shape
 
+`.claude/skills/release-notes/SKILL.md` holds the whole method: the four sources that drift apart, how
+to collect the facts, the three passes of the review, the checks before you publish, and how to
+publish. Read it before you write a release note. This section gives the shape only.
+
 Write the title as `vX.Y.Z: <caption>`. Use three or four words for the caption.
 
 Then add these parts, in this order:
