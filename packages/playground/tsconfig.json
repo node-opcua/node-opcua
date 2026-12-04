@@ -1,5 +1,5 @@
 {
     "extends": "../../tsconfig.json",
-    "include": ["device_health_extra.ts", "server_with_slow_osc.ts"],
+    "include": ["device_health_extra.ts", "ecc_demo_client.ts", "ecc_demo_server.ts", "server_with_slow_osc.ts", "ecc_demo_ui.ts"],
     "exclude": []
 }
