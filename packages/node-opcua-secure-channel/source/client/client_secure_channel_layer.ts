@@ -1491,12 +1491,14 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
     }
 
     /**
-     * With a policy that does not encrypt the OpenSecureChannel message, the header of the answer
-     * is what ties it to the server that this client asked for.
+     * The header of the answer to an OpenSecureChannel request is what ties the answer to the server
+     * that this client asked for: the certificate that signs the answer must be the certificate that
+     * the client used to encrypt the request (OPC 10000-6, 6.7.4). It applies to the first opening
+     * and to each renewal, with every policy except None.
      * @returns the reason to refuse the answer, or null
      */
     #_checkAnswerOfOpenSecureChannel(securityHeader: SecurityHeader): string | null {
-        if (!this.#_usesEcPolicy()) {
+        if (this.securityMode === MessageSecurityMode.None) {
             return null;
         }
         const chain = this.#serverCertificate;
