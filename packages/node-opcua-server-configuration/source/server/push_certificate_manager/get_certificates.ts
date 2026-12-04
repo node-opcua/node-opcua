@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { CertificateManager } from "node-opcua-certificate-manager";
 import { type Certificate, readCertificateChain } from "node-opcua-crypto";
 import { type NodeId, sameNodeId } from "node-opcua-nodeid";
 import { StatusCodes } from "node-opcua-status-code";
@@ -41,6 +42,59 @@ function certificateTypeOfCertificate(certificate: Certificate, allowedTypes: No
     return types.find((t) => allowedTypes?.some((a) => sameNodeId(a, t))) ?? rsaCertificateTypesArray[0];
 }
 
+/** One certificate of a certificate group, with its certificate type. */
+export interface GroupCertificateEntry {
+    certificateTypeId: NodeId;
+    /** the DER of the leaf certificate */
+    certificate: Certificate;
+}
+
+/**
+ * The files of the certificates of a group: the first certificate, then the
+ * certificate file of each other slot of the certificate manager.
+ */
+export function groupCertificateFiles(certificateManager: CertificateManager): string[] {
+    // The server serves, and UpdateCertificate replaces, this file.
+    const firstFile = path.resolve(certificateManager.rootDir, "own/certs/certificate.pem");
+    const files = [firstFile];
+    for (const slot of certificateManager.slots) {
+        if (slot.isDefault) {
+            continue;
+        }
+        const file = path.resolve(slot.certificateFile);
+        if (!files.includes(file)) {
+            files.push(file);
+        }
+    }
+    return files;
+}
+
+/**
+ * The certificates that a group has now: the first certificate, then the
+ * certificate of each other slot. Each certificate is the leaf only.
+ * A file that is missing or cannot be read, and a key with no certificate type, give no entry.
+ * For an RSA key, the type is the first RSA type that the group allows,
+ * or the first RSA type when the list is not known.
+ */
+export function listGroupCertificates(
+    certificateManager: CertificateManager,
+    allowedTypes: NodeId[] | undefined
+): GroupCertificateEntry[] {
+    const entries: GroupCertificateEntry[] = [];
+    for (const file of groupCertificateFiles(certificateManager)) {
+        const certificate = readLeafCertificate(file);
+        if (!certificate) {
+            continue;
+        }
+        const certificateTypeId = certificateTypeOfCertificate(certificate, allowedTypes);
+        if (!certificateTypeId) {
+            continue;
+        }
+        entries.push({ certificateTypeId, certificate });
+    }
+    return entries;
+}
+
 /**
  * ServerConfiguration.GetCertificates (OPC 10000-12, 7.10.8).
  * One entry for each certificate that the group has now: the first certificate,
@@ -57,32 +111,8 @@ export async function executeGetCertificates(
     }
     const { certificateManager, allowedTypes } = groupContext;
 
-    // The server serves, and UpdateCertificate replaces, this file.
-    const firstFile = path.resolve(certificateManager.rootDir, "own/certs/certificate.pem");
-    const files = [firstFile];
-    for (const slot of certificateManager.slots) {
-        if (slot.isDefault) {
-            continue;
-        }
-        const file = path.resolve(slot.certificateFile);
-        if (!files.includes(file)) {
-            files.push(file);
-        }
-    }
-
-    const certificateTypeIds: NodeId[] = [];
-    const certificates: Buffer[] = [];
-    for (const file of files) {
-        const certificate = readLeafCertificate(file);
-        if (!certificate) {
-            continue;
-        }
-        const certificateTypeId = certificateTypeOfCertificate(certificate, allowedTypes);
-        if (!certificateTypeId) {
-            continue;
-        }
-        certificateTypeIds.push(certificateTypeId);
-        certificates.push(certificate);
-    }
+    const entries = listGroupCertificates(certificateManager, allowedTypes);
+    const certificateTypeIds = entries.map((e) => e.certificateTypeId);
+    const certificates: Buffer[] = entries.map((e) => e.certificate);
     return { statusCode: StatusCodes.Good, certificateTypeIds, certificates };
 }

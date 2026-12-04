@@ -3,7 +3,6 @@
  */
 
 import fs from "node:fs";
-import path from "node:path";
 import {
     type AddressSpace,
     type ISessionContext,
@@ -18,7 +17,7 @@ import { EventNotifierFlags, type UAObject, type UAVariable } from "node-opcua-a
 import type { ByteString, UAString } from "node-opcua-basic-types";
 import type { CertificateManager } from "node-opcua-certificate-manager";
 import { ObjectIds, ObjectTypeIds } from "node-opcua-constants";
-import { type Certificate, readCertificateChainAsync } from "node-opcua-crypto";
+import { type Certificate, exploreCertificate } from "node-opcua-crypto";
 import { AccessRestrictionsFlag, BrowseDirection, coerceQualifiedName, NodeClass } from "node-opcua-data-model";
 import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
 import { NodeId, resolveNodeId, sameNodeId } from "node-opcua-nodeid";
@@ -28,8 +27,9 @@ import { DataType, type Variant, VariantArrayType } from "node-opcua-variant";
 
 import type { CreateSigningRequestResult, PushCertificateManager } from "../push_certificate_manager.js";
 import { markSharedTrustListStore } from "./application_setup.js";
-import { installCertificateFileWatcher } from "./install_certificate_file_watcher.js";
+import { type CertificateChangeEvents, installCertificateFileWatcher } from "./install_certificate_file_watcher.js";
 import { installAccessRestrictionOnTrustList, promoteTrustList } from "./promote_trust_list.js";
+import { groupCertificateFiles, listGroupCertificates } from "./push_certificate_manager/get_certificates.js";
 import { certificateTypeEntryOfSlot, certificateTypesForKey } from "./push_certificate_manager/key_certificate_types.js";
 import {
     PushCertificateManagerServerImpl,
@@ -297,43 +297,67 @@ async function _applyChanges(
     return { statusCode };
 }
 
-function getCertificateFilename(certificateManager: CertificateManager): string {
-    return path.join(certificateManager.rootDir, "own/certs/certificate.pem"); // to do , find a better way
-}
-async function getCertificate(certificateManager: CertificateManager): Promise<Certificate | null> {
-    try {
-        const certificateFile = getCertificateFilename(certificateManager);
-        if (fs.existsSync(certificateFile)) {
-            const certificate = await readCertificateChainAsync(certificateFile);
-            return certificate[0];
-        }
-        return null;
-    } catch (err) {
-        warningLog("getCertificate Error", (err as Error).message);
-        return null;
+/**
+ * Gives the CertificateExpired alarm of a certificate group the certificate of the group that
+ * expires first, and sets the CertificateType property of the alarm to the type of that certificate.
+ * A group with no certificate leaves the alarm as it is.
+ * @param allowedTypes the certificate types of the group, used to choose the type of an RSA certificate
+ */
+export function updateCertificateExpiredAlarm(
+    certificateGroup: UACertificateGroup,
+    certificateManager: CertificateManager,
+    allowedTypes?: NodeId[]
+): void {
+    const certificateExpired = certificateGroup.getComponentByName("CertificateExpired");
+    if (!certificateExpired) {
+        return;
     }
+    const entries = listGroupCertificates(certificateManager, allowedTypes);
+    let first: { certificateTypeId: NodeId; certificate: Certificate } | undefined;
+    let firstEnd = Number.POSITIVE_INFINITY;
+    for (const entry of entries) {
+        const end = exploreCertificate(entry.certificate).tbsCertificate.validity.notAfter.getTime();
+        if (!first || end < firstEnd) {
+            first = entry;
+            firstEnd = end;
+        }
+    }
+    if (!first) {
+        return;
+    }
+    const certificateExpiredEx = certificateExpired as unknown as UACertificateExpirationAlarmEx;
+    // The type is written first: the alarm reads the certificate when it sets its state.
+    certificateExpiredEx.certificateType?.setValueFromSource({ dataType: DataType.NodeId, value: first.certificateTypeId });
+    certificateExpiredEx.setCertificate(first.certificate);
 }
 
-function bindCertificateGroup(certificateGroup: UACertificateGroup, certificateManager?: CertificateManager) {
+function bindCertificateGroup(
+    certificateGroup: UACertificateGroup,
+    certificateManager?: CertificateManager,
+    allowedTypes?: NodeId[]
+) {
     if (certificateManager) {
-        const certificateFile = getCertificateFilename(certificateManager);
-        const changeDetector = installCertificateFileWatcher(certificateGroup, certificateFile);
+        // The first certificate and the certificate of each other slot that exists now.
+        // A slot that gets its file later is read by the timer.
+        const changeDetector = certificateGroup as UAObject<CertificateChangeEvents>;
+        groupCertificateFiles(certificateManager).forEach((certificateFile, index) => {
+            if (index === 0 || fs.existsSync(certificateFile)) {
+                installCertificateFileWatcher(changeDetector, certificateFile);
+            }
+        });
         changeDetector.on("certificateChange", () => {
             /* c8 ignore next */
-            doDebug && debugLog("detecting certificate change", certificateFile);
+            doDebug && debugLog("detecting certificate change");
             updateCertificateAlarm();
         });
     }
 
-    async function updateCertificateAlarm() {
+    function updateCertificateAlarm() {
         try {
             /* c8 ignore next */
             doDebug && debugLog("updateCertificateAlarm", certificateGroup.browseName.toString());
-            const certificateExpired = certificateGroup.getComponentByName("CertificateExpired");
-            if (certificateExpired && certificateManager) {
-                const certificateExpiredEx = certificateExpired as unknown as UACertificateExpirationAlarmEx;
-                const certificate = await getCertificate(certificateManager);
-                certificateExpiredEx.setCertificate(certificate);
+            if (certificateManager) {
+                updateCertificateExpiredAlarm(certificateGroup, certificateManager, allowedTypes);
             }
         } catch (err) {
             warningLog("updateCertificateAlarm Error", (err as Error).message);
@@ -372,13 +396,13 @@ function bindCertificateManager(addressSpace: AddressSpace, options: PushCertifi
         "DefaultApplicationGroup"
     ) as UACertificateGroup | null;
     if (defaultApplicationGroup) {
-        bindCertificateGroup(defaultApplicationGroup, options.applicationGroup);
+        bindCertificateGroup(defaultApplicationGroup, options.applicationGroup, options.applicationGroupCertificateTypes);
     }
     const defaultTokenGroup = serverConfiguration.certificateGroups.getComponentByName(
         "DefaultUserTokenGroup"
     ) as UACertificateGroup | null;
     if (defaultTokenGroup) {
-        bindCertificateGroup(defaultTokenGroup, options.userTokenGroup);
+        bindCertificateGroup(defaultTokenGroup, options.userTokenGroup, options.userTokenGroupCertificateTypes);
     }
 }
 
