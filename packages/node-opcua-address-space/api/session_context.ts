@@ -15,7 +15,7 @@ import type {
 import { assert } from "node-opcua-assert";
 import type { UAString } from "node-opcua-basic-types";
 import { ObjectIds } from "node-opcua-constants";
-import { type Certificate, type CertificateInternals, exploreCertificate } from "node-opcua-crypto/web";
+import { type Certificate, type CertificateInternals, exploreCertificate, split_der } from "node-opcua-crypto/web";
 import {
     AccessRestrictionsFlag,
     AttributeIds,
@@ -147,6 +147,11 @@ export interface IRoleResolutionContext {
     endpointUrl?: string;
     /** True when the Client certificate was admitted only by a relaxation (not trusted). */
     clientCertificateTrustRelaxed?: boolean;
+    /**
+     * The leaf certificate (DER) of the Client on the SecureChannel of the Session.
+     * Absent when the channel has no certificate (security mode None).
+     */
+    clientCertificate?: Buffer;
 }
 
 /**
@@ -665,12 +670,19 @@ export class SessionContext implements ISessionContext {
         // OPC 10000-18 §4.4: add what the registered role resolvers grant.
         const addResolvedRoles = (rolesNodeId: NodeId[]): NodeId[] => {
             if (this.server?.roleResolvers && this.session?.userIdentityToken) {
+                const channel = this.session.channel;
+                const certificate = channel?.clientCertificate;
+                const clientCertificate =
+                    certificate && certificate.length > 0 && channel?.securityMode !== MessageSecurityMode.None
+                        ? split_der(certificate)[0]
+                        : undefined;
                 const resolutionContext: IRoleResolutionContext = {
                     applicationUri: this.clientApplicationUri,
                     securityMode: this.session.channel?.securityMode,
                     securityPolicyUri: this.session.channel?.securityPolicy,
                     endpointUrl: this.endpointUrl ?? undefined,
-                    clientCertificateTrustRelaxed: this.session.channel?.clientCertificateTrustRelaxed === true
+                    clientCertificateTrustRelaxed: this.session.channel?.clientCertificateTrustRelaxed === true,
+                    clientCertificate
                 };
                 for (const resolver of this.server.roleResolvers) {
                     const extra = resolver.resolveRoles(this.session.userIdentityToken, resolutionContext);
