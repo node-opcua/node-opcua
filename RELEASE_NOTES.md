@@ -1,5 +1,8 @@
 ## Unreleased
 
+  - secure-channel: an answer that the server sends after a token renewal names the token whose keys secure it,
+    so a subscription no longer stops after a renewal. The client closes and reopens a channel that can no longer
+    carry messages, and token lifetimes follow the monotonic clock. (#1961)
   - server: `OPCUAServer` raises `certificateRefused (statusCode, certificate, channel, endpoint)` when it refuses
     the certificate of a client in OpenSecureChannel, and `securityTokenRenewed (securityToken, channel, endpoint)`
     when a client renews the security token of a channel. The certificate is the chain that the client sent. (#1959)
