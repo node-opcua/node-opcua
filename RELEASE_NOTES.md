@@ -1,5 +1,7 @@
 ## Unreleased
 
+  - secure-channel: the client checks that each answer to OpenSecureChannel is signed with the certificate of the
+    server, with every security policy except None (OPC 10000-6, 6.7.4), and closes the channel when it is not. (#1962)
   - secure-channel: an answer that the server sends after a token renewal names the token whose keys secure it,
     so a subscription no longer stops after a renewal. The client closes and reopens a channel that can no longer
     carry messages, and token lifetimes follow the monotonic clock. (#1961)
