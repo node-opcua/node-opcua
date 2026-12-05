@@ -315,7 +315,11 @@ export class UAConditionImplBase<T extends UAConditionEvents & ListenerSignature
             _previousRetainFlag = this.currentBranch().getRetain();
         }
 
-        this._branch0.setEnabledState(requestedEnabledState, options);
+        // Enable and Disable raise a new Event: its Time is the time of the change, as its TransitionTime
+        const transitionTime = options?.transitionTime || new Date();
+        this._branch0.setEnabledState(requestedEnabledState, { ...options, transitionTime });
+        this._branch0.setTime(transitionTime);
+        this._branch0.setReceiveTime(transitionTime);
         // conditionNode.enabledState.setValue(requestedEnabledState);
 
         // xx assert(conditionNode.enabledState.id.readValue().value.value === requestedEnabledState,"sanity check 1");

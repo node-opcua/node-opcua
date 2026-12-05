@@ -143,6 +143,32 @@ export function utest_acknowledge_conformance(test: MochaSuiteEx): void {
             should(alarm.currentBranch().getRetain()).eql(false);
         });
 
+        it("Disable and Enable raise an Event whose Time is the time of the call", async () => {
+            const alarm = makeAlarm(false);
+            (alarm as unknown as { evaluateConditionsAfterEnabled: () => void }).evaluateConditionsAfterEnabled = () => {
+                /* empty */
+            };
+            alarm.activateAlarm();
+            const oldTime = new Date(Date.UTC(2020, 0, 1));
+            alarm.setTime(oldTime);
+            const eventTimes: Date[] = [];
+            alarm.on("event", () => eventTimes.push(alarm.time.readValue().value.value));
+
+            const beforeDisable = new Date();
+            const r1 = await alarm.disable.execute(null, [], context);
+            should(r1.statusCode).eql(StatusCodes.Good);
+            should(eventTimes.length).eql(1);
+            should(eventTimes[0].getTime()).be.aboveOrEqual(beforeDisable.getTime());
+            should(eventTimes[0]).eql(alarm.enabledState.transitionTime!.readValue().value.value);
+
+            alarm.setTime(oldTime);
+            const beforeEnable = new Date();
+            const r2 = await alarm.enable.execute(null, [], context);
+            should(r2.statusCode).eql(StatusCodes.Good);
+            should(eventTimes.length).eql(2);
+            should(eventTimes[1].getTime()).be.aboveOrEqual(beforeEnable.getTime());
+        });
+
         it("Call of Acknowledge with ObjectId = ConditionType returns BadNodeIdInvalid", async () => {
             const conditionType = addressSpace.findObjectType("ConditionType")!;
             should(conditionType.nodeId.toString()).eql("ns=0;i=2782");
