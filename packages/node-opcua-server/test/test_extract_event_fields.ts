@@ -759,4 +759,47 @@ describe("Testing extract EventField", function (this: Mocha.Suite) {
 
         checkFilter(filterContext, contentFilter).should.eql(false);
     });
+
+    it("EV22 - an inactive LimitState is a NULL event field, not Bad_StateNotActive", () => {
+        // OPC 10000-9 v1.05.06, ExclusiveLimitAlarmType: LimitState fields are NULL when the alarm is inactive
+        const namespace = addressSpace.getOwnNamespace();
+        const level = namespace.addVariable({
+            browseName: "LevelForEV22",
+            dataType: "Double",
+            propertyOf: source,
+            value: { dataType: DataType.Double, value: 5 }
+        });
+        const alarm = namespace.instantiateExclusiveLimitAlarm("ExclusiveLevelAlarmType", {
+            browseName: "LevelAlarmForEV22",
+            conditionSource: source,
+            highHighLimit: 100.0,
+            highLimit: 10.0,
+            inputNode: level,
+            lowLimit: 1.0,
+            lowLowLimit: -10.0
+        });
+        const selectClauses = [
+            new SimpleAttributeOperand({
+                attributeId: AttributeIds.Value,
+                browsePath: ["LimitState", "CurrentState"],
+                typeDefinitionId: resolveNodeId("ExclusiveLimitAlarmType")
+            })
+        ];
+        const fieldsOfEvents: Variant[][] = [];
+        alarm.on("event", (eventData: IEventData) => {
+            fieldsOfEvents.push(extractEventFields(SessionContext.defaultContext, selectClauses, eventData));
+        });
+
+        level.setValueFromSource({ dataType: DataType.Double, value: 50 }); // above HighLimit: active
+        level.setValueFromSource({ dataType: DataType.Double, value: 5 }); // back inside the limits: inactive
+        should(alarm.activeState.getValue()).eql(false);
+
+        should(fieldsOfEvents.length).be.greaterThan(1);
+        const last = fieldsOfEvents[fieldsOfEvents.length - 1][0];
+        should(last.dataType).not.eql(DataType.StatusCode);
+        should(last.dataType).eql(DataType.LocalizedText);
+        // a NULL LocalizedText: neither locale nor text
+        should(last.value.text).eql(null);
+        should(last.value.locale).eql(null);
+    });
 });
