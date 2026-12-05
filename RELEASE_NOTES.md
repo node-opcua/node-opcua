@@ -1,3 +1,20 @@
+## Unreleased
+
+  - alarms: an event of an ExclusiveLimitAlarm that is not active gives NULL for the fields of its LimitState,
+    and not a StatusCode with `BadStateNotActive` (OPC 10000-9, ExclusiveLimitAlarmType). (#1966)
+  - **behaviour change** alarms: Acknowledge of a branch that is acknowledged gives
+    `BadConditionBranchAlreadyAcked`. Before, it gave `Good`.
+  - alarms: Acknowledge, Confirm and AddComment with a NULL comment (empty text and empty locale) keep the
+    comment of the condition (OPC 10000-9, 5.7.3). Before, they removed it.
+  - **behaviour change** alarms: an alarm that is acknowledged or confirmed keeps `Retain` true while it is
+    active, while it waits for an acknowledge or a confirm, or while it has branches (OPC 10000-9, 5.5.2).
+    Before, `Retain` became false at the acknowledge. ConditionRefresh now gives these alarms.
+  - **behaviour change** alarms: a Method of a condition, called with ConditionType or one of its subtypes
+    as the ObjectId, gives `BadNodeIdInvalid` (OPC 10000-9, Table 35). Before, it gave `BadMethodInvalid`.
+    ConditionRefresh and ConditionRefresh2 do not change.
+  - alarms: the event of an Enable or a Disable has the time of the call in `Time` and `ReceiveTime`,
+    the same as `EnabledState.TransitionTime`. Before, it kept the time of the previous event.
+
 ## Release 2.191.0
 
   - address-space: a role resolver receives `clientCertificate`, the leaf certificate of the Client on the SecureChannel of the Session.

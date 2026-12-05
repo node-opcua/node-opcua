@@ -315,7 +315,11 @@ export class UAConditionImplBase<T extends UAConditionEvents & ListenerSignature
             _previousRetainFlag = this.currentBranch().getRetain();
         }
 
-        this._branch0.setEnabledState(requestedEnabledState, options);
+        // Enable and Disable raise a new Event: its Time is the time of the change, as its TransitionTime
+        const transitionTime = options?.transitionTime || new Date();
+        this._branch0.setEnabledState(requestedEnabledState, { ...options, transitionTime });
+        this._branch0.setTime(transitionTime);
+        this._branch0.setReceiveTime(transitionTime);
         // conditionNode.enabledState.setValue(requestedEnabledState);
 
         // xx assert(conditionNode.enabledState.id.readValue().value.value === requestedEnabledState,"sanity check 1");
@@ -1251,6 +1255,18 @@ function _condition_refresh2_method(
     });
 }
 
+/**
+ * true when both the locale and the text of the comment are empty (OPC 10000-9 5.7.3)
+ * @internal
+ */
+export function isNullLocalizedText(comment: LocalizedTextLike | null | undefined): boolean {
+    if (!comment) {
+        return true;
+    }
+    const c = coerceLocalizedText(comment);
+    return !c || (!c.text && !c.locale);
+}
+
 function _add_comment_method(
     inputArguments: VariantLike[],
     context: ISessionContext,
@@ -1278,7 +1294,10 @@ function _add_comment_method(
             assert(Array.isArray(inputArguments));
             assert(Buffer.isBuffer(conditionEventId) || conditionEventId === null);
             assert(branch instanceof ConditionSnapshotImpl);
-            branch.setComment(comment);
+            // OPC 10000-9 5.7.3: a NULL comment is ignored, the existing comment remains unchanged
+            if (!isNullLocalizedText(comment)) {
+                branch.setComment(comment);
+            }
 
             const sourceName = "Method/AddComment";
 

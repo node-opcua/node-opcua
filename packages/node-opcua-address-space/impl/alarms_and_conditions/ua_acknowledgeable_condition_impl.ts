@@ -13,7 +13,7 @@ import type {
 import { assert } from "node-opcua-assert";
 import { coerceLocalizedText, LocalizedText, type LocalizedTextLike } from "node-opcua-data-model";
 import { make_debugLog } from "node-opcua-debug";
-import type { NodeId } from "node-opcua-nodeid";
+import { NodeId, sameNodeId } from "node-opcua-nodeid";
 import type { UAAcknowledgeableCondition_Base } from "node-opcua-nodeset-ua";
 import type { CallMethodResultOptions } from "node-opcua-service-call";
 import { type CallbackT, type StatusCode, StatusCodes } from "node-opcua-status-code";
@@ -26,7 +26,7 @@ import type { UATwoStateVariableEx } from "../../api/ua_two_state_variable_ex.js
 import type { AddressSpacePrivate } from "../address_space_private.js";
 import { _install_TwoStateVariable_machinery } from "../state_machine/ua_two_state_variable.js";
 import { ConditionSnapshotImpl } from "./condition_snapshot_impl.js";
-import { type UAConditionImpl, UAConditionImplBase } from "./ua_condition_impl.js";
+import { isNullLocalizedText, type UAConditionImpl, UAConditionImplBase } from "./ua_condition_impl.js";
 
 const debugLog = make_debugLog("ua_acknowledgeable_condition_impl");
 const doDebug = false;
@@ -151,6 +151,24 @@ export class UAAcknowledgeableConditionImplBase<
         this.raiseEvent("AuditConditionConfirmEventType", eventData);
     }
 
+    /**
+     * Recompute the Retain flag of a branch once it has been acknowledged or confirmed.
+     *
+     * OPC 10000-9 5.5.2: Retain is true while the Condition is of interest to a client.
+     * - trunk (current branch): retained while the alarm is active, still waits for an
+     *   acknowledge or a confirm, or while other branches still exist.
+     * - other branches: no longer retained once acknowledged and (if any) confirmed.
+     */
+    private _updateRetainAfterAckOrConfirm(branch: ConditionSnapshot): void {
+        const waitingForConfirm = !!this.confirmedState && !branch.getConfirmedState();
+        let retain = waitingForConfirm;
+        if (sameNodeId(branch.getBranchId(), NodeId.nullNodeId)) {
+            const isActive = !!(this as unknown as { activeState?: unknown }).activeState && branch.getActiveState();
+            retain = isActive || !branch.getAckedState() || waitingForConfirm || this.getBranchCount() > 0;
+        }
+        branch.setRetain(retain);
+    }
+
     public _acknowledge_branch(
         conditionEventId: Buffer,
         comment: string | LocalizedTextLike | LocalizedText,
@@ -168,12 +186,13 @@ export class UAAcknowledgeableConditionImplBase<
             // alarm has a confirmed state !
             // we should be waiting for confirmation now
             branch.setConfirmedState(false);
-            branch.setRetain(true);
-        } else {
-            branch.setRetain(false);
         }
+        this._updateRetainAfterAckOrConfirm(branch);
 
-        branch.setComment(comment);
+        // OPC 10000-9 5.7.3: a NULL comment is ignored, the existing comment remains unchanged
+        if (!isNullLocalizedText(comment)) {
+            branch.setComment(comment);
+        }
 
         this.raiseNewBranchState(branch);
 
@@ -208,9 +227,11 @@ export class UAAcknowledgeableConditionImplBase<
         assert(branch.getEventId().toString("hex") === conditionEventId.toString("hex"));
         branch.setConfirmedState(true);
 
-        // once confirmed a branch do not need to be retained
-        branch.setRetain(false);
-        branch.setComment(comment);
+        this._updateRetainAfterAckOrConfirm(branch);
+        // OPC 10000-9 5.7.3: a NULL comment is ignored, the existing comment remains unchanged
+        if (!isNullLocalizedText(comment)) {
+            branch.setComment(comment);
+        }
 
         this._raiseAuditConditionCommentEvent(message, conditionEventId, comment);
         this._raiseAuditConditionConfirmEvent(branch);
@@ -276,8 +297,7 @@ function _acknowledge_method(
             assert(!conditionEventId || conditionEventId instanceof Buffer, "must have a valid eventId or  null");
             assert(comment instanceof LocalizedText, "expecting a comment as LocalizedText");
             assert(conditionNode instanceof UAAcknowledgeableConditionImpl);
-            ackConditionNode._acknowledge_branch(conditionEventId, comment, branch, "Method/Acknowledged");
-            return StatusCodes.Good;
+            return ackConditionNode._acknowledge_branch(conditionEventId, comment, branch, "Method/Acknowledged");
         }
     );
 }
