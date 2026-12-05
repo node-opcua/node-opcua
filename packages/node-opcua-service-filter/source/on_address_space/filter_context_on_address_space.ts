@@ -14,6 +14,7 @@ import { NodeClass } from "node-opcua-data-model";
 import type { DataValue } from "node-opcua-data-value";
 import { make_warningLog } from "node-opcua-debug";
 import { coerceNodeId, NodeId, type NodeIdLike, sameNodeId } from "node-opcua-nodeid";
+import { StatusCodes } from "node-opcua-status-code";
 import type { BrowsePath } from "node-opcua-types";
 import { DataType, Variant } from "node-opcua-variant";
 //
@@ -138,6 +139,12 @@ export class FilterContextOnAddressSpace implements FilterContext {
 function prepare(dataValue: DataValue): Variant {
     if (dataValue.statusCode.isGood()) {
         return dataValue.value;
+    }
+    if (dataValue.statusCode.value === StatusCodes.BadStateNotActive.value) {
+        // OPC 10000-9 v1.05.06, ExclusiveLimitAlarmType: an event field of an inactive LimitState is NULL
+        const dataType = dataValue.value?.dataType;
+        // DataType.Null is 0, so a missing or Null type falls through to an empty Variant
+        return dataType ? new Variant({ dataType, value: null }) : new Variant();
     }
     return new Variant({ dataType: DataType.StatusCode, value: dataValue.statusCode });
 }
