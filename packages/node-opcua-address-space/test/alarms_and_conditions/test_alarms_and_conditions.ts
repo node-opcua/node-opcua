@@ -6,6 +6,7 @@ import "should";
 import { AddressSpace, type UAObject, type UAVariable } from "../../dist/api/index.js";
 import { generateAddressSpace } from "../../distNodeJS/index.js";
 
+import { utest_acknowledge_conformance } from "./utest_acknowledge_conformance.js";
 import { utest_acknowledgeable_condition } from "./utest_acknowledgeable_condition.js";
 import { utest_alarm_condition } from "./utest_alarm_condition.js";
 import { utest_condition } from "./utest_condition.js";
@@ -85,4 +86,5 @@ describe("AddressSpace : Conditions 1", function (this: Mocha.Suite) {
     utest_non_exclusive_deviation_alarm(test);
     utest_off_normal_alarm(test);
     utest_issue_316(test);
+    utest_acknowledge_conformance(test);
 });

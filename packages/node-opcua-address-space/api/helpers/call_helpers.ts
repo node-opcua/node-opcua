@@ -159,6 +159,29 @@ function resolveMethodOfObject(
     return { statusCode: StatusCodes.Good, method: sameName || methodObj };
 }
 
+function isConditionMethodCalledOnConditionType(addressSpace: IAddressSpace, object: BaseNode, methodObj: UAMethod): boolean {
+    const conditionType = addressSpace.findObjectType("ConditionType");
+    const methodOwner = methodObj.parent as BaseNode | null;
+    if (
+        !conditionType ||
+        !methodOwner ||
+        object.nodeClass !== NodeClass.ObjectType ||
+        methodOwner.nodeClass !== NodeClass.ObjectType
+    ) {
+        return false;
+    }
+    // ConditionRefresh and ConditionRefresh2 are the Methods that are called on the ConditionType Node itself
+    const methodName = methodObj.browseName.name;
+    if (methodName === "ConditionRefresh" || methodName === "ConditionRefresh2") {
+        return false;
+    }
+    const isInConditionHierarchy = (n: BaseNode) => {
+        const t = n as UAObjectType;
+        return sameNodeId(t.nodeId, conditionType.nodeId) || t.isSubtypeOf(conditionType);
+    };
+    return isInConditionHierarchy(object) && isInConditionHierarchy(methodOwner);
+}
+
 export async function callMethodHelper(
     context: ISessionContext,
     addressSpace: IAddressSpace,
@@ -185,6 +208,13 @@ export async function callMethodHelper(
     }
     if (methodObj.nodeClass !== NodeClass.Method) {
         return { statusCode: StatusCodes.BadMethodInvalid };
+    }
+
+    // OPC 10000-9 Table 35: Bad_NodeIdInvalid "... or that the Method was called on the ConditionType Node".
+    // A Condition Method (declared by ConditionType or a subtype) cannot be called on an ObjectType of
+    // the Condition hierarchy, only on a Condition instance.
+    if (isConditionMethodCalledOnConditionType(addressSpace, object, methodObj)) {
+        return { statusCode: StatusCodes.BadNodeIdInvalid };
     }
 
     const resolved = resolveMethodOfObject(object, methodObj);
