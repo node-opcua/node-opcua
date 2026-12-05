@@ -1,7 +1,7 @@
 {
     "name": "playground",
     "type": "module",
-    "version": "2.190.0",
+    "version": "2.191.0",
     "description": "pure nodejs OPCUA SDK - module playground",
     "main": "sample1.js",
     "private": true,
@@ -12,12 +12,12 @@
     "dependencies": {
         "bcryptjs": "3.0.3",
         "chalk": "6.0.1",
-        "node-opcua": "2.190.0",
-        "node-opcua-client": "2.190.0",
+        "node-opcua": "2.191.0",
+        "node-opcua-client": "2.191.0",
         "node-opcua-debug": "2.190.0",
-        "node-opcua-modeler": "2.190.0",
+        "node-opcua-modeler": "2.191.0",
         "node-opcua-nodeset-di": "2.190.0",
-        "node-opcua-server-configuration": "2.190.0",
+        "node-opcua-server-configuration": "2.191.0",
         "readline": "^1.3.0",
         "winston": "^3.19.0"
     },
