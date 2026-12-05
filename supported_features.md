@@ -22,7 +22,7 @@ so you can compare it line by line with any other SDK.
 | 💼 | Provided by a [Sterfive commercial module](#sterfive-solutions-and-components) |
 | ❌ | Not yet. **Sponsor wanted**: [help us build it](https://github.com/sponsors/node-opcua) |
 
-**CTT column:** ✔ the CTT scripts pass · ✋ needs manual steps in the CTT · ➖ not exercised by the CTT
+**CTT column:** ✔ the CTT scripts pass (n/m: n of the m mandatory units ran a real test script) · ✋ needs manual steps in the CTT · ➖ not exercised by the CTT
 
 ### Contents
 
@@ -43,13 +43,15 @@ so you can compare it line by line with any other SDK.
 
 | Profile | Status | CTT | Comment |
 |---|:---:|:---:|---|
-| Nano Embedded Device 2017 / 2022 / 2025 Server Profile | ✅ | ✔ 15/15 · 19/19 · 18/18 | |
-| Micro Embedded Device 2017 / 2022 / 2025 Server Profile | ✅ | ✔ 19/19 · 29/29 · 28/28 | |
-| Embedded 2017 / 2022 / 2025 UA Server Profile | ✅ | ✔ 28/28 · 47/47 · 46/46 | |
-| Standard 2017 / 2022 / 2025 UA Server Profile | ✅ | ✔ 45/45 · 51/51 · 50/50 | |
+| Nano Embedded Device 2017 / 2022 / 2025 Server Profile | ✅ | ✔ 10/15 · 10/19 · 10/18 | |
+| Micro Embedded Device 2017 / 2022 / 2025 Server Profile | ✅ | ✔ 13/19 · 17/29 · 17/28 | |
+| Embedded 2017 / 2022 / 2025 UA Server Profile | ✅ | ✔ 20/28 · 29/47 · 29/46 | |
+| Standard 2017 / 2022 / 2025 UA Server Profile | ✅ | ✔ 31/45 · 31/51 · 31/50 | |
 
-Counts are the mandatory conformance units checked by the CTT; the only open item is the manual
-unit *Protocol UA TCP*, which a test lab checks by hand.
+No mandatory unit of these profiles fails in the CTT. The counts show how many of the mandatory
+conformance units ran a real test script and passed; the others are manual in the CTT (such as
+*Protocol UA TCP*, which a test lab checks by hand) or need a test setup the CTT server does not
+offer yet.
 
 <a id="server-facets"></a>
 
@@ -94,15 +96,15 @@ unit *Protocol UA TCP*, which a test lab checks by hand.
 
 | Facet | Status | CTT | Comment |
 |---|:---:|:---:|---|
-| A & C Base Condition 2022 Server Facet | ✅ | ✔ 14/16 | |
-| A & C Acknowledgeable Alarm 2022 Server Facet | ✅ | ✔ 14/17 | |
-| A & C Alarm 2022 Server Facet | ✅ | ✔ 14/19 | shelving (TimedShelve2, Unshelve2), suppression, OutOfService, silence |
-| A & C Exclusive Alarming 2022 Server Facet | ✅ | ✔ 14/20 | Limit, Deviation, Level, RateOfChange |
-| A & C Non-Exclusive Alarming 2022 Server Facet | ✅ | ✔ 14/20 | Limit, Deviation, Level, RateOfChange |
-| A & C Enable 2022 Server Facet | ✅ | ✔ 14/17 | |
-| A & C Refresh2 2022 Server Facet | ✅ | ✔ 14/17 | ConditionRefresh and ConditionRefresh2 |
-| A & C CertificateExpiration 2022 Server Facet | ✅ | ✔ 14/19 | follows each certificate of a group |
-| A & C Previous Instances 2022 Server Facet | ✅ | ✔ 14/16 | |
+| A & C Base Condition 2022 Server Facet | ✅ | ✔ 9/16 | |
+| A & C Acknowledgeable Alarm 2022 Server Facet | ✅ | ✔ 9/17 | |
+| A & C Alarm 2022 Server Facet | ✅ | ✔ 9/19 | shelving (TimedShelve2, Unshelve2), suppression, OutOfService, silence |
+| A & C Exclusive Alarming 2022 Server Facet | ✅ | ✔ 9/20 | Limit, Deviation, Level, RateOfChange |
+| A & C Non-Exclusive Alarming 2022 Server Facet | ✅ | ✔ 9/20 | Limit, Deviation, Level, RateOfChange |
+| A & C Enable 2022 Server Facet | ✅ | ✔ 9/17 | |
+| A & C Refresh2 2022 Server Facet | ✅ | ✔ 9/17 | ConditionRefresh and ConditionRefresh2 |
+| A & C CertificateExpiration 2022 Server Facet | ✅ | ✔ 9/19 | follows each certificate of a group |
+| A & C Previous Instances 2022 Server Facet | ✅ | ✔ 9/16 | |
 | OffNormal, SystemOffNormal, Discrete alarms | ✅ | | |
 | A & C Dialog 2022 Server Facet | ❌ | ➖ | |
 | A & C AlarmMetrics Server Facet | ❌ | ➖ | |
@@ -128,7 +130,7 @@ build on them) need a test alarm that changes state on its own; the test server 
 | Facet | Status | CTT | Comment |
 |---|:---:|:---:|---|
 | Server, Session and Subscription diagnostics | ✅ | ✔ | |
-| Auditing 2022 Server Facet | ✅ | ✔ 17/17 | opt in with `isAuditing` |
+| Auditing 2022 Server Facet | ✅ | ✔ 10/17 | opt in with `isAuditing` |
 | Client Redundancy Server Facet | ✅ | ✔ | |
 | Redundancy Visible Server Facet | ❌ | ➖ | |
 | Redundancy Transparent Server Facet | ❌ | ➖ | |
