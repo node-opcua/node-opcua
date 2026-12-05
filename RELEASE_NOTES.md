@@ -12,6 +12,8 @@
   - **behaviour change** alarms: a Method of a condition, called with ConditionType or one of its subtypes
     as the ObjectId, gives `BadNodeIdInvalid` (OPC 10000-9, Table 35). Before, it gave `BadMethodInvalid`.
     ConditionRefresh and ConditionRefresh2 do not change.
+  - alarms: the event of an Enable or a Disable has the time of the call in `Time` and `ReceiveTime`,
+    the same as `EnabledState.TransitionTime`. Before, it kept the time of the previous event.
 
 ## Release 2.191.0
 
