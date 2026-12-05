@@ -169,6 +169,36 @@ export function utest_acknowledge_conformance(test: MochaSuiteEx): void {
             should(eventTimes[1].getTime()).be.aboveOrEqual(beforeEnable.getTime());
         });
 
+        async function eventTimeOf(
+            alarm: UAAlarmConditionEx,
+            action: () => Promise<unknown>
+        ): Promise<{ before: Date; time: Date }> {
+            alarm.setTime(new Date(Date.UTC(2020, 0, 1)));
+            let time: Date | undefined;
+            const listener = () => {
+                time = alarm.time.readValue().value.value;
+            };
+            alarm.on("event", listener);
+            const before = new Date();
+            await action();
+            alarm.removeListener("event", listener);
+            return { before, time: time as Date };
+        }
+
+        it("Acknowledge, Confirm and AddComment raise an Event whose Time is the time of the call", async () => {
+            const alarm = makeAlarm(true);
+            alarm.activateAlarm();
+
+            const c = await eventTimeOf(alarm, () => alarm.addComment.execute(null, args(alarm, "comment"), context));
+            should(c.time.getTime()).be.aboveOrEqual(c.before.getTime());
+
+            const a = await eventTimeOf(alarm, () => alarm.acknowledge.execute(null, args(alarm, "ack"), context));
+            should(a.time.getTime()).be.aboveOrEqual(a.before.getTime());
+
+            const k = await eventTimeOf(alarm, () => alarm.confirm!.execute(null, args(alarm, "confirm"), context));
+            should(k.time.getTime()).be.aboveOrEqual(k.before.getTime());
+        });
+
         it("Call of Acknowledge with ObjectId = ConditionType returns BadNodeIdInvalid", async () => {
             const conditionType = addressSpace.findObjectType("ConditionType")!;
             should(conditionType.nodeId.toString()).eql("ns=0;i=2782");

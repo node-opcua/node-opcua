@@ -26,7 +26,7 @@ import type { UATwoStateVariableEx } from "../../api/ua_two_state_variable_ex.js
 import type { AddressSpacePrivate } from "../address_space_private.js";
 import { _install_TwoStateVariable_machinery } from "../state_machine/ua_two_state_variable.js";
 import { ConditionSnapshotImpl } from "./condition_snapshot_impl.js";
-import { isNullLocalizedText, type UAConditionImpl, UAConditionImplBase } from "./ua_condition_impl.js";
+import { isNullLocalizedText, stampEventTime, type UAConditionImpl, UAConditionImplBase } from "./ua_condition_impl.js";
 
 const debugLog = make_debugLog("ua_acknowledgeable_condition_impl");
 const doDebug = false;
@@ -194,6 +194,7 @@ export class UAAcknowledgeableConditionImplBase<
             branch.setComment(comment);
         }
 
+        stampEventTime(branch);
         this.raiseNewBranchState(branch);
 
         this._raiseAuditConditionAcknowledgeEvent(branch);
@@ -236,6 +237,7 @@ export class UAAcknowledgeableConditionImplBase<
         this._raiseAuditConditionCommentEvent(message, conditionEventId, comment);
         this._raiseAuditConditionConfirmEvent(branch);
 
+        stampEventTime(branch);
         this.raiseNewBranchState(branch);
 
         /**

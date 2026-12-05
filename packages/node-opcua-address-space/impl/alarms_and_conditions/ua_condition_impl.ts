@@ -318,8 +318,7 @@ export class UAConditionImplBase<T extends UAConditionEvents & ListenerSignature
         // Enable and Disable raise a new Event: its Time is the time of the change, as its TransitionTime
         const transitionTime = options?.transitionTime || new Date();
         this._branch0.setEnabledState(requestedEnabledState, { ...options, transitionTime });
-        this._branch0.setTime(transitionTime);
-        this._branch0.setReceiveTime(transitionTime);
+        stampEventTime(this._branch0, transitionTime);
         // conditionNode.enabledState.setValue(requestedEnabledState);
 
         // xx assert(conditionNode.enabledState.id.readValue().value.value === requestedEnabledState,"sanity check 1");
@@ -1267,6 +1266,16 @@ export function isNullLocalizedText(comment: LocalizedTextLike | null | undefine
     return !c || (!c.text && !c.locale);
 }
 
+/**
+ * A Method that changes the state of a branch (Acknowledge, Confirm, AddComment) raises a new
+ * Event: its Time and ReceiveTime are the time of that change, not the time of the previous Event.
+ * @internal
+ */
+export function stampEventTime(branch: ConditionSnapshot, time: Date = new Date()): void {
+    branch.setTime(time);
+    branch.setReceiveTime(time);
+}
+
 function _add_comment_method(
     inputArguments: VariantLike[],
     context: ISessionContext,
@@ -1304,6 +1313,7 @@ function _add_comment_method(
             conditionNode._raiseAuditConditionCommentEvent(sourceName, conditionEventId, comment);
 
             // raise new event
+            stampEventTime(branch);
             conditionNode.raiseConditionEvent(branch, true);
 
             /**
