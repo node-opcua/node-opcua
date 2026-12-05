@@ -155,8 +155,8 @@ export class UAAcknowledgeableConditionImplBase<
      * Recompute the Retain flag of a branch once it has been acknowledged or confirmed.
      *
      * OPC 10000-9 5.5.2: Retain is true while the Condition is of interest to a client.
-     * - trunk (current branch): retained while the alarm is active, still waits for an
-     *   acknowledge or a confirm, or while other branches still exist.
+     * - trunk (current branch): retained while the alarm is active or still waits for an
+     *   acknowledge or a confirm. Other branches carry their own Retain.
      * - other branches: no longer retained once acknowledged and (if any) confirmed.
      */
     private _updateRetainAfterAckOrConfirm(branch: ConditionSnapshot): void {
@@ -164,7 +164,7 @@ export class UAAcknowledgeableConditionImplBase<
         let retain = waitingForConfirm;
         if (sameNodeId(branch.getBranchId(), NodeId.nullNodeId)) {
             const isActive = !!(this as unknown as { activeState?: unknown }).activeState && branch.getActiveState();
-            retain = isActive || !branch.getAckedState() || waitingForConfirm || this.getBranchCount() > 0;
+            retain = isActive || !branch.getAckedState() || waitingForConfirm;
         }
         branch.setRetain(retain);
     }
