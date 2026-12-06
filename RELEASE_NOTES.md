@@ -1,5 +1,6 @@
 ## Unreleased
 
+  - alarms: new `supportsBranches` option. When set to `false`, an alarm that goes inactive while it is not acknowledged keeps its unacknowledged state and raises one event instead of creating a branch (OPC 10000-9, 5.5.2: branches are optional).
   - alarms: an event of an ExclusiveLimitAlarm that is not active gives NULL for the fields of its LimitState,
     and not a StatusCode with `BadStateNotActive` (OPC 10000-9, ExclusiveLimitAlarmType). (#1966)
   - **behaviour change** alarms: Acknowledge of a branch that is acknowledged gives

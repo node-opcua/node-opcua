@@ -96,6 +96,9 @@ export interface UAAlarmConditionEx<T extends UALarmConditionEvents & ListenerSi
     ackedState: UATwoStateVariableEx;
     confirmedState?: UATwoStateVariableEx;
 
+    /** false when the alarm never creates branches (OPC 10000-9, 5.5.2). Default true. */
+    supportsBranches: boolean;
+
     suppressedState?: UATwoStateVariableEx;
 
     outOfServiceState?: UATwoStateVariableEx;

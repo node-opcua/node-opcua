@@ -52,6 +52,12 @@ export class UAAlarmConditionImplBase extends UAAcknowledgeableConditionImplBase
     declare public readonly latchedState?: UATwoStateVariableEx;
     declare public readonly maxTimeShelved?: UAProperty<number, DataType.Double>;
 
+    /**
+     * false when the alarm never creates branches (OPC 10000-9, 5.5.2: branches are optional).
+     * Set at instantiation, true by default.
+     */
+    public supportsBranches = true;
+
     public static MaxDuration = 2 ** 31;
 
     public static instantiate(
@@ -437,6 +443,13 @@ export class UAAlarmConditionImplBase extends UAAcknowledgeableConditionImplBase
             this.currentBranch().setAckedState(false);
             this.raiseNewCondition(newConditionInfo);
         } else {
+            if (!this.supportsBranches && this.currentBranch().getAckedState() === false) {
+                // no branch: the trunk keeps its unacknowledged state and stays retained
+                // until it is acknowledged (and confirmed)
+                this.currentBranch().setActiveState(false);
+                this.raiseNewCondition({ ...newConditionInfo, retain: true });
+                return;
+            }
             if (this.currentBranch().getAckedState() === false) {
                 // prior state need acknowledgement
                 // note : TODO : timestamp of branch and new state of current branch must be identical
@@ -471,6 +484,7 @@ export const UAAlarmConditionImpl = UAAlarmConditionImplBase;
 export type AlarmConditionInitializationOptions = ConditionInitializationOptions & {
     maxTimeShelved?: number;
     inputNode?: UAVariable | NodeId;
+    supportsBranches?: boolean;
 };
 
 /**
@@ -488,6 +502,7 @@ export function _initialize_alarm_condition_node(
     options: AlarmConditionInitializationOptions
 ): UAAlarmConditionImpl {
     Object.setPrototypeOf(alarmNode, UAAlarmConditionImpl.prototype);
+    alarmNode.supportsBranches = options.supportsBranches !== false;
 
     // ----------------------- Install Alarm specifics
     //
