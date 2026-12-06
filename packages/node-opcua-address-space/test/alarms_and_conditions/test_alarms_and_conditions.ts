@@ -9,6 +9,7 @@ import { generateAddressSpace } from "../../distNodeJS/index.js";
 import { utest_acknowledge_conformance } from "./utest_acknowledge_conformance.js";
 import { utest_acknowledgeable_condition } from "./utest_acknowledgeable_condition.js";
 import { utest_alarm_condition } from "./utest_alarm_condition.js";
+import { utest_alarm_without_branches } from "./utest_alarm_without_branches.js";
 import { utest_condition } from "./utest_condition.js";
 import { utest_exclusive_deviation_alarm } from "./utest_exclusive_deviation_alarm.js";
 import { utest_issue_316 } from "./utest_issue_316.js";
@@ -87,4 +88,5 @@ describe("AddressSpace : Conditions 1", function (this: Mocha.Suite) {
     utest_off_normal_alarm(test);
     utest_issue_316(test);
     utest_acknowledge_conformance(test);
+    utest_alarm_without_branches(test);
 });
