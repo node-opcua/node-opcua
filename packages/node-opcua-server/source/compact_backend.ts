@@ -40,7 +40,7 @@ export interface ICompactBackend {
     browse(context: ISessionContext | null, description: BrowseDescription): Promise<BrowseResult>;
     /** the references these namespaces add to a node of another namespace (a folder of the base namespace) */
     references(context: ISessionContext | null, nodeId: NodeId, description: BrowseDescription): Promise<ReferenceDescription[]>;
-    /** a path followed in these namespaces from its start; null when it leads nowhere here */
+    /** a path followed in these namespaces from its start; null when the start is not a node of theirs */
     translate(browsePath: BrowsePath, context?: ISessionContext | null): Promise<BrowsePathResult | null>;
     /** a call of a Method of these namespaces */
     call?(context: ISessionContext | null, request: CallMethodRequest): Promise<CallMethodResultOptions>;
@@ -102,7 +102,11 @@ export class LocalCompactBackend implements ICompactBackend {
 
     public async translate(browsePath: BrowsePath, context?: ISessionContext | null): Promise<BrowsePathResult | null> {
         const result = this.#services.translate(browsePath, context ?? null);
-        return result.statusCode.isGood() ? result : null;
+        // BadNodeIdUnknown means the START is not a node of these namespaces, so this backend has
+        // nothing to say and the node objects' answer stands. Every other status - Good, and
+        // BadNoMatch for a start it does own - is this backend's own answer and must be kept:
+        // discarding a BadNoMatch here reported BadNodeIdUnknown for a node that plainly exists.
+        return result.statusCode.equals(StatusCodes.BadNodeIdUnknown) ? null : result;
     }
 
     public call(context: ISessionContext | null, request: CallMethodRequest): Promise<CallMethodResultOptions> {

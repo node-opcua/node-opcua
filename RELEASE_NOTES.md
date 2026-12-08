@@ -1,3 +1,11 @@
+## Unreleased
+
+  - **behaviour change** server: TranslateBrowsePathsToNodeIds (experimental) follows a path whose
+    starting node is in a compact namespace. Before, it gave `BadNodeIdUnknown`, because only the node
+    objects answered for the starting node. A path from such a node that leads nowhere gives
+    `BadNoMatch`. The compact address space is optional, it is off by default, and it makes a warning
+    one time for each process when it starts.
+
 ## Release 2.192.0
 
   - alarms: new `supportsBranches` option. When set to `false`, an alarm that goes inactive while it is not acknowledged keeps its unacknowledged state and raises one event instead of creating a branch (OPC 10000-9, 5.5.2: branches are optional). (#1967)

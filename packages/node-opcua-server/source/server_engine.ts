@@ -2051,7 +2051,13 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
         }
         const result = this.addressSpace.browsePath(browsePath, context);
         const backend = (this.addressSpaceAccessor as AddressSpaceAccessor | null)?.compactBackend;
-        if (backend && result.statusCode.equals(StatusCodes.BadNoMatch)) {
+        // BadNoMatch: the start is a node object and the path leaves it for a compact namespace.
+        // BadNodeIdUnknown: the START itself lives in a compact namespace, so the node objects
+        // never knew it. Without this second case the path is refused although the compact space
+        // holds both ends - and translating from a node it already holds is what a client does.
+        const unanswered =
+            result.statusCode.equals(StatusCodes.BadNoMatch) || result.statusCode.equals(StatusCodes.BadNodeIdUnknown);
+        if (backend && unanswered) {
             // a path that leads into a compact namespace is followed there, from the same start
             const inCompact = await backend.translate(browsePath, context);
             if (inCompact) {
