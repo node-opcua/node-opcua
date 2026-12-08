@@ -1,20 +1,20 @@
 ## Unreleased
 
-  - alarms: new `supportsBranches` option. When set to `false`, an alarm that goes inactive while it is not acknowledged keeps its unacknowledged state and raises one event instead of creating a branch (OPC 10000-9, 5.5.2: branches are optional).
+  - alarms: new `supportsBranches` option. When set to `false`, an alarm that goes inactive while it is not acknowledged keeps its unacknowledged state and raises one event instead of creating a branch (OPC 10000-9, 5.5.2: branches are optional). (#1967)
   - alarms: an event of an ExclusiveLimitAlarm that is not active gives NULL for the fields of its LimitState,
     and not a StatusCode with `BadStateNotActive` (OPC 10000-9, ExclusiveLimitAlarmType). (#1966)
   - **behaviour change** alarms: Acknowledge of a branch that is acknowledged gives
-    `BadConditionBranchAlreadyAcked`. Before, it gave `Good`.
+    `BadConditionBranchAlreadyAcked`. Before, it gave `Good`. (#1967)
   - alarms: Acknowledge, Confirm and AddComment with a NULL comment (empty text and empty locale) keep the
-    comment of the condition (OPC 10000-9, 5.7.3). Before, they removed it.
+    comment of the condition (OPC 10000-9, 5.7.3). Before, they removed it. (#1967)
   - **behaviour change** alarms: an alarm that is acknowledged or confirmed keeps `Retain` true while it is
     active, or while it waits for an acknowledge or a confirm (OPC 10000-9, 5.5.2).
-    Before, `Retain` became false at the acknowledge. ConditionRefresh now gives these alarms.
+    Before, `Retain` became false at the acknowledge. ConditionRefresh now gives these alarms. (#1967)
   - **behaviour change** alarms: a Method of a condition, called with ConditionType or one of its subtypes
     as the ObjectId, gives `BadNodeIdInvalid` (OPC 10000-9, Table 35). Before, it gave `BadMethodInvalid`.
-    ConditionRefresh and ConditionRefresh2 do not change.
+    ConditionRefresh and ConditionRefresh2 do not change. (#1967)
   - alarms: the event of an Enable, a Disable, an Acknowledge, a Confirm or an AddComment has the time of
-    the call in `Time` and `ReceiveTime`. Before, it kept the time of the previous event.
+    the call in `Time` and `ReceiveTime`. Before, it kept the time of the previous event. (#1967)
 
 ## Release 2.191.0
 
