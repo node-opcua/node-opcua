@@ -21,6 +21,7 @@ describe("ServerEngine with a compact address space: Read, Write, Browse, Transl
     let ns: number;
     const context = SessionContext.defaultContext;
     let machineId = "";
+    let plantId = "";
 
     before((done) => {
         engine = new ServerEngine({ applicationUri: "urn:test:compact" });
@@ -57,6 +58,7 @@ describe("ServerEngine with a compact address space: Read, Write, Browse, Transl
                     outputArguments: [{ dataType: DataType.Double, value: 2 * (inputs[0].value as number) }]
                 }));
             machineId = machine.nodeId.toString();
+            plantId = plant.nodeId.toString();
             done();
         });
     });
@@ -207,5 +209,26 @@ describe("ServerEngine with a compact address space: Read, Write, Browse, Transl
         should(missing.statusCode).eql(StatusCodes.BadNoMatch);
         const objectPath = await engine.translateBrowsePath(makeBrowsePath("ns=0;i=85", "/0:Server/0:ServerStatus"));
         should(objectPath.targets?.[0].targetId.toString()).eql("ns=0;i=2256");
+    });
+
+    it("translates a path whose STARTING node is itself in a compact namespace", async () => {
+        // the node objects never knew the start, so their answer is BadNodeIdUnknown rather than
+        // BadNoMatch; the compact space holds both ends and must still be asked. A client that
+        // translates from a node it already holds takes exactly this path.
+        const fromMachine = await engine.translateBrowsePath(makeBrowsePath(machineId, `.${ns}:Speed`));
+        should(fromMachine.statusCode).eql(StatusCodes.Good);
+        should(fromMachine.targets?.[0].targetId.toString()).eql(`ns=${ns};s=Speed`);
+
+        const twoHops = await engine.translateBrowsePath(makeBrowsePath(plantId, `/${ns}:Machine.${ns}:Speed`));
+        should(twoHops.statusCode).eql(StatusCodes.Good);
+        should(twoHops.targets?.[0].targetId.toString()).eql(`ns=${ns};s=Speed`);
+
+        // a compact start node with a path that leads nowhere is a miss, not an unknown node
+        const miss = await engine.translateBrowsePath(makeBrowsePath(machineId, `.${ns}:Nope`));
+        should(miss.statusCode).eql(StatusCodes.BadNoMatch);
+
+        // a node neither space knows is still BadNodeIdUnknown
+        const unknown = await engine.translateBrowsePath(makeBrowsePath(`ns=${ns};s=NoSuchNode`, `.${ns}:Speed`));
+        should(unknown.statusCode).eql(StatusCodes.BadNodeIdUnknown);
     });
 });
