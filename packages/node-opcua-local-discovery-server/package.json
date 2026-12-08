@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-local-discovery-server",
     "type": "module",
-    "version": "2.191.0",
+    "version": "2.192.0",
     "description": "pure nodejs OPCUA SDK - module local-discovery-server",
     "bin": {
         "lds": "./bin/local-discovery-server.mjs",
@@ -35,7 +35,7 @@
         "@inquirer/prompts": "8.8.1",
         "command-line-args": "6.0.2",
         "env-paths": "4.0.0",
-        "node-opcua": "2.191.0",
+        "node-opcua": "2.192.0",
         "node-opcua-debug": "2.190.0"
     },
     "homepage": "http://node-opcua.github.io/",
