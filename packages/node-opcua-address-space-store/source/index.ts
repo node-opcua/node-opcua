@@ -41,7 +41,8 @@ export type {
     StoreAddMethodOptions,
     StoreAddNodeOptions,
     StoreAddObjectOptions,
-    StoreAddVariableOptions
+    StoreAddVariableOptions,
+    StoreInstantiateOptions
 } from "./views/store_node_builder.js";
 export { StoreNodeView, StoreReferenceView, type VariableBinding } from "./views/store_node_view.js";
 export { StoreObjectView } from "./views/store_object_view.js";

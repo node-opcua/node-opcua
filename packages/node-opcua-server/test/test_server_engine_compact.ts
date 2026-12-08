@@ -263,6 +263,31 @@ describe("ServerEngine with a compact address space: Read, Write, Browse, Transl
         should(objectPath.targets?.[0].targetId.toString()).eql("ns=0;i=2256");
     });
 
+    it("instantiates a type in a compact namespace, and a client reaches into the instance", async () => {
+        // the two together: instantiate builds the nested typed tree, and Translate follows a path
+        // from the instance, whose NodeId only the compact space knows. The members carry the browse
+        // name of the type's children, so the path uses namespace 0.
+        const instance = compact.instantiate({
+            browseName: { namespaceIndex: ns, name: "MyServer" },
+            namespaceIndex: ns,
+            nodeId: `ns=${ns};s=MyServer`,
+            organizedBy: compact.findNode("ns=0;i=85") as never,
+            typeDefinition: "ns=0;i=2004"
+        });
+        should(instance.typeDefinition.toString()).eql("ns=0;i=2004");
+
+        const oneHop = await engine.translateBrowsePath(makeBrowsePath(`ns=${ns};s=MyServer`, ".0:ServerStatus"));
+        should(oneHop.statusCode).eql(StatusCodes.Good);
+        const twoHops = await engine.translateBrowsePath(makeBrowsePath(`ns=${ns};s=MyServer`, ".0:ServerStatus.0:BuildInfo"));
+        should(twoHops.statusCode).eql(StatusCodes.Good);
+        should(twoHops.targets?.[0].targetId.toString()).not.eql(oneHop.targets?.[0].targetId.toString());
+
+        const read = await engine.read(context, {
+            nodesToRead: [{ nodeId: oneHop.targets?.[0].targetId.toString(), attributeId: AttributeIds.NodeClass }]
+        } as never);
+        should(read[0].statusCode).eql(StatusCodes.Good);
+    });
+
     it("translates a path whose STARTING node is itself in a compact namespace", async () => {
         // the node objects never knew the start, so their answer is BadNodeIdUnknown rather than
         // BadNoMatch; the compact space holds both ends and must still be asked. A client that

@@ -315,4 +315,520 @@ describe("compact address space: AddressSpace.createCompact and the file loader"
             should(got.statusCode).eql(StatusCodes.BadNotReadable);
         });
     });
+    describe("instantiate", () => {
+        const objects = () => addressSpace.findNode("ns=0;i=85") as never;
+        const childNames = (node: {
+            getComponents(): { browseName: { name?: string | null } }[];
+            getProperties(): { browseName: { name?: string | null } }[];
+        }) => [...node.getComponents(), ...node.getProperties()].map((c) => c.browseName.name);
+        const MANDATORY = { referenceType: "ns=0;i=37", nodeId: "ns=0;i=78" };
+
+        it("makes an instance of AnalogItemType with its Mandatory EURange", () => {
+            const analog = addressSpace.instantiate({
+                browseName: "Analog",
+                organizedBy: objects(),
+                typeDefinition: "ns=0;i=2368",
+                dataType: "Double",
+                value: { dataType: DataType.Double, value: 12.5 }
+            }) as StoreVariableView;
+            should(analog.typeDefinition.toString()).eql("ns=0;i=2368");
+            should(analog.readValue().value.value).eql(12.5);
+            const euRange = analog.getPropertyByName("EURange") as StoreVariableView;
+            should(euRange === null).eql(false);
+            should(euRange.typeDefinition.toString()).eql("ns=0;i=68");
+            should(euRange.readAttribute(null, AttributeIds.DataType).value.value.toString()).eql("ns=0;i=884");
+            should(childNames(analog)).not.containEql("InstrumentRange");
+        });
+
+        it("makes the nested tree of ServerType", () => {
+            const server = addressSpace.instantiate({
+                browseName: "MyServer",
+                organizedBy: objects(),
+                typeDefinition: "ns=0;i=2004"
+            });
+            should(server.typeDefinition.toString()).eql("ns=0;i=2004");
+            const status = server.getComponentByName("ServerStatus") as StoreVariableView;
+            should(status === null).eql(false);
+            should(status.typeDefinition.toString()).eql("ns=0;i=2138");
+            // a member keeps the browse name of the type's child, the namespace included, which is
+            // what the classic instantiate does too. A client addresses it as `0:ServerStatus`, and
+            // not in the namespace of the instance, so a change here breaks every browse path.
+            should(status.browseName.namespaceIndex).eql(0);
+            should(childNames(status)).containEql("BuildInfo").containEql("CurrentTime").containEql("State");
+            const buildInfo = status.getComponentByName("BuildInfo");
+            should(buildInfo === null).eql(false);
+            should(buildInfo?.typeDefinition.toString()).eql("ns=0;i=3051");
+            should(status.getComponentByName("CurrentTime")?.typeDefinition.toString()).eql("ns=0;i=63");
+            should(status.getComponentByName("State")?.typeDefinition.toString()).eql("ns=0;i=63");
+            should(childNames(buildInfo as never)).containEql("ProductName");
+        });
+
+        it("makes an Optional member only when it is named in optionals", () => {
+            const without = addressSpace.instantiate({
+                browseName: "NoOptional",
+                organizedBy: objects(),
+                typeDefinition: "ns=0;i=2004"
+            });
+            should(without.getComponentByName("GetMonitoredItems") === null).eql(true);
+            const withMethod = addressSpace.instantiate({
+                browseName: "WithOptional",
+                organizedBy: objects(),
+                typeDefinition: "ns=0;i=2004",
+                optionals: ["GetMonitoredItems"]
+            });
+            const method = withMethod.getComponentByName("GetMonitoredItems");
+            should(method?.nodeClass).eql(NodeClass.Method);
+            should(childNames(withMethod)).not.containEql("ResendData");
+            should(method?.getPropertyByName("InputArguments") === null).eql(false);
+            should(method?.getPropertyByName("OutputArguments") === null).eql(false);
+        });
+
+        it("reaches an Optional member deeper in the tree with a dotted name", () => {
+            // the node objects keep a nested optionals map and descend it per child
+            // (_mandatory_child_or_requested_optional_filter#filterFor), so a dotted path must work
+            // here too. MaxSessions is Optional on ServerCapabilitiesType, which is the type of the
+            // Mandatory member ServerCapabilities of ServerType.
+            const shallow = addressSpace.instantiate({
+                browseName: "DottedNo",
+                organizedBy: objects(),
+                typeDefinition: "ns=0;i=2004"
+            });
+            const shallowCaps = shallow.getComponentByName("ServerCapabilities");
+            should(childNames(shallowCaps as never)).not.containEql("MaxSessions");
+
+            const deep = addressSpace.instantiate({
+                browseName: "DottedYes",
+                organizedBy: objects(),
+                typeDefinition: "ns=0;i=2004",
+                optionals: ["ServerCapabilities.MaxSessions"]
+            });
+            const deepCaps = deep.getComponentByName("ServerCapabilities");
+            should(childNames(deepCaps as never)).containEql("MaxSessions");
+            // only the member that was asked for: the other Optionals of that level stay out
+            should(childNames(deepCaps as never)).not.containEql("MaxSubscriptions");
+            // and the dotted name does not make the first segment an Optional of the top level
+            should(childNames(deep)).containEql("ServerCapabilities");
+        });
+
+        it("never makes a placeholder member", () => {
+            const caps = addressSpace.instantiate({
+                browseName: "Caps",
+                organizedBy: objects(),
+                typeDefinition: "ns=0;i=2013",
+                optionals: ["<VendorCapability>"]
+            });
+            should(childNames(caps)).not.containEql("<VendorCapability>");
+            should(childNames(caps)).containEql("ServerProfileArray");
+        });
+
+        // an ObjectType of the test's own, a subtype of BaseObjectType, in namespace 1
+        const makeType = (name: string): never => {
+            const index = addressSpace.store.addNode({
+                nodeId: resolveNodeId(`ns=1;s=${name}`),
+                nodeClass: NodeClass.ObjectType,
+                browseName: name,
+                browseNameNamespace: 1,
+                isAbstract: false
+            });
+            addressSpace.addReference(addressSpace.viewOf(index), "ns=0;i=45", "ns=0;i=58", false);
+            return addressSpace.viewOf(index) as never;
+        };
+        const addMandatory = (type: never, name: string) =>
+            addressSpace.addVariable({
+                browseName: { name, namespaceIndex: 1 },
+                propertyOf: type,
+                dataType: "Double",
+                references: [{ referenceType: "ns=0;i=37", nodeId: "ns=0;i=78" }]
+            });
+
+        it("gives two instances of one type the same children", () => {
+            const type = makeType("SameChildrenType");
+            addMandatory(type, "A");
+            addMandatory(type, "B");
+            const first = addressSpace.instantiate({ browseName: "SameOne", organizedBy: objects(), typeDefinition: type });
+            const second = addressSpace.instantiate({ browseName: "SameTwo", organizedBy: objects(), typeDefinition: type });
+            should(childNames(first).sort()).eql(["A", "B"]);
+            should(childNames(second).sort()).eql(["A", "B"]);
+        });
+
+        it("sees a member added to a type after an instance was made", () => {
+            const type = makeType("GrowingType");
+            addMandatory(type, "First");
+            const before = addressSpace.instantiate({ browseName: "GrowBefore", organizedBy: objects(), typeDefinition: type });
+            should(childNames(before)).eql(["First"]);
+            addMandatory(type, "Second");
+            const after = addressSpace.instantiate({ browseName: "GrowAfter", organizedBy: objects(), typeDefinition: type });
+            should(childNames(after).sort()).eql(["First", "Second"]);
+        });
+
+        it("does not see a member deleted from a type after an instance was made", () => {
+            const type = makeType("ShrinkingType");
+            addMandatory(type, "Stays");
+            const goes = addMandatory(type, "Goes");
+            const before = addressSpace.instantiate({ browseName: "ShrinkBefore", organizedBy: objects(), typeDefinition: type });
+            should(childNames(before).sort()).eql(["Goes", "Stays"]);
+            addressSpace.deleteNode(goes);
+            const after = addressSpace.instantiate({ browseName: "ShrinkAfter", organizedBy: objects(), typeDefinition: type });
+            should(childNames(after)).eql(["Stays"]);
+        });
+
+        describe("the memo of the members of a type", () => {
+            const MODELLING_RULE = "ns=0;i=37";
+            const MANDATORY_RULE = "ns=0;i=78";
+            const instantiateOf = (type: never, browseName: string) =>
+                addressSpace.instantiate({ browseName, organizedBy: objects(), typeDefinition: type });
+            // a member declaration that is not under any type yet
+            const looseObject = (name: string, rule = true) =>
+                addressSpace.addObject({
+                    browseName: { name, namespaceIndex: 1 },
+                    references: rule ? [{ referenceType: MODELLING_RULE, nodeId: MANDATORY_RULE }] : []
+                });
+            const looseVariable = (name: string, rule = true) =>
+                addressSpace.addVariable({
+                    browseName: { name, namespaceIndex: 1 },
+                    dataType: "Double",
+                    references: rule ? [{ referenceType: MODELLING_RULE, nodeId: MANDATORY_RULE }] : []
+                });
+
+            it("keeps the memo when a reference that is not a member of any type is added or removed", () => {
+                const type = makeType("MemoKeptType");
+                addMandatory(type, "A");
+                const first = instantiateOf(type, "MemoKept1");
+                const second = instantiateOf(type, "MemoKept2");
+                const computed = addressSpace.membersComputed;
+                should(addressSpace.addReference(first, "Organizes", second)).eql(true);
+                should(addressSpace.addReference(first, "ns=0;i=40", second)).eql(true, "a HasTypeDefinition");
+                should(addressSpace.removeReference(first, "Organizes", second)).eql(true);
+                should(addressSpace.addReference(first, "Organizes", second)).eql(true);
+                should(addressSpace.removeReference(first, "Organizes", second)).eql(true);
+                should(addressSpace.membersComputed).eql(computed, "no reference of these types changes a member list");
+                const third = instantiateOf(type, "MemoKept3");
+                should(childNames(third)).eql(["A"]);
+                should(addressSpace.membersComputed).eql(
+                    computed,
+                    "the second instantiate of the type found its members in the memo"
+                );
+            });
+
+            it("does nothing for a reference that was already there, or that was not", () => {
+                const type = makeType("MemoNoopType");
+                const member = looseObject("Member");
+                should(addressSpace.addReference(type, "ns=0;i=47", member)).eql(true);
+                instantiateOf(type, "MemoNoop1");
+                const computed = addressSpace.membersComputed;
+                should(addressSpace.addReference(type, "ns=0;i=47", member)).eql(false, "there already");
+                should(addressSpace.removeReference(type, "ns=0;i=46", member)).eql(false, "never was a HasProperty");
+                instantiateOf(type, "MemoNoop2");
+                should(addressSpace.membersComputed).eql(computed);
+            });
+
+            it("sees a HasComponent added to the type", () => {
+                const type = makeType("MemoComponentType");
+                addMandatory(type, "Old");
+                should(childNames(instantiateOf(type, "MemoComponent1"))).eql(["Old"]);
+                should(addressSpace.addReference(type, "ns=0;i=47", looseObject("NewComponent"))).eql(true);
+                should(childNames(instantiateOf(type, "MemoComponent2")).sort()).eql(["NewComponent", "Old"]);
+            });
+
+            it("sees a HasProperty added to the type", () => {
+                const type = makeType("MemoPropertyType");
+                addMandatory(type, "Old");
+                should(childNames(instantiateOf(type, "MemoProperty1"))).eql(["Old"]);
+                should(addressSpace.addReference(type, "ns=0;i=46", looseVariable("NewProperty"))).eql(true);
+                should(childNames(instantiateOf(type, "MemoProperty2")).sort()).eql(["NewProperty", "Old"]);
+            });
+
+            it("sees a HasProperty added to the type from the inverse side", () => {
+                const type = makeType("MemoInverseType");
+                should(childNames(instantiateOf(type, "MemoInverse1"))).eql([]);
+                should(addressSpace.addReference(looseVariable("Inverse"), "ns=0;i=46", type, false)).eql(true);
+                should(childNames(instantiateOf(type, "MemoInverse2"))).eql(["Inverse"]);
+            });
+
+            it("sees a member of a supertype once a HasSubtype makes it one", () => {
+                const base = makeType("MemoBaseType");
+                addMandatory(base, "Inherited");
+                const type = makeType("MemoSubType");
+                should(childNames(instantiateOf(type, "MemoSub1"))).eql([]);
+                // the type was a subtype of BaseObjectType: it becomes one of the base
+                should(addressSpace.removeReference(type, "ns=0;i=45", "ns=0;i=58", false)).eql(true);
+                should(addressSpace.addReference(type, "ns=0;i=45", base, false)).eql(true);
+                should(childNames(instantiateOf(type, "MemoSub2"))).eql(["Inherited"]);
+            });
+
+            it("sees a modelling rule added to a member", () => {
+                const type = makeType("MemoRuleType");
+                const member = looseVariable("Ruled", false);
+                should(addressSpace.addReference(type, "ns=0;i=46", member)).eql(true);
+                should(childNames(instantiateOf(type, "MemoRule1"))).eql([], "no rule: not copied");
+                should(addressSpace.addReference(member, MODELLING_RULE, MANDATORY_RULE)).eql(true);
+                should(childNames(instantiateOf(type, "MemoRule2"))).eql(["Ruled"], "Mandatory now: copied");
+            });
+
+            it("does not see a HasComponent removed from the type", () => {
+                const type = makeType("MemoRemovedType");
+                addMandatory(type, "Stays");
+                const goes = looseObject("Goes");
+                should(addressSpace.addReference(type, "ns=0;i=47", goes)).eql(true);
+                should(childNames(instantiateOf(type, "MemoRemoved1")).sort()).eql(["Goes", "Stays"]);
+                should(addressSpace.removeReference(type, "ns=0;i=47", goes)).eql(true);
+                should(childNames(instantiateOf(type, "MemoRemoved2"))).eql(["Stays"]);
+            });
+        });
+
+        it("refuses an abstract type, and names it", () => {
+            should(() =>
+                addressSpace.instantiate({ browseName: "Abstract", organizedBy: objects(), typeDefinition: "ns=0;i=62" })
+            ).throw(/BaseVariableType.*abstract/);
+        });
+
+        it("refuses a node that is not a type", () => {
+            should(() =>
+                addressSpace.instantiate({ browseName: "NotAType", organizedBy: objects(), typeDefinition: "ns=0;i=2256" })
+            ).throw(/ns=0;i=2256.*Variable/);
+        });
+
+        it("makes an instance and children that can be read", () => {
+            const analog = addressSpace.instantiate({
+                browseName: "Readable",
+                organizedBy: objects(),
+                typeDefinition: "ns=0;i=2368",
+                dataType: "Double",
+                value: { dataType: DataType.Double, value: 7 }
+            }) as StoreVariableView;
+            should(analog.readValue().value.value).eql(7);
+            const dv = addressSpace.findNode(analog.nodeId)?.readAttribute(null, AttributeIds.Value);
+            should(dv?.value.value).eql(7);
+            should(
+                (analog.getPropertyByName("EURange") as StoreVariableView).readAttribute(null, AttributeIds.ValueRank).value.value
+            ).eql(-1);
+        });
+
+        it("copies a child that a member declares for itself, as the node objects do", async () => {
+            // ServerType and the DI types mirror their member types, so comparing them cannot tell
+            // apart "the members of the member's TYPE" from "the children the member declares". This
+            // shape can, and it is the ordinary companion-spec one: a Mandatory FolderType member
+            // that declares the Variables it is there to hold. Reading the member's type gave an
+            // empty folder, because FolderType declares nothing.
+            const classic = AddressSpace.create();
+            await generateAddressSpace(classic, [nodesets.standard]);
+            const own = classic.registerNamespace("urn:test:declared");
+            const classicType = own.addObjectType({ browseName: "HolderType" });
+            const classicFolder = own.addObject({
+                browseName: "Holder",
+                componentOf: classicType,
+                typeDefinition: classic.findObjectType("FolderType") as never,
+                modellingRule: "Mandatory"
+            });
+            own.addVariable({ browseName: "Held", componentOf: classicFolder, dataType: "Double", modellingRule: "Mandatory" });
+            const fromClassic = classicType.instantiate({ browseName: "Inst", organizedBy: classic.rootFolder.objects });
+            const classicHolder = fromClassic.getComponentByName("Holder", own.index) as never;
+            should(childNames(classicHolder)).eql(["Held"], "the node objects copy the child of the member");
+
+            const compactType = makeType("HolderTypeCompact");
+            const compactFolder = addressSpace.addObject({
+                browseName: { name: "Holder", namespaceIndex: 1 },
+                componentOf: compactType,
+                typeDefinition: "ns=0;i=61",
+                references: [{ referenceType: "ns=0;i=37", nodeId: "ns=0;i=78" }]
+            });
+            addressSpace.addVariable({
+                browseName: { name: "Held", namespaceIndex: 1 },
+                componentOf: compactFolder,
+                dataType: "Double",
+                references: [{ referenceType: "ns=0;i=37", nodeId: "ns=0;i=78" }]
+            });
+            const fromCompact = addressSpace.instantiate({
+                browseName: "InstCompact",
+                organizedBy: objects(),
+                typeDefinition: compactType
+            });
+            const compactHolder = fromCompact.getComponentByName("Holder", 1) as never;
+            should(childNames(compactHolder)).eql(["Held"], "and so does the store");
+        });
+
+        it("gives a member the children of its own type too, the Optional ones only when named", async () => {
+            // measured on the node objects: a member gets the children its declaration carries PLUS
+            // the members of the member's own type that the declaration does not repeat, the
+            // Mandatory ones always and an Optional one when the caller names it. Taking the
+            // declaration alone loses X here, and taking only the Optionals the caller named loses
+            // it too.
+            const classic = AddressSpace.create();
+            await generateAddressSpace(classic, [nodesets.standard]);
+            const own = classic.registerNamespace("urn:test:member-type");
+            const memberType = own.addObjectType({ browseName: "MemberType" });
+            own.addObject({ browseName: "X", componentOf: memberType, modellingRule: "Mandatory" });
+            own.addObject({ browseName: "Opt", componentOf: memberType, modellingRule: "Optional" });
+            const classicType = own.addObjectType({ browseName: "OwnerType" });
+            const classicMember = own.addObject({
+                browseName: "M",
+                componentOf: classicType,
+                typeDefinition: memberType,
+                modellingRule: "Mandatory"
+            });
+            own.addObject({ browseName: "Own", componentOf: classicMember, modellingRule: "Mandatory" });
+            const plainClassic = classicType.instantiate({ browseName: "Plain", organizedBy: classic.rootFolder.objects });
+            const withOptClassic = classicType.instantiate({
+                browseName: "WithOpt",
+                organizedBy: classic.rootFolder.objects,
+                optionals: ["M.Opt"]
+            });
+            const sorted = (node: never) => [...childNames(node)].sort();
+            should(sorted(plainClassic.getComponentByName("M", own.index) as never)).eql(["Own", "X"]);
+            should(sorted(withOptClassic.getComponentByName("M", own.index) as never)).eql(["Opt", "Own", "X"]);
+
+            const compactMemberType = makeType("MemberTypeCompact");
+            addressSpace.addObject({
+                browseName: { name: "X", namespaceIndex: 1 },
+                componentOf: compactMemberType,
+                references: [MANDATORY]
+            });
+            addressSpace.addObject({
+                browseName: { name: "Opt", namespaceIndex: 1 },
+                componentOf: compactMemberType,
+                references: [{ referenceType: "ns=0;i=37", nodeId: "ns=0;i=80" }]
+            });
+            const compactType = makeType("OwnerTypeCompact");
+            const compactMember = addressSpace.addObject({
+                browseName: { name: "M", namespaceIndex: 1 },
+                componentOf: compactType,
+                typeDefinition: compactMemberType.nodeId,
+                references: [MANDATORY]
+            });
+            addressSpace.addObject({
+                browseName: { name: "Own", namespaceIndex: 1 },
+                componentOf: compactMember,
+                references: [MANDATORY]
+            });
+            const plainCompact = addressSpace.instantiate({
+                browseName: "PlainCompact",
+                organizedBy: objects(),
+                typeDefinition: compactType
+            });
+            const withOptCompact = addressSpace.instantiate({
+                browseName: "WithOptCompact",
+                organizedBy: objects(),
+                typeDefinition: compactType,
+                optionals: ["M.Opt"]
+            });
+            should(sorted(plainCompact.getComponentByName("M", 1) as never)).eql(["Own", "X"], "and so does the store");
+            should(sorted(withOptCompact.getComponentByName("M", 1) as never)).eql(["Opt", "Own", "X"], "Optional when named");
+
+            // the same rule for a Variable member and its VariableType, measured the same way
+            const classicVarType = own.addVariableType({ browseName: "VT", dataType: "Double" });
+            own.addVariable({ propertyOf: classicVarType, browseName: "P", dataType: "Double", modellingRule: "Mandatory" });
+            const classicOwner2 = own.addObjectType({ browseName: "OwnerType2" });
+            const classicVar = own.addVariable({
+                browseName: "V",
+                componentOf: classicOwner2,
+                dataType: "Double",
+                typeDefinition: classicVarType,
+                modellingRule: "Mandatory"
+            });
+            own.addVariable({ browseName: "VOwn", propertyOf: classicVar, dataType: "Double", modellingRule: "Mandatory" });
+            const fromClassic2 = classicOwner2.instantiate({ browseName: "Plain2", organizedBy: classic.rootFolder.objects });
+            should(sorted(fromClassic2.getComponentByName("V", own.index) as never)).eql(["P", "VOwn"]);
+
+            const varTypeIndex = addressSpace.store.addNode({
+                nodeId: resolveNodeId("ns=1;s=VTCompact"),
+                nodeClass: NodeClass.VariableType,
+                browseName: "VTCompact",
+                browseNameNamespace: 1,
+                isAbstract: false
+            });
+            const compactVarType = addressSpace.viewOf(varTypeIndex);
+            // BaseDataVariableType is its supertype, as addVariableType gives one
+            addressSpace.addReference(compactVarType, "ns=0;i=45", "ns=0;i=63", false);
+            addressSpace.addVariable({
+                browseName: { name: "P", namespaceIndex: 1 },
+                propertyOf: compactVarType,
+                dataType: "Double",
+                references: [MANDATORY]
+            });
+            const compactOwner2 = makeType("OwnerType2Compact");
+            const compactVar = addressSpace.addVariable({
+                browseName: { name: "V", namespaceIndex: 1 },
+                componentOf: compactOwner2,
+                dataType: "Double",
+                typeDefinition: compactVarType.nodeId,
+                references: [MANDATORY]
+            });
+            addressSpace.addVariable({
+                browseName: { name: "VOwn", namespaceIndex: 1 },
+                propertyOf: compactVar,
+                dataType: "Double",
+                references: [MANDATORY]
+            });
+            const fromCompact2 = addressSpace.instantiate({
+                browseName: "Plain2Compact",
+                organizedBy: objects(),
+                typeDefinition: compactOwner2
+            });
+            should(sorted(fromCompact2.getComponentByName("V", 1) as never)).eql(["P", "VOwn"], "and for a Variable member");
+        });
+
+        it("builds the same tree as the node objects for ServerType and a DI type with Optional members", async () => {
+            const classic = AddressSpace.create();
+            await generateAddressSpace(classic, [nodesets.standard, nodesets.di]);
+
+            type Shape = { path: string; nodeClass: string; typeDefinition: string | null };
+            interface Walkable {
+                nodeId: { toString(): string };
+                browseName: { toString(): string };
+                nodeClass: NodeClass;
+                typeDefinition?: { toString(): string };
+                getComponents(): Walkable[];
+                getProperties(): Walkable[];
+            }
+            const walk = (root: Walkable, find: (id: string) => Walkable | null): Shape[] => {
+                const out: Shape[] = [];
+                let level: { node: Walkable; path: string }[] = [{ node: root, path: "" }];
+                while (level.length) {
+                    const next: { node: Walkable; path: string }[] = [];
+                    for (const { node, path } of level) {
+                        const children = [...node.getComponents(), ...node.getProperties()];
+                        children.sort((a, b) => a.browseName.toString().localeCompare(b.browseName.toString()));
+                        for (const child of children) {
+                            const childPath = `${path}/${child.browseName.toString()}`;
+                            const td = child.typeDefinition ? find(child.typeDefinition.toString()) : null;
+                            out.push({
+                                path: childPath,
+                                nodeClass: NodeClass[child.nodeClass],
+                                typeDefinition: td ? td.browseName.toString() : null
+                            });
+                            next.push({ node: child, path: childPath });
+                        }
+                    }
+                    level = next;
+                }
+                return out;
+            };
+
+            const cases = [
+                { typeDefinition: "ns=0;i=2004", optionals: ["ServerCapabilities.MaxSessions"] },
+                { typeDefinition: "ns=1;i=6247", optionals: ["Lock"] } // DI NetworkType, concrete, Optional Lock
+            ];
+            for (const { typeDefinition, optionals } of cases) {
+                const browseName = "Same";
+                const fromCompact = addressSpace.instantiate({
+                    browseName: `${browseName}${typeDefinition}`,
+                    organizedBy: objects(),
+                    typeDefinition,
+                    optionals
+                }) as unknown as Walkable;
+                const classicObjects = (classic.rootFolder as unknown as { objects: unknown }).objects;
+                const fromClassic = (
+                    classic.findNode(typeDefinition) as unknown as {
+                        instantiate(o: unknown): Walkable;
+                    }
+                ).instantiate({ browseName: `${browseName}${typeDefinition}`, organizedBy: classicObjects, optionals });
+
+                const actual = walk(fromCompact, (id) => addressSpace.findNode(id) as unknown as Walkable | null);
+                const expected = walk(fromClassic, (id) => classic.findNode(id) as unknown as Walkable | null);
+                should(actual.length).be.above(0);
+                should(actual.map((x) => x.path).join("\n")).containEql(optionals[0].split(".").pop() as string);
+                should(actual).eql(expected);
+            }
+        });
+    });
 });
