@@ -27,6 +27,7 @@ import {
     type StoreAddNodeOptions,
     type StoreAddObjectOptions,
     type StoreAddVariableOptions,
+    type StoreInstantiateOptions,
     StoreNodeBuilder
 } from "./store_node_builder.js";
 import { StoreNodeView, type VariableBinding } from "./store_node_view.js";
@@ -214,6 +215,7 @@ export class StoreAddressSpace {
      * does, through its StoreRecordApplier): what was derived from the columns is derived again
      */
     public finishLoad(): void {
+        this.#builder.invalidateMembers();
         this.browser.refresh();
         this.dataTypes.invalidate();
         this.permissions.invalidate();
@@ -325,6 +327,15 @@ export class StoreAddressSpace {
         return this.#viewsBuilt;
     }
     #viewsBuilt = 0;
+
+    /**
+     * how many times the member list of a type has been computed (not read from the memo) since this
+     * space was created. It only ever grows, and a test asserts on it so that a change which clears
+     * the memo too eagerly fails instead of quietly costing that.
+     */
+    public get membersComputed(): number {
+        return this.#builder.membersComputed;
+    }
 
     /**
      * the Variable of `nodeId` when a read of it has to wait for a function (`refreshFunc`,
@@ -440,6 +451,13 @@ export class StoreAddressSpace {
     public addMethod(options: StoreAddMethodOptions): StoreMethodView {
         return this.#builder.addMethod(options);
     }
+    /**
+     * a node of an ObjectType or a VariableType, with the members the modelling rules ask for (see
+     * StoreNodeBuilder.instantiate). A Method member has no handler: call `bindMethod` on it.
+     */
+    public instantiate(options: StoreInstantiateOptions): StoreNodeView {
+        return this.#builder.instantiate(options);
+    }
     public addFolder(parent: StoreNodeView | NodeId | string | null, options: StoreAddNodeOptions | string): StoreNodeView {
         return this.#builder.addFolder(parent, options);
     }
@@ -475,6 +493,7 @@ export class StoreAddressSpace {
         this.historians.delete(index);
         this.#views.delete(index);
         this.permissions.invalidate();
+        this.#builder.invalidateMembers();
         if (nodeClass === NodeClass.ReferenceType) {
             this.browser.refresh();
         } else if (nodeClass === NodeClass.DataType) {
