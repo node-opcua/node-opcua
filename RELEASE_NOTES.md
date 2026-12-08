@@ -1,10 +1,44 @@
 ## Unreleased
 
+  - server: a Read that carries a `maxAge` keeps that `maxAge` for every Variable of the Read. Before,
+    a Variable whose binding answered before it returned made every Variable after it in the same Read
+    refresh too, whatever its ServerTimestamp, because the Read kept the object `getCurrentClock()`
+    hands back and that binding's own reading of the clock gives the object a new timestamp. A Read of
+    one Variable, and a Read without a `maxAge`, are unaffected.
   - **behaviour change** server: TranslateBrowsePathsToNodeIds (experimental) follows a path whose
     starting node is in a compact namespace. Before, it gave `BadNodeIdUnknown`, because only the node
     objects answered for the starting node. A path from such a node that leads nowhere gives
     `BadNoMatch`. The compact address space is optional, it is off by default, and it makes a warning
     one time for each process when it starts.
+  - **behaviour change** server, address-space: a Variable of a compact namespace (experimental)
+    that is bound with `refreshFunc`, `timestampedGet` or `timestamped_get` (the name the node
+    objects use for the same function, so a binding written for them keeps working when the
+    Variable moves to a compact namespace) gives its value. Before, the store kept the binding and
+    never called it, so the Variable gave `BadWaitingForInitialData` and a monitored item on it got
+    no sample. A Read now refreshes such a Variable first, and `readValueAsync` puts what it
+    fetched into the store, so a monitored item of a subscription gets the value of each refresh.
+    A refresh in progress answers every read that arrives while it runs, and each of those reads
+    keeps its own access check. A Read that carries a `maxAge` is answered from the value the store
+    holds when that value is at least that recent, without calling the binding, as a Read of a
+    Variable of the node objects is; a `maxAge` of 0 calls the binding, which is what it asks for.
+    The Variables of one Read whose bindings answer before they return carry one ServerTimestamp, from
+    one reading of the clock made for that Read; a binding that gives its value a SourceTimestamp later
+    than that reading is stamped from a reading of its own, so the clock of the Read does not put its
+    ServerTimestamp before its SourceTimestamp. Up to 1000 reads wait on one
+    refresh of one Variable; a read that arrives past that gives `BadTooManyOperations`.
+    A refresh that answers with no value at all gives
+    `BadNoDataAvailable` for that Variable, and the other Variables of the Read keep their values.
+    A refresh that reports an error puts `BadNoDataAvailable` into the store as well, so a plain
+    Read after it does not give the value from before the error with a Good status; that Read
+    itself still fails, as a Read of a Variable of the node objects whose refresh reports an error
+    does. A binding that gives the same value again
+    keeps that value and moves its SourceTimestamp and ServerTimestamp, because the server did
+    obtain the value (OPC 10000-4); its listeners are not told, since the value did not change. A
+    refresh that answers after its Variable was deleted is dropped, and the read that waited for it
+    gives `BadNodeIdUnknown`. A Read of Variables that are bound to nothing asks the store only
+    what it can answer from its columns, so it builds no node view for them. The compact address
+    space is optional, it is off by default, and it makes a warning one time for each process when
+    it starts.
 
 ## Release 2.192.0
 

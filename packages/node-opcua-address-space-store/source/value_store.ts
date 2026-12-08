@@ -311,6 +311,9 @@ export class ValueStore {
     public serverTimestamp(i: number): number {
         return this.#serverTimestamp[i];
     }
+    public serverPicoseconds(i: number): number {
+        return this.#serverPicoseconds[i];
+    }
 
     /** a number or a boolean: the common case, written without touching the side table */
     public setScalar(
@@ -393,7 +396,6 @@ export class ValueStore {
         this.#end(i);
     }
 
-    /** only the timestamps move (a value re-read from its source that did not change) */
     /** the server timestamp alone: the value was re-verified, not re-obtained */
     public setServerTimestamp(i: number, serverTimestamp: number, serverPicoseconds = 0): void {
         this.#begin(i);
@@ -402,6 +404,13 @@ export class ValueStore {
         this.#end(i);
     }
 
+    /**
+     * the timestamps of a value that did not change. A refresh that fetched the same value again
+     * still obtained it now, and OPC 10000-4 wants the ServerTimestamp to say when the server got
+     * the value; maxAge is decided on it as well. The value and its status are untouched. The
+     * version moves because a reader in another thread must never see half of a pair, so a sampler
+     * sees a new version and reads the same value, which no DataChangeFilter on the value queues.
+     */
     public touch(i: number, sourceTimestamp: number, serverTimestamp: number, sourcePicoseconds = 0, serverPicoseconds = 0): void {
         this.#begin(i);
         this.#sourceTimestamp[i] = sourceTimestamp;

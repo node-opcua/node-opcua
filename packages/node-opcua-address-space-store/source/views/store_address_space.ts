@@ -52,11 +52,14 @@ export interface StoreAddressSpaceOptions {
  *
  * A view with listeners (a monitored item) gives up its ring slot but stays the view of its
  * node, so that every writer of the node reaches the listeners; it is forgotten when the last
- * listener leaves (see StoreNodeView#removeListener).
+ * listener leaves (see StoreNodeView#removeListener). A pinned view is out of the ring as well, and
+ * stays the node's view until the node is deleted.
  */
 class ViewCache {
     readonly #views = new Map<number, StoreNodeView>();
     readonly #ring: (StoreNodeView | undefined)[];
+    // the indexes of the views kept out of the ring on purpose (see pin)
+    readonly #pinned = new Set<number>();
     #hand = 0;
     constructor(capacity: number) {
         this.#ring = new Array(Math.max(16, capacity)).fill(undefined);
@@ -94,12 +97,28 @@ class ViewCache {
         this.#hand = hand + 1 === n ? 0 : hand + 1;
         this.#views.set(index, view);
     }
+    /**
+     * keeps `view` as the node's view without a ring slot: it evicts nothing and nothing evicts it.
+     * Only for an index the cache does not hold: a view that also sat in a ring slot would have its
+     * mark cleared by the hand, and be evicted.
+     */
+    pin(index: number, view: StoreNodeView): void {
+        view.lastUse = -1;
+        this.#views.set(index, view);
+        this.#pinned.add(index);
+    }
     delete(index: number): void {
         // the ring slot is left to the hand: a disposed view is taken at the first pass
         this.#views.delete(index);
+        // the node is gone and its index may be reused
+        this.#pinned.delete(index);
     }
     /** the view, if it is the one the cache holds for its node */
     forget(view: StoreNodeView): void {
+        if (this.#pinned.has(view.index)) {
+            // the state of a refresh in flight lives on this view: it stays the node's view
+            return;
+        }
         if (this.#views.get(view.index) === view) {
             this.#views.delete(view.index);
         }
@@ -134,6 +153,13 @@ export class StoreAddressSpace {
     public readonly namespaceUris: string[] = [];
     /** the getters, setters and refresh functions bound to Variables, by node index */
     public readonly bindings = new Map<number, VariableBinding>();
+    /**
+     * true once a Variable of this space was bound with a function a read must wait for
+     * (refreshFunc, timestampedGet): the first gate of `variableToRefresh`, so a space with no
+     * such binding - the usual one - costs a Read nothing at all. It is never set back to false:
+     * a space that had one may have it again, and the answer may only err towards work.
+     */
+    public hasAsyncBindings = false;
     /** the functions bound to the Methods (see StoreMethodView.bindMethod) */
     public readonly methods = new Map<number, StoreMethodHandler>();
     /** the historians of the historized Variables (see installHistoricalDataNode) */
@@ -290,12 +316,74 @@ export class StoreAddressSpace {
         return this.#views.size;
     }
 
+    /**
+     * how many views this space has built since it was created. It only ever grows, and it is
+     * what a test asserts on to keep a hot path from building a view per node it touches (see
+     * `variableToRefresh`).
+     */
+    public get viewsBuilt(): number {
+        return this.#viewsBuilt;
+    }
+    #viewsBuilt = 0;
+
+    /**
+     * the Variable of `nodeId` when a read of it has to wait for a function (`refreshFunc`,
+     * `timestampedGet`), and null for everything else: an unknown node, a node of another class,
+     * and above all a Variable with no such binding.
+     *
+     * BY DESIGN this is the only question a Read asks the space about a node it is about to read,
+     * and the reason it exists is the answer it gives WITHOUT building a view for an UNBOUND
+     * Variable. A Read that resolved its nodes through `findNode()` or `viewOf()` instead would
+     * build a view for every node it touches and push the cache round the ring as it went, where
+     * `StoreServices.read` reads an unbound Variable straight from the columns. Measured on 5000
+     * unbound Variables with a cache of 1000: 0.4 ms and no view the way it is here, against 1.3 ms
+     * and a view for each of them through a finder, plus the eviction of everything else in the
+     * cache. (0.1 ms when nothing in the space is bound at all, which the gate below answers.) The
+     * suite "a Read of unbound Variables builds no view" pins it with `viewsBuilt`, so a change that
+     * gives this back a general finder fails rather than quietly costing that.
+     *
+     * A BOUND Variable does need its view, because the state of its refresh (the reads waiting, the
+     * refresh in flight that a new read joins) lives on the view. That view is built once, and pinned
+     * out of the ring, so that it neither evicts the others nor is evicted itself: through `viewOf`
+     * a Read of 5000 bound Variables built 5000 views per Read with a cache of 1000, and pushed the
+     * whole cache round the ring each time. Pinned, `viewsBuilt` grows once per bound Variable, ever.
+     * The price is memory: about 240 bytes for each (measured on 20000 bound Variables, from the heap
+     * after a forced collection), and the number of pinned views is the number of bound Variables, so
+     * `viewCacheSize` does not cap them.
+     */
+    public variableToRefresh(nodeId: NodeId): StoreVariableView | null {
+        if (!this.hasAsyncBindings) {
+            // nothing in this space waits for a function, so no Read of it can have anything to do
+            return null;
+        }
+        const index = this.store.find(resolveNodeId(nodeId));
+        if (index === NO_NODE) {
+            return null;
+        }
+        const binding = this.bindings.get(index);
+        if (!binding || !(binding.refreshFunc || binding.timestampedGet || binding.timestamped_get)) {
+            return null;
+        }
+        if (this.store.nodes.nodeClass(index) !== NodeClass.Variable) {
+            return null;
+        }
+        // a view the cache holds already is the node's one view, and may hold a ring slot: left as it is
+        const held = this.#views.get(index);
+        if (held !== undefined) {
+            return held as StoreVariableView;
+        }
+        const view = this.#makeView(index);
+        this.#views.pin(index, view);
+        return view as StoreVariableView;
+    }
+
     /** a view that left the ring and lost its last listener: no longer the node's view */
     public forgetView(view: StoreNodeView): void {
         this.#views.forget(view);
     }
 
     #makeView(index: number): StoreNodeView {
+        this.#viewsBuilt += 1;
         switch (this.store.nodes.nodeClass(index)) {
             case NodeClass.Variable:
                 return new StoreVariableView(this, index);
