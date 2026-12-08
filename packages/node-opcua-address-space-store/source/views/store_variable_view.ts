@@ -9,7 +9,7 @@ import type { EventEmitter } from "node:events";
 import type { ISessionContext } from "node-opcua-address-space-base";
 import { AttributeIds, isValidDataEncoding, type QualifiedNameLike } from "node-opcua-data-model";
 import { DataValue, extractRange } from "node-opcua-data-value";
-import { getCurrentClock } from "node-opcua-date-time";
+import { getCurrentClock, type PreciseClock } from "node-opcua-date-time";
 import { NodeId } from "node-opcua-nodeid";
 import type { NumericRange } from "node-opcua-numeric-range";
 import { coerceStatusCode, getStatusCodeFromCode, type StatusCode, StatusCodes } from "node-opcua-status-code";
@@ -24,12 +24,25 @@ import { StoreNodeView, type VariableBinding } from "./store_node_view.js";
 /** a listener as EventEmitter takes it */
 type Listener = Parameters<EventEmitter["addListener"]>[1];
 
+/** how many reads may wait on one refresh of one Variable: a binding that never answers must not grow the heap */
+export const MAX_JOINED_READS = 1000;
+
 export class StoreVariableView extends StoreNodeView {
     // the DataValue built for the value's version: handed out again until the value moves
     #dataValue: DataValue | undefined;
     #dataValueVersion = -1;
     // the version of the last value told to the listeners: an older one written elsewhere comes too late
     #toldVersion = -1;
+    // the reads waiting for a refresh in progress: the one that started it, and those that joined it
+    #waitingCallback: ((err: Error | null, dataValue?: DataValue) => void) | undefined;
+    #moreWaitingCallbacks: Array<(err: Error | null, dataValue?: DataValue) => void> | undefined;
+    // what releases the waiting reads, made once for this Variable (see readValueAsync)
+    #satisfy: ((err: Error | null, dataValue?: DataValue) => void) | undefined;
+    // the clock of the read that called the binding, and whether that call is still running: a binding
+    // that answers before it returns (an "at once" answer) is stamped with that clock, a late one reads
+    // its own. In fields because #satisfy is made once and has no closure per read.
+    #readClock: PreciseClock | undefined;
+    #bindingRunning = false;
 
     constructor(space: StoreAddressSpace, index: number) {
         super(space, index);
@@ -62,8 +75,15 @@ export class StoreVariableView extends StoreNodeView {
 
     public bindVariable(binding: VariableBinding): void {
         this.space.bindings.set(this.index, binding);
+        if (binding.refreshFunc || binding.timestampedGet || binding.timestamped_get) {
+            // the Read of this space now waits for a function: see StoreAddressSpace#hasAsyncBindings
+            this.space.hasAsyncBindings = true;
+        }
         // a reader in another thread cannot call the getter: it asks the owner
-        this.space.store.nodes.setBound(this.index, !!(binding.get || binding.timestampedGet || binding.refreshFunc));
+        this.space.store.nodes.setBound(
+            this.index,
+            !!(binding.get || binding.timestampedGet || binding.timestamped_get || binding.refreshFunc)
+        );
     }
 
     public override readAttribute(
@@ -343,9 +363,188 @@ export class StoreVariableView extends StoreNodeView {
         return dataValue;
     }
 
-    /** the value through a callback, as the node objects offer it to the samplers; nothing here waits */
-    public readValueAsync(context: ISessionContext | null, callback: (err: Error | null, dataValue?: DataValue) => void): void {
-        callback(null, this.readValue(context));
+    /** true when the Variable is bound with a refreshFunc or a timestampedGet: a read has to wait for them */
+    public hasAsyncBinding(): boolean {
+        const binding = this.space.bindings.get(this.index);
+        return !!(binding && (binding.refreshFunc || binding.timestampedGet || binding.timestamped_get));
+    }
+
+    /**
+     * the value through a callback, as the node objects offer it to the samplers. A Variable bound with a
+     * refreshFunc or a timestampedGet is refreshed first, the value is stored in the columns (what the
+     * samplers and the other threads read), and the callbacks get it. A refresh in progress answers every
+     * read that comes meanwhile, each after its own access check.
+     *
+     * @param clock the time this read is made at, as the node objects' readValueAsync take it. When the
+     *        binding answers before the call to it returns, the refreshed value is stamped with this clock
+     *        instead of a clock read of its own, so that a whole Read, or a whole sampling pass, has one
+     *        ServerTimestamp and one clock read instead of one per Variable. A late answer reads the clock
+     *        itself, since the time of this read is then in the past.
+     * @param notBefore the oldest ServerTimestamp this read accepts, which is what a client asks for with
+     *        maxAge. A Good value stored at or after it is given as it is, and the binding is NOT called:
+     *        this keeps two clients reading one point in the same second from making two device reads.
+     *        Left out, every read calls the binding.
+     */
+    public readValueAsync(
+        context: ISessionContext | null,
+        callback: (err: Error | null, dataValue?: DataValue) => void,
+        clock?: PreciseClock,
+        notBefore?: PreciseClock
+    ): void {
+        if (this.isDisposed()) {
+            // the node is gone and its index may already be another node's: nothing of this read may
+            // reach the columns, and the reader is told what a read of a node that is gone gets
+            callback(null, deniedDataValue(StatusCodes.BadNodeIdUnknown.value));
+            return;
+        }
+        if (this.#waitingCallback) {
+            // joins the refresh in progress, once this read's own access checks have passed
+            const joinerDenied = this.space.permissions.readValueStatus(context, this.index);
+            if (joinerDenied !== 0) {
+                callback(null, deniedDataValue(joinerDenied));
+                return;
+            }
+            this.#moreWaitingCallbacks ??= [];
+            if (this.#moreWaitingCallbacks.length >= MAX_JOINED_READS) {
+                // a binding that is not answering: the reader gets a status, rather than the server
+                // growing by one callback for every read that comes while it hangs
+                callback(null, deniedDataValue(StatusCodes.BadTooManyOperations.value));
+                return;
+            }
+            this.#moreWaitingCallbacks.push(callback);
+            return;
+        }
+        const binding = this.space.bindings.get(this.index);
+        if (!binding || !(binding.refreshFunc || binding.timestampedGet || binding.timestamped_get)) {
+            callback(null, this.readValue(context));
+            return;
+        }
+        const status = this.space.permissions.readValueStatus(context, this.index);
+        if (status !== 0) {
+            callback(null, deniedDataValue(status));
+            return;
+        }
+        if (notBefore !== undefined) {
+            const values = this.space.store.values;
+            const i = this.index;
+            const notBeforeMs = notBefore.timestamp.getTime();
+            // compared to the picosecond, as the node objects do (clockNotAfter). A refresh stores no
+            // picoseconds (#storeVariant has no parameter for them, so the column holds 0), so a value
+            // stored in the very millisecond of notBefore rounds toward refreshing, not toward being
+            // handed out. Only a Good value counts: unlike the node objects, a stored Bad status is not
+            // handed out again, it is fetched anew.
+            if (
+                values.statusCode(i) === 0 &&
+                (values.serverTimestamp(i) > notBeforeMs ||
+                    (values.serverTimestamp(i) === notBeforeMs && values.serverPicoseconds(i) >= notBefore.picoseconds))
+            ) {
+                // the value held is recent enough for this read (see notBefore)
+                callback(null, this.#dataValueFromColumns().clone());
+                return;
+            }
+        }
+        this.#waitingCallback = callback;
+        // made once for this Variable, not once per read: this runs on every sample of every monitored
+        // item, and the node objects memoise the same function for the same reason (UAVariableImpl,
+        // __satisfy_waiting_callbacks). The state of the refresh is in the fields, not in a closure.
+        this.#satisfy ??= (err: Error | null, dataValue?: DataValue) => {
+            const first = this.#waitingCallback;
+            if (first === undefined) {
+                // a binding that answered twice: nothing waits for the second answer, and it is not
+                // stored, because the Variable may already be in the middle of the next refresh
+                return;
+            }
+            // the clock of the read only stamps an answer given before the binding returned
+            const atOnce = this.#bindingRunning;
+            const more = this.#moreWaitingCallbacks;
+            this.#waitingCallback = undefined;
+            this.#moreWaitingCallbacks = undefined;
+            let error = err;
+            if (this.isDisposed()) {
+                // deleted while the binding was working: storing now would write this value into
+                // whatever node has taken the index since
+                const gone = deniedDataValue(StatusCodes.BadNodeIdUnknown.value);
+                first(error, error ? undefined : gone);
+                if (more) {
+                    for (const other of more) {
+                        other(error, error ? undefined : gone);
+                    }
+                }
+                return;
+            }
+            // a refresh that reports no value at all is a device that had none to give: a status,
+            // not a fault of the server, and the node objects store BadNoDataAvailable for it too.
+            // It is stored on the error path as well, so that the next plain read does not hand out
+            // the previous value with its Good status.
+            try {
+                this.#storeRefreshed(
+                    dataValue ?? new DataValue({ statusCode: StatusCodes.BadNoDataAvailable }),
+                    atOnce ? this.#readClock : undefined
+                );
+            } catch (e) {
+                error = error ?? (e as Error);
+            }
+            // one DataValue for every reader of this refresh, as the node objects hand out one
+            const answer = error ? undefined : this.#dataValueFromColumns().clone();
+            first(error, answer);
+            if (more) {
+                for (const other of more) {
+                    other(error, answer);
+                }
+            }
+        };
+        const satisfy = this.#satisfy;
+        this.#readClock = clock;
+        this.#bindingRunning = true;
+        try {
+            const timestampedGet = binding.timestampedGet ?? binding.timestamped_get;
+            if (binding.refreshFunc) {
+                binding.refreshFunc(satisfy);
+            } else if (timestampedGet) {
+                const result = timestampedGet();
+                if (typeof (result as Promise<DataValue>)?.then === "function") {
+                    (result as Promise<DataValue>).then(
+                        (dataValue) => satisfy(null, dataValue),
+                        (e) => satisfy(e instanceof Error ? e : new Error(String(e)))
+                    );
+                } else {
+                    satisfy(null, result as DataValue);
+                }
+            }
+            this.#bindingRunning = false;
+        } catch (e) {
+            this.#bindingRunning = false;
+            satisfy(e instanceof Error ? e : new Error(String(e)));
+        } finally {
+            // a stale clock is never reused by a later refresh
+            this.#readClock = undefined;
+        }
+    }
+
+    /**
+     * what a refresh fetched goes to the columns, as the value of a getter does. The same value again
+     * is not written again - its listeners have nothing to hear - but its timestamps move, because the
+     * server did obtain that value now (OPC 10000-4) and `notBefore` is decided on them.
+     */
+    #storeRefreshed(dataValue: DataValue, clock?: PreciseClock): void {
+        let now = clock ? clock.timestamp.getTime() : getCurrentClock().timestamp.getTime();
+        const source = dataValue.sourceTimestamp ? dataValue.sourceTimestamp.getTime() : now;
+        if (clock && source > now) {
+            // the binding stamped its value after the clock of this read was taken, so that clock
+            // would put the ServerTimestamp before the SourceTimestamp by as much as the read took:
+            // this one answer reads the clock itself, which is what a refresh of a Variable of the
+            // node objects does on a Read. A SourceTimestamp still ahead of that is the device's own
+            // clock, not ours to correct, and a binding that stamps with `new Date()` can be about a
+            // millisecond ahead of this reading, since getCurrentClock() counts from hrtime: the node
+            // objects stamp a refresh from the same clock and have that millisecond too.
+            now = getCurrentClock().timestamp.getTime();
+        }
+        if (dataValue.statusCode.isGood() && this.#sameAsStored(dataValue.value)) {
+            this.space.store.values.touch(this.index, source, now);
+            this.#toldVersion = this.space.store.values.version(this.index);
+            return;
+        }
+        this.#storeVariant(dataValue.value, dataValue.statusCode.value, source, now);
     }
 
     /** true when the DataType takes numbers: what a deadband filter needs */

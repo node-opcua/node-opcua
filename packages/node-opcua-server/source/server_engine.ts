@@ -51,7 +51,7 @@ import {
     NodeClass
 } from "node-opcua-data-model";
 import type { DataValue } from "node-opcua-data-value";
-import { getCurrentClock, getMinOPCUADate } from "node-opcua-date-time";
+import { getCurrentClock, getMinOPCUADate, type PreciseClock } from "node-opcua-date-time";
 import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog, traceFromThisProjectOnly } from "node-opcua-debug";
 import { coerceNodeId, makeNodeId, NodeId, type NodeIdLike, NodeIdType, resolveNodeId } from "node-opcua-nodeid";
 import { nodesets } from "node-opcua-nodesets";
@@ -317,6 +317,19 @@ export interface CreateSessionOption {
 export type ClosingReason = "Timeout" | "Terminated" | "CloseSession" | "Forcing";
 
 export type ServerEngineShutdownTask = (this: ServerEngine) => void | Promise<void>;
+
+/** a Variable of a compact namespace, as refreshValues drives it */
+interface CompactAsyncVariable {
+    hasAsyncBinding(): boolean;
+    readValueAsync(
+        context: ISessionContext | null,
+        callback: (err: Error | null, dataValue?: DataValue) => void,
+        /** the time of this read: a refresh the binding answers at once is stamped with it, so a whole Read has one ServerTimestamp */
+        clock?: PreciseClock,
+        /** the oldest ServerTimestamp the read accepts, what maxAge asks for: left out, the binding is always called */
+        notBefore?: PreciseClock
+    ): void;
+}
 
 /**
  *
@@ -2200,7 +2213,8 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
         // this runs on every Read, and most Reads touch no Variable with a refresh func: the
         // candidates are collected by identity (findNode returns one node per NodeId), without
         // building a NodeId string per node, and the reference clock is only taken when needed.
-        const uaVariables = new Set<UAVariable>();
+        const uaVariables = new Set<UAVariable | CompactAsyncVariable>();
+        const compact = this.compactAddressSpace;
         for (const nodeToRefresh of nodesToRefresh) {
             // only consider node  for which the caller wants to read the Value attribute
             // assuming that Value is requested if attributeId is missing,
@@ -2209,7 +2223,17 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
             }
             // ... and that are valid object and instances of Variables ...
             const uaNode = this.addressSpace?.findNode(nodeToRefresh.nodeId);
-            if (!uaNode || !(uaNode.nodeClass === NodeClass.Variable)) {
+            if (!uaNode) {
+                // not a node object, so possibly a Variable of a compact namespace. The store is
+                // asked the ONE question that costs nothing for the nodes that have no binding -
+                // see StoreAddressSpace#variableToRefresh, which is why this is not a node finder.
+                const bound = compact?.variableToRefresh(nodeToRefresh.nodeId);
+                if (bound) {
+                    uaVariables.add(bound as unknown as CompactAsyncVariable);
+                }
+                continue;
+            }
+            if (uaNode.nodeClass !== NodeClass.Variable) {
                 continue;
             }
             // ... and that have been declared as asynchronously updating
@@ -2234,8 +2258,15 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
             return;
         }
         const uaVariableArray = [...uaVariables];
-        const referenceTime = getCurrentClock();
-        maxAge && referenceTime.timestamp.setTime(referenceTime.timestamp.getTime() - maxAge);
+        const clock = getCurrentClock();
+        const nowMs = clock.timestamp.getTime();
+        // `getCurrentClock()` hands back one shared object and gives it a new `timestamp` on every call,
+        // so the clock of this Read is copied: kept as it comes, the first refresh below that reads the
+        // clock moves it forward, and every Variable after that one loses its maxAge.
+        const readClock: PreciseClock = { timestamp: new Date(nowMs), picoseconds: clock.picoseconds };
+        const referenceTime: PreciseClock = maxAge
+            ? { timestamp: new Date(nowMs - maxAge), picoseconds: clock.picoseconds }
+            : readClock;
         // perform all asyncRefresh in parallel. A Variable bound with a synchronous getter is
         // refreshed before asyncRefresh returns: when they all are, which is the common case,
         // the callback is called before refreshValues returns, without a promise per Variable.
@@ -2270,7 +2301,14 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
                 finishIfDone();
             };
             try {
-                uaVariable.asyncRefresh(referenceTime, onRefreshed, context);
+                if ("hasAsyncBinding" in uaVariable) {
+                    // the same copied clock the node objects are given. A value stored at or after the
+                    // oldest accepted time is handed out and the binding is not called (maxAge); maxAge 0
+                    // means "read it from the device", so no notBefore is given then
+                    uaVariable.readValueAsync(context ?? null, onRefreshed, readClock, maxAge ? referenceTime : undefined);
+                } else {
+                    uaVariable.asyncRefresh(referenceTime, onRefreshed, context);
+                }
             } catch (err) {
                 const _err = err as Error;
                 errorLog("asyncRefresh internal error", _err.message);

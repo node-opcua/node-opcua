@@ -1,5 +1,6 @@
 import { type CompactAddressSpace, SessionContext } from "node-opcua-address-space";
 import { AttributeIds, NodeClass } from "node-opcua-data-model";
+import { DataValue } from "node-opcua-data-value";
 import { nodesets } from "node-opcua-nodesets";
 import { TimestampsToReturn } from "node-opcua-service-read";
 import {
@@ -53,7 +54,9 @@ describe("ServerEngine with a compact address space: monitored items on compact 
                 minimumSamplingInterval: 0,
                 value: { dataType: DataType.Int32, value: 0 }
             });
-            session = engine.createSession();
+            // the tests of this file run longer than a default session timeout, which would close
+            // the session under them and log the closure
+            session = engine.createSession({ sessionTimeout: 60000 });
             subscription = session.createSubscription({
                 requestedPublishingInterval: 100,
                 requestedLifetimeCount: 100,
@@ -124,6 +127,104 @@ describe("ServerEngine with a compact address space: monitored items on compact 
         onChange.setValueFromSource(new Variant({ dataType: DataType.Int32, value: 8 }));
         await pause((result.revisedSamplingInterval || 0) + 50);
         should(monitoredItem?.queue.length).eql(before + 2);
+    });
+
+    it("samples an asynchronously bound compact Variable through its binding", async () => {
+        // the point of the binding: the device is read on the item's own tick, and what it reports
+        // is what the client is told. Before the store called the binding, the item sampled the
+        // stored value and the refreshFunc was never asked.
+        let reads = 0;
+        const polled = compact.addVariable({
+            nodeId: `ns=${ns};s=Polled`,
+            browseName: "Polled",
+            organizedBy: compact.findNode(`ns=${ns};i=1000`) as never,
+            dataType: "Double",
+            minimumSamplingInterval: 50
+        });
+        polled.bindVariable({
+            refreshFunc: (cb) => {
+                reads += 1;
+                setImmediate(() => cb(null, new DataValue({ value: new Variant({ dataType: DataType.Double, value: reads }) })));
+            }
+        });
+        const { result, monitoredItem } = await monitor(`ns=${ns};s=Polled`, 50);
+        should(result.statusCode).eql(StatusCodes.Good);
+        await pause(300);
+        should(reads).be.above(1, "the binding is asked on each tick");
+        const queue = monitoredItem?.queue ?? [];
+        should(queue.length).be.above(1, "each answer of the binding is queued");
+        const values = queue.map((n) => (n as { value: { value: { value: number } } }).value.value.value);
+        should(values[0]).eql(1, "the first sample is the first answer of the binding");
+        should(values[values.length - 1]).be.above(values[0], "the value moves as the binding answers");
+    });
+
+    it("queues nothing more while a bound Variable gives the same value on every tick", async () => {
+        // the stamps of an unchanged value move on every refresh, which bumps the store's version.
+        // A sampled item must not take that for a change: with the default trigger it reports a
+        // change of the value or of the status, and neither moved.
+        let reads = 0;
+        const steady = compact.addVariable({
+            nodeId: `ns=${ns};s=Steady`,
+            browseName: "Steady",
+            organizedBy: compact.findNode(`ns=${ns};i=1000`) as never,
+            dataType: "Double",
+            minimumSamplingInterval: 50
+        });
+        steady.bindVariable({
+            refreshFunc: (cb) => {
+                reads += 1;
+                cb(null, new DataValue({ value: new Variant({ dataType: DataType.Double, value: 3 }) }));
+            }
+        });
+        const { result, monitoredItem } = await monitor(`ns=${ns};s=Steady`, 50);
+        should(result.statusCode).eql(StatusCodes.Good);
+        await pause(150);
+        const settled = monitoredItem?.queue.length ?? 0;
+        should(settled).be.aboveOrEqual(1, "the initial value");
+        await pause(400);
+        should(reads).be.above(4, "the binding is asked on every tick");
+        should(monitoredItem?.queue.length).eql(settled, "and not one of those ticks is a change");
+    });
+
+    it("gives a change-based item the binding's value, and then waits for a change", async () => {
+        // minimumSamplingInterval 0 means the node tells the item when it changes, so there is no
+        // tick to read on. The binding gives the initial value; after that the item waits, as it
+        // does for any node whose value is pushed to it. How many notifications the initial value
+        // makes is not pinned here: the refresh both answers the read and changes the stored value,
+        // and the node objects behave the same way (asyncRefresh calls _internal_set_dataValue and
+        // then the callback). What is pinned is that they all carry the binding's value, that
+        // nothing polls after them, and that a pushed value still arrives.
+        let reads = 0;
+        const pushed = compact.addVariable({
+            nodeId: `ns=${ns};s=Pushed`,
+            browseName: "Pushed",
+            organizedBy: compact.findNode(`ns=${ns};i=1000`) as never,
+            dataType: "Double",
+            minimumSamplingInterval: 0
+        });
+        pushed.bindVariable({
+            refreshFunc: (cb) => {
+                reads += 1;
+                setImmediate(() =>
+                    cb(null, new DataValue({ value: new Variant({ dataType: DataType.Double, value: 100 + reads }) }))
+                );
+            }
+        });
+        const { result, monitoredItem } = await monitor(`ns=${ns};s=Pushed`, 0);
+        should(result.statusCode).eql(StatusCodes.Good);
+        should(monitoredItem?.isExceptionBased).eql(true);
+        await pause((result.revisedSamplingInterval || 0) + 100);
+        const queue = monitoredItem?.queue ?? [];
+        should(reads).eql(1, "asked once, for the initial value");
+        const settled = queue.length;
+        should(settled).be.aboveOrEqual(1, "the initial value reached the client");
+        const values = queue.map((n) => (n as { value: { value: { value: number } } }).value.value.value);
+        should(values.every((v) => v === 101)).eql(true, "every notification is the value the binding gave");
+        await pause(200);
+        should(monitoredItem?.queue.length).eql(settled, "nothing polls the binding for a change-based item");
+        pushed.setValueFromSource(new Variant({ dataType: DataType.Double, value: 7 }));
+        await pause((result.revisedSamplingInterval || 0) + 100);
+        should(monitoredItem?.queue.length).eql(settled + 1, "a pushed value reaches the client");
     });
 
     it("keeps the monitored view as the node's view while the ring churns", () => {

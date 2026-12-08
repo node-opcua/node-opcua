@@ -38,6 +38,12 @@ export interface VariableBinding {
     /** returns the status of the write, as a StatusCode or its number; Good when it returns nothing */
     set?: (value: Variant) => StatusCode | number | undefined | undefined;
     timestampedGet?: () => DataValue | Promise<DataValue>;
+    /**
+     * the name the node objects take for the same function (see namespace_impl, which tests
+     * `options.value.timestamped_get`). An application that moves a Variable to a compact namespace
+     * keeps its getter, instead of losing it without a word.
+     */
+    timestamped_get?: () => DataValue | Promise<DataValue>;
     refreshFunc?: (callback: (err: Error | null, dataValue?: DataValue) => void) => void;
 }
 

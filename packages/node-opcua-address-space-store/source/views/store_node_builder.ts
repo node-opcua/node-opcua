@@ -312,6 +312,7 @@ function isBinding(value: VariantLike | VariableBinding): value is VariableBindi
         typeof v.get === "function" ||
         typeof v.set === "function" ||
         typeof v.timestampedGet === "function" ||
+        typeof v.timestamped_get === "function" ||
         typeof v.refreshFunc === "function"
     );
 }
