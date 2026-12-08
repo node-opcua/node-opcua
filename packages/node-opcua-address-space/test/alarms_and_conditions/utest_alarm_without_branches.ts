@@ -64,7 +64,9 @@ export function utest_alarm_without_branches(test: MochaSuiteEx): void {
         }
         function recorder(alarm: UAAlarmConditionEx): Snap[] {
             const events: Snap[] = [];
-            alarm.on("event", (eventData: { eventType?: { value: NodeId }; branchId?: { value: NodeId } }) => {
+            alarm.on("event", (raw) => {
+                // the event data carries the event fields by name; IEventData does not declare them
+                const eventData = raw as unknown as { eventType?: { value: NodeId }; branchId?: { value: NodeId } };
                 // Acknowledge and Confirm also bubble up an Audit event: not an event of the condition
                 const eventType = eventData?.eventType && addressSpace.findNode(eventData.eventType.value);
                 const auditType = addressSpace.findEventType("AuditEventType");
