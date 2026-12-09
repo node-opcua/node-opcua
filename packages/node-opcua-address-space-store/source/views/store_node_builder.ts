@@ -101,7 +101,7 @@ export interface StoreInstantiateOptions extends StoreAddNodeOptions {
  */
 const MAX_INSTANTIATE_DEPTH = 64;
 
-type TypeMember = { node: StoreNodeView; kind: "componentOf" | "propertyOf"; rule: NodeId | undefined };
+type TypeMember = { node: StoreNodeView; reference: NodeId; rule: NodeId | undefined };
 
 /** the Optional members the caller asked for, level by level: the names of one level, and what is under each */
 type OptionalTree = Map<string, OptionalTree>;
@@ -131,6 +131,7 @@ const MODELLING_RULE_OPTIONAL = resolveNodeId("ns=0;i=80");
 const HAS_COMPONENT = resolveNodeId("ns=0;i=47");
 const HAS_PROPERTY = resolveNodeId("ns=0;i=46");
 const ORGANIZES = resolveNodeId("ns=0;i=35");
+const AGGREGATES = resolveNodeId("ns=0;i=44");
 const HAS_TYPE_DEFINITION = resolveNodeId("ns=0;i=40");
 const BASE_OBJECT_TYPE = resolveNodeId("ns=0;i=58");
 const FOLDER_TYPE = resolveNodeId("ns=0;i=61");
@@ -224,7 +225,9 @@ export class StoreNodeBuilder {
      * A node of a type, with the members of the type. The type is an ObjectType (the node is an
      * Object) or a VariableType (the node is a Variable). An abstract type is refused.
      *
-     * The members are the HasComponent and HasProperty children of the type and of its supertypes.
+     * The members are the children the type and its supertypes aggregate - through HasComponent,
+     * HasProperty, or a subtype of Aggregates such as HasAddIn - and each is linked to the instance
+     * through the reference its type declares it with.
      * A Mandatory member is always created. An Optional member is created when its browse name is in
      * `optionals`. A member with a placeholder rule (OptionalPlaceholder, MandatoryPlaceholder) or
      * with no rule is not created. A member that a subtype declares again replaces the one of its
@@ -312,7 +315,7 @@ export class StoreNodeBuilder {
                 } else if (!(member.rule && sameNodeId(member.rule, MODELLING_RULE_MANDATORY))) {
                     continue;
                 }
-                const child = this.#copyMember(member.node, member.kind, instance, namespaceIndex);
+                const child = this.#copyMember(member.node, member.reference, instance, namespaceIndex);
                 if (member.node.nodeClass !== NodeClass.Method) {
                     // not below a Method: its InputArguments and OutputArguments are Properties of
                     // the declaration, and #copyMember has already had addMethod make them. Reading
@@ -354,16 +357,11 @@ export class StoreNodeBuilder {
         for (const t of chain) {
             for (const r of t.allReferences()) {
                 if (!r.isForward) continue;
-                const kind = sameNodeId(r.referenceType, HAS_COMPONENT)
-                    ? "componentOf"
-                    : sameNodeId(r.referenceType, HAS_PROPERTY)
-                      ? "propertyOf"
-                      : null;
-                if (kind === null) continue;
+                if (!this.#aggregates(r.referenceType)) continue;
                 const node = r.node;
                 // the one reference of the rule, not every reference of the member
                 const rule = node.findReferences(HAS_MODELLING_RULE, true)[0]?.nodeId;
-                byName.set(node.browseName.toString(), { node, kind, rule });
+                byName.set(node.browseName.toString(), { node, reference: r.referenceType, rule });
             }
         }
         const members = [...byName.values()];
@@ -371,13 +369,55 @@ export class StoreNodeBuilder {
         return members;
     }
 
+    /**
+     * true when a type declares a member through this reference. The node objects read the members
+     * of a type with findReferencesEx("Aggregates"), which is Aggregates AND every subtype of it,
+     * so a member attached with HasAddIn - how the Machinery companion specs attach Identification
+     * to MachineToolType - is a member here too. HasComponent and HasProperty answer without the
+     * reference type hierarchy, so a store holding no ReferenceType node of namespace 0 keeps
+     * answering as it did.
+     */
+    #aggregates(referenceType: NodeId): boolean {
+        return (
+            sameNodeId(referenceType, HAS_COMPONENT) ||
+            sameNodeId(referenceType, HAS_PROPERTY) ||
+            this.#isSubtypeOfReference(referenceType, AGGREGATES)
+        );
+    }
+
+    /** which of the two aggregating options names the parent of a member linked through `referenceType` */
+    #aggregationKind(referenceType: NodeId): "componentOf" | "propertyOf" {
+        return sameNodeId(referenceType, HAS_PROPERTY) || this.#isSubtypeOfReference(referenceType, HAS_PROPERTY)
+            ? "propertyOf"
+            : "componentOf";
+    }
+
+    /** true when `referenceType` is `base` itself or one of its subtypes */
+    #isSubtypeOfReference(referenceType: NodeId, base: NodeId): boolean {
+        const store = this.#space.store;
+        return this.#space.browser.hierarchy.isSubtypeOf(
+            store.referenceTypeOrdinal(referenceType),
+            store.referenceTypeOrdinal(base)
+        );
+    }
+
+    /**
+     * the member was linked with the base reference that `componentOf` or `propertyOf` writes, and
+     * the type declares it with a subtype of that reference (HasAddIn, HasOrderedComponent): the
+     * instance keeps the subtype, which is what the node objects clone. Both ends move, and the two
+     * nodes do not change, so what `onLink` reported when the node was added stays true, and the
+     * member list of the parent went with the base link that this one replaces.
+     */
+    #relinkThroughSubtype(parent: StoreNodeView, child: StoreNodeView, reference: NodeId, base: NodeId): void {
+        if (sameNodeId(reference, base)) return;
+        const store = this.#space.store;
+        store.unlink(parent.index, base, true, child.index);
+        store.link(parent.index, reference, true, child.index);
+    }
+
     /** a member of a type made again under `parent`, with what the type says of it */
-    #copyMember(
-        member: StoreNodeView,
-        kind: "componentOf" | "propertyOf",
-        parent: StoreNodeView,
-        namespaceIndex: number
-    ): StoreNodeView {
+    #copyMember(member: StoreNodeView, reference: NodeId, parent: StoreNodeView, namespaceIndex: number): StoreNodeView {
+        const kind = this.#aggregationKind(reference);
         const common = {
             browseName: member.browseName,
             namespaceIndex,
@@ -386,34 +426,39 @@ export class StoreNodeBuilder {
             [kind]: parent
         };
         const typeDefinition = member.typeDefinitionObj ?? undefined;
-        switch (member.nodeClass) {
-            case NodeClass.Variable: {
-                const value = (member as StoreVariableView).readValue();
-                return this.addVariable({
-                    ...common,
-                    typeDefinition,
-                    dataType: this.#attribute(member, AttributeIds.DataType) as NodeId,
-                    valueRank: this.#attribute(member, AttributeIds.ValueRank) as number,
-                    accessLevel: this.#attribute(member, AttributeIds.AccessLevel) as number,
-                    userAccessLevel: this.#attribute(member, AttributeIds.UserAccessLevel) as number,
-                    value: value.statusCode.isGoodish() ? value.value : undefined
-                });
+        const create = (): StoreNodeView => {
+            switch (member.nodeClass) {
+                case NodeClass.Variable: {
+                    const value = (member as StoreVariableView).readValue();
+                    return this.addVariable({
+                        ...common,
+                        typeDefinition,
+                        dataType: this.#attribute(member, AttributeIds.DataType) as NodeId,
+                        valueRank: this.#attribute(member, AttributeIds.ValueRank) as number,
+                        accessLevel: this.#attribute(member, AttributeIds.AccessLevel) as number,
+                        userAccessLevel: this.#attribute(member, AttributeIds.UserAccessLevel) as number,
+                        value: value.statusCode.isGoodish() ? value.value : undefined
+                    });
+                }
+                case NodeClass.Method: {
+                    const argumentsOf = (name: string): ArgumentOptions[] | undefined => {
+                        const holder = member.getPropertyByName(name, 0);
+                        const list = holder ? (this.#attribute(holder, AttributeIds.Value) as ArgumentOptions[] | null) : null;
+                        return list ?? undefined;
+                    };
+                    return this.addMethod({
+                        ...common,
+                        inputArguments: argumentsOf("InputArguments"),
+                        outputArguments: argumentsOf("OutputArguments")
+                    });
+                }
+                default:
+                    return this.addObject({ ...common, typeDefinition });
             }
-            case NodeClass.Method: {
-                const argumentsOf = (name: string): ArgumentOptions[] | undefined => {
-                    const holder = member.getPropertyByName(name, 0);
-                    const list = holder ? (this.#attribute(holder, AttributeIds.Value) as ArgumentOptions[] | null) : null;
-                    return list ?? undefined;
-                };
-                return this.addMethod({
-                    ...common,
-                    inputArguments: argumentsOf("InputArguments"),
-                    outputArguments: argumentsOf("OutputArguments")
-                });
-            }
-            default:
-                return this.addObject({ ...common, typeDefinition });
-        }
+        };
+        const child = create();
+        this.#relinkThroughSubtype(parent, child, reference, kind === "propertyOf" ? HAS_PROPERTY : HAS_COMPONENT);
+        return child;
     }
 
     public addFolder(parent: NodeRef, options: StoreAddNodeOptions | string): StoreNodeView {
@@ -525,17 +570,18 @@ export class StoreNodeBuilder {
     }
 
     /**
-     * a reference was added or removed: only the four reference types #members reads can change what
+     * a reference was added or removed: only the reference types #members reads can change what
      * it answers. HasSubtype (the chain it walks up) and HasModellingRule (a rule cached in some
-     * parent's list) are rare and shape-changing, so they clear the memo; HasComponent and HasProperty
-     * change the list of their source node (the target for an inverse one) and are handled like a
-     * node added there. Any other type, an Organizes between two instances for one, changes nothing it reads.
+     * parent's list) are rare and shape-changing, so they clear the memo; an aggregating reference
+     * changes the list of its source node (the target for an inverse one) and is handled like a node
+     * added there - the same predicate as #members, so the two cannot drift apart. Any other type, an
+     * Organizes between two instances for one, changes nothing it reads.
      */
     #invalidateForReference(referenceType: NodeId, parent: number): void {
         if (this.#membersOf.size === 0) return;
         if (sameNodeId(referenceType, HAS_SUBTYPE) || sameNodeId(referenceType, HAS_MODELLING_RULE)) {
             this.#membersOf.clear();
-        } else if (sameNodeId(referenceType, HAS_COMPONENT) || sameNodeId(referenceType, HAS_PROPERTY)) {
+        } else if (this.#aggregates(referenceType)) {
             this.#invalidateMembersOf(parent);
         }
     }
@@ -543,7 +589,7 @@ export class StoreNodeBuilder {
     #afterReferenceChange(referenceType: NodeId): void {
         // a HasSubtype changes what "include subtypes" means for reference types, and what a
         // DataType resolves to
-        if (referenceType.namespace === 0 && referenceType.value === 45) {
+        if (sameNodeId(referenceType, HAS_SUBTYPE)) {
             this.#space.browser.refresh();
             this.#space.dataTypes.invalidate();
         }
