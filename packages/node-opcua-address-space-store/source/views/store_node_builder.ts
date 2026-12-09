@@ -526,9 +526,18 @@ export class StoreNodeBuilder {
             rolePermissions: options.rolePermissions,
             ...extra
         });
+        /**
+         * a reference of the new node, both ends written. It drops what the memo holds for the node
+         * the reference changes, through the same call `addReference` makes: a reference written at
+         * creation and the same one added afterwards cannot disagree. A HasModellingRule or a
+         * HasSubtype among them clears the whole memo, as it does for `addReference`. Inside
+         * `instantiate` the memo is not empty: the aggregating link of a member drops the one entry
+         * of its parent, as before, and the HasTypeDefinition beside it costs one hierarchy test.
+         */
         const link = (source: number, referenceType: NodeId, forward: boolean, target: number) => {
             store.link(source, referenceType, forward, target);
             space.onLink?.(source, target);
+            this.#invalidateForReference(referenceType, forward ? source : target);
         };
         if (typeDefinition !== undefined) link(index, HAS_TYPE_DEFINITION, true, typeDefinition);
         if (componentOf !== undefined) link(componentOf, HAS_COMPONENT, true, index);
@@ -543,13 +552,6 @@ export class StoreNodeBuilder {
             space.dataTypes.invalidate();
         }
         space.permissions.invalidate();
-        // a member added to a type changes the member list of that type AND of its subtypes, so the
-        // whole memo goes; added anywhere else it changes that one node's list, which is also
-        // memoised since a member declaration is read the same way (see #members). Deleting one
-        // entry is what keeps `instantiate` from clearing the memo while it adds its own children.
-        if (parent !== undefined) {
-            this.#invalidateMembersOf(parent);
-        }
         return index;
     }
 

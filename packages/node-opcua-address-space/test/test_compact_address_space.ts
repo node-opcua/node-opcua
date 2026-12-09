@@ -549,6 +549,26 @@ describe("compact address space: AddressSpace.createCompact and the file loader"
                 should(childNames(instantiateOf(type, "MemoInverse2"))).eql(["Inverse"]);
             });
 
+            it("sees a member whose link to the type is written at the member's creation", () => {
+                // `references:` writes both ends itself, where addReference also drops the member
+                // list of the node it changed. A member declared that way was there for
+                // getProperties() and missing from the next instantiate, for as long as the process
+                // ran, which is how a nodeset-shaped declaration (an inverse HasProperty plus the
+                // modelling rule, both at creation) is written by hand.
+                const type = makeType("MemoAtCreationType");
+                should(childNames(instantiateOf(type, "MemoAtCreation1"))).eql([], "the empty list is memoised");
+                addressSpace.addVariable({
+                    browseName: { name: "AtCreation", namespaceIndex: 1 },
+                    dataType: "Double",
+                    references: [
+                        { referenceType: "ns=0;i=46", isForward: false, nodeId: type },
+                        { referenceType: MODELLING_RULE, nodeId: MANDATORY_RULE }
+                    ]
+                });
+                should(childNames(type)).eql(["AtCreation"], "the type carries the member");
+                should(childNames(instantiateOf(type, "MemoAtCreation2"))).eql(["AtCreation"], "and so does a new instance");
+            });
+
             it("sees a member of a supertype once a HasSubtype makes it one", () => {
                 const base = makeType("MemoBaseType");
                 addMandatory(base, "Inherited");
