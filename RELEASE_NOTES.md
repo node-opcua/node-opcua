@@ -51,7 +51,11 @@
     ArrayDimensions of a member, because the store does not keep them. A member gets the children
     its own declaration carries and the children of its own type that the declaration does not
     repeat, the Mandatory ones always and an Optional one when the caller names it, which is what
-    the node objects give it. The compact address space is optional, it is off by default, and it makes a warning one
+    the node objects give it. An instance made under a type is an instance declaration of it: its
+    members keep the modelling rules the type gave them, down the whole subtree, so a later
+    instantiate of the host type copies them, and an instance made anywhere else keeps none. A
+    member that cannot be made leaves no half-built instance behind: what the call made is deleted
+    again before the error reaches the caller. The compact address space is optional, it is off by default, and it makes a warning one
     time for each process when it starts.
 
 ## Release 2.192.0
