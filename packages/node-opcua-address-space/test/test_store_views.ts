@@ -56,6 +56,27 @@ describe("store views: node objects on demand over the compact store", function 
         should(space.viewOf(3).nodeId.toString()).eql(space.store.nodes.nodeId(3).toString());
     });
 
+    it("keeps the view of a node that took the index of a node that is gone", () => {
+        // a view in a ring slot outlives the node it was made for: a delete leaves the slot to the
+        // hand. When the store uses that index again, the new node gets a view of its own, and the
+        // hand reaching the old slot must not take the entry of the new one with it: two views of
+        // one node means a write reaches the listeners of one and not of the other.
+        const objects = space.findNode("ns=0;i=85");
+        const own = space.registerNamespace("urn:test:view-cache");
+        const victim = space.addObject({ browseName: { name: "Victim", namespaceIndex: own }, organizedBy: objects });
+        const index = victim.index;
+        should(space.viewOf(index)).equal(victim, "the view of the node to delete sits in a ring slot");
+        space.deleteNode(victim);
+        const reused = space.addObject({ browseName: { name: "Reused", namespaceIndex: own }, organizedBy: objects });
+        should(reused.index).eql(index, "the store uses the index of the node that went");
+        const live = space.viewOf(index);
+        // a listener, as a monitored item has: this view must stay the view of the node
+        live.on("dispose", () => undefined);
+        // the hand walks the whole ring, over the slot the view of the deleted node still sits in
+        for (let i = 0; i < 200; i++) space.viewOf(i);
+        should(space.viewOf(index)).equal(live, "the same view, so a writer still reaches its listeners");
+    });
+
     it("walks children and references", () => {
         const server = space.findNode("ns=0;i=2253");
         const status = server?.getChildByName("ServerStatus");

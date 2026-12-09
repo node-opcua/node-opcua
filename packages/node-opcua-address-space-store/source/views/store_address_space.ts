@@ -85,7 +85,10 @@ class ViewCache {
             if (occupant.lastUse === 0 || occupant.isDisposed()) {
                 if (occupant.hasListeners() && !occupant.isDisposed()) {
                     occupant.lastUse = -1; // out of the ring, still the node's view
-                } else {
+                } else if (this.#views.get(occupant.index) === occupant) {
+                    // only when it is still the view of its node, as `forget` checks: a view in a
+                    // ring slot outlives its node, the store uses that index again, and the view of
+                    // the new node would otherwise go with the one of the node that is gone
                     this.#views.delete(occupant.index);
                 }
                 break;

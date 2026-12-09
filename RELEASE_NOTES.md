@@ -57,6 +57,11 @@
     member that cannot be made leaves no half-built instance behind: what the call made is deleted
     again before the error reaches the caller. The compact address space is optional, it is off by default, and it makes a warning one
     time for each process when it starts.
+  - address-space: the compact address space (experimental) keeps the view of a node that took the
+    index of a node that was deleted. The view of the deleted node stays in the view cache until the
+    cache reaches its slot, and reaching it took the entry of the node that had taken that index
+    with it: the application then held two views of one node, so a write told the listeners of one
+    of them only, and a monitored item on that node could stop getting samples.
 
 ## Release 2.192.0
 
