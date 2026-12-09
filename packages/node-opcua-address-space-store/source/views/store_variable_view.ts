@@ -77,7 +77,7 @@ export class StoreVariableView extends StoreNodeView {
         this.space.bindings.set(this.index, binding);
         if (binding.refreshFunc || binding.timestampedGet || binding.timestamped_get) {
             // the Read of this space now waits for a function: see StoreAddressSpace#hasAsyncBindings
-            this.space.hasAsyncBindings = true;
+            this.space.noteAsyncBinding();
         }
         // a reader in another thread cannot call the getter: it asks the owner
         this.space.store.nodes.setBound(

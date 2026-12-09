@@ -157,13 +157,23 @@ export class StoreAddressSpace {
     public readonly namespaceUris: string[] = [];
     /** the getters, setters and refresh functions bound to Variables, by node index */
     public readonly bindings = new Map<number, VariableBinding>();
+    #hasAsyncBindings = false;
     /**
      * true once a Variable of this space was bound with a function a read must wait for
      * (refreshFunc, timestampedGet): the first gate of `variableToRefresh`, so a space with no
      * such binding - the usual one - costs a Read nothing at all. It is never set back to false:
-     * a space that had one may have it again, and the answer may only err towards work.
+     * a space that had one may have it again, and the answer may only err towards work. Only
+     * `bindVariable` sets it, through `noteAsyncBinding`: read-only here, like the other state the
+     * space keeps of its nodes.
      */
-    public hasAsyncBindings = false;
+    public get hasAsyncBindings(): boolean {
+        return this.#hasAsyncBindings;
+    }
+
+    /** a Variable of this space was bound with a function a read must wait for (see bindVariable) */
+    public noteAsyncBinding(): void {
+        this.#hasAsyncBindings = true;
+    }
     /** the functions bound to the Methods (see StoreMethodView.bindMethod) */
     public readonly methods = new Map<number, StoreMethodHandler>();
     /** the historians of the historized Variables (see installHistoricalDataNode) */
