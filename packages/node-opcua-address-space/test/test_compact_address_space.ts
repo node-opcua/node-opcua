@@ -476,6 +476,46 @@ describe("compact address space: AddressSpace.createCompact and the file loader"
             should(childNames(after)).eql(["Stays"]);
         });
 
+        it("deletes what it made when a member cannot be made", () => {
+            // all of it or none of it: a member whose creation throws used to leave the instance and
+            // the members made before it in the store - browsable, never finished - and the nodeId of
+            // the instance taken for the rest of the process.
+            const type = makeType("RollbackType");
+            addMandatory(type, "First");
+            addMandatory(type, "Second");
+            const nodes = addressSpace.store.nodes;
+            const live = () => {
+                let n = 0;
+                for (let i = 0; i < nodes.count; i++) if (!nodes.isDeleted(i)) n++;
+                return n;
+            };
+            const before = live();
+            const store = addressSpace.store;
+            const addNode = store.addNode.bind(store);
+            let count = 0;
+            // the instance, then First, then Second: the third node is the one that fails
+            (store as unknown as { addNode: unknown }).addNode = (record: never) => {
+                if (++count === 3) throw new Error("boom: this member cannot be made");
+                return addNode(record);
+            };
+            const instance = () =>
+                addressSpace.instantiate({
+                    nodeId: typeNodeId("RolledBack"),
+                    browseName: { name: "RolledBack", namespaceIndex: 1 },
+                    organizedBy: objects(),
+                    typeDefinition: type
+                });
+            try {
+                should(instance).throw(/this member cannot be made/);
+            } finally {
+                (store as unknown as { addNode: unknown }).addNode = addNode;
+            }
+            should(addressSpace.findNode(typeNodeId("RolledBack"))).eql(null, "the instance went with the member");
+            should(live()).eql(before, "and so did the member made before the one that failed");
+            // the nodeId it had is free again
+            should(childNames(instance() as never).sort()).eql(["First", "Second"]);
+        });
+
         describe("the memo of the members of a type", () => {
             const MODELLING_RULE = "ns=0;i=37";
             const MANDATORY_RULE = "ns=0;i=78";
