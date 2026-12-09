@@ -27,6 +27,16 @@ type Listener = Parameters<EventEmitter["addListener"]>[1];
 /** how many reads may wait on one refresh of one Variable: a binding that never answers must not grow the heap */
 export const MAX_JOINED_READS = 1000;
 
+/**
+ * how long a refresh of one Variable may be in flight before the next read of that Variable gives
+ * up on it. A refreshFunc that never calls back used to keep its Variable waiting for the life of
+ * the process: the reads joined until there were MAX_JOINED_READS of them, and every read after
+ * that was answered BadTooManyOperations, for ever. It is deliberately far longer than any device
+ * read, so that a binding which is merely slow is never cut off, and it is read off the clock the
+ * read carries, so a read of a Variable with no refresh in flight does not look at the clock at all.
+ */
+export const MAX_REFRESH_WAIT = 30_000;
+
 export class StoreVariableView extends StoreNodeView {
     // the DataValue built for the value's version: handed out again until the value moves
     #dataValue: DataValue | undefined;
@@ -43,6 +53,10 @@ export class StoreVariableView extends StoreNodeView {
     // its own. In fields because #satisfy is made once and has no closure per read.
     #readClock: PreciseClock | undefined;
     #bindingRunning = false;
+    // when the refresh in flight was started, in milliseconds, and which refresh it is: a refresh
+    // given up on takes the epoch with it, so the answer its binding may still give does nothing
+    #refreshStartedAt = 0;
+    #epoch = 0;
 
     constructor(space: StoreAddressSpace, index: number) {
         super(space, index);
@@ -404,15 +418,22 @@ export class StoreVariableView extends StoreNodeView {
                 callback(null, deniedDataValue(joinerDenied));
                 return;
             }
-            this.#moreWaitingCallbacks ??= [];
-            if (this.#moreWaitingCallbacks.length >= MAX_JOINED_READS) {
-                // a binding that is not answering: the reader gets a status, rather than the server
-                // growing by one callback for every read that comes while it hangs
-                callback(null, deniedDataValue(StatusCodes.BadTooManyOperations.value));
+            const now = clock?.timestamp.getTime() ?? Date.now();
+            if (now - this.#refreshStartedAt < MAX_REFRESH_WAIT) {
+                this.#moreWaitingCallbacks ??= [];
+                if (this.#moreWaitingCallbacks.length >= MAX_JOINED_READS) {
+                    // a binding that is not answering: the reader gets a status, rather than the
+                    // server growing by one callback for every read that comes while it hangs
+                    callback(null, deniedDataValue(StatusCodes.BadTooManyOperations.value));
+                    return;
+                }
+                this.#moreWaitingCallbacks.push(callback);
                 return;
             }
-            this.#moreWaitingCallbacks.push(callback);
-            return;
+            // the binding has not answered for MAX_REFRESH_WAIT: it is given up on, the reads that
+            // waited for it are told, and this read goes on to call the binding itself. What brings
+            // the Variable back is the age of the refresh, not how many reads have come meanwhile.
+            this.#abandonRefresh();
         }
         const binding = this.space.bindings.get(this.index);
         if (!binding || !(binding.refreshFunc || binding.timestampedGet || binding.timestamped_get)) {
@@ -444,10 +465,51 @@ export class StoreVariableView extends StoreNodeView {
             }
         }
         this.#waitingCallback = callback;
+        // the clock of this read when it has one, so that starting a refresh reads no clock of its own
+        this.#refreshStartedAt = clock?.timestamp.getTime() ?? Date.now();
         // made once for this Variable, not once per read: this runs on every sample of every monitored
         // item, and the node objects memoise the same function for the same reason (UAVariableImpl,
-        // __satisfy_waiting_callbacks). The state of the refresh is in the fields, not in a closure.
-        this.#satisfy ??= (err: Error | null, dataValue?: DataValue) => {
+        // __satisfy_waiting_callbacks). The state of the refresh is in the fields, not in a closure -
+        // the one thing it holds is the epoch of the refresh it was made for, so that it is made anew
+        // only when a refresh is given up on (see #abandonRefresh).
+        this.#satisfy ??= this.#makeSatisfy(this.#epoch);
+        const satisfy = this.#satisfy;
+        this.#readClock = clock;
+        this.#bindingRunning = true;
+        try {
+            const timestampedGet = binding.timestampedGet ?? binding.timestamped_get;
+            if (binding.refreshFunc) {
+                binding.refreshFunc(satisfy);
+            } else if (timestampedGet) {
+                const result = timestampedGet();
+                if (typeof (result as Promise<DataValue>)?.then === "function") {
+                    (result as Promise<DataValue>).then(
+                        (dataValue) => satisfy(null, dataValue),
+                        (e) => satisfy(e instanceof Error ? e : new Error(String(e)))
+                    );
+                } else {
+                    satisfy(null, result as DataValue);
+                }
+            }
+            this.#bindingRunning = false;
+        } catch (e) {
+            this.#bindingRunning = false;
+            satisfy(e instanceof Error ? e : new Error(String(e)));
+        } finally {
+            // a stale clock is never reused by a later refresh
+            this.#readClock = undefined;
+        }
+    }
+
+    /**
+     * what releases the reads waiting for a refresh of this Variable, made once per refresh epoch
+     * (see readValueAsync). `epoch` is the refresh it was made for: once that refresh has been
+     * given up on, its binding may still answer, and this does nothing with that answer - the reads
+     * that waited have been told, and another refresh may already be in flight.
+     */
+    #makeSatisfy(epoch: number): (err: Error | null, dataValue?: DataValue) => void {
+        return (err: Error | null, dataValue?: DataValue) => {
+            if (epoch !== this.#epoch) return;
             const first = this.#waitingCallback;
             if (first === undefined) {
                 // a binding that answered twice: nothing waits for the second answer, and it is not
@@ -493,31 +555,27 @@ export class StoreVariableView extends StoreNodeView {
                 }
             }
         };
-        const satisfy = this.#satisfy;
-        this.#readClock = clock;
-        this.#bindingRunning = true;
-        try {
-            const timestampedGet = binding.timestampedGet ?? binding.timestamped_get;
-            if (binding.refreshFunc) {
-                binding.refreshFunc(satisfy);
-            } else if (timestampedGet) {
-                const result = timestampedGet();
-                if (typeof (result as Promise<DataValue>)?.then === "function") {
-                    (result as Promise<DataValue>).then(
-                        (dataValue) => satisfy(null, dataValue),
-                        (e) => satisfy(e instanceof Error ? e : new Error(String(e)))
-                    );
-                } else {
-                    satisfy(null, result as DataValue);
-                }
+    }
+
+    /**
+     * the refresh in flight has not answered within MAX_REFRESH_WAIT: the reads waiting for it are
+     * told BadTimeout, and the epoch moves, so the answer the binding may still give is dropped and
+     * the next read makes a satisfy of its own. Nothing is stored: what the columns hold is what the
+     * last refresh that did answer put there.
+     */
+    #abandonRefresh(): void {
+        const first = this.#waitingCallback;
+        const more = this.#moreWaitingCallbacks;
+        this.#waitingCallback = undefined;
+        this.#moreWaitingCallbacks = undefined;
+        this.#satisfy = undefined;
+        this.#epoch += 1;
+        const timedOut = deniedDataValue(StatusCodes.BadTimeout.value);
+        first?.(null, timedOut);
+        if (more) {
+            for (const other of more) {
+                other(null, timedOut);
             }
-            this.#bindingRunning = false;
-        } catch (e) {
-            this.#bindingRunning = false;
-            satisfy(e instanceof Error ? e : new Error(String(e)));
-        } finally {
-            // a stale clock is never reused by a later refresh
-            this.#readClock = undefined;
         }
     }
 
