@@ -322,6 +322,7 @@ describe("compact address space: AddressSpace.createCompact and the file loader"
             getProperties(): { browseName: { name?: string | null } }[];
         }) => [...node.getComponents(), ...node.getProperties()].map((c) => c.browseName.name);
         const MANDATORY = { referenceType: "ns=0;i=37", nodeId: "ns=0;i=78" };
+        const HAS_ADD_IN = "ns=0;i=17604";
 
         it("makes an instance of AnalogItemType with its Mandatory EURange", () => {
             const analog = addressSpace.instantiate({
@@ -769,6 +770,59 @@ describe("compact address space: AddressSpace.createCompact and the file loader"
                 typeDefinition: compactOwner2
             });
             should(sorted(fromCompact2.getComponentByName("V", 1) as never)).eql(["P", "VOwn"], "and for a Variable member");
+        });
+
+        it("copies a member the type attaches with HasAddIn, as the node objects do", async () => {
+            // the node objects clone the members of a type through findReferencesEx("Aggregates"),
+            // which is Aggregates AND every subtype of it, so a Mandatory member attached with
+            // HasAddIn belongs to the instance. HasAddIn is how the Machinery companion specs
+            // attach Identification to MachineToolType; matching HasComponent and HasProperty
+            // exactly dropped it, and every browse path through it then answered BadNoMatch.
+            const classic = AddressSpace.create();
+            await generateAddressSpace(classic, [nodesets.standard]);
+            const own = classic.registerNamespace("urn:test:addin");
+            const classicType = own.addObjectType({ browseName: "AddInOwnerType" });
+            own.addObject({ browseName: "AddIn", addInOf: classicType, modellingRule: "Mandatory" });
+            const fromClassic = classicType.instantiate({ browseName: "Owner", organizedBy: classic.rootFolder.objects });
+            should(childNames(fromClassic)).eql(["AddIn"], "the node objects copy the AddIn");
+            // and they link it with the reference the type declares, not with the base HasComponent
+            should(fromClassic.findReferences("HasAddIn", true).length).eql(1, "the node objects keep HasAddIn");
+
+            const compactType = makeType("AddInOwnerTypeCompact");
+            addressSpace.addObject({
+                browseName: { name: "AddIn", namespaceIndex: 1 },
+                references: [{ referenceType: HAS_ADD_IN, isForward: false, nodeId: compactType }, MANDATORY]
+            });
+            const fromCompact = addressSpace.instantiate({
+                browseName: "OwnerCompact",
+                organizedBy: objects(),
+                typeDefinition: compactType
+            });
+            should(childNames(fromCompact)).eql(["AddIn"], "and so does the store");
+            const addIns = fromCompact.findReferences(resolveNodeId(HAS_ADD_IN), true);
+            should(addIns.map((r) => r.node.browseName.name)).eql(["AddIn"], "through HasAddIn, as the type declares it");
+            should(fromCompact.findReferences("HasComponent", true).length).eql(0, "and not through HasComponent");
+            should(addIns[0].node.parent?.nodeId.toString()).eql(fromCompact.nodeId.toString(), "the instance is its parent");
+        });
+
+        it("notices a HasAddIn member added to a type after the member list was memoised", () => {
+            // what #members reads and what invalidates its memo are the same set of reference
+            // types: widening one without the other swaps a missing member for a stale list.
+            const type = makeType("AddInMemoType");
+            const before = addressSpace.instantiate({
+                browseName: "MemoOwnerBefore",
+                organizedBy: objects(),
+                typeDefinition: type
+            });
+            should(childNames(before)).eql([], "the type declares nothing yet, and the empty list is memoised");
+            const member = addressSpace.addObject({ browseName: { name: "Late", namespaceIndex: 1 }, references: [MANDATORY] });
+            should(addressSpace.addReference(type, HAS_ADD_IN, member)).eql(true);
+            const after = addressSpace.instantiate({
+                browseName: "MemoOwnerAfter",
+                organizedBy: objects(),
+                typeDefinition: type
+            });
+            should(childNames(after)).eql(["Late"], "the memo went when the HasAddIn was added");
         });
 
         it("builds the same tree as the node objects for ServerType and a DI type with Optional members", async () => {

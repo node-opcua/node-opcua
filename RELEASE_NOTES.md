@@ -43,8 +43,11 @@
     ObjectType or a VariableType, with the Mandatory members of the type and of its supertypes, and
     the Optional members that the caller names. A dotted name (`ServerCapabilities.MaxSessions`)
     names an Optional member deeper in the tree, as the node objects take it. Each member has its
-    own members in the same way. It refuses an abstract type, and it never makes a placeholder
-    member. A Method member has no handler: call `bindMethod` on it. It does not copy the
+    own members in the same way. A member that the type attaches through a subtype of HasComponent or
+    of HasProperty is a member too, and the instance keeps that reference rather than the base one:
+    the `1:Identification` that the Machinery companion specs attach to a machine type with HasAddIn
+    is one of those, and the node objects clone it the same way. It refuses an abstract type, and it
+    never makes a placeholder member. A Method member has no handler: call `bindMethod` on it. It does not copy the
     ArrayDimensions of a member, because the store does not keep them. A member gets the children
     its own declaration carries and the children of its own type that the declaration does not
     repeat, the Mandatory ones always and an Optional one when the caller names it, which is what
