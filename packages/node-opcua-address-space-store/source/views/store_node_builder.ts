@@ -294,6 +294,18 @@ export class StoreNodeBuilder {
         nodeOptions: Omit<StoreInstantiateOptions, "typeDefinition" | "optionals">,
         optionals: string[] | undefined
     ): StoreNodeView {
+        /**
+         * an instance made under a type is an instance DECLARATION of that type, and its members
+         * keep the modelling rule the type gave them: a later instantiate of the host type reads
+         * those rules to know what to copy, and without them the declaration's members were copied
+         * nowhere. Measured on the node objects: the members of an instance made with componentOf a
+         * type carry the rules, down the whole subtree, and the members of one made under an Object
+         * carry none - it is the immediate aggregating parent that decides, not an ancestor further
+         * up (topMostParentIsObjectTypeOrVariableType).
+         */
+        const host = this.#aggregateParent(nodeOptions);
+        const hostClass = host === undefined ? NodeClass.Unspecified : this.#space.store.nodes.nodeClass(host);
+        const copyRules = hostClass === NodeClass.ObjectType || hostClass === NodeClass.VariableType;
         let root: StoreNodeView;
         if (type.nodeClass === NodeClass.ObjectType) {
             root = this.addObject({ ...nodeOptions, typeDefinition: type });
@@ -329,39 +341,47 @@ export class StoreNodeBuilder {
             if (branch.has(key)) return;
             branch.add(key);
             const declared = this.#members(declaration);
-            let members = declared;
-            if (declaration.nodeClass !== NodeClass.ObjectType && declaration.nodeClass !== NodeClass.VariableType) {
-                // a member also gets the members of its own TYPE that its declaration does not
-                // carry, which is what the node objects give it: measured on T -> M (of type MT),
-                // where MT declares a Mandatory X and an Optional Opt that M's declaration does not
-                // repeat, the node objects give M the children `Own, X` and, with `M.Opt` in
-                // optionals, `Own, X, Opt`. The rule filter below is what keeps the Optional out
-                // until it is asked for. A name the declaration does carry keeps the declaration's
-                // version, so an information model that respecifies a child wins.
-                const type = declaration.typeDefinitionObj;
-                if (type) {
-                    const have = new Set(declared.map((m) => m.node.browseName.name ?? ""));
-                    const extra = this.#members(type).filter((m) => !have.has(m.node.browseName.name ?? ""));
-                    // a new array: `declared` is the memoised one and must not be added to
-                    if (extra.length > 0) members = [...declared, ...extra];
-                }
-            }
-            for (const member of members) {
-                const name = member.node.browseName.name ?? "";
-                const deeper = wanted.get(name);
-                if (member.rule && sameNodeId(member.rule, MODELLING_RULE_OPTIONAL)) {
-                    // an Optional member is taken when the caller asked for it, at this level of the
-                    // tree: the node objects descend their optionals map the same way
-                    if (!deeper) continue;
-                } else if (!(member.rule && sameNodeId(member.rule, MODELLING_RULE_MANDATORY))) {
-                    continue;
-                }
-                const child = this.#copyMember(member.node, member.reference, instance, namespaceIndex);
-                if (member.node.nodeClass !== NodeClass.Method) {
-                    // not below a Method: its InputArguments and OutputArguments are Properties of
-                    // the declaration, and #copyMember has already had addMethod make them. Reading
-                    // them as members too made a second pair under the Method.
-                    expand(child, member.node, branch, depth + 1, deeper ?? EMPTY_OPTIONALS);
+            // a member also gets the members of its own TYPE, which is what the node objects give
+            // it: measured on T -> M (of type MT), where MT declares a Mandatory X and an Optional
+            // Opt that M's declaration does not repeat, the node objects give M the children
+            // `Own, X` and, with `M.Opt` in optionals, `Own, X, Opt`.
+            const ownType =
+                declaration.nodeClass === NodeClass.ObjectType || declaration.nodeClass === NodeClass.VariableType
+                    ? undefined
+                    : (declaration.typeDefinitionObj ?? undefined);
+            const lists = ownType ? [declared, this.#members(ownType)] : [declared];
+            // the declaration's version of a name wins, so an information model that respecifies a
+            // child wins; the type's version is taken only when the declaration's was NOT created -
+            // a child the declaration repeats without a modelling rule, or as an Optional nobody
+            // asked for, still comes from the type, as it does on the node objects. Taking the name
+            // out before the rule filter dropped it instead.
+            const made = new Set<string>();
+            for (const list of lists) {
+                for (const member of list) {
+                    const name = member.node.browseName.name ?? "";
+                    if (made.has(name)) continue;
+                    const deeper = wanted.get(name);
+                    if (member.rule && sameNodeId(member.rule, MODELLING_RULE_OPTIONAL)) {
+                        // an Optional member is taken when the caller asked for it, at this level of
+                        // the tree: the node objects descend their optionals map the same way
+                        if (!deeper) continue;
+                    } else if (!(member.rule && sameNodeId(member.rule, MODELLING_RULE_MANDATORY))) {
+                        continue;
+                    }
+                    made.add(name);
+                    const child = this.#copyMember(
+                        member.node,
+                        member.reference,
+                        instance,
+                        namespaceIndex,
+                        copyRules ? member.rule : undefined
+                    );
+                    if (member.node.nodeClass !== NodeClass.Method) {
+                        // not below a Method: its InputArguments and OutputArguments are Properties
+                        // of the declaration, and #copyMember has already had addMethod make them.
+                        // Reading them as members too made a second pair under the Method.
+                        expand(child, member.node, branch, depth + 1, deeper ?? EMPTY_OPTIONALS);
+                    }
                 }
             }
             branch.delete(key);
@@ -433,6 +453,23 @@ export class StoreNodeBuilder {
             : "componentOf";
     }
 
+    /**
+     * the node an add names as the aggregating parent of the new node: the `componentOf` or
+     * `propertyOf` option, or an inverse aggregating reference in `references`, which is the same
+     * order the node objects read it in (findAggregateParentInReferences). Undefined when the add
+     * names none - a loose node, or one only organized by a folder.
+     */
+    #aggregateParent(options: StoreAddNodeOptions): number | undefined {
+        const direct = this.#optional("componentOf", options.componentOf) ?? this.#optional("propertyOf", options.propertyOf);
+        if (direct !== undefined) return direct;
+        for (const r of options.references ?? []) {
+            if (r.isForward === false && this.#aggregates(resolveNodeId(r.referenceType))) {
+                return this.#required("references[].nodeId", r.nodeId);
+            }
+        }
+        return undefined;
+    }
+
     /** true when `referenceType` is `base` itself or one of its subtypes */
     #isSubtypeOfReference(referenceType: NodeId, base: NodeId): boolean {
         const store = this.#space.store;
@@ -456,15 +493,25 @@ export class StoreNodeBuilder {
         store.link(parent.index, reference, true, child.index);
     }
 
-    /** a member of a type made again under `parent`, with what the type says of it */
-    #copyMember(member: StoreNodeView, reference: NodeId, parent: StoreNodeView, namespaceIndex: number): StoreNodeView {
+    /**
+     * a member of a type made again under `parent`, with what the type says of it. `rule` is the
+     * modelling rule to give the copy, which only an instance declaration gets (see #instantiateTree).
+     */
+    #copyMember(
+        member: StoreNodeView,
+        reference: NodeId,
+        parent: StoreNodeView,
+        namespaceIndex: number,
+        rule: NodeId | undefined
+    ): StoreNodeView {
         const kind = this.#aggregationKind(reference);
         const common = {
             browseName: member.browseName,
             namespaceIndex,
             displayName: member.displayName[0],
             description: member.description,
-            [kind]: parent
+            [kind]: parent,
+            references: rule ? [{ referenceType: HAS_MODELLING_RULE, nodeId: rule }] : undefined
         };
         const typeDefinition = member.typeDefinitionObj ?? undefined;
         const create = (): StoreNodeView => {
@@ -572,14 +619,18 @@ export class StoreNodeBuilder {
         /**
          * a reference of the new node, both ends written. It drops what the memo holds for the node
          * the reference changes, through the same call `addReference` makes: a reference written at
-         * creation and the same one added afterwards cannot disagree. A HasModellingRule or a
-         * HasSubtype among them clears the whole memo, as it does for `addReference`. Inside
+         * creation and the same one added afterwards cannot disagree. A HasSubtype among them clears
+         * the whole memo, as it does for `addReference`. So does a HasModellingRule, EXCEPT the rule
+         * of the node being created: the only list that can hold that rule is the one of its
+         * parent, and the aggregating link of this same add drops it already - without that, an
+         * instance declaration would clear the whole memo once per member it copies. Inside
          * `instantiate` the memo is not empty: the aggregating link of a member drops the one entry
          * of its parent, as before, and the HasTypeDefinition beside it costs one hierarchy test.
          */
         const link = (source: number, referenceType: NodeId, forward: boolean, target: number) => {
             store.link(source, referenceType, forward, target);
             space.onLink?.(source, target);
+            if (forward && source === index && sameNodeId(referenceType, HAS_MODELLING_RULE)) return;
             this.#invalidateForReference(referenceType, forward ? source : target);
         };
         if (typeDefinition !== undefined) link(index, HAS_TYPE_DEFINITION, true, typeDefinition);

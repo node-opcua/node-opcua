@@ -865,6 +865,143 @@ describe("compact address space: AddressSpace.createCompact and the file loader"
             should(addIns[0].node.parent?.nodeId.toString()).eql(fromCompact.nodeId.toString(), "the instance is its parent");
         });
 
+        it("gives an instance declaration the modelling rules of its members, as the node objects do", async () => {
+            // an instance made under a TYPE is an instance declaration: a later instantiate of the
+            // host type reads the modelling rules of its members to know what to copy, so without
+            // them the members of the declaration were copied nowhere. The node objects copy the
+            // rules when the immediate parent of the instance is a type, down the whole subtree, and
+            // copy none when it is an Object (topMostParentIsObjectTypeOrVariableType).
+            const classic = AddressSpace.create();
+            await generateAddressSpace(classic, [nodesets.standard]);
+            const own = classic.registerNamespace("urn:test:rules");
+            const subType = own.addObjectType({ browseName: "RuleSubType" });
+            own.addVariable({ browseName: "Y", componentOf: subType, dataType: "Double", modellingRule: "Mandatory" });
+            const memberType = own.addObjectType({ browseName: "RuleMemberType" });
+            own.addVariable({ browseName: "X", componentOf: memberType, dataType: "Double", modellingRule: "Mandatory" });
+            own.addObject({ browseName: "Sub", componentOf: memberType, typeDefinition: subType, modellingRule: "Mandatory" });
+            own.addMethod(memberType, { browseName: "Go", modellingRule: "Mandatory", inputArguments: [], outputArguments: [] });
+            const hostClassic = own.addObjectType({ browseName: "RuleHostType" });
+            const declaration = memberType.instantiate({ browseName: "Member", componentOf: hostClassic });
+            const classicRules = (node: {
+                getComponents(): { browseName: { name?: string | null }; modellingRule?: string | null }[];
+                getProperties(): { browseName: { name?: string | null }; modellingRule?: string | null }[];
+            }) =>
+                [...node.getComponents(), ...node.getProperties()]
+                    .map((c) => `${c.browseName.name}:${c.modellingRule ?? "-"}`)
+                    .sort();
+            should(classicRules(declaration)).eql(["Go:Mandatory", "Sub:Mandatory", "X:Mandatory"]);
+
+            const compactSub = makeType("RuleSubTypeCompact");
+            addMandatory(compactSub, "Y");
+            const compactMember = makeType("RuleMemberTypeCompact");
+            addMandatory(compactMember, "X");
+            addressSpace.addObject({
+                browseName: { name: "Sub", namespaceIndex: 1 },
+                componentOf: compactMember,
+                typeDefinition: compactSub,
+                references: [MANDATORY]
+            });
+            addressSpace.addMethod({
+                browseName: { name: "Go", namespaceIndex: 1 },
+                componentOf: compactMember,
+                references: [MANDATORY]
+            });
+            const compactHost = makeType("RuleHostTypeCompact");
+            const compactDeclaration = addressSpace.instantiate({
+                browseName: { name: "Member", namespaceIndex: 1 },
+                componentOf: compactHost,
+                typeDefinition: compactMember
+            });
+            const rules = (node: never) =>
+                [
+                    ...(node as unknown as { getComponents(): never[] }).getComponents(),
+                    ...(node as unknown as { getProperties(): never[] }).getProperties()
+                ]
+                    .map((c) => {
+                        const child = c as unknown as {
+                            browseName: { name?: string | null };
+                            findReferences(referenceType: unknown, isForward: boolean): { nodeId: { toString(): string } }[];
+                        };
+                        const rule = child.findReferences(resolveNodeId(MANDATORY.referenceType), true)[0]?.nodeId;
+                        const name =
+                            rule === undefined ? "-" : rule.toString() === MANDATORY.nodeId ? "Mandatory" : rule.toString();
+                        return `${child.browseName.name}:${name}`;
+                    })
+                    .sort();
+            should(rules(compactDeclaration as never)).eql(
+                ["Go:Mandatory", "Sub:Mandatory", "X:Mandatory"],
+                "the same as the node objects"
+            );
+            // down the whole subtree, as the node objects do
+            const subOf = (node: never, name: string) =>
+                (node as unknown as { getComponentByName(n: string, ns: number): never }).getComponentByName(name, 1);
+            should(rules(subOf(compactDeclaration as never, "Sub"))).eql(["Y:Mandatory"]);
+            should(classicRules(declaration.getComponentByName("Sub") as never)).eql(["Y:Mandatory"], "and so do they");
+            // an instance under an Object is not a declaration: its members carry no rule
+            const instance = addressSpace.instantiate({
+                browseName: "RuleInstance",
+                organizedBy: objects(),
+                typeDefinition: compactMember
+            });
+            should(rules(instance as never)).eql(["Go:-", "Sub:-", "X:-"]);
+            should(
+                classicRules(memberType.instantiate({ browseName: "RuleInstance", organizedBy: classic.rootFolder.objects }))
+            ).eql(["Go:-", "Sub:-", "X:-"], "as on the node objects");
+        });
+
+        it("fills in a member the declaration respecifies without a rule from the type, as the node objects do", async () => {
+            // a declaration that repeats a child of its own type without a modelling rule, or as an
+            // Optional nobody asked for, does not say "leave it out": the node objects then take the
+            // version of the type, which is Mandatory. Taking the name out before the rule filter
+            // dropped the child from the instance altogether.
+            const classic = AddressSpace.create();
+            await generateAddressSpace(classic, [nodesets.standard]);
+            const own = classic.registerNamespace("urn:test:respecified");
+            const memberType = own.addObjectType({ browseName: "RespecifiedMemberType" });
+            for (const name of ["E1", "E2", "E3"]) {
+                own.addVariable({ browseName: name, propertyOf: memberType, dataType: "Double", modellingRule: "Mandatory" });
+            }
+            const hostType = own.addObjectType({ browseName: "RespecifiedHostType" });
+            const declaration = own.addObject({
+                browseName: "D",
+                componentOf: hostType,
+                typeDefinition: memberType,
+                modellingRule: "Mandatory"
+            });
+            own.addVariable({ browseName: "E1", propertyOf: declaration, dataType: "Double" });
+            own.addVariable({ browseName: "E2", propertyOf: declaration, dataType: "Double", modellingRule: "Optional" });
+            const fromClassic = hostType.instantiate({ browseName: "Respecified", organizedBy: classic.rootFolder.objects });
+            should(childNames(fromClassic.getComponentByName("D") as never).sort()).eql(["E1", "E2", "E3"]);
+
+            const compactMemberType = makeType("RespecifiedMemberTypeCompact");
+            for (const name of ["E1", "E2", "E3"]) addMandatory(compactMemberType, name);
+            const compactHostType = makeType("RespecifiedHostTypeCompact");
+            const compactDeclaration = addressSpace.addObject({
+                browseName: { name: "D", namespaceIndex: 1 },
+                componentOf: compactHostType,
+                typeDefinition: compactMemberType,
+                references: [MANDATORY]
+            });
+            addressSpace.addVariable({
+                browseName: { name: "E1", namespaceIndex: 1 },
+                propertyOf: compactDeclaration,
+                dataType: "Double"
+            });
+            addressSpace.addVariable({
+                browseName: { name: "E2", namespaceIndex: 1 },
+                propertyOf: compactDeclaration,
+                dataType: "Double",
+                references: [{ referenceType: MANDATORY.referenceType, nodeId: "ns=0;i=80" }]
+            });
+            const fromCompact = addressSpace.instantiate({
+                browseName: "Respecified",
+                organizedBy: objects(),
+                typeDefinition: compactHostType
+            });
+            const d = (fromCompact as unknown as { getComponentByName(n: string, ns: number): never }).getComponentByName("D", 1);
+            should(childNames(d).sort()).eql(["E1", "E2", "E3"], "the same as the node objects");
+        });
+
         it("notices a HasAddIn member added to a type after the member list was memoised", () => {
             // what #members reads and what invalidates its memo are the same set of reference
             // types: widening one without the other swaps a missing member for a stale list.
