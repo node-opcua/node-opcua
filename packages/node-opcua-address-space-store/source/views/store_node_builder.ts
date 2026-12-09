@@ -204,6 +204,18 @@ export class StoreNodeBuilder {
     public addMethod(options: StoreAddMethodOptions): StoreMethodView {
         const index = this.#addNode(NodeClass.Method, { ...options, typeDefinition: undefined }, {});
         const method = this.#space.viewOf(index) as StoreMethodView;
+        /**
+         * the InputArguments and the OutputArguments of a Method DECLARATION are Mandatory: measured
+         * on the node objects, addMethod gives them that rule for every Method of a type, whether
+         * the Method itself has a rule or not, and an instance declaration keeps it; the arguments
+         * of a Method of a plain instance carry no rule. A Method is a declaration when it carries a
+         * modelling rule of its own or when it belongs to a type. The rule is left out of a store
+         * that does not hold the Mandatory node at all, which is a store with no namespace 0.
+         */
+        const mandatory =
+            this.#ownModellingRule(options) !== undefined || this.#isTypeNode(this.#aggregateParent(options))
+                ? this.#space.findNode(MODELLING_RULE_MANDATORY)
+                : null;
         const declare = (name: string, args: ArgumentOptions[] | undefined) => {
             if (!args) return;
             this.addVariable({
@@ -213,6 +225,7 @@ export class StoreNodeBuilder {
                 dataType: ARGUMENT,
                 valueRank: 1,
                 accessLevel: AccessLevelFlag.CurrentRead,
+                references: mandatory ? [{ referenceType: HAS_MODELLING_RULE, nodeId: mandatory }] : undefined,
                 value: {
                     dataType: DataType.ExtensionObject,
                     arrayType: VariantArrayType.Array,
@@ -298,14 +311,14 @@ export class StoreNodeBuilder {
          * an instance made under a type is an instance DECLARATION of that type, and its members
          * keep the modelling rule the type gave them: a later instantiate of the host type reads
          * those rules to know what to copy, and without them the declaration's members were copied
-         * nowhere. Measured on the node objects: the members of an instance made with componentOf a
-         * type carry the rules, down the whole subtree, and the members of one made under an Object
-         * carry none - it is the immediate aggregating parent that decides, not an ancestor further
-         * up (topMostParentIsObjectTypeOrVariableType).
+         * nowhere. Measured on the node objects (topMostParentIsObjectTypeOrVariableType): the
+         * members of an instance made with componentOf a type carry the rules, down the whole
+         * subtree, and so do those of an instance whose own modelling rule the caller gives,
+         * wherever it is put; the members of an instance made under an Object with no rule of its
+         * own carry none. It is the immediate aggregating parent that decides, not an ancestor
+         * further up: a member made under a member of a type carries no rule there either.
          */
-        const host = this.#aggregateParent(nodeOptions);
-        const hostClass = host === undefined ? NodeClass.Unspecified : this.#space.store.nodes.nodeClass(host);
-        const copyRules = hostClass === NodeClass.ObjectType || hostClass === NodeClass.VariableType;
+        const copyRules = this.#isTypeNode(this.#aggregateParent(nodeOptions)) || this.#ownModellingRule(nodeOptions) !== undefined;
         let root: StoreNodeView;
         if (type.nodeClass === NodeClass.ObjectType) {
             root = this.addObject({ ...nodeOptions, typeDefinition: type });
@@ -451,6 +464,27 @@ export class StoreNodeBuilder {
         return sameNodeId(referenceType, HAS_PROPERTY) || this.#isSubtypeOfReference(referenceType, HAS_PROPERTY)
             ? "propertyOf"
             : "componentOf";
+    }
+
+    /**
+     * the modelling rule an add writes for the new node itself, undefined when it writes none. The
+     * compact add has no `modellingRule` option: a HasModellingRule in `references` is how a caller
+     * says that the node it is adding is a declaration.
+     */
+    #ownModellingRule(options: StoreAddNodeOptions): NodeId | undefined {
+        for (const r of options.references ?? []) {
+            if (r.isForward !== false && sameNodeId(resolveNodeId(r.referenceType), HAS_MODELLING_RULE)) {
+                return resolveNodeId(this.#space.store.nodes.nodeId(this.#required("references[].nodeId", r.nodeId)));
+            }
+        }
+        return undefined;
+    }
+
+    /** true when a node added under this parent is a declaration: its parent is a type */
+    #isTypeNode(parent: number | undefined): boolean {
+        if (parent === undefined) return false;
+        const nodeClass = this.#space.store.nodes.nodeClass(parent);
+        return nodeClass === NodeClass.ObjectType || nodeClass === NodeClass.VariableType;
     }
 
     /**
