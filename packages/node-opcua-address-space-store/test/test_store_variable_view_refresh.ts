@@ -6,7 +6,7 @@ import { StatusCodes } from "node-opcua-status-code";
 import { DataType, Variant } from "node-opcua-variant";
 import should from "should";
 import { StoreAddressSpace, type StoreVariableView } from "../source/index.js";
-import { MAX_JOINED_READS } from "../source/views/store_variable_view.js";
+import { MAX_JOINED_READS, MAX_REFRESH_WAIT } from "../source/views/store_variable_view.js";
 
 describe("StoreVariableView#readValueAsync", () => {
     let space: StoreAddressSpace;
@@ -57,6 +57,50 @@ describe("StoreVariableView#readValueAsync", () => {
             hanging[0](null, double(7));
             should(answers.length).eql(5 + MAX_JOINED_READS + 1);
             should(answers[answers.length - 1]?.value.value).eql(7);
+        });
+    });
+
+    describe("a refresh that is given up on", () => {
+        it("tells the reads that waited, calls the binding again, and drops the answer of the old one", () => {
+            // a refreshFunc that never calls back used to cost its Variable every read of the
+            // process: the reads joined until there were MAX_JOINED_READS of them, and every read
+            // after that was answered BadTooManyOperations, with nothing to bring it back. What
+            // brings it back is the AGE of the refresh, read off the clock the read carries, so no
+            // read has to count the others.
+            variable.bindVariable({
+                refreshFunc: (cb) => {
+                    calls += 1;
+                    hanging.push(cb);
+                }
+            });
+            const answers: Array<DataValue | undefined> = [];
+            const read = (at: number) =>
+                variable.readValueAsync(null, (_err, dataValue) => answers.push(dataValue), {
+                    timestamp: new Date(at),
+                    picoseconds: 0
+                });
+            const start = 1_700_000_000_000;
+            read(start);
+            read(start + 10);
+            should(calls).eql(1, "the second read joined the refresh of the first");
+            should(answers.length).eql(0, "both are waiting for the binding");
+
+            read(start + MAX_REFRESH_WAIT);
+            should(answers.length).eql(2, "the two reads that waited were told");
+            should(answers[0]?.statusCode).eql(StatusCodes.BadTimeout);
+            should(answers[1]?.statusCode).eql(StatusCodes.BadTimeout);
+            should(calls).eql(2, "and the read that found the refresh too old called the binding itself");
+
+            // the binding of the refresh that was given up on answers after all: nothing waits for
+            // it, and what it says is not stored over the value the Variable holds
+            hanging[0](null, double(7));
+            should(answers.length).eql(2);
+            should(variable.readValue(null).value.value).eql(1, "the value from before the refresh");
+
+            // the refresh in flight is the second one, and it answers the read that started it
+            hanging[1](null, double(9));
+            should(answers.length).eql(3);
+            should(answers[2]?.value.value).eql(9);
         });
     });
 

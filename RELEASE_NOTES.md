@@ -25,7 +25,12 @@
     one reading of the clock made for that Read; a binding that gives its value a SourceTimestamp later
     than that reading is stamped from a reading of its own, so the clock of the Read does not put its
     ServerTimestamp before its SourceTimestamp. Up to 1000 reads wait on one
-    refresh of one Variable; a read that arrives past that gives `BadTooManyOperations`.
+    refresh of one Variable; a read that arrives past that gives `BadTooManyOperations`. A refresh
+    that has been in flight for more than thirty seconds is given up on at the next read of that
+    Variable: the reads waiting for it give `BadTimeout`, that read calls the binding again, and the
+    answer the call that was given up on may still give is dropped. So a Read of a Variable whose
+    binding stopped answering works again thirty seconds later, instead of giving
+    `BadTooManyOperations` for the life of the process.
     A refresh that answers with no value at all gives
     `BadNoDataAvailable` for that Variable, and the other Variables of the Read keep their values.
     A refresh that reports an error puts `BadNoDataAvailable` into the store as well, so a plain
