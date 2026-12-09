@@ -149,6 +149,10 @@ export class StoreNodeBuilder {
     // key is not worth it. Any other reference leaves it alone (see #invalidateForReference).
     readonly #membersOf = new Map<number, TypeMember[]>();
     #membersComputed = 0;
+    // the nodes an instantiate in progress has made, in the order it made them: what it deletes
+    // again when a member cannot be made (see instantiate). Undefined outside one, so an ordinary
+    // add records nothing.
+    #instantiated: number[] | undefined;
 
     /** how many member lists were computed rather than read from the memo (see StoreAddressSpace.membersComputed) */
     public get membersComputed(): number {
@@ -253,6 +257,43 @@ export class StoreNodeBuilder {
                 `StoreAddressSpace.instantiate: the type ${type.nodeId.toString()} ${type.browseName.toString()} is abstract`
             );
         }
+        // all of it or none of it: a member that cannot be made - an unknown DataType, a nodeId
+        // already taken - would otherwise leave an instance with some of its members in the store,
+        // which a client can browse and nothing finishes. A nested call records into its own list.
+        const outer = this.#instantiated;
+        const made: number[] = [];
+        this.#instantiated = made;
+        try {
+            return this.#instantiateTree(type, nodeOptions, optionals);
+        } catch (e) {
+            this.#rollback(made);
+            throw e;
+        } finally {
+            this.#instantiated = outer;
+        }
+    }
+
+    /**
+     * the nodes of a failed instantiate, deleted again, the newest first: they were made parent
+     * before child, so that order takes a child before its parent. It deletes through the address
+     * space, as a caller would, so the views, the bindings, the methods and the member memo go with
+     * them. A delete that fails itself does not replace the error that started the rollback.
+     */
+    #rollback(made: number[]): void {
+        for (let i = made.length - 1; i >= 0; i--) {
+            try {
+                this.#space.deleteNode(made[i]);
+            } catch {
+                // the error of the member that could not be made is what the caller must see
+            }
+        }
+    }
+
+    #instantiateTree(
+        type: StoreNodeView,
+        nodeOptions: Omit<StoreInstantiateOptions, "typeDefinition" | "optionals">,
+        optionals: string[] | undefined
+    ): StoreNodeView {
         let root: StoreNodeView;
         if (type.nodeClass === NodeClass.ObjectType) {
             root = this.addObject({ ...nodeOptions, typeDefinition: type });
@@ -526,6 +567,8 @@ export class StoreNodeBuilder {
             rolePermissions: options.rolePermissions,
             ...extra
         });
+        // before the references: a node whose own links throw is one of the nodes to delete again
+        this.#instantiated?.push(index);
         /**
          * a reference of the new node, both ends written. It drops what the memo holds for the node
          * the reference changes, through the same call `addReference` makes: a reference written at
