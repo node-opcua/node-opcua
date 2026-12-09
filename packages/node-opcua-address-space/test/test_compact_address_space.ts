@@ -433,6 +433,9 @@ describe("compact address space: AddressSpace.createCompact and the file loader"
             addressSpace.addReference(addressSpace.viewOf(index), "ns=0;i=45", "ns=0;i=58", false);
             return addressSpace.viewOf(index) as never;
         };
+        // the nodeId makeType gives a type of its own: its return is typed `never`, as everything the
+        // compact facade hands this file is, so the nodeId comes from the name and not from the node
+        const typeNodeId = (name: string) => `ns=1;s=${name}`;
         const addMandatory = (type: never, name: string) =>
             addressSpace.addVariable({
                 browseName: { name, namespaceIndex: 1 },
@@ -677,7 +680,8 @@ describe("compact address space: AddressSpace.createCompact and the file loader"
             should(sorted(plainClassic.getComponentByName("M", own.index) as never)).eql(["Own", "X"]);
             should(sorted(withOptClassic.getComponentByName("M", own.index) as never)).eql(["Opt", "Own", "X"]);
 
-            const compactMemberType = makeType("MemberTypeCompact");
+            const compactMemberTypeName = "MemberTypeCompact";
+            const compactMemberType = makeType(compactMemberTypeName);
             addressSpace.addObject({
                 browseName: { name: "X", namespaceIndex: 1 },
                 componentOf: compactMemberType,
@@ -692,7 +696,7 @@ describe("compact address space: AddressSpace.createCompact and the file loader"
             const compactMember = addressSpace.addObject({
                 browseName: { name: "M", namespaceIndex: 1 },
                 componentOf: compactType,
-                typeDefinition: compactMemberType.nodeId,
+                typeDefinition: typeNodeId(compactMemberTypeName),
                 references: [MANDATORY]
             });
             addressSpace.addObject({
