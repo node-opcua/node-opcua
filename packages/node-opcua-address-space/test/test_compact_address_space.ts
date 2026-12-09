@@ -609,6 +609,20 @@ describe("compact address space: AddressSpace.createCompact and the file loader"
                 should(childNames(instantiateOf(type, "MemoAtCreation2"))).eql(["AtCreation"], "and so does a new instance");
             });
 
+            it("keeps the memo when a node is created with a modelling rule of its own", () => {
+                // the rule of a node written at its creation can only be in the member list of the
+                // parent of that node, and the link to that parent drops that list in the same add.
+                // Clearing the whole memo for it would cost an instance declaration one clear for
+                // every member it copies, since each of those carries the rule of the type.
+                const type = makeType("MemoOwnRuleType");
+                addMandatory(type, "A");
+                should(childNames(instantiateOf(type, "MemoOwnRule1"))).eql(["A"]);
+                const computed = addressSpace.membersComputed;
+                looseObject("MemoOwnRuleLoose");
+                should(childNames(instantiateOf(type, "MemoOwnRule2"))).eql(["A"]);
+                should(addressSpace.membersComputed).eql(computed, "no member list was computed again");
+            });
+
             it("sees a member of a supertype once a HasSubtype makes it one", () => {
                 const base = makeType("MemoBaseType");
                 addMandatory(base, "Inherited");
@@ -879,7 +893,12 @@ describe("compact address space: AddressSpace.createCompact and the file loader"
             const memberType = own.addObjectType({ browseName: "RuleMemberType" });
             own.addVariable({ browseName: "X", componentOf: memberType, dataType: "Double", modellingRule: "Mandatory" });
             own.addObject({ browseName: "Sub", componentOf: memberType, typeDefinition: subType, modellingRule: "Mandatory" });
-            own.addMethod(memberType, { browseName: "Go", modellingRule: "Mandatory", inputArguments: [], outputArguments: [] });
+            own.addMethod(memberType, {
+                browseName: "Go",
+                modellingRule: "Mandatory",
+                inputArguments: [{ name: "In", dataType: DataType.Double }],
+                outputArguments: []
+            });
             const hostClassic = own.addObjectType({ browseName: "RuleHostType" });
             const declaration = memberType.instantiate({ browseName: "Member", componentOf: hostClassic });
             const classicRules = (node: {
@@ -904,7 +923,9 @@ describe("compact address space: AddressSpace.createCompact and the file loader"
             addressSpace.addMethod({
                 browseName: { name: "Go", namespaceIndex: 1 },
                 componentOf: compactMember,
-                references: [MANDATORY]
+                references: [MANDATORY],
+                inputArguments: [{ name: "In", dataType: DataType.Double }],
+                outputArguments: []
             });
             const compactHost = makeType("RuleHostTypeCompact");
             const compactDeclaration = addressSpace.instantiate({
@@ -937,6 +958,12 @@ describe("compact address space: AddressSpace.createCompact and the file loader"
                 (node as unknown as { getComponentByName(n: string, ns: number): never }).getComponentByName(name, 1);
             should(rules(subOf(compactDeclaration as never, "Sub"))).eql(["Y:Mandatory"]);
             should(classicRules(declaration.getComponentByName("Sub") as never)).eql(["Y:Mandatory"], "and so do they");
+            // the arguments of a Method declaration are Mandatory, as addMethod makes them there
+            should(rules(subOf(compactDeclaration as never, "Go"))).eql(["InputArguments:Mandatory", "OutputArguments:Mandatory"]);
+            should(classicRules(declaration.getMethodByName("Go") as never)).eql(
+                ["InputArguments:Mandatory", "OutputArguments:Mandatory"],
+                "and so are those of the node objects"
+            );
             // an instance under an Object is not a declaration: its members carry no rule
             const instance = addressSpace.instantiate({
                 browseName: "RuleInstance",
@@ -944,9 +971,13 @@ describe("compact address space: AddressSpace.createCompact and the file loader"
                 typeDefinition: compactMember
             });
             should(rules(instance as never)).eql(["Go:-", "Sub:-", "X:-"]);
-            should(
-                classicRules(memberType.instantiate({ browseName: "RuleInstance", organizedBy: classic.rootFolder.objects }))
-            ).eql(["Go:-", "Sub:-", "X:-"], "as on the node objects");
+            should(rules(subOf(instance as never, "Go"))).eql(["InputArguments:-", "OutputArguments:-"], "its arguments neither");
+            const classicInstance = memberType.instantiate({ browseName: "RuleInstance", organizedBy: classic.rootFolder.objects });
+            should(classicRules(classicInstance)).eql(["Go:-", "Sub:-", "X:-"], "as on the node objects");
+            should(classicRules(classicInstance.getMethodByName("Go") as never)).eql(
+                ["InputArguments:-", "OutputArguments:-"],
+                "and so are theirs"
+            );
         });
 
         it("fills in a member the declaration respecifies without a rule from the type, as the node objects do", async () => {
