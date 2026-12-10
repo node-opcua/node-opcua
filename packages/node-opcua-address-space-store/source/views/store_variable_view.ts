@@ -9,7 +9,7 @@ import type { EventEmitter } from "node:events";
 import { type IApplicationVariable, type ISessionContext, projectToBasicDataType } from "node-opcua-address-space-base";
 import { AttributeIds, isValidDataEncoding, type QualifiedNameLike } from "node-opcua-data-model";
 import { DataValue, extractRange } from "node-opcua-data-value";
-import { getCurrentClock, type PreciseClock } from "node-opcua-date-time";
+import { getCurrentClock, getCurrentClockMilliseconds, type PreciseClock } from "node-opcua-date-time";
 import { NodeId } from "node-opcua-nodeid";
 import type { NumericRange } from "node-opcua-numeric-range";
 import { coerceStatusCode, getStatusCodeFromCode, type StatusCode, StatusCodes } from "node-opcua-status-code";
@@ -150,7 +150,7 @@ export class StoreVariableView extends StoreNodeView implements IApplicationVari
             // the getter's value is also what the columns hold, so a sampler or another
             // thread reading the columns sees it; unchanged, it is not written again
             if (!this.#sameAsStored(variant)) {
-                const now = getCurrentClock().timestamp.getTime();
+                const now = getCurrentClockMilliseconds();
                 this.#storeVariant(variant, StatusCodes.Good.value, now, now);
             }
         }
@@ -175,9 +175,11 @@ export class StoreVariableView extends StoreNodeView implements IApplicationVari
                     `a ${DataType[v.dataType]} value does not fit DataType ${this.dataType.toString()}`
             );
         }
-        const now = getCurrentClock();
-        const source = sourceTimestamp ? sourceTimestamp.getTime() : now.timestamp.getTime();
-        this.#storeVariant(v, statusCode.value, source, now.timestamp.getTime());
+        // the columns keep milliseconds, so the clock is read as a number: getCurrentClock would
+        // allocate a Date per value written, and this runs once per write
+        const now = getCurrentClockMilliseconds();
+        const source = sourceTimestamp ? sourceTimestamp.getTime() : now;
+        this.#storeVariant(v, statusCode.value, source, now);
     }
 
     /**
@@ -188,7 +190,7 @@ export class StoreVariableView extends StoreNodeView implements IApplicationVari
         dataValue: DataValue,
         context?: ISessionContext | null,
         indexRange?: NumericRange | null,
-        now: number = getCurrentClock().timestamp.getTime()
+        now: number = getCurrentClockMilliseconds()
     ): number {
         if (context) {
             const status = this.space.permissions.writeValueStatus(context, this.index);
@@ -589,7 +591,7 @@ export class StoreVariableView extends StoreNodeView implements IApplicationVari
      * server did obtain that value now (OPC 10000-4) and `notBefore` is decided on them.
      */
     #storeRefreshed(dataValue: DataValue, clock?: PreciseClock): void {
-        let now = clock ? clock.timestamp.getTime() : getCurrentClock().timestamp.getTime();
+        let now = clock ? clock.timestamp.getTime() : getCurrentClockMilliseconds();
         const source = dataValue.sourceTimestamp ? dataValue.sourceTimestamp.getTime() : now;
         if (clock && source > now) {
             // the binding stamped its value after the clock of this read was taken, so that clock
@@ -599,7 +601,7 @@ export class StoreVariableView extends StoreNodeView implements IApplicationVari
             // clock, not ours to correct, and a binding that stamps with `new Date()` can be about a
             // millisecond ahead of this reading, since getCurrentClock() counts from hrtime: the node
             // objects stamp a refresh from the same clock and have that millisecond too.
-            now = getCurrentClock().timestamp.getTime();
+            now = getCurrentClockMilliseconds();
         }
         if (dataValue.statusCode.isGood() && this.#sameAsStored(dataValue.value)) {
             this.space.store.values.touch(this.index, source, now);

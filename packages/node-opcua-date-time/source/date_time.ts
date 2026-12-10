@@ -244,6 +244,27 @@ export function getCurrentClock(): PreciseClock {
     return gClock;
 }
 
+/**
+ * the same clock as getCurrentClock, as OPC UA milliseconds, without materialising a Date.
+ *
+ * getCurrentClock ends with `new Date(milliseconds)`, and a caller that wants the number back
+ * pays for that object and then throws it away. On a write path that is called once per value
+ * stored - a server fed by a PLC scan, or the store's own setValueFromSource - that allocation
+ * is the dominant cost of reading the clock, so this returns the number directly. Timestamps
+ * kept as numbers are what the compact store's columns hold anyway.
+ *
+ * The picoseconds of a PreciseClock are not available here: a caller that needs sub-millisecond
+ * resolution wants getCurrentClock.
+ */
+export function getCurrentClockMilliseconds(): number {
+    if (setTimeout_check !== setTimeout) {
+        // a fake sinon clock: hrtime does not follow it, as in getCurrentClock
+        return getCurrentClockWithJavascriptDate().timestamp.getTime();
+    }
+    const tick = original_hrtime(origin); // [seconds, nanoseconds]
+    return tick[0] * 1000 + Math.floor(tick[1] / 1000000) + refTime;
+}
+
 export function coerceClock(timestamp: undefined | null | Date, picoseconds = 0): PreciseClock {
     if (timestamp) {
         return { timestamp: timestamp as Date, picoseconds };
