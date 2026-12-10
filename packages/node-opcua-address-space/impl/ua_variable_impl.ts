@@ -268,6 +268,12 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
     declare private __more_waiting_callbacks?: CallbackT<DataValue>[];
     // set by _readValueAsync for the next asyncRefresh when its clock is shared by a sampler (see asyncRefresh)
     declare private __sharedReadClock?: boolean;
+    // the Variant held in $dataValue that verifyVariantCompatibility has already approved, with the
+    // dataType it was approved for: a sampled Variable re-reads its own held value once per sample, and
+    // the value it holds was verified on the way in (_internal_set_dataValue). Keeping both the identity
+    // and the dataType means an in-place change of the dataType is still caught.
+    declare private __verifiedVariant?: Variant;
+    declare private __verifiedVariantDataType?: DataType;
     // the variant types already found to fit the DataType below (bit k: DataType k), set on the first write
     declare private _validatedForDataType?: NodeId;
     declare private _validatedVariantTypes?: number;
@@ -552,7 +558,14 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
         // synthesizes one before calling into this implementation.
         const cb = callback as CallbackT<DataValue>;
         if (this.$dataValue.statusCode.isGoodish()) {
-            this.verifyVariantCompatibility(this.$dataValue.value);
+            // the held value was verified when it was stored: re-verifying it on every sample costs a
+            // call, a try/catch and a getBasicDataType() per sample and per monitored item
+            const held = this.$dataValue.value;
+            if (this.__verifiedVariant !== held || this.__verifiedVariantDataType !== held.dataType) {
+                this.verifyVariantCompatibility(held);
+                this.__verifiedVariant = held;
+                this.__verifiedVariantDataType = held.dataType;
+            }
         }
 
         if (!this.refreshFunc) {
@@ -2084,6 +2097,8 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
         /* c8 ignore stop */
 
         this.verifyVariantCompatibility(dataValue.value);
+        this.__verifiedVariant = dataValue.value;
+        this.__verifiedVariantDataType = dataValue.value.dataType;
 
         this._inner_replace_dataValue(dataValue, indexRange);
     }
