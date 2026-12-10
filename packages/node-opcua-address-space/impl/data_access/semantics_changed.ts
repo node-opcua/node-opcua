@@ -66,13 +66,22 @@ const dataItemTypeNodeId = resolveNodeId(VariableTypeIds.DataItemType);
  * DataItem after its first value change.
  */
 function semanticsOwnerOf(property: UAVariable): UAVariable | null {
-    const name = property.browseName.name;
-    if (!name || !semanticsBearingProperties.has(name)) {
+    const cache = property as UAVariable & { $$semanticsOwner?: UAVariable; $$notSemanticsBearing?: boolean };
+    // A negative *name* answer is memoized: BaseNode#browseName is readonly, so a Variable whose name
+    // is not one of the semantics-bearing Properties never becomes one. This runs once per value change
+    // of every Variable, which at subscription load is once per sample and per monitored item, so the
+    // QualifiedName read and the Set probe are worth saving. The *relation* is still resolved lazily
+    // below, because a Property can be attached to its DataItem after its first value change.
+    if (cache.$$notSemanticsBearing) {
         return null;
     }
-    const cache = property as UAVariable & { $$semanticsOwner?: UAVariable };
     if (cache.$$semanticsOwner) {
         return cache.$$semanticsOwner;
+    }
+    const name = property.browseName.name;
+    if (!name || !semanticsBearingProperties.has(name)) {
+        cache.$$notSemanticsBearing = true;
+        return null;
     }
     const parent = property.parent;
     if (!parent || parent.nodeClass !== NodeClass.Variable) {
