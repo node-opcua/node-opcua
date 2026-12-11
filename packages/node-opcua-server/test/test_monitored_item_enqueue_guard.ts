@@ -96,9 +96,7 @@ describe("MonitoredItem#_enqueue_value and the recycled-value guard", () => {
         const item = makeItem();
         const recycled = encodedCounter(7);
         (item as unknown as { oldDataValue: DataValue }).oldDataValue = dataValueOf(recycled, 1_800_000_000_000);
-        should(() => item._enqueue_value(dataValueOf(recycled, 1_800_000_000_100))).throwError(
-            /cannot be the same Variant twice/
-        );
+        should(() => item._enqueue_value(dataValueOf(recycled, 1_800_000_000_100))).throwError(/cannot be the same Variant twice/);
     });
 
     it("still refuses a recycled value object on Variants that hold their fields", () => {
