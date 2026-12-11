@@ -81,6 +81,16 @@
     cache reaches its slot, and reaching it took the entry of the node that had taken that index
     with it: the application then held two views of one node, so a write told the listeners of one
     of them only, and a monitored item on that node could stop getting samples.
+  - address-space: before, a Variable of a compact namespace (experimental) checked an access right at
+    each sample. The monitored item approved that right at its creation. The Variable now samples its
+    value without this check.
+  - address-space: before, a write into the compact store (experimental) made a `Date` object and then
+    converted it. The write now reads the clock as a number.
+  - variant: before, a comparison of two Variants that hold their binary encoding made a new `Buffer`
+    for each Variant. The comparison now reads the bytes and makes no object.
+  - server: a check finds a recycled value object. Before, the check decoded both values. A Variant
+    that holds its binary encoding decodes a copy of its own bytes. Thus two of these Variants are
+    never equal, and the check was not necessary. The check now compares the two Variants by identity.
 
 ## Release 2.192.0
 
