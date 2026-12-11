@@ -121,12 +121,15 @@ describe("store views: node objects on demand over the compact store", function 
         should(space.store.values.number(currentTime.index)).eql(7, "the getter's value is in the columns too");
 
         let written: Variant | undefined;
-        currentTime.bindVariable({
-            set: (value) => {
-                written = value;
-                return StatusCodes.Good.value;
-            }
-        });
+        currentTime.bindVariable(
+            {
+                set: (value) => {
+                    written = value;
+                    return StatusCodes.Good.value;
+                }
+            },
+            true
+        );
         const status = currentTime.writeValue(new DataValue({ value: new Variant({ dataType: DataType.Double, value: 3 }) }));
         should(status).eql(StatusCodes.Good.value);
         should(written?.value).eql(3);

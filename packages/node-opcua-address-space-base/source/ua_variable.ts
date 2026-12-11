@@ -27,6 +27,7 @@ import type { BaseNode, BaseNodeEvents, IPropertyAndComponentHolder, ListenerSig
 import type { BindVariableOptions } from "./bind_variable.js";
 //
 import type { CloneExtraInfo, CloneFilter, CloneOptions } from "./clone_options.js";
+import type { IApplicationVariable } from "./i_application_variable.js";
 import type { ContinuationData, ISessionContext } from "./session_context.js";
 import type { UADataType } from "./ua_data_type.js";
 import type { UAVariableType } from "./ua_variable_type.js";
@@ -115,7 +116,8 @@ export interface UAVariable<T extends UAVariableEvents & ListenerSignature<T> = 
     extends BaseNode<T>,
         VariableAttributes,
         IVariableDataTypeChange,
-        IPropertyAndComponentHolder {
+        IPropertyAndComponentHolder,
+        IApplicationVariable {
     readonly nodeClass: NodeClass.Variable;
     readonly parent: BaseNode | null;
     readonly dataTypeObj: UADataType;

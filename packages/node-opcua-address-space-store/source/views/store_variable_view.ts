@@ -6,7 +6,7 @@
  */
 
 import type { EventEmitter } from "node:events";
-import type { ISessionContext } from "node-opcua-address-space-base";
+import type { IApplicationVariable, ISessionContext } from "node-opcua-address-space-base";
 import { AttributeIds, isValidDataEncoding, type QualifiedNameLike } from "node-opcua-data-model";
 import { DataValue, extractRange } from "node-opcua-data-value";
 import { getCurrentClock, type PreciseClock } from "node-opcua-date-time";
@@ -37,7 +37,7 @@ export const MAX_JOINED_READS = 1000;
  */
 export const MAX_REFRESH_WAIT = 30_000;
 
-export class StoreVariableView extends StoreNodeView {
+export class StoreVariableView extends StoreNodeView implements IApplicationVariable {
     // the DataValue built for the value's version: handed out again until the value moves
     #dataValue: DataValue | undefined;
     #dataValueVersion = -1;
@@ -87,7 +87,11 @@ export class StoreVariableView extends StoreNodeView {
         return this.space.store.values.version(this.index);
     }
 
-    public bindVariable(binding: VariableBinding): void {
+    public bindVariable(binding: VariableBinding, overwrite?: boolean): void {
+        if (!overwrite && this.space.bindings.get(this.index)) {
+            // the same refusal as the node objects': a second binding would silently replace the first
+            throw new Error(`StoreVariableView: Variable ${this.nodeId.toString()} is already bound`);
+        }
         this.space.bindings.set(this.index, binding);
         if (binding.refreshFunc || binding.timestampedGet || binding.timestamped_get) {
             // the Read of this space now waits for a function: see StoreAddressSpace#hasAsyncBindings
