@@ -605,6 +605,29 @@ export class StoreVariableView extends StoreNodeView {
         this.#storeVariant(dataValue.value, dataValue.statusCode.value, source, now);
     }
 
+    /** the built-in type of the Variable's DataType, as UAVariable#getBasicDataType answers it */
+    public getBasicDataType(): DataType {
+        const dataType = this.space.store.nodes.dataType(this.index);
+        // the Variable's own method answers Null when its dataType NodeId is absent
+        if (dataType === NO_NODE) return DataType.Null;
+        const resolved = this.space.dataTypes.resolve(dataType);
+        if (resolved >= 0) return resolved as DataType;
+        switch (resolved) {
+            case ResolvedType.Structure:
+                return DataType.ExtensionObject;
+            case ResolvedType.Any:
+            case ResolvedType.AbstractNumber:
+                return DataType.Variant;
+            case ResolvedType.Unknown:
+                // a deliberate choice, not parity: the node-object walk has no answer for this shape, and
+                // Null is what the Variable's own method returns when it cannot answer
+                return DataType.Null;
+            default:
+                // a marker added to ResolvedType later: Null, rather than a negative number cast to a DataType
+                return DataType.Null;
+        }
+    }
+
     /** true when the DataType takes numbers: what a deadband filter needs */
     public isNumberDataType(): boolean {
         const resolved = this.space.dataTypes.resolve(this.space.store.nodes.dataType(this.index));
