@@ -1,5 +1,5 @@
 import type { AddressSpace, CompactAddressSpace } from "node-opcua-address-space";
-import { NO_NODE, type StoreVariableView } from "node-opcua-address-space-store";
+import { NO_NODE, ResolvedType, type StoreVariableView } from "node-opcua-address-space-store";
 import { NodeClass } from "node-opcua-data-model";
 import { NodeId, NodeIdType, resolveNodeId } from "node-opcua-nodeid";
 import { nodesets } from "node-opcua-nodesets";
@@ -52,7 +52,7 @@ describe("getBasicDataType: the compact Variable answers as the node objects do"
 
     before((done) => {
         engine = new ServerEngine({ applicationUri: "urn:test:compact:basic-datatype" });
-        engine.initialize({ nodeset_filename: nodesets.standard, compactAddressSpace: true }, () => {
+        engine.initialize({ nodeset_filename: [nodesets.standard, nodesets.di], compactAddressSpace: true }, () => {
             compact = engine.compactAddressSpace as CompactAddressSpace;
             ns = engine.registerCompactNamespace("urn:test:compact:basic-datatype");
             done();
@@ -99,6 +99,47 @@ describe("getBasicDataType: the compact Variable answers as the node objects do"
         });
         const view = compact.viewOf(index) as StoreVariableView;
         should(view.getBasicDataType()).eql(DataType.Null);
+    });
+
+    it("a DataType of a companion nodeset answers as one of namespace 0 does", () => {
+        const addressSpace = engine.addressSpace as AddressSpace;
+        const nsDi = addressSpace.getNamespaceIndex("http://opcfoundation.org/UA/DI/");
+        const dataType = addressSpace.findDataType("DeviceHealthEnumeration", nsDi);
+        should(dataType).not.eql(null);
+        const dataTypeNodeId = (dataType as NonNullable<typeof dataType>).nodeId;
+
+        // the DataType is in the compact columns, or the comparison below would measure nothing
+        should(compact.store.find(dataTypeNodeId)).not.eql(NO_NODE);
+
+        const variable = addressSpace.getOwnNamespace().addVariable({ browseName: "Node_DeviceHealth", dataType: dataTypeNodeId });
+        should(variable.getBasicDataType()).eql(DataType.Int32);
+        should(compactAnswer("Compact_DeviceHealth", dataTypeNodeId)).eql(DataType.Int32);
+    });
+
+    it("a DataType with no HasSubtype parent: the node objects refuse, the compact space gives Unknown and Null", () => {
+        const addressSpace = engine.addressSpace as AddressSpace;
+        const orphan = addressSpace
+            .getOwnNamespace()
+            .createDataType({ browseName: "Node_Orphan", isAbstract: false, subtypeOf: "BaseDataType" });
+        for (const reference of orphan.findReferences("HasSubtype", false)) orphan.removeReference(reference);
+        should(orphan.findReferences("HasSubtype", false).length).eql(0);
+        should(() => addressSpace.findCorrespondingBasicDataType(orphan)).throw();
+
+        const index = compact.store.addNode({
+            nodeId: new NodeId(NodeIdType.STRING, "Compact_Orphan", ns),
+            nodeClass: NodeClass.DataType,
+            browseName: "Compact_Orphan",
+            browseNameNamespace: ns
+        });
+        should(compact.dataTypes.resolve(index)).eql(ResolvedType.Unknown);
+        should(compactAnswer("Compact_OrphanVariable", new NodeId(NodeIdType.STRING, "Compact_Orphan", ns))).eql(DataType.Null);
+    });
+
+    it("findCorrespondingBasicDataType refuses what is not a DataType, what it cannot find, and what it cannot resolve", () => {
+        const addressSpace = engine.addressSpace as AddressSpace;
+        should(() => addressSpace.findCorrespondingBasicDataType("ns=0;i=85")).throw(/we are expecting an UADataType here/);
+        should(() => addressSpace.findCorrespondingBasicDataType("ns=0;i=99999")).throw(/cannot find dataTypeNode/);
+        should(() => addressSpace.findCorrespondingBasicDataType("NotANodeIdAtAll")).throw();
     });
 
     function compactAnswer(browseName: string, dataType: string | NodeId): DataType {
