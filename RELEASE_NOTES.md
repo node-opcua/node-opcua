@@ -1,4 +1,4 @@
-## Unreleased
+## Release 2.193.0
 
   - address-space: the type a DataType stands for is now worked out by one walk shared by the node objects
     and the compact address space (experimental), instead of one written for each. A DataType with no

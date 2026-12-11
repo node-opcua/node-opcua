@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-factory",
     "type": "module",
-    "version": "2.190.0",
+    "version": "2.193.0",
     "description": "pure nodejs OPCUA SDK - module factory",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
@@ -19,7 +19,7 @@
     "dependencies": {
         "chalk": "6.0.1",
         "node-opcua-assert": "2.190.0",
-        "node-opcua-basic-types": "2.190.0",
+        "node-opcua-basic-types": "2.193.0",
         "node-opcua-binary-stream": "2.190.0",
         "node-opcua-constants": "2.185.0",
         "node-opcua-debug": "2.190.0",

@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-uanodeset-json",
     "type": "module",
-    "version": "2.192.0",
+    "version": "2.193.0",
     "description": "pure nodejs OPCUA SDK - the Annex I JSON NodeSet serialisations (OPC 10000-6 Annex I)",
     "scripts": {
         "build": "tsc -b",
@@ -38,16 +38,16 @@
         }
     },
     "dependencies": {
-        "node-opcua-address-space": "2.192.0",
-        "node-opcua-basic-types": "2.190.0",
-        "node-opcua-data-model": "2.190.0",
-        "node-opcua-date-time": "2.190.0",
-        "node-opcua-extension-object": "2.190.0",
-        "node-opcua-factory": "2.190.0",
-        "node-opcua-json": "2.192.0",
+        "node-opcua-address-space": "2.193.0",
+        "node-opcua-basic-types": "2.193.0",
+        "node-opcua-data-model": "2.193.0",
+        "node-opcua-date-time": "2.193.0",
+        "node-opcua-extension-object": "2.193.0",
+        "node-opcua-factory": "2.193.0",
+        "node-opcua-json": "2.193.0",
         "node-opcua-nodeid": "2.190.0",
         "node-opcua-utils": "2.190.0",
-        "node-opcua-variant": "2.190.0"
+        "node-opcua-variant": "2.193.0"
     },
     "devDependencies": {
         "node-opcua-nodesets": "2.189.0"

@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-model",
     "type": "module",
-    "version": "2.192.0",
+    "version": "2.193.0",
     "description": "pure nodejs OPCUA SDK - module model",
     "main": "dist/index.js",
     "types": "dist/index.d.ts",
@@ -17,11 +17,11 @@
     "dependencies": {
         "command-line-args": "6.0.2",
         "command-line-usage": "7.0.4",
-        "node-opcua-client-dynamic-extension-object": "2.190.0",
-        "node-opcua-pseudo-session": "2.190.0"
+        "node-opcua-client-dynamic-extension-object": "2.193.0",
+        "node-opcua-pseudo-session": "2.193.0"
     },
     "devDependencies": {
-        "node-opcua-address-space": "2.192.0",
+        "node-opcua-address-space": "2.193.0",
         "node-opcua-assert": "2.190.0",
         "node-opcua-leak-detector": "2.190.0",
         "node-opcua-nodesets": "2.189.0",

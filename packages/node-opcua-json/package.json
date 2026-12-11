@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-json",
     "type": "module",
-    "version": "2.192.0",
+    "version": "2.193.0",
     "description": "pure nodejs OPCUA SDK - the OPC UA JSON encoding of OPC 10000-6 clause 5.4",
     "scripts": {
         "build": "tsc -b",
@@ -49,21 +49,21 @@
         }
     },
     "dependencies": {
-        "node-opcua-basic-types": "2.190.0",
-        "node-opcua-data-model": "2.190.0",
-        "node-opcua-data-value": "2.190.0",
-        "node-opcua-date-time": "2.190.0",
+        "node-opcua-basic-types": "2.193.0",
+        "node-opcua-data-model": "2.193.0",
+        "node-opcua-data-value": "2.193.0",
+        "node-opcua-date-time": "2.193.0",
         "node-opcua-debug": "2.190.0",
-        "node-opcua-extension-object": "2.190.0",
-        "node-opcua-factory": "2.190.0",
+        "node-opcua-extension-object": "2.193.0",
+        "node-opcua-factory": "2.193.0",
         "node-opcua-nodeid": "2.190.0",
-        "node-opcua-numeric-range": "2.190.0",
+        "node-opcua-numeric-range": "2.193.0",
         "node-opcua-status-code": "2.190.0",
-        "node-opcua-types": "2.190.0",
-        "node-opcua-variant": "2.190.0"
+        "node-opcua-types": "2.193.0",
+        "node-opcua-variant": "2.193.0"
     },
     "devDependencies": {
-        "node-opcua-address-space": "2.192.0",
+        "node-opcua-address-space": "2.193.0",
         "node-opcua-constants": "2.185.0",
         "node-opcua-nodesets": "2.189.0"
     },
