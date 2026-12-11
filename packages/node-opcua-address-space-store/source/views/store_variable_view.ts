@@ -9,7 +9,7 @@ import type { EventEmitter } from "node:events";
 import { type IApplicationVariable, type ISessionContext, projectToBasicDataType } from "node-opcua-address-space-base";
 import { AttributeIds, isValidDataEncoding, type QualifiedNameLike } from "node-opcua-data-model";
 import { DataValue, extractRange } from "node-opcua-data-value";
-import { getCurrentClock, getCurrentClockMilliseconds, type PreciseClock } from "node-opcua-date-time";
+import { getCurrentClockMilliseconds, type PreciseClock } from "node-opcua-date-time";
 import { NodeId } from "node-opcua-nodeid";
 import type { NumericRange } from "node-opcua-numeric-range";
 import { coerceStatusCode, getStatusCodeFromCode, type StatusCode, StatusCodes } from "node-opcua-status-code";
