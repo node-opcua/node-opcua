@@ -86,3 +86,45 @@ describe("encodedVariant: a Variant kept as its binary encoding", () => {
         should(Buffer.from(stream.buffer.subarray(0, bytes.length)).equals(Buffer.from(bytes))).eql(true);
     });
 });
+
+describe("sameVariant on two encoded Variants compares their bytes", () => {
+    // the comparison has a short path and a memcmp path; a scalar is 9 bytes, a long string is not
+    const short = new Variant({ dataType: DataType.UInt64, arrayType: VariantArrayType.Scalar, value: [0, 1000] });
+    const long = new Variant({ dataType: DataType.String, value: "x".repeat(200) });
+
+    for (const [name, variant] of [
+        ["a short encoding", short],
+        ["a long encoding", long]
+    ] as [string, Variant][]) {
+        it(`says ${name} equals itself, and differs when a byte does`, () => {
+            const bytes = bytesOf(variant);
+            should(bytes.byteLength > 1).eql(true);
+            should(sameVariant(encodedVariant(bytes.slice()), encodedVariant(bytes.slice()))).eql(true);
+            // the last byte, which a comparison that stops early would miss
+            const altered = bytes.slice();
+            altered[altered.byteLength - 1] ^= 0xff;
+            should(sameVariant(encodedVariant(bytes.slice()), encodedVariant(altered))).eql(false);
+        });
+    }
+
+    it("says encodings of different lengths differ", () => {
+        should(sameVariant(encodedVariant(bytesOf(short)), encodedVariant(bytesOf(long)))).eql(false);
+    });
+
+    it("compares the bytes of each view, not the buffers they sit in", () => {
+        // what the shared heap of a compact address space hands out: a view onto a larger buffer
+        const bytes = bytesOf(short);
+        const n = bytes.byteLength;
+        const view = (offset: number, fill: number) => {
+            const host = new Uint8Array(new ArrayBuffer(n + 16)).fill(fill);
+            host.set(bytes, offset);
+            return new Uint8Array(host.buffer, offset, n);
+        };
+        // same bytes, different offsets, and the surrounding bytes differ
+        should(sameVariant(encodedVariant(view(0, 0x11)), encodedVariant(view(7, 0x22)))).eql(true);
+        // and a view whose own range differs is still different
+        const other = view(7, 0x22);
+        other[n - 1] ^= 0xff;
+        should(sameVariant(encodedVariant(view(0, 0x11)), encodedVariant(other))).eql(false);
+    });
+});

@@ -1326,6 +1326,37 @@ function __check_same_array(arr1: any, arr2: any) {
     return true;
 }
 
+// Above this many bytes a memcmp is worth the call; below it, reading the bytes here is cheaper.
+// Measured on an encoded scalar (nine bytes) the two cross somewhere above 32.
+const BYTEWISE_MAX = 32;
+
+/**
+ * the two byte ranges hold the same bytes.
+ *
+ * Equality of the ranges, as `Buffer.prototype.equals` gives it — but without wrapping either range
+ * in a Buffer first. A monitored item compares the encoding of every value it samples, so the two
+ * wrappers were two objects allocated per sample per item, to compare the nine bytes of a scalar.
+ */
+function sameEncoding(e1: Uint8Array, e2: Uint8Array): boolean {
+    if (e1 === e2) {
+        return true;
+    }
+    const n = e1.byteLength;
+    if (n !== e2.byteLength) {
+        return false;
+    }
+    if (n <= BYTEWISE_MAX) {
+        for (let i = 0; i < n; i++) {
+            if (e1[i] !== e2[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+    // takes the views as they are, and compares them in one call
+    return Buffer.compare(e1, e2) === 0;
+}
+
 /***
  *  returns true if the two variant represent the same value
  * @param v1 the first variant to compare
@@ -1343,7 +1374,7 @@ export function sameVariant(v1: Variant, v2: Variant): boolean {
     const e1 = v1.encoded;
     const e2 = v2.encoded;
     if (e1 && e2) {
-        return Buffer.from(e1.buffer, e1.byteOffset, e1.byteLength).equals(Buffer.from(e2.buffer, e2.byteOffset, e2.byteLength));
+        return sameEncoding(e1, e2);
     }
     if (v1.arrayType !== v2.arrayType) {
         return false;
