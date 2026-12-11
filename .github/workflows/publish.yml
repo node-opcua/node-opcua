@@ -29,7 +29,7 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120  # an outage of the transparency log can take many publish attempts
     steps:
       - uses: actions/checkout@v7
         with:
@@ -80,13 +80,26 @@ jobs:
         # The 409 can come after npm accepted the package, and lerna then stops the whole
         # pass; each retry can stop on the next one. So after a failed attempt the loop asks
         # the registry: when every version of the tree is there, the release is complete.
+        # Rekor can also fail a share of its uploads for a while ("(500) unexpected result
+        # from transparency log"), and each pass then publishes only a few packages. So the
+        # number of attempts is not fixed: the loop goes on while attempts publish something
+        # ("lerna success published" in their output; the registry's own answer lags by
+        # minutes) and gives up after three attempts in a row that publish nothing.
         run: |
-          for attempt in 1 2 3; do
-            npx lerna publish from-package \
+          set -o pipefail
+          attempt=0
+          idle=0
+          while :; do
+            attempt=$((attempt + 1))
+            log="$RUNNER_TEMP/lerna-publish-$attempt.log"
+            if npx lerna publish from-package \
               --yes \
               --dist-tag "$DIST_TAG" \
-              --concurrency 1 && exit 0
-            echo "::warning::lerna publish failed (attempt $attempt of 3)"
+              --concurrency 1 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            published=$(grep -c "lerna success published" "$log" || true)
+            echo "::warning::lerna publish failed (attempt $attempt, which published $published package(s))"
             if node tools/check-published.mjs; then
               echo "::warning::lerna reported a failure, but every package version is on the registry"
               exit 0
@@ -94,9 +107,13 @@ jobs:
             git status --porcelain
             git diff -- '*package.json'
             git diff --name-only -z -- '*package.json' | xargs -0 -r git checkout --
-            [ "$attempt" = 3 ] || sleep 60
+            if [ "$published" -gt 0 ]; then idle=0; else idle=$((idle + 1)); fi
+            if [ "$idle" -ge 3 ]; then
+              echo "::error::three attempts in a row published nothing: giving up"
+              exit 1
+            fi
+            sleep 30
           done
-          exit 1
         env:
           NPM_CONFIG_PROVENANCE: true
           DIST_TAG: ${{ github.event.inputs.dist-tag }}
@@ -108,15 +125,23 @@ jobs:
         # --include-private lifts the private flag for this one package, for this pass:
         # lerna keeps a private package only when its exact name is listed (or "*",
         # which must never be used here), so the test, fixture and playground packages
-        # that are private stay unpublished. Retried as the step above, for the same reason.
+        # that are private stay unpublished. Retried as the step above, for the same reasons.
         run: |
-          for attempt in 1 2 3; do
-            npx lerna publish from-package \
+          set -o pipefail
+          attempt=0
+          idle=0
+          while :; do
+            attempt=$((attempt + 1))
+            log="$RUNNER_TEMP/lerna-publish-versions-$attempt.log"
+            if npx lerna publish from-package \
               --yes \
               --include-private node-opcua-versions \
               --dist-tag "$DIST_TAG" \
-              --concurrency 1 && exit 0
-            echo "::warning::lerna publish failed (attempt $attempt of 3)"
+              --concurrency 1 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            published=$(grep -c "lerna success published" "$log" || true)
+            echo "::warning::lerna publish failed (attempt $attempt, which published $published package(s))"
             if node tools/check-published.mjs --include-private node-opcua-versions; then
               echo "::warning::lerna reported a failure, but every package version is on the registry"
               exit 0
@@ -124,9 +149,13 @@ jobs:
             git status --porcelain
             git diff -- '*package.json'
             git diff --name-only -z -- '*package.json' | xargs -0 -r git checkout --
-            [ "$attempt" = 3 ] || sleep 60
+            if [ "$published" -gt 0 ]; then idle=0; else idle=$((idle + 1)); fi
+            if [ "$idle" -ge 3 ]; then
+              echo "::error::three attempts in a row published nothing: giving up"
+              exit 1
+            fi
+            sleep 30
           done
-          exit 1
         env:
           NPM_CONFIG_PROVENANCE: true
           DIST_TAG: ${{ github.event.inputs.dist-tag }}
