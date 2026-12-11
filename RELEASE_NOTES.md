@@ -1,5 +1,10 @@
 ## Unreleased
 
+  - address-space: a Variable of a compact namespace (experimental) answers `getBasicDataType()`, the
+    built-in type its DataType reduces to, with the same answers as a Variable of the node objects: an
+    enumeration and its subtypes give `Int32`, a subtype of a built-in type gives that type, a structure
+    gives `ExtensionObject`, and `BaseDataType`, `Number`, `Integer` and `UInteger` give `Variant`. A
+    Variable with no DataType gives `Null`, as `UAVariable` does, rather than throwing.
   - server: a Read that carries a `maxAge` keeps that `maxAge` for every Variable of the Read. Before,
     a Variable whose binding answered before it returned made every Variable after it in the same Read
     refresh too, whatever its ServerTimestamp, because the Read kept the object `getCurrentClock()`
