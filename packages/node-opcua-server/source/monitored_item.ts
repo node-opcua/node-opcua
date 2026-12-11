@@ -1872,7 +1872,25 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
 
         // let's check that data Value is really a different object
         // we may end up with corrupted queue if dataValue are recycled and stored as is in notifications
-        if (
+        //
+        // A Variant kept as its encoding decodes a copy of its own bytes, private to it
+        // (encoded_variant.ts), so two of them can never share a decoded value object and the test
+        // below can only come out negative. Making it would nevertheless read `.value` on both, and
+        // reading that field decodes - twice per sample, for a question whose answer is already known.
+        // What recycling would look like here is the same Variant handed in twice, and that costs
+        // nothing to ask.
+        const newVariant = dataValue.value;
+        const oldVariant = this.oldDataValue.value;
+        if (newVariant?.encoded || oldVariant?.encoded) {
+            if (newVariant && newVariant === oldVariant) {
+                throw new Error(
+                    "dataValue.value cannot be the same Variant twice! " +
+                        this.node?.browseName.toString() +
+                        " " +
+                        dataValue.toString()
+                );
+            }
+        } else if (
             !(
                 !this.oldDataValue.value ||
                 !dataValue.value ||
