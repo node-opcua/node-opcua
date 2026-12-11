@@ -27,7 +27,16 @@ describe("MonitoredItem#_enqueue_value and the recycled-value guard", () => {
     // what the compact store serves a reader on another thread
     const encodedCounter = (n: number) => encodedVariant(bytesOfUInt64(n));
 
-    const made: MonitoredItem[] = [];
+    // `$subscription` and `setNode` want more of the server than this needs, and `_enqueue_value` is
+    // private: the item is reached through the shape these tests use.
+    type TestItem = Omit<MonitoredItem, "$subscription"> & {
+        $subscription: unknown;
+        _enqueue_value: (dataValue: DataValue) => void;
+        setNode: (node: unknown) => void;
+        oldDataValue: DataValue;
+    };
+
+    const made: TestItem[] = [];
     afterEach(() => {
         for (const item of made) {
             item.terminate();
@@ -36,7 +45,7 @@ describe("MonitoredItem#_enqueue_value and the recycled-value guard", () => {
         made.length = 0;
     });
 
-    const makeItem = () => {
+    const makeItem = (): TestItem => {
         const item = new MonitoredItem({
             clientHandle: 1,
             discardOldest: true,
@@ -45,11 +54,7 @@ describe("MonitoredItem#_enqueue_value and the recycled-value guard", () => {
             monitoredItemId: 1,
             timestampsToReturn: TimestampsToReturn.Both,
             itemToMonitor: { attributeId: AttributeIds.Value }
-        } as unknown as MonitoredItemOptions) as unknown as MonitoredItem & {
-            _enqueue_value: (dataValue: DataValue) => void;
-            $subscription: unknown;
-            setNode: (node: unknown) => void;
-        };
+        } as unknown as MonitoredItemOptions) as unknown as TestItem;
         item.$subscription = { $session: { sessionContext: SessionContext.defaultContext } };
         item.setNode({
             nodeId: makeNodeId(32),
@@ -95,7 +100,7 @@ describe("MonitoredItem#_enqueue_value and the recycled-value guard", () => {
     it("still refuses the same encoded Variant when oldDataValue aliases it", () => {
         const item = makeItem();
         const recycled = encodedCounter(7);
-        (item as unknown as { oldDataValue: DataValue }).oldDataValue = dataValueOf(recycled, 1_800_000_000_000);
+        item.oldDataValue = dataValueOf(recycled, 1_800_000_000_000);
         should(() => item._enqueue_value(dataValueOf(recycled, 1_800_000_000_100))).throwError(/cannot be the same Variant twice/);
     });
 
@@ -107,7 +112,7 @@ describe("MonitoredItem#_enqueue_value and the recycled-value guard", () => {
             variant.value = shared;
             return variant;
         };
-        (item as unknown as { oldDataValue: DataValue }).oldDataValue = dataValueOf(asVariant(), 1_800_000_000_000);
+        item.oldDataValue = dataValueOf(asVariant(), 1_800_000_000_000);
         // two different Variants, the same array inside them: the case the original guard catches
         should(() => item._enqueue_value(dataValueOf(asVariant(), 1_800_000_000_100))).throwError(
             /cannot be the same object twice/
