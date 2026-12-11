@@ -1,5 +1,6 @@
 export * from "./address_space.js";
 export * from "./base_node.js";
+export * from "./basic_data_type_walk.js";
 export * from "./bind_variable.js";
 export * from "./clone_helper.js";
 export * from "./clone_options.js";

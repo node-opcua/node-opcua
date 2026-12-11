@@ -124,6 +124,8 @@ describe("getBasicDataType: the compact Variable answers as the node objects do"
         for (const reference of orphan.findReferences("HasSubtype", false)) orphan.removeReference(reference);
         should(orphan.findReferences("HasSubtype", false).length).eql(0);
         should(() => addressSpace.findCorrespondingBasicDataType(orphan)).throw();
+        // the refusal names the node: it used to be a TypeError raised while building its own message
+        should(() => addressSpace.findCorrespondingBasicDataType(orphan)).throw(/Node_Orphan.*has no HasSubtype parent/);
 
         const index = compact.store.addNode({
             nodeId: new NodeId(NodeIdType.STRING, "Compact_Orphan", ns),

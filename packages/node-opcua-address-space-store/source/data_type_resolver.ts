@@ -7,6 +7,7 @@
  * and verifyVariantCompatibility), answered on indexes and remembered per DataType.
  */
 
+import { type DataTypeHierarchy, ResolvedType, walkBasicDataType } from "node-opcua-address-space-base";
 import { NodeClass } from "node-opcua-data-model";
 import { NodeId, NodeIdType } from "node-opcua-nodeid";
 import { DataType } from "node-opcua-variant";
@@ -14,24 +15,8 @@ import type { CompactStore } from "./compact_store.js";
 import { NO_NODE } from "./node_id_index.js";
 
 const HAS_SUBTYPE = new NodeId(NodeIdType.NUMERIC, 45, 0);
-const STRUCTURE = 22;
-const BASE_DATA_TYPE = 24;
-const NUMBER = 26;
-const INTEGER = 27;
-const UINTEGER = 28;
-const ENUMERATION = 29;
 
-/** what the DataType resolves to for a write: a built-in type, or one of these */
-export enum ResolvedType {
-    /** any value (BaseDataType) */
-    Any = -1,
-    /** any numeric value of a subtype (Number, Integer, UInteger) */
-    AbstractNumber = -2,
-    /** an extension object of a subtype of Structure */
-    Structure = -3,
-    /** nothing resolved: the DataType is unknown to the store */
-    Unknown = -4
-}
+export { ResolvedType } from "node-opcua-address-space-base";
 
 /** in an accepted types mask: set once the mask is worked out; bit k is the built-in type k (Null never) */
 export const ACCEPTED_TYPES_KNOWN = 0x80000000;
@@ -47,8 +32,24 @@ export class DataTypeResolver {
     #publishing = false;
     #republishScheduled = false;
 
+    // the walk over node indexes: the rule itself is walkBasicDataType's
+    readonly #hierarchy: DataTypeHierarchy<number>;
+
     constructor(store: CompactStore) {
         this.#store = store;
+        this.#hierarchy = {
+            standardId: (node) => {
+                const nodes = this.#store.nodes;
+                if (nodes.namespace(node) === 0 && nodes.nodeId(node).identifierType === NodeIdType.NUMERIC) {
+                    return nodes.nodeId(node).value as number;
+                }
+                return undefined;
+            },
+            parentOf: (node) => {
+                const parent = this.#parentOf(node);
+                return parent === NO_NODE ? undefined : parent;
+            }
+        };
     }
 
     /** after DataType nodes or HasSubtype references changed */
@@ -101,7 +102,7 @@ export class DataTypeResolver {
         if (dataType === NO_NODE) return ResolvedType.Any;
         const known = this.#resolved.get(dataType);
         if (known !== undefined) return known;
-        const resolved = this.#walk(dataType, 0);
+        const resolved = this.#walk(dataType);
         this.#resolved.set(dataType, resolved);
         return resolved;
     }
@@ -147,22 +148,8 @@ export class DataTypeResolver {
         return false;
     }
 
-    #walk(dataType: number, depth: number): number {
-        if (depth > 64) return ResolvedType.Unknown;
-        const nodes = this.#store.nodes;
-        if (nodes.namespace(dataType) === 0 && nodes.nodeId(dataType).identifierType === NodeIdType.NUMERIC) {
-            const id = nodes.nodeId(dataType).value as number;
-            if (id === ENUMERATION) return DataType.Int32;
-            if (id === BASE_DATA_TYPE) return ResolvedType.Any;
-            if (id === NUMBER || id === INTEGER || id === UINTEGER) return ResolvedType.AbstractNumber;
-            if (id === STRUCTURE) return ResolvedType.Structure;
-            if (id > 0 && id <= 25) return id;
-        }
-        const parent = this.#parentOf(dataType);
-        if (parent === NO_NODE) return ResolvedType.Unknown;
-        const resolved = this.#walk(parent, depth + 1);
-        // a subtype of an abstract number is a concrete one: Int32 is Number's child but stands alone
-        return resolved;
+    #walk(dataType: number): number {
+        return walkBasicDataType(dataType, this.#hierarchy);
     }
 
     #parentOf(dataType: number): number {
