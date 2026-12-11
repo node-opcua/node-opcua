@@ -24,6 +24,7 @@ import type {
     UAVariableType,
     UAView
 } from "node-opcua-address-space-base";
+import { type DataTypeHierarchy, projectToBasicDataType, walkBasicDataType } from "node-opcua-address-space-base";
 import { StoreAddressSpace, type StoreAddressSpaceOptions } from "node-opcua-address-space-store";
 import { assert } from "node-opcua-assert";
 import type { ExtraDataTypeManager } from "node-opcua-client-dynamic-extension-object";
@@ -86,7 +87,13 @@ const warningLog = make_warningLog("address_space");
 import Dequeue from "dequeue";
 
 const regexNumberColumnString = /^([0-9]+):(.*)/;
-const enumerationTypeNodeId = coerceNodeId(DataTypeIds.Enumeration);
+const dataTypeHierarchy: DataTypeHierarchy<UADataType> = {
+    standardId: (node) =>
+        node.nodeId.namespace === 0 && node.nodeId.identifierType === NodeIdType.NUMERIC
+            ? (node.nodeId.value as number)
+            : undefined,
+    parentOf: (node) => node.subtypeOfObj ?? undefined
+};
 // "RootFolder" is a name of namespace 0, never a "<index>:<alias>" string, so it resolves the same
 // way in every address space. rootFolder is read on every permission check, i.e. on every Read.
 const rootFolderNodeId = resolveNodeId("RootFolder");
@@ -637,26 +644,17 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
         }
         /* c8 ignore stop */
 
-        if (sameNodeId(enumerationTypeNodeId, dataTypeNode?.nodeId)) {
-            return DataType.Int32;
-        }
         const n = dataTypeNode.nodeId as INodeId;
-
-        if (n.namespace === 0 && n.value === 29) {
-            // Number
-            return DataType.Null; //which one ?
-        }
-
         if (n.namespace === 0 && n.value === 0) {
             return DataType.Null;
         }
 
-        if (n.identifierType === NodeIdType.NUMERIC && n.namespace === 0 && n.value <= 25) {
-            return n.value as DataType;
+        const result = projectToBasicDataType(walkBasicDataType<UADataType>(dataTypeNode, dataTypeHierarchy));
+        if (result === undefined) {
+            throw new Error(
+                `the DataType ${dataTypeNode.browseName.toString()} (${dataTypeNode.nodeId.toString()}) has no HasSubtype parent`
+            );
         }
-
-        const result = this.findCorrespondingBasicDataType(dataTypeNode.subtypeOfObj as UADataType);
-
         return result;
     }
 

@@ -6,7 +6,7 @@
  */
 
 import type { EventEmitter } from "node:events";
-import type { IApplicationVariable, ISessionContext } from "node-opcua-address-space-base";
+import { type IApplicationVariable, type ISessionContext, projectToBasicDataType } from "node-opcua-address-space-base";
 import { AttributeIds, isValidDataEncoding, type QualifiedNameLike } from "node-opcua-data-model";
 import { DataValue, extractRange } from "node-opcua-data-value";
 import { getCurrentClock, type PreciseClock } from "node-opcua-date-time";
@@ -614,22 +614,10 @@ export class StoreVariableView extends StoreNodeView implements IApplicationVari
         const dataType = this.space.store.nodes.dataType(this.index);
         // the Variable's own method answers Null when its dataType NodeId is absent
         if (dataType === NO_NODE) return DataType.Null;
-        const resolved = this.space.dataTypes.resolve(dataType);
-        if (resolved >= 0) return resolved as DataType;
-        switch (resolved) {
-            case ResolvedType.Structure:
-                return DataType.ExtensionObject;
-            case ResolvedType.Any:
-            case ResolvedType.AbstractNumber:
-                return DataType.Variant;
-            case ResolvedType.Unknown:
-                // a deliberate choice, not parity: the node-object walk has no answer for this shape, and
-                // Null is what the Variable's own method returns when it cannot answer
-                return DataType.Null;
-            default:
-                // a marker added to ResolvedType later: Null, rather than a negative number cast to a DataType
-                return DataType.Null;
-        }
+        const projected = projectToBasicDataType(this.space.dataTypes.resolve(dataType));
+        // a deliberate choice, not parity: the node-object walk has no answer for an unknown DataType (it
+        // refuses), and Null is what the Variable's own method returns when it cannot answer
+        return projected === undefined ? DataType.Null : projected;
     }
 
     /** true when the DataType takes numbers: what a deadband filter needs */

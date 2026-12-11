@@ -1,5 +1,9 @@
 ## Unreleased
 
+  - address-space: the type a DataType stands for is now worked out by one walk shared by the node objects
+    and the compact address space (experimental), instead of one written for each. A DataType with no
+    HasSubtype parent now gives an error that names it, where it gave a TypeError raised while the error
+    message was being built.
   - address-space: a Variable of a compact namespace (experimental) answers `getBasicDataType()`, the
     built-in type its DataType reduces to, with the same answers as a Variable of the node objects: an
     enumeration and its subtypes give `Int32`, a subtype of a built-in type gives that type, a structure
