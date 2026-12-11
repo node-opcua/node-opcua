@@ -201,9 +201,12 @@ describe("compact address space: AddressSpace.createCompact and the file loader"
             const v = makeVariable("Breaks");
             v.bindVariable({ refreshFunc: (cb) => cb(null, dv(3)) });
             should((await readAsync(v)).value.value).eql(3);
-            v.bindVariable({
-                refreshFunc: (cb) => cb(new Error("the device went away"))
-            });
+            v.bindVariable(
+                {
+                    refreshFunc: (cb) => cb(new Error("the device went away"))
+                },
+                true
+            );
             let message = "";
             await readAsync(v).catch((e: Error) => {
                 message = e.message;

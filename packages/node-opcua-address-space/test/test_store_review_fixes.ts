@@ -52,12 +52,12 @@ describe("store: what the review of the compact store found", function () {
         const status = v.writeValue(new DataValue({ value: new Variant({ dataType: DataType.Double, value: 99 }) }));
         should(status).eql(StatusCodes.BadOutOfRange.value);
         should(v.readValue().value.value).eql(1, "the rejected value was not stored");
-        v.bindVariable({ set: () => StatusCodes.Good });
+        v.bindVariable({ set: () => StatusCodes.Good }, true);
         should(v.writeValue(new DataValue({ value: new Variant({ dataType: DataType.Double, value: 2 }) }))).eql(
             StatusCodes.Good.value
         );
         should(v.readValue().value.value).eql(2);
-        v.bindVariable({ set: () => undefined });
+        v.bindVariable({ set: () => undefined }, true);
         should(v.writeValue(new DataValue({ value: new Variant({ dataType: DataType.Double, value: 3 }) }))).eql(
             StatusCodes.Good.value
         );

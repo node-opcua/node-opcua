@@ -5,6 +5,11 @@
     enumeration and its subtypes give `Int32`, a subtype of a built-in type gives that type, a structure
     gives `ExtensionObject`, and `BaseDataType`, `Number`, `Integer` and `UInteger` give `Variant`. A
     Variable with no DataType gives `Null`, as `UAVariable` does, rather than throwing.
+  - address-space: application code can now take a Variable of either address space through one
+    interface, `IApplicationVariable`, which says what it binds, reads and writes: `UAVariable` extends it
+    and the Variable of a compact namespace (experimental) implements it. Binding a Variable of a compact
+    namespace that is already bound is now refused unless `overwrite` is given, as it is for an ordinary
+    Variable.
   - server: a Read that carries a `maxAge` keeps that `maxAge` for every Variable of the Read. Before,
     a Variable whose binding answered before it returned made every Variable after it in the same Read
     refresh too, whatever its ServerTimestamp, because the Read kept the object `getCurrentClock()`
