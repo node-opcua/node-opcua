@@ -7,6 +7,7 @@ import { type IBasicSessionAsync2, readNamespaceArray } from "node-opcua-pseudo-
 import { makeBrowsePath } from "node-opcua-service-translate-browse-path";
 //
 import type { ExtraDataTypeManager } from "./extra_data_type_manager.js";
+import { browseOne } from "./private/browse_helpers.js";
 import { dictionaryTypesHaveDataTypeDefinition } from "./private/dictionary_types_have_data_type_definition.js";
 import { populateDataTypeManager103 } from "./private/populate_data_type_manager_103.js";
 import { populateDataTypeManager104 } from "./private/populate_data_type_manager_104.js";
@@ -48,7 +49,7 @@ export async function serverImplementsDataTypeDefinition(session: IBasicSessionA
     });
     const serverCapabilities = (dataValueServerCapabilities.value?.value as string[]) ?? [];
 
-    const browseResult1 = await session.browse({
+    const browseResult1 = await browseOne(session, {
         browseDirection: BrowseDirection.Forward,
         includeSubtypes: true,
         nodeClassMask: NodeClassMask.Variable,

@@ -2,13 +2,12 @@ import { AttributeIds, BrowseDirection } from "node-opcua-data-model";
 import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
 import { DataTypeFactory, getStandardDataTypeFactory } from "node-opcua-factory";
 import { NodeId, type NodeIdLike, resolveNodeId } from "node-opcua-nodeid";
-import {
-    browseAll,
-    type IBasicSessionAsync2,
-    type IBasicSessionBrowseAsync,
-    type IBasicSessionBrowseNext,
-    type IBasicSessionReadAsync,
-    type IBasicSessionTranslateBrowsePathAsync
+import type {
+    IBasicSessionAsync2,
+    IBasicSessionBrowseAsync,
+    IBasicSessionBrowseNext,
+    IBasicSessionReadAsync,
+    IBasicSessionTranslateBrowsePathAsync
 } from "node-opcua-pseudo-session";
 import { createDynamicObjectConstructor as createDynamicObjectConstructorAndRegister } from "node-opcua-schemas";
 import { StatusCodes } from "node-opcua-status-code";
@@ -25,6 +24,7 @@ import {
 //
 import type { ExtraDataTypeManager } from "../extra_data_type_manager.js";
 import { hasBoostedSession } from "../get_extra_data_type_manager.js";
+import { browseOne } from "./browse_helpers.js";
 
 const errorLog = make_errorLog("populateDataTypeManager");
 const debugLog = make_debugLog("populateDataTypeManager");
@@ -284,11 +284,10 @@ async function applyOnReferenceRecursively(
             nodeId
         };
 
-        const browseResult = await browseAll(session, nodeToBrowse);
+        const browseResult = await browseOne(session, nodeToBrowse);
         if (useHeavyParallelization) {
-            // @sterfive/optimized-client (PRO module) we can
-            // parallelize and minimize the number of calls to the server to
-            // drastically improve performance
+            // a boosted session groups concurrent calls into few requests:
+            // walk all the branches at once
             const promises: Promise<void>[] = [];
             for (const ref of browseResult.references || []) {
                 promises.push(

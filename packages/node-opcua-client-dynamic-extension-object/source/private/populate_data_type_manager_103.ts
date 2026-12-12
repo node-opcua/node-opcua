@@ -9,12 +9,7 @@ import type { DataValue } from "node-opcua-data-value";
 import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
 import { type ConstructorFuncWithSchema, DataTypeFactory, getStandardDataTypeFactory } from "node-opcua-factory";
 import { ExpandedNodeId, NodeId, resolveNodeId, sameNodeId } from "node-opcua-nodeid";
-import {
-    type BrowseDescriptionLike,
-    browseAll,
-    type IBasicSessionAsync,
-    type IBasicSessionAsync2
-} from "node-opcua-pseudo-session";
+import type { BrowseDescriptionLike, IBasicSessionAsync, IBasicSessionAsync2 } from "node-opcua-pseudo-session";
 import {
     createDynamicObjectConstructor,
     type DataTypeAndEncodingId,
@@ -35,6 +30,7 @@ import {
     convertDataTypeDefinitionToStructureTypeSchema
 } from "../convert_data_type_definition_to_structuretype_schema.js";
 import type { ExtraDataTypeManager } from "../extra_data_type_manager.js";
+import { browseMany, browseOne } from "./browse_helpers.js";
 import { dictionaryTypesHaveDataTypeDefinition } from "./dictionary_types_have_data_type_definition.js";
 
 const doDebug = checkDebugFlag("populate_data_type_manager_103");
@@ -110,7 +106,7 @@ async function _getDataTypeDescriptions(
         // resultMask: makeResultMask("NodeId | ReferenceType | BrowseName | NodeClass | TypeDefinition")
         resultMask: makeResultMask("NodeId | BrowseName")
     };
-    const result2 = await browseAll(session, nodeToBrowse2);
+    const result2 = await browseOne(session, nodeToBrowse2);
     result2.references = result2.references || [];
     return result2.references.map((r) => ({ nodeId: r.nodeId, browseName: r.browseName }));
 }
@@ -149,7 +145,7 @@ async function _enrichWithDescriptionOf(
         return [];
     }
     /* c8 ignore stop */
-    const results3 = await browseAll(session, nodesToBrowse3);
+    const results3 = await browseMany(session, nodesToBrowse3);
 
     const binaryEncodings = [];
     const nodesToBrowseDataType: BrowseDescriptionOptions[] = [];
@@ -197,7 +193,7 @@ async function _enrichWithDescriptionOf(
     const pairs: IDataTypeAndDescription[] = [];
 
     if (nodesToBrowseDataType.length > 0) {
-        const results4 = await browseAll(session, nodesToBrowseDataType);
+        const results4 = await browseMany(session, nodesToBrowseDataType);
         for (let i = 0; i < results4.length; i++) {
             const result4 = results4[i];
             result4.references = result4.references || [];
@@ -231,7 +227,7 @@ async function _enrichWithDescriptionOf(
         resultMask: makeResultMask("NodeId | BrowseName")
     }));
 
-    const results5 = await browseAll(session, otherEncodingBrowse);
+    const results5 = await browseMany(session, otherEncodingBrowse);
     for (let i = 0; i < results5.length; i++) {
         const result5 = results5[i];
         const { dataTypeDescription } = pairs[i];
@@ -574,7 +570,7 @@ async function _exploreDataTypeDefinition(
         referenceTypeId: resolveNodeId("HasComponent"),
         resultMask: makeResultMask("ReferenceType | IsForward | BrowseName | NodeClass | TypeDefinition")
     };
-    const result = await browseAll(session, nodeToBrowse);
+    const result = await browseOne(session, nodeToBrowse);
     const references = result.references || [];
 
     /* c8 ignore start */
@@ -594,7 +590,7 @@ async function _exploreDataTypeDefinition(
             resultMask: makeResultMask("NodeId | ReferenceType | BrowseName | NodeClass | TypeDefinition")
         };
     });
-    const results2 = await browseAll(session, nodesToBrowse2);
+    const results2 = await browseMany(session, nodesToBrowse2);
 
     const binaryEncodingNodeIds = results2.map((br: BrowseResult) => {
         const defaultBin = (br.references || []).filter((r: ReferenceDescription) => r.browseName.toString() === "Default Binary");
@@ -729,7 +725,7 @@ export async function populateDataTypeManager103(
         referenceTypeId: resolveNodeId("HasComponent"),
         resultMask: makeResultMask("ReferenceType | IsForward | BrowseName | NodeClass | TypeDefinition")
     };
-    const result = await browseAll(session, nodeToBrowse);
+    const result = await browseOne(session, nodeToBrowse);
 
     /* c8 ignore start */
     if (doDebug) {

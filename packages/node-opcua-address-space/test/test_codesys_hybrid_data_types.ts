@@ -284,6 +284,63 @@ describe("CODESYS address space mixing four ways of describing data types (issue
         }
     });
 
+    describe("a server that pages its Browse answers", () => {
+        // the server answers one reference to Browse, whatever requestedMaxReferencesPerNode says,
+        // then 100 references per BrowseNext
+        function makePagingSession(session: PseudoSession): PseudoSession {
+            const pending = new Map<string, BrowseResult["references"]>();
+            let counter = 0;
+            const page = (references: NonNullable<BrowseResult["references"]>, size: number): BrowseResult => {
+                const head = references.slice(0, size);
+                const rest = references.slice(size);
+                let continuationPoint: Buffer | undefined;
+                if (rest.length > 0) {
+                    continuationPoint = Buffer.from(`cp${++counter}`);
+                    pending.set(continuationPoint.toString(), rest);
+                }
+                return new BrowseResult({ statusCode: StatusCodes.Good, references: head, continuationPoint });
+            };
+            const browse = async (arg: unknown): Promise<BrowseResult | BrowseResult[]> => {
+                const results = (await session.browse(arg as never)) as BrowseResult | BrowseResult[];
+                const paged = (r: BrowseResult) => (r.references?.length ? page(r.references, 1) : r);
+                return Array.isArray(results) ? results.map(paged) : paged(results);
+            };
+            const browseNext = async (arg: unknown): Promise<BrowseResult | BrowseResult[]> => {
+                const next = (cp: Buffer) => {
+                    const references = pending.get(cp.toString());
+                    pending.delete(cp.toString());
+                    return page(references ?? [], 100);
+                };
+                return Array.isArray(arg) ? (arg as Buffer[]).map(next) : next(arg as Buffer);
+            };
+            return new Proxy(session, {
+                get(target, prop) {
+                    if (prop === "browse") return browse;
+                    if (prop === "browseNext") return browseNext;
+                    const value = Reflect.get(target, prop);
+                    return typeof value === "function" ? value.bind(target) : value;
+                }
+            });
+        }
+
+        for (const [strategyName, strategy] of strategies) {
+            it(`should know the types of B, C and D with the ${strategyName} strategy`, async () => {
+                const session = makePagingSession(new PseudoSession(addressSpace));
+                const manager = await getExtraDataTypeManager(session, strategy);
+                for (const key of variableKeys) {
+                    await decodeAndCheck(session as PseudoSession, manager, key);
+                }
+                for (const [typeName, id] of [
+                    ["ParameterResultDataType", 6525],
+                    ["TransferResultErrorDataType", 15888]
+                ] as const) {
+                    const info = await manager.getStructureInfoForDataTypeAsync(dataTypeD(id));
+                    should(info.schema.name).eql(typeName);
+                }
+            });
+        }
+    });
+
     describe("decision of serverImplementsDataTypeDefinition", () => {
         const dictionaryB = () => toRuntime("ns=1;i=10001");
         const dictionaryD = () => toRuntime("ns=2;i=6435");
