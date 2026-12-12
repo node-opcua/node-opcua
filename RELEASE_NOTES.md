@@ -2,21 +2,21 @@
 
   - address-space: `toNodeset2XML` and `toNodesetRecords` take a `filter`. Its `node` and `reference`
     functions select the nodes and the references to export. The header lists only the namespaces and
-    the RequiredModels that the exported nodes use. Without a filter, the output is the same as before.
+    the RequiredModels that the exported nodes use. Without a filter, the output is the same as before. (#1974)
   - address-space: `namespacesToNodeset2XML` and `namespacesToRecords` export several namespaces into
-    one NodeSet2 document.
+    one NodeSet2 document. (#1974)
   - address-space: the export takes a `value` function. For a Variable or a VariableType, it gives a
     Variant to write in place of the stored value, or `undefined` to write the stored value. With a
     filter or a `value` function, the export walks the namespaces two times to make the header, so these
-    functions must give the same answer each time.
+    functions must give the same answer each time. (#1974)
   - address-space: `dumpToBSD(namespace, { dataType })` writes a binary dictionary for the data types
     that the `dataType` function accepts. It imports only the namespaces that these data types use.
-    Without options, the output is the same as before.
+    Without options, the output is the same as before. (#1974)
   - **behaviour change** address-space: a structure or an enumeration that a nodeset declares without
     a `<Definition>` (a 1.03 nodeset) now gets its fields from the binary dictionary when it loads.
     `getDefinition()` and a Read of the DataTypeDefinition attribute give these fields. Before, they
     gave a definition with no fields, and `toNodeset2XML` wrote no `<Definition>` for these types. A
-    definition that the nodeset declares does not change.
+    definition that the nodeset declares does not change. (#1974)
 
 ## Release 2.193.0
 
