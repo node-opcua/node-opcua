@@ -2,7 +2,7 @@
  * The namespace table of an exported NodeSet2 document: its order (`namespaceOrder`) and whether a
  * namespace the filter emptied stays in it (`keepEmptyNamespaces`).
  */
-import type { NodesetExportFilter } from "node-opcua-address-space-base";
+import type { NodesetExportFilter, UAObject } from "node-opcua-address-space-base";
 import { nodesets } from "node-opcua-nodesets";
 import should from "should";
 import {
@@ -196,7 +196,7 @@ describe("the namespace table of an exported document", function (this: Mocha.Su
                     const nodeOf = (uri: string, identifier: number) =>
                         reloaded.findNode(`ns=${reloaded.getNamespaceIndex(uri)};i=${identifier}`);
                     should(nodeOf(URI_B, 3000)?.browseName.name).eql("BObj");
-                    should(nodeOf(URI_B, 3000)?.typeDefinitionObj?.browseName.name).eql("FooType");
+                    should((nodeOf(URI_B, 3000) as UAObject | null)?.typeDefinitionObj?.browseName.name).eql("FooType");
                     should(nodeOf(URI_A, 1000)?.browseName.name).eql("FooType");
                     if (exported.length > 1) {
                         should(nodeOf(URI_C, 5000)?.browseName.name).eql("CObj");
