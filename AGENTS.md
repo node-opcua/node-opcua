@@ -38,8 +38,16 @@ Two lerna lifecycle scripts do this. `preversion` refuses a release while `Unrel
 empty. `version` renames the heading after lerna writes `lerna.json`. The stamped file then lands in
 lerna's own release commit.
 
-**In this repository the rename is still manual.** Rename the heading yourself when you cut the release,
-until the hook is wired here.
+The rename is automatic. Do not rename the heading yourself: then `preversion` finds no `Unreleased`
+heading and stops the release.
+
+To cut a release, start from the tip of `master`:
+
+1. `pnpm run version:lerna X.Y.Z --no-push --yes`. Lerna makes the `vX.Y.Z` commit and the tag.
+2. Examine the commit. Then push it and the tag: `git push origin HEAD:master`, then
+   `git push origin vX.Y.Z`.
+3. The tag does not publish. Start the "Lerna Publish" workflow on `master`:
+   `gh workflow run publish.yml --ref master -f dist-tag=latest`.
 
 Write one bullet for each change. Do not write prose for a patch.
 
