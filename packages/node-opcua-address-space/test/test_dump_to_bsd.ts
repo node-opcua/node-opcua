@@ -2,7 +2,7 @@ import { nodesets } from "node-opcua-nodesets";
 import { DataType } from "node-opcua-variant";
 import should from "should";
 
-import { AddressSpace, dumpToBSD } from "../dist/api/index.js";
+import { AddressSpace, dumpToBSD, type Namespace } from "../dist/api/index.js";
 import { generateAddressSpace } from "../nodeJS.js";
 
 describe("converting DataType to BSD schema files", () => {
@@ -153,6 +153,18 @@ describe("converting DataType to BSD schema files", () => {
         const xml = dumpToBSD(namespace);
         should(xml).not.match(/CodeTypeDataType/);
         should(xml).match(/<opc:EnumeratedType Name="MyEnumType3" LengthInBits="32">/);
+    });
+    it("BSD8 - namespace 0: the abstract root Structure is left out instead of throwing", () => {
+        const xml = dumpToBSD(addressSpace.getNamespace(0) as Namespace);
+
+        should(xml).startWith("<opc:TypeDictionary ");
+        should(xml).match(/<opc:StructuredType Name="Argument" BaseType="ua:ExtensionObject">/);
+        should(xml).not.match(/<opc:StructuredType Name="Structure"/);
+    });
+    it("BSD9 - namespace 0: a predicate that accepts everything changes nothing", () => {
+        const namespace0 = addressSpace.getNamespace(0) as Namespace;
+
+        should(dumpToBSD(namespace0, { dataType: () => true })).eql(dumpToBSD(namespace0));
     });
     it("BSD5 - Opaque", async () => {
         /* to do :

@@ -138,10 +138,14 @@ function dumpDataTypeStructure(
  * whether the 1.03 dictionary describes `dataType`: it lists Structures and Enumerations only. A
  * basic type's subtype (OPC 30010 AutoID's CodeTypeDataType, a String) has no definition at all,
  * and a bit-mask OptionSet's lists bits, not values: asking for them threw.
+ *
+ * The abstract root `Structure` is left out, as in the standard dictionary: its supertype
+ * BaseDataType has no definition to compare its fields with.
  */
 function isDescribedInBSD(dataType: UADataType): boolean {
     if (dataType.isStructure()) {
-        return true;
+        // every Structure but the root has a Structure as supertype
+        return !!dataType.subtypeOfObj?.isStructure();
     }
     const isOptionSet = !!(dataType as UADataType & { isOptionSetDataType?: boolean }).isOptionSetDataType;
     return !isOptionSet && dataType.isEnumeration();
