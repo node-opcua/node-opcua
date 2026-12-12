@@ -1,0 +1,405 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Captured from the OPC UA server of a CODESYS PLC (CODESYS Control Win V3 x64 3.5.22.60), node-opcua issue 1477.
+  The server advertises ComplexTypes2017 in ServerProfileArray, and each namespace describes its types differently:
+    ns=0 (standard nodeset, not in this file)  pattern A: 1.03 dictionary and DataTypeDefinition
+    ns=1 CODESYSSPV3/3S/IecVarAccess           pattern B: non-deprecated 1.03 dictionary only, no DataTypeDefinition
+    ns=2 http://opcfoundation.org/UA/DI/       pattern D: dictionary marked Deprecated=true, yet no DataTypeDefinition
+    ns=3 urn:symbolset:...:Symbol Set          pattern C: DataTypeDefinition only, no dictionary
+  The DataTypes of ns=1 and ns=2 carry no Definition: the test makes them answer BadAttributeIdInvalid, as the PLC does.
+  CODESYS quirks kept as captured: the EnumValues property of Colours has DataType i=3071, and the variables of
+  ns=1 and ns=3 hang directly under Objects (their real parents are not captured).
+-->
+<UANodeSet xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:uax="http://opcfoundation.org/UA/2008/02/Types.xsd" xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+    <NamespaceUris>
+        <Uri>CODESYSSPV3/3S/IecVarAccess</Uri>
+        <Uri>http://opcfoundation.org/UA/DI/</Uri>
+        <Uri>urn:symbolset:Device:Application:Symbol Set</Uri>
+    </NamespaceUris>
+    <Models>
+        <Model ModelUri="CODESYSSPV3/3S/IecVarAccess" Version="0.0.0" PublicationDate="1900-01-01T00:00:00.000Z">
+            <RequiredModel ModelUri="http://opcfoundation.org/UA/" Version="1.05.02" PublicationDate="2022-11-01T00:00:00.000Z"/>
+        </Model>
+        <Model ModelUri="http://opcfoundation.org/UA/DI/" Version="0.0.0" PublicationDate="1900-01-01T00:00:00.000Z">
+            <RequiredModel ModelUri="http://opcfoundation.org/UA/" Version="1.05.02" PublicationDate="2022-11-01T00:00:00.000Z"/>
+        </Model>
+        <Model ModelUri="urn:symbolset:Device:Application:Symbol Set" Version="0.0.0" PublicationDate="1900-01-01T00:00:00.000Z">
+            <RequiredModel ModelUri="http://opcfoundation.org/UA/" Version="1.05.02" PublicationDate="2022-11-01T00:00:00.000Z"/>
+        </Model>
+    </Models>
+    <UAVariable NodeId="ns=1;i=10001" BrowseName="1:CODESYSSPV3/3S/IecVarAccess" DataType="i=15">
+        <DisplayName>CODESYSSPV3/3S/IecVarAccess</DisplayName>
+        <References>
+            <Reference ReferenceType="HasComponent">ns=1;s=|desc|CODESYS Control Win V3 x64.Application.BasicTypes</Reference>
+            <Reference ReferenceType="HasComponent">ns=1;s=|desc|CODESYS Control Win V3 x64.Application.BasicTypeArray</Reference>
+            <Reference ReferenceType="HasComponent">ns=1;s=|desc|CODESYS Control Win V3 x64.Application.StructInStruct</Reference>
+            <Reference ReferenceType="HasComponent" IsForward="false">i=93</Reference>
+            <Reference ReferenceType="HasProperty">ns=1;i=10002</Reference>
+            <Reference ReferenceType="HasTypeDefinition">i=72</Reference>
+        </References>
+        <Value>
+            <uax:ByteString>PG9wYzpUeXBlRGljdGlvbmFyeSB4bWxuczp4c2k9J2h0dHA6Ly93d3cudzMub3JnLzIwMDEvWE1MU2NoZW1hLWluc3RhbmNlJyB4bWxuczp0bnM9J0NPREVTWVNTUFYzLzNTL0llY1ZhckFjY2VzcycgRGVmYXVsdEJ5dGVPcmRlcj0nTGl0dGxlRW5kaWFuJyB4bWxuczpvcGM9J2h0dHA6Ly9vcGNmb3VuZGF0aW9uLm9yZy9CaW5hcnlTY2hlbWEvJyB4bWxuczp1YT0naHR0cDovL29wY2ZvdW5kYXRpb24ub3JnL1VBLycgVGFyZ2V0TmFtZXNwYWNlPSdDT0RFU1lTU1BWMy8zUy9JZWNWYXJBY2Nlc3MnPjxvcGM6SW1wb3J0IE5hbWVzcGFjZT0naHR0cDovL29wY2ZvdW5kYXRpb24ub3JnL1VBLycvPjxvcGM6U3RydWN0dXJlZFR5cGUgQmFzZVR5cGU9J3VhOkV4dGVuc2lvbk9iamVjdCcgTmFtZT0nQXBwbGljYXRpb24uU3RydWN0SW5TdHJ1Y3QnPjxvcGM6RmllbGQgVHlwZU5hbWU9J3RuczpBcHBsaWNhdGlvbi5CYXNpY1R5cGVzJyBOYW1lPSdzdHJ1Y3QxJy8+PG9wYzpGaWVsZCBUeXBlTmFtZT0ndG5zOkFwcGxpY2F0aW9uLkJhc2ljVHlwZUFycmF5JyBOYW1lPSdzdHJ1Y3QyJy8+PC9vcGM6U3RydWN0dXJlZFR5cGU+PG9wYzpTdHJ1Y3R1cmVkVHlwZSBCYXNlVHlwZT0ndWE6RXh0ZW5zaW9uT2JqZWN0JyBOYW1lPSdBcHBsaWNhdGlvbi5CYXNpY1R5cGVBcnJheSc+PG9wYzpGaWVsZCBUeXBlTmFtZT0nb3BjOkludDMyJyBOYW1lPSdfX2FfYm9vbFZhbHVlTGVuZ3RoJy8+PG9wYzpGaWVsZCBUeXBlTmFtZT0nb3BjOkJvb2xlYW4nIExlbmd0aEZpZWxkPSdfX2FfYm9vbFZhbHVlTGVuZ3RoJyBOYW1lPSdhX2Jvb2xWYWx1ZScvPjxvcGM6RmllbGQgVHlwZU5hbWU9J29wYzpJbnQzMicgTmFtZT0nX19hX3NpbnRWYWx1ZUxlbmd0aCcvPjxvcGM6RmllbGQgVHlwZU5hbWU9J29wYzpTQnl0ZScgTGVuZ3RoRmllbGQ9J19fYV9zaW50VmFsdWVMZW5ndGgnIE5hbWU9J2Ffc2ludFZhbHVlJy8+PG9wYzpGaWVsZCBUeXBlTmFtZT0nb3BjOkludDMyJyBOYW1lPSdfX2FfdXNpbnRWYWx1ZUxlbmd0aCcvPjxvcGM6RmllbGQgVHlwZU5hbWU9J29wYzpCeXRlJyBMZW5ndGhGaWVsZD0nX19hX3VzaW50VmFsdWVMZW5ndGgnIE5hbWU9J2FfdXNpbnRWYWx1ZScvPjxvcGM6RmllbGQgVHlwZU5hbWU9J29wYzpJbnQzMicgTmFtZT0nX19hX2ludFZhbHVlTGVuZ3RoJy8+PG9wYzpGaWVsZCBUeXBlTmFtZT0nb3BjOkludDE2JyBMZW5ndGhGaWVsZD0nX19hX2ludFZhbHVlTGVuZ3RoJyBOYW1lPSdhX2ludFZhbHVlJy8+PG9wYzpGaWVsZCBUeXBlTmFtZT0nb3BjOkludDMyJyBOYW1lPSdfX2FfdWludFZhbHVlTGVuZ3RoJy8+PG9wYzpGaWVsZCBUeXBlTmFtZT0nb3BjOlVJbnQxNicgTGVuZ3RoRmllbGQ9J19fYV91aW50VmFsdWVMZW5ndGgnIE5hbWU9J2FfdWludFZhbHVlJy8+PG9wYzpGaWVsZCBUeXBlTmFtZT0nb3BjOkludDMyJyBOYW1lPSdfX2FfZGludFZhbHVlTGVuZ3RoJy8+PG9wYzpGaWVsZCBUeXBlTmFtZT0nb3BjOkludDMyJyBMZW5ndGhGaWVsZD0nX19hX2RpbnRWYWx1ZUxlbmd0aCcgTmFtZT0nYV9kaW50VmFsdWUnLz48b3BjOkZpZWxkIFR5cGVOYW1lPSdvcGM6SW50MzInIE5hbWU9J19fYV91ZGludFZhbHVlTGVuZ3RoJy8+PG9wYzpGaWVsZCBUeXBlTmFtZT0nb3BjOlVJbnQzMicgTGVuZ3RoRmllbGQ9J19fYV91ZGludFZhbHVlTGVuZ3RoJyBOYW1lPSdhX3VkaW50VmFsdWUnLz48b3BjOkZpZWxkIFR5cGVOYW1lPSdvcGM6SW50MzInIE5hbWU9J19fYV9saW50VmFsdWVMZW5ndGgnLz48b3BjOkZpZWxkIFR5cGVOYW1lPSdvcGM6SW50NjQnIExlbmd0aEZpZWxkPSdfX2FfbGludFZhbHVlTGVuZ3RoJyBOYW1lPSdhX2xpbnRWYWx1ZScvPjxvcGM6RmllbGQgVHlwZU5hbWU9J29wYzpJbnQzMicgTmFtZT0nX19hX3VsaW50VmFsdWVMZW5ndGgnLz48b3BjOkZpZWxkIFR5cGVOYW1lPSdvcGM6VUludDY0JyBMZW5ndGhGaWVsZD0nX19hX3VsaW50VmFsdWVMZW5ndGgnIE5hbWU9J2FfdWxpbnRWYWx1ZScvPjxvcGM6RmllbGQgVHlwZU5hbWU9J29wYzpJbnQzMicgTmFtZT0nX19hX2J5dGVWYWx1ZUxlbmd0aCcvPjxvcGM6RmllbGQgVHlwZU5hbWU9J29wYzpCeXRlJyBMZW5ndGhGaWVsZD0nX19hX2J5dGVWYWx1ZUxlbmd0aCcgTmFtZT0nYV9ieXRlVmFsdWUnLz48b3BjOkZpZWxkIFR5cGVOYW1lPSdvcGM6SW50MzInIE5hbWU9J19fYV93b3JkVmFsdWVMZW5ndGgnLz48b3BjOkZpZWxkIFR5cGVOYW1lPSdvcGM6VUludDE2JyBMZW5ndGhGaWVsZD0nX19hX3dvcmRWYWx1ZUxlbmd0aCcgTmFtZT0nYV93b3JkVmFsdWUnLz48b3BjOkZpZWxkIFR5cGVOYW1lPSdvcGM6SW50MzInIE5hbWU9J19fYV9kd29yZFZhbHVlTGVuZ3RoJy8+PG9wYzpGaWVsZCBUeXBlTmFtZT0nb3BjOlVJbnQzMicgTGVuZ3RoRmllbGQ9J19fYV9kd29yZFZhbHVlTGVuZ3RoJyBOYW1lPSdhX2R3b3JkVmFsdWUnLz48b3BjOkZpZWxkIFR5cGVOYW1lPSdvcGM6SW50MzInIE5hbWU9J19fYV9sd29yZFZhbHVlTGVuZ3RoJy8+PG9wYzpGaWVsZCBUeXBlTmFtZT0nb3BjOlVJbnQ2NCcgTGVuZ3RoRmllbGQ9J19fYV9sd29yZFZhbHVlTGVuZ3RoJyBOYW1lPSdhX2x3b3JkVmFsdWUnLz48b3BjOkZpZWxkIFR5cGVOYW1lPSdvcGM6SW50MzInIE5hbWU9J19fYV9yZWFsVmFsdWVMZW5ndGgnLz48b3BjOkZpZWxkIFR5cGVOYW1lPSdvcGM6RmxvYXQnIExlbmd0aEZpZWxkPSdfX2FfcmVhbFZhbHVlTGVuZ3RoJyBOYW1lPSdhX3JlYWxWYWx1ZScvPjxvcGM6RmllbGQgVHlwZU5hbWU9J29wYzpJbnQzMicgTmFtZT0nX19hX2xyZWFsVmFsdWVMZW5ndGgnLz48b3BjOkZpZWxkIFR5cGVOYW1lPSdvcGM6RG91YmxlJyBMZW5ndGhGaWVsZD0nX19hX2xyZWFsVmFsdWVMZW5ndGgnIE5hbWU9J2FfbHJlYWxWYWx1ZScvPjxvcGM6RmllbGQgVHlwZU5hbWU9J29wYzpJbnQzMicgTmFtZT0nX19hX3N0cnVjdExlbmd0aCcvPjxvcGM6RmllbGQgVHlwZU5hbWU9J3RuczpBcHBsaWNhdGlvbi5CYXNpY1R5cGVzJyBMZW5ndGhGaWVsZD0nX19hX3N0cnVjdExlbmd0aCcgTmFtZT0nYV9zdHJ1Y3QnLz48L29wYzpTdHJ1Y3R1cmVkVHlwZT48b3BjOlN0cnVjdHVyZWRUeXBlIEJhc2VUeXBlPSd1YTpFeHRlbnNpb25PYmplY3QnIE5hbWU9J0FwcGxpY2F0aW9uLkJhc2ljVHlwZXMnPjxvcGM6RmllbGQgVHlwZU5hbWU9J29wYzpCb29sZWFuJyBOYW1lPSdib29sVmFsdWUnLz48b3BjOkZpZWxkIFR5cGVOYW1lPSdvcGM6U0J5dGUnIE5hbWU9J3NpbnRWYWx1ZScvPjxvcGM6RmllbGQgVHlwZU5hbWU9J29wYzpCeXRlJyBOYW1lPSd1c2ludFZhbHVlJy8+PG9wYzpGaWVsZCBUeXBlTmFtZT0nb3BjOkludDE2JyBOYW1lPSdpbnRWYWx1ZScvPjxvcGM6RmllbGQgVHlwZU5hbWU9J29wYzpVSW50MTYnIE5hbWU9J3VpbnRWYWx1ZScvPjxvcGM6RmllbGQgVHlwZU5hbWU9J29wYzpJbnQzMicgTmFtZT0nZGludFZhbHVlJy8+PG9wYzpGaWVsZCBUeXBlTmFtZT0nb3BjOlVJbnQzMicgTmFtZT0ndWRpbnRWYWx1ZScvPjxvcGM6RmllbGQgVHlwZU5hbWU9J29wYzpJbnQ2NCcgTmFtZT0nbGludFZhbHVlJy8+PG9wYzpGaWVsZCBUeXBlTmFtZT0nb3BjOlVJbnQ2NCcgTmFtZT0ndWxpbnRWYWx1ZScvPjxvcGM6RmllbGQgVHlwZU5hbWU9J29wYzpCeXRlJyBOYW1lPSdieXRlVmFsdWUnLz48b3BjOkZpZWxkIFR5cGVOYW1lPSdvcGM6VUludDE2JyBOYW1lPSd3b3JkVmFsdWUnLz48b3BjOkZpZWxkIFR5cGVOYW1lPSdvcGM6VUludDMyJyBOYW1lPSdkd29yZFZhbHVlJy8+PG9wYzpGaWVsZCBUeXBlTmFtZT0nb3BjOlVJbnQ2NCcgTmFtZT0nbHdvcmRWYWx1ZScvPjxvcGM6RmllbGQgVHlwZU5hbWU9J29wYzpGbG9hdCcgTmFtZT0ncmVhbFZhbHVlJy8+PG9wYzpGaWVsZCBUeXBlTmFtZT0nb3BjOkRvdWJsZScgTmFtZT0nbHJlYWxWYWx1ZScvPjwvb3BjOlN0cnVjdHVyZWRUeXBlPjwvb3BjOlR5cGVEaWN0aW9uYXJ5Pg==</uax:ByteString>
+        </Value>
+    </UAVariable>
+    <UAVariable NodeId="ns=1;i=10002" BrowseName="NamespaceUri" DataType="i=12">
+        <DisplayName>NamespaceUri</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+        </References>
+        <Value>
+            <uax:String>CODESYSSPV3/3S/IecVarAccess</uax:String>
+        </Value>
+    </UAVariable>
+    <UADataType NodeId="ns=1;s=|type|CODESYS Control Win V3 x64.Application.BasicTypes" BrowseName="1:Application.BasicTypes">
+        <DisplayName>Application.BasicTypes</DisplayName>
+        <References>
+            <Reference ReferenceType="HasSubtype" IsForward="false">i=22</Reference>
+            <Reference ReferenceType="HasEncoding">ns=1;s=|enc|CODESYS Control Win V3 x64.Application.BasicTypes</Reference>
+        </References>
+    </UADataType>
+    <UAObject NodeId="ns=1;s=|enc|CODESYS Control Win V3 x64.Application.BasicTypes" BrowseName="Default Binary">
+        <DisplayName>Default Binary</DisplayName>
+        <References>
+            <Reference ReferenceType="HasDescription">ns=1;s=|desc|CODESYS Control Win V3 x64.Application.BasicTypes</Reference>
+            <Reference ReferenceType="HasTypeDefinition">i=76</Reference>
+        </References>
+    </UAObject>
+    <UAVariable NodeId="ns=1;s=|desc|CODESYS Control Win V3 x64.Application.BasicTypes" BrowseName="1:Application.BasicTypes" DataType="i=12">
+        <DisplayName>Application.BasicTypes</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=69</Reference>
+        </References>
+        <Value>
+            <uax:String>Application.BasicTypes</uax:String>
+        </Value>
+    </UAVariable>
+    <UADataType NodeId="ns=1;s=|type|CODESYS Control Win V3 x64.Application.BasicTypeArray" BrowseName="1:Application.BasicTypeArray">
+        <DisplayName>Application.BasicTypeArray</DisplayName>
+        <References>
+            <Reference ReferenceType="HasSubtype" IsForward="false">i=22</Reference>
+            <Reference ReferenceType="HasEncoding">ns=1;s=|enc|CODESYS Control Win V3 x64.Application.BasicTypeArray</Reference>
+        </References>
+    </UADataType>
+    <UAObject NodeId="ns=1;s=|enc|CODESYS Control Win V3 x64.Application.BasicTypeArray" BrowseName="Default Binary">
+        <DisplayName>Default Binary</DisplayName>
+        <References>
+            <Reference ReferenceType="HasDescription">ns=1;s=|desc|CODESYS Control Win V3 x64.Application.BasicTypeArray</Reference>
+            <Reference ReferenceType="HasTypeDefinition">i=76</Reference>
+        </References>
+    </UAObject>
+    <UAVariable NodeId="ns=1;s=|desc|CODESYS Control Win V3 x64.Application.BasicTypeArray" BrowseName="1:Application.BasicTypeArray" DataType="i=12">
+        <DisplayName>Application.BasicTypeArray</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=69</Reference>
+        </References>
+        <Value>
+            <uax:String>Application.BasicTypeArray</uax:String>
+        </Value>
+    </UAVariable>
+    <UADataType NodeId="ns=1;s=|type|CODESYS Control Win V3 x64.Application.StructInStruct" BrowseName="1:Application.StructInStruct">
+        <DisplayName>Application.StructInStruct</DisplayName>
+        <References>
+            <Reference ReferenceType="HasSubtype" IsForward="false">i=22</Reference>
+            <Reference ReferenceType="HasEncoding">ns=1;s=|enc|CODESYS Control Win V3 x64.Application.StructInStruct</Reference>
+        </References>
+    </UADataType>
+    <UAObject NodeId="ns=1;s=|enc|CODESYS Control Win V3 x64.Application.StructInStruct" BrowseName="Default Binary">
+        <DisplayName>Default Binary</DisplayName>
+        <References>
+            <Reference ReferenceType="HasDescription">ns=1;s=|desc|CODESYS Control Win V3 x64.Application.StructInStruct</Reference>
+            <Reference ReferenceType="HasTypeDefinition">i=76</Reference>
+        </References>
+    </UAObject>
+    <UAVariable NodeId="ns=1;s=|desc|CODESYS Control Win V3 x64.Application.StructInStruct" BrowseName="1:Application.StructInStruct" DataType="i=12">
+        <DisplayName>Application.StructInStruct</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=69</Reference>
+        </References>
+        <Value>
+            <uax:String>Application.StructInStruct</uax:String>
+        </Value>
+    </UAVariable>
+    <UADataType NodeId="ns=1;s=|type|CODESYS Control Win V3 x64.Application.Colours" BrowseName="1:Colours">
+        <DisplayName>Colours</DisplayName>
+        <References>
+            <Reference ReferenceType="HasProperty">ns=1;s=|tprop|CODESYS Control Win V3 x64.Application.Colours.EnumValues</Reference>
+            <Reference ReferenceType="HasSubtype" IsForward="false">i=29</Reference>
+        </References>
+    </UADataType>
+    <UAVariable NodeId="ns=1;s=|tprop|CODESYS Control Win V3 x64.Application.Colours.EnumValues" BrowseName="EnumValues" DataType="i=3071" ValueRank="1">
+        <DisplayName>EnumValues</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+        </References>
+        <Value>
+            <uax:ListOfExtensionObject><uax:ExtensionObject><uax:TypeId><uax:Identifier>i=7616</uax:Identifier></uax:TypeId><uax:Body><uax:EnumValueType><uax:Value>0</uax:Value><uax:DisplayName><uax:Locale>en-Us</uax:Locale><uax:Text>RED</uax:Text></uax:DisplayName><uax:Description><uax:Locale></uax:Locale><uax:Text></uax:Text></uax:Description></uax:EnumValueType></uax:Body></uax:ExtensionObject><uax:ExtensionObject><uax:TypeId><uax:Identifier>i=7616</uax:Identifier></uax:TypeId><uax:Body><uax:EnumValueType><uax:Value>1</uax:Value><uax:DisplayName><uax:Locale>en-Us</uax:Locale><uax:Text>GREEN</uax:Text></uax:DisplayName><uax:Description><uax:Locale></uax:Locale><uax:Text></uax:Text></uax:Description></uax:EnumValueType></uax:Body></uax:ExtensionObject><uax:ExtensionObject><uax:TypeId><uax:Identifier>i=7616</uax:Identifier></uax:TypeId><uax:Body><uax:EnumValueType><uax:Value>2</uax:Value><uax:DisplayName><uax:Locale>en-Us</uax:Locale><uax:Text>BLUE</uax:Text></uax:DisplayName><uax:Description><uax:Locale></uax:Locale><uax:Text></uax:Text></uax:Description></uax:EnumValueType></uax:Body></uax:ExtensionObject><uax:ExtensionObject><uax:TypeId><uax:Identifier>i=7616</uax:Identifier></uax:TypeId><uax:Body><uax:EnumValueType><uax:Value>3</uax:Value><uax:DisplayName><uax:Locale>en-Us</uax:Locale><uax:Text>YELLOW</uax:Text></uax:DisplayName><uax:Description><uax:Locale></uax:Locale><uax:Text></uax:Text></uax:Description></uax:EnumValueType></uax:Body></uax:ExtensionObject><uax:ExtensionObject><uax:TypeId><uax:Identifier>i=7616</uax:Identifier></uax:TypeId><uax:Body><uax:EnumValueType><uax:Value>4</uax:Value><uax:DisplayName><uax:Locale>en-Us</uax:Locale><uax:Text>CYAN</uax:Text></uax:DisplayName><uax:Description><uax:Locale></uax:Locale><uax:Text></uax:Text></uax:Description></uax:EnumValueType></uax:Body></uax:ExtensionObject><uax:ExtensionObject><uax:TypeId><uax:Identifier>i=7616</uax:Identifier></uax:TypeId><uax:Body><uax:EnumValueType><uax:Value>5</uax:Value><uax:DisplayName><uax:Locale>en-Us</uax:Locale><uax:Text>MAGENTA</uax:Text></uax:DisplayName><uax:Description><uax:Locale></uax:Locale><uax:Text></uax:Text></uax:Description></uax:EnumValueType></uax:Body></uax:ExtensionObject></uax:ListOfExtensionObject>
+        </Value>
+    </UAVariable>
+    <UAObject NodeId="ns=1;s=|var|CODESYS Control Win V3 x64.Application.ComplexValuesStatic" BrowseName="1:ComplexValuesStatic">
+        <DisplayName>ComplexValuesStatic</DisplayName>
+        <References>
+            <Reference ReferenceType="HasComponent">ns=1;s=|var|CODESYS Control Win V3 x64.Application.ComplexValuesStatic.enumeration</Reference>
+            <Reference ReferenceType="HasComponent">ns=1;s=|var|CODESYS Control Win V3 x64.Application.ComplexValuesStatic.structValue</Reference>
+            <Reference ReferenceType="HasComponent">ns=1;s=|var|CODESYS Control Win V3 x64.Application.ComplexValuesStatic.structWithArray</Reference>
+            <Reference ReferenceType="HasComponent">ns=1;s=|var|CODESYS Control Win V3 x64.Application.ComplexValuesStatic.structWithStruct</Reference>
+            <Reference ReferenceType="HasTypeDefinition">i=61</Reference>
+            <Reference ReferenceType="Organizes" IsForward="false">i=85</Reference>
+        </References>
+    </UAObject>
+    <UAVariable NodeId="ns=1;s=|var|CODESYS Control Win V3 x64.Application.ComplexValuesStatic.structValue" BrowseName="1:structValue" DataType="ns=1;s=|type|CODESYS Control Win V3 x64.Application.BasicTypes" AccessLevel="3">
+        <DisplayName>structValue</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=62</Reference>
+        </References>
+    </UAVariable>
+    <UAVariable NodeId="ns=1;s=|var|CODESYS Control Win V3 x64.Application.ComplexValuesStatic.structWithArray" BrowseName="1:structWithArray" DataType="ns=1;s=|type|CODESYS Control Win V3 x64.Application.BasicTypeArray" AccessLevel="3">
+        <DisplayName>structWithArray</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=62</Reference>
+        </References>
+    </UAVariable>
+    <UAVariable NodeId="ns=1;s=|var|CODESYS Control Win V3 x64.Application.ComplexValuesStatic.structWithStruct" BrowseName="1:structWithStruct" DataType="ns=1;s=|type|CODESYS Control Win V3 x64.Application.StructInStruct" AccessLevel="3">
+        <DisplayName>structWithStruct</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=62</Reference>
+        </References>
+    </UAVariable>
+    <UAVariable NodeId="ns=1;s=|var|CODESYS Control Win V3 x64.Application.ComplexValuesStatic.enumeration" BrowseName="1:enumeration" DataType="ns=1;s=|type|CODESYS Control Win V3 x64.Application.Colours" AccessLevel="3">
+        <DisplayName>enumeration</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=62</Reference>
+        </References>
+    </UAVariable>
+    <UAVariable NodeId="ns=2;i=6435" BrowseName="2:Opc.Ua.Di" DataType="i=15">
+        <DisplayName>Opc.Ua.Di</DisplayName>
+        <References>
+            <Reference ReferenceType="HasProperty">ns=2;i=15893</Reference>
+            <Reference ReferenceType="HasComponent">ns=2;i=15894</Reference>
+            <Reference ReferenceType="HasComponent">ns=2;i=15897</Reference>
+            <Reference ReferenceType="HasProperty">ns=2;i=6437</Reference>
+            <Reference ReferenceType="HasComponent">ns=2;i=6555</Reference>
+            <Reference ReferenceType="HasComponent">ns=2;i=6564</Reference>
+            <Reference ReferenceType="HasComponent" IsForward="false">i=93</Reference>
+            <Reference ReferenceType="HasTypeDefinition">i=72</Reference>
+        </References>
+        <Value>
+            <uax:ByteString>PG9wYzpUeXBlRGljdGlvbmFyeQ0KICB4bWxuczpvcGM9Imh0dHA6Ly9vcGNmb3VuZGF0aW9uLm9yZy9CaW5hcnlTY2hlbWEvIg0KICB4bWxuczp4c2k9Imh0dHA6Ly93d3cudzMub3JnLzIwMDEvWE1MU2NoZW1hLWluc3RhbmNlIg0KICB4bWxuczp1YT0iaHR0cDovL29wY2ZvdW5kYXRpb24ub3JnL1VBLyINCiAgeG1sbnM6dG5zPSJodHRwOi8vb3BjZm91bmRhdGlvbi5vcmcvVUEvREkvIg0KICBEZWZhdWx0Qnl0ZU9yZGVyPSJMaXR0bGVFbmRpYW4iDQogIFRhcmdldE5hbWVzcGFjZT0iaHR0cDovL29wY2ZvdW5kYXRpb24ub3JnL1VBL0RJLyINCj4NCiAgPG9wYzpJbXBvcnQgTmFtZXNwYWNlPSJodHRwOi8vb3BjZm91bmRhdGlvbi5vcmcvVUEvIiBMb2NhdGlvbj0iT3BjLlVhLkJpbmFyeVNjaGVtYS5ic2QiLz4NCg0KICA8b3BjOkVudW1lcmF0ZWRUeXBlIE5hbWU9IkRldmljZUhlYWx0aEVudW1lcmF0aW9uIiBMZW5ndGhJbkJpdHM9IjMyIj4NCiAgICA8b3BjOkVudW1lcmF0ZWRWYWx1ZSBOYW1lPSJOT1JNQUwiIFZhbHVlPSIwIiAvPg0KICAgIDxvcGM6RW51bWVyYXRlZFZhbHVlIE5hbWU9IkZBSUxVUkUiIFZhbHVlPSIxIiAvPg0KICAgIDxvcGM6RW51bWVyYXRlZFZhbHVlIE5hbWU9IkNIRUNLX0ZVTkNUSU9OIiBWYWx1ZT0iMiIgLz4NCiAgICA8b3BjOkVudW1lcmF0ZWRWYWx1ZSBOYW1lPSJPRkZfU1BFQyIgVmFsdWU9IjMiIC8+DQogICAgPG9wYzpFbnVtZXJhdGVkVmFsdWUgTmFtZT0iTUFJTlRFTkFOQ0VfUkVRVUlSRUQiIFZhbHVlPSI0IiAvPg0KICA8L29wYzpFbnVtZXJhdGVkVHlwZT4NCg0KICA8b3BjOlN0cnVjdHVyZWRUeXBlIE5hbWU9IkZldGNoUmVzdWx0RGF0YVR5cGUiIEJhc2VUeXBlPSJ1YTpFeHRlbnNpb25PYmplY3QiPg0KICA8L29wYzpTdHJ1Y3R1cmVkVHlwZT4NCg0KICA8b3BjOlN0cnVjdHVyZWRUeXBlIE5hbWU9IlRyYW5zZmVyUmVzdWx0RXJyb3JEYXRhVHlwZSIgQmFzZVR5cGU9InRuczpGZXRjaFJlc3VsdERhdGFUeXBlIj4NCiAgICA8b3BjOkZpZWxkIE5hbWU9IlN0YXR1cyIgVHlwZU5hbWU9Im9wYzpJbnQzMiIgLz4NCiAgICA8b3BjOkZpZWxkIE5hbWU9IkRpYWdub3N0aWNzIiBUeXBlTmFtZT0idWE6RGlhZ25vc3RpY0luZm8iIC8+DQogIDwvb3BjOlN0cnVjdHVyZWRUeXBlPg0KDQogIDxvcGM6U3RydWN0dXJlZFR5cGUgTmFtZT0iVHJhbnNmZXJSZXN1bHREYXRhRGF0YVR5cGUiIEJhc2VUeXBlPSJ0bnM6RmV0Y2hSZXN1bHREYXRhVHlwZSI+DQogICAgPG9wYzpGaWVsZCBOYW1lPSJTZXF1ZW5jZU51bWJlciIgVHlwZU5hbWU9Im9wYzpJbnQzMiIgLz4NCiAgICA8b3BjOkZpZWxkIE5hbWU9IkVuZE9mUmVzdWx0cyIgVHlwZU5hbWU9Im9wYzpCb29sZWFuIiAvPg0KICAgIDxvcGM6RmllbGQgTmFtZT0iTm9PZlBhcmFtZXRlckRlZnMiIFR5cGVOYW1lPSJvcGM6SW50MzIiIC8+DQogICAgPG9wYzpGaWVsZCBOYW1lPSJQYXJhbWV0ZXJEZWZzIiBUeXBlTmFtZT0idG5zOlBhcmFtZXRlclJlc3VsdERhdGFUeXBlIiBMZW5ndGhGaWVsZD0iTm9PZlBhcmFtZXRlckRlZnMiIC8+DQogIDwvb3BjOlN0cnVjdHVyZWRUeXBlPg0KDQogIDxvcGM6U3RydWN0dXJlZFR5cGUgTmFtZT0iUGFyYW1ldGVyUmVzdWx0RGF0YVR5cGUiIEJhc2VUeXBlPSJ1YTpFeHRlbnNpb25PYmplY3QiPg0KICAgIDxvcGM6RmllbGQgTmFtZT0iTm9PZk5vZGVQYXRoIiBUeXBlTmFtZT0ib3BjOkludDMyIiAvPg0KICAgIDxvcGM6RmllbGQgTmFtZT0iTm9kZVBhdGgiIFR5cGVOYW1lPSJ1YTpRdWFsaWZpZWROYW1lIiBMZW5ndGhGaWVsZD0iTm9PZk5vZGVQYXRoIiAvPg0KICAgIDxvcGM6RmllbGQgTmFtZT0iU3RhdHVzQ29kZSIgVHlwZU5hbWU9InVhOlN0YXR1c0NvZGUiIC8+DQogICAgPG9wYzpGaWVsZCBOYW1lPSJEaWFnbm9zdGljcyIgVHlwZU5hbWU9InVhOkRpYWdub3N0aWNJbmZvIiAvPg0KICA8L29wYzpTdHJ1Y3R1cmVkVHlwZT4NCg0KICA8b3BjOkVudW1lcmF0ZWRUeXBlIE5hbWU9IlNvZnR3YXJlVmVyc2lvbkZpbGVUeXBlIiBMZW5ndGhJbkJpdHM9IjMyIj4NCiAgICA8b3BjOkVudW1lcmF0ZWRWYWx1ZSBOYW1lPSJDdXJyZW50IiBWYWx1ZT0iMCIgLz4NCiAgICA8b3BjOkVudW1lcmF0ZWRWYWx1ZSBOYW1lPSJQZW5kaW5nIiBWYWx1ZT0iMSIgLz4NCiAgICA8b3BjOkVudW1lcmF0ZWRWYWx1ZSBOYW1lPSJGYWxsYmFjayIgVmFsdWU9IjIiIC8+DQogIDwvb3BjOkVudW1lcmF0ZWRUeXBlPg0KDQogIDxvcGM6RW51bWVyYXRlZFR5cGUgTmFtZT0iVXBkYXRlQmVoYXZpb3IiIExlbmd0aEluQml0cz0iMzIiIElzT3B0aW9uU2V0PSJ0cnVlIj4NCiAgICA8b3BjOkVudW1lcmF0ZWRWYWx1ZSBOYW1lPSJOb25lIiBWYWx1ZT0iMCIgLz4NCiAgICA8b3BjOkVudW1lcmF0ZWRWYWx1ZSBOYW1lPSJLZWVwc1BhcmFtZXRlcnMiIFZhbHVlPSIxIiAvPg0KICAgIDxvcGM6RW51bWVyYXRlZFZhbHVlIE5hbWU9IldpbGxEaXNjb25uZWN0IiBWYWx1ZT0iMiIgLz4NCiAgICA8b3BjOkVudW1lcmF0ZWRWYWx1ZSBOYW1lPSJSZXF1aXJlc1Bvd2VyQ3ljbGUiIFZhbHVlPSI0IiAvPg0KICAgIDxvcGM6RW51bWVyYXRlZFZhbHVlIE5hbWU9IldpbGxSZWJvb3QiIFZhbHVlPSI4IiAvPg0KICAgIDxvcGM6RW51bWVyYXRlZFZhbHVlIE5hbWU9Ik5lZWRzUHJlcGFyYXRpb24iIFZhbHVlPSIxNiIgLz4NCiAgPC9vcGM6RW51bWVyYXRlZFR5cGU+DQoNCjwvb3BjOlR5cGVEaWN0aW9uYXJ5Pg==</uax:ByteString>
+        </Value>
+    </UAVariable>
+    <UAVariable NodeId="ns=2;i=15893" BrowseName="Deprecated" DataType="i=1">
+        <DisplayName>Deprecated</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+        </References>
+        <Value>
+            <uax:Boolean>true</uax:Boolean>
+        </Value>
+    </UAVariable>
+    <UAVariable NodeId="ns=2;i=15894" BrowseName="2:TransferResultErrorDataType" DataType="i=12">
+        <DisplayName>TransferResultErrorDataType</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=69</Reference>
+        </References>
+        <Value>
+            <uax:String>TransferResultErrorDataType</uax:String>
+        </Value>
+    </UAVariable>
+    <UAVariable NodeId="ns=2;i=15897" BrowseName="2:TransferResultDataDataType" DataType="i=12">
+        <DisplayName>TransferResultDataDataType</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=69</Reference>
+        </References>
+        <Value>
+            <uax:String>TransferResultDataDataType</uax:String>
+        </Value>
+    </UAVariable>
+    <UAVariable NodeId="ns=2;i=6437" BrowseName="NamespaceUri" DataType="i=12">
+        <DisplayName>NamespaceUri</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+        </References>
+        <Value>
+            <uax:String>http://opcfoundation.org/UA/DI/</uax:String>
+        </Value>
+    </UAVariable>
+    <UAVariable NodeId="ns=2;i=6555" BrowseName="2:FetchResultDataType" DataType="i=12">
+        <DisplayName>FetchResultDataType</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=69</Reference>
+        </References>
+        <Value>
+            <uax:String>FetchResultDataType</uax:String>
+        </Value>
+    </UAVariable>
+    <UAVariable NodeId="ns=2;i=6564" BrowseName="2:ParameterResultDataType" DataType="i=12">
+        <DisplayName>ParameterResultDataType</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=69</Reference>
+        </References>
+        <Value>
+            <uax:String>ParameterResultDataType</uax:String>
+        </Value>
+    </UAVariable>
+    <UAObject NodeId="ns=2;i=15891" BrowseName="Default Binary">
+        <DisplayName>Default Binary</DisplayName>
+        <References>
+            <Reference ReferenceType="HasDescription">ns=2;i=15894</Reference>
+            <Reference ReferenceType="HasTypeDefinition">i=76</Reference>
+        </References>
+    </UAObject>
+    <UADataType NodeId="ns=2;i=15888" BrowseName="2:TransferResultErrorDataType">
+        <DisplayName>TransferResultErrorDataType</DisplayName>
+        <References>
+            <Reference ReferenceType="HasEncoding">ns=2;i=15891</Reference>
+        </References>
+    </UADataType>
+    <UAObject NodeId="ns=2;i=15892" BrowseName="Default Binary">
+        <DisplayName>Default Binary</DisplayName>
+        <References>
+            <Reference ReferenceType="HasDescription">ns=2;i=15897</Reference>
+            <Reference ReferenceType="HasTypeDefinition">i=76</Reference>
+        </References>
+    </UAObject>
+    <UADataType NodeId="ns=2;i=15889" BrowseName="2:TransferResultDataDataType">
+        <DisplayName>TransferResultDataDataType</DisplayName>
+        <References>
+            <Reference ReferenceType="HasEncoding">ns=2;i=15892</Reference>
+        </References>
+    </UADataType>
+    <UAObject NodeId="ns=2;i=6551" BrowseName="Default Binary">
+        <DisplayName>Default Binary</DisplayName>
+        <References>
+            <Reference ReferenceType="HasDescription">ns=2;i=6555</Reference>
+            <Reference ReferenceType="HasTypeDefinition">i=76</Reference>
+        </References>
+    </UAObject>
+    <UADataType NodeId="ns=2;i=6522" BrowseName="2:FetchResultDataType" IsAbstract="true">
+        <DisplayName>FetchResultDataType</DisplayName>
+        <References>
+            <Reference ReferenceType="HasSubtype">ns=2;i=15888</Reference>
+            <Reference ReferenceType="HasSubtype">ns=2;i=15889</Reference>
+            <Reference ReferenceType="HasSubtype" IsForward="false">i=22</Reference>
+            <Reference ReferenceType="HasEncoding">ns=2;i=6551</Reference>
+        </References>
+    </UADataType>
+    <UAObject NodeId="ns=2;i=6554" BrowseName="Default Binary">
+        <DisplayName>Default Binary</DisplayName>
+        <References>
+            <Reference ReferenceType="HasDescription">ns=2;i=6564</Reference>
+            <Reference ReferenceType="HasTypeDefinition">i=76</Reference>
+        </References>
+    </UAObject>
+    <UADataType NodeId="ns=2;i=6525" BrowseName="2:ParameterResultDataType">
+        <DisplayName>ParameterResultDataType</DisplayName>
+        <References>
+            <Reference ReferenceType="HasSubtype" IsForward="false">i=22</Reference>
+            <Reference ReferenceType="HasEncoding">ns=2;i=6554</Reference>
+        </References>
+    </UADataType>
+    <UADataType NodeId="ns=3;s=BasicTypes|type" BrowseName="3:BasicTypes">
+        <DisplayName>BasicTypes</DisplayName>
+        <References>
+            <Reference ReferenceType="HasSubtype" IsForward="false">i=22</Reference>
+            <Reference ReferenceType="HasEncoding">ns=3;s=BasicTypes|defaultbinary</Reference>
+        </References>
+        <Definition Name="BasicTypes">
+            <Field Name="boolValue" DataType="i=1" />
+            <Field Name="sintValue" DataType="i=2" />
+            <Field Name="usintValue" DataType="i=3" />
+            <Field Name="intValue" DataType="i=4" />
+            <Field Name="uintValue" DataType="i=5" />
+            <Field Name="dintValue" DataType="i=6" />
+            <Field Name="udintValue" DataType="i=7" />
+            <Field Name="lintValue" DataType="i=8" />
+            <Field Name="ulintValue" DataType="i=9" />
+            <Field Name="byteValue" DataType="i=3" />
+            <Field Name="wordValue" DataType="i=5" />
+            <Field Name="dwordValue" DataType="i=7" />
+            <Field Name="lwordValue" DataType="i=9" />
+            <Field Name="realValue" DataType="i=10" />
+            <Field Name="lrealValue" DataType="i=11" />
+        </Definition>
+    </UADataType>
+    <UAObject NodeId="ns=3;s=BasicTypes|defaultbinary" BrowseName="Default Binary">
+        <DisplayName>Default Binary</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=76</Reference>
+        </References>
+    </UAObject>
+    <UADataType NodeId="ns=3;s=BasicTypeArray|type" BrowseName="3:BasicTypeArray">
+        <DisplayName>BasicTypeArray</DisplayName>
+        <References>
+            <Reference ReferenceType="HasSubtype" IsForward="false">i=22</Reference>
+            <Reference ReferenceType="HasEncoding">ns=3;s=BasicTypeArray|defaultbinary</Reference>
+        </References>
+        <Definition Name="BasicTypeArray">
+            <Field Name="a_boolValue" DataType="i=1" ValueRank="1" />
+            <Field Name="a_sintValue" DataType="i=2" ValueRank="1" />
+            <Field Name="a_usintValue" DataType="i=3" ValueRank="1" />
+            <Field Name="a_intValue" DataType="i=4" ValueRank="1" />
+            <Field Name="a_uintValue" DataType="i=5" ValueRank="1" />
+            <Field Name="a_dintValue" DataType="i=6" ValueRank="1" />
+            <Field Name="a_udintValue" DataType="i=7" ValueRank="1" />
+            <Field Name="a_lintValue" DataType="i=8" ValueRank="1" />
+            <Field Name="a_ulintValue" DataType="i=9" ValueRank="1" />
+            <Field Name="a_byteValue" DataType="i=3" ValueRank="1" />
+            <Field Name="a_wordValue" DataType="i=5" ValueRank="1" />
+            <Field Name="a_dwordValue" DataType="i=7" ValueRank="1" />
+            <Field Name="a_lwordValue" DataType="i=9" ValueRank="1" />
+            <Field Name="a_realValue" DataType="i=10" ValueRank="1" />
+            <Field Name="a_lrealValue" DataType="i=11" ValueRank="1" />
+            <Field Name="a_struct" DataType="ns=3;s=BasicTypes|type" ValueRank="1" />
+        </Definition>
+    </UADataType>
+    <UAObject NodeId="ns=3;s=BasicTypeArray|defaultbinary" BrowseName="Default Binary">
+        <DisplayName>Default Binary</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=76</Reference>
+        </References>
+    </UAObject>
+    <UADataType NodeId="ns=3;s=StructInStruct|type" BrowseName="3:StructInStruct">
+        <DisplayName>StructInStruct</DisplayName>
+        <References>
+            <Reference ReferenceType="HasSubtype" IsForward="false">i=22</Reference>
+            <Reference ReferenceType="HasEncoding">ns=3;s=StructInStruct|defaultbinary</Reference>
+        </References>
+        <Definition Name="StructInStruct">
+            <Field Name="struct1" DataType="ns=3;s=BasicTypes|type" />
+            <Field Name="struct2" DataType="ns=3;s=BasicTypeArray|type" />
+        </Definition>
+    </UADataType>
+    <UAObject NodeId="ns=3;s=StructInStruct|defaultbinary" BrowseName="Default Binary">
+        <DisplayName>Default Binary</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=76</Reference>
+        </References>
+    </UAObject>
+    <UADataType NodeId="ns=3;s=Colours|type" BrowseName="3:Colours">
+        <DisplayName>Colours</DisplayName>
+        <References>
+            <Reference ReferenceType="HasSubtype" IsForward="false">i=29</Reference>
+        </References>
+        <Definition Name="Colours">
+            <Field Name="RED" Value="0" />
+            <Field Name="GREEN" Value="1" />
+            <Field Name="BLUE" Value="2" />
+            <Field Name="YELLOW" Value="3" />
+            <Field Name="CYAN" Value="4" />
+            <Field Name="MAGENTA" Value="5" />
+        </Definition>
+    </UADataType>
+    <UAVariable NodeId="ns=3;b=AQAAAKbhKnGK9zM6uvotdobvYEeM925Xhu4weIz7FnWF9iVnuvchYIDgbnW28DRmnOA0QojvNXHp" BrowseName="3:a_structValue" DataType="ns=3;s=BasicTypes|type" ValueRank="1" ArrayDimensions="4" AccessLevel="3">
+        <DisplayName>a_structValue</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=62</Reference>
+            <Reference ReferenceType="Organizes" IsForward="false">i=85</Reference>
+        </References>
+    </UAVariable>
+    <UAVariable NodeId="ns=3;b=AQAAAKbhKnGK9zM6uvotdobvYEeM925Xhu4weIz7FnWF9iVnuvchYIDgbnW28DRmnOA0Q4D3KEed8TV3nYM=" BrowseName="3:a_structWithStruct" DataType="ns=3;s=StructInStruct|type" ValueRank="1" ArrayDimensions="4" AccessLevel="3">
+        <DisplayName>a_structWithStruct</DisplayName>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=62</Reference>
+            <Reference ReferenceType="Organizes" IsForward="false">i=85</Reference>
+        </References>
+    </UAVariable>
+</UANodeSet>

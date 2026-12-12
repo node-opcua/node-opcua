@@ -2,11 +2,12 @@ import { DataTypeIds, ObjectIds, VariableIds, VariableTypeIds } from "node-opcua
 import { AttributeIds, BrowseDirection, NodeClassMask, ResultMask } from "node-opcua-data-model";
 import { checkDebugFlag, make_debugLog } from "node-opcua-debug";
 import { DataTypeFactory } from "node-opcua-factory";
-import { resolveNodeId } from "node-opcua-nodeid";
+import { type NodeId, resolveNodeId } from "node-opcua-nodeid";
 import { type IBasicSessionAsync2, readNamespaceArray } from "node-opcua-pseudo-session";
 import { makeBrowsePath } from "node-opcua-service-translate-browse-path";
 //
 import type { ExtraDataTypeManager } from "./extra_data_type_manager.js";
+import { dictionaryTypesHaveDataTypeDefinition } from "./private/dictionary_types_have_data_type_definition.js";
 import { populateDataTypeManager103 } from "./private/populate_data_type_manager_103.js";
 import { populateDataTypeManager104 } from "./private/populate_data_type_manager_104.js";
 
@@ -15,6 +16,31 @@ const debugLog = make_debugLog("populateDataTypeManager");
 
 const ComplexTypes2017 = "http://opcfoundation.org/UA-Profile/Server/ComplexTypes2017";
 
+async function isDeprecated(session: IBasicSessionAsync2, dictionary: NodeId): Promise<boolean> {
+    const p = await session.translateBrowsePath(makeBrowsePath(dictionary, "/Deprecated"));
+    if (!p.statusCode.isGood() || !p.targets || p.targets.length === 0) {
+        return false;
+    }
+    const dataValue = await session.read({ nodeId: p.targets[0].targetId, attributeId: AttributeIds.Value });
+    return dataValue.statusCode.isGood() && dataValue.value.value === true;
+}
+
+/**
+ * Tells whether the DataTypeDefinition attributes (OPC UA 1.04) are enough to decode the
+ * structures of this server, or whether the 1.03 dictionaries must be read too.
+ *
+ * The decision is made per dictionary, from what the server really exposes, and the strategy
+ * then applies to the whole server. A single server can mix the four cases below, as CODESYS does:
+ *   A. 1.03 dictionary and DataTypeDefinition       -> 1.04 is enough
+ *   B. non-deprecated 1.03 dictionary only           -> 1.03 needed
+ *   C. DataTypeDefinition only                       -> 1.04 is enough
+ *   D. dictionary marked Deprecated, yet no DataTypeDefinition -> 1.03 needed
+ * A dictionary whose types cannot be followed to a concrete DataType says nothing about
+ * DataTypeDefinition: it counts only when it is marked Deprecated.
+ * Neither the ComplexTypes2017 profile nor the Deprecated flag of a dictionary can be trusted
+ * for this: CODESYS and ABB AC500 advertise the profile in case B, and CODESYS marks its DI
+ * dictionary as deprecated in case D.
+ */
 export async function serverImplementsDataTypeDefinition(session: IBasicSessionAsync2): Promise<boolean> {
     const dataValueServerCapabilities = await session.read({
         nodeId: resolveNodeId(VariableIds.Server_ServerCapabilities_ServerProfileArray),
@@ -22,12 +48,6 @@ export async function serverImplementsDataTypeDefinition(session: IBasicSessionA
     });
     const serverCapabilities = (dataValueServerCapabilities.value?.value as string[]) ?? [];
 
-    if (serverCapabilities.indexOf(ComplexTypes2017) >= 0) {
-        doDebug && debugLog("server implements ComplexTypes2017");
-        return true;
-    }
-
-    // Check if any non-deprecated 1.03 dictionary exists
     const browseResult1 = await session.browse({
         browseDirection: BrowseDirection.Forward,
         includeSubtypes: true,
@@ -35,23 +55,38 @@ export async function serverImplementsDataTypeDefinition(session: IBasicSessionA
         nodeId: resolveNodeId(ObjectIds.OPCBinarySchema_TypeSystem),
         resultMask: ResultMask.TypeDefinition
     });
-
-    const references103 = browseResult1.references || [];
-    for (const ref of references103) {
+    const dictionaries = (browseResult1.references || []).filter((ref) => {
         const td = ref.typeDefinition;
-        if (td.namespace === 0 && td.value === VariableTypeIds.DataTypeDictionaryType) {
-            const p = await session.translateBrowsePath(makeBrowsePath(ref.nodeId, "/Deprecated"));
-            if (!p.statusCode.isGood() || !p.targets || p.targets.length === 0) {
-                doDebug && debugLog("server implements 1.03 dictionary but no Deprecated node found");
+        // the namespace 0 dictionary describes standard types that the client already knows
+        return ref.nodeId.namespace !== 0 && td && td.namespace === 0 && td.value === VariableTypeIds.DataTypeDictionaryType;
+    });
+
+    if (dictionaries.length > 0) {
+        for (const dictionary of dictionaries) {
+            const hasDataTypeDefinition = await dictionaryTypesHaveDataTypeDefinition(session, dictionary.nodeId);
+            if (hasDataTypeDefinition === undefined && !(await isDeprecated(session, dictionary.nodeId))) {
+                // nothing tells that the types of this dictionary have a DataTypeDefinition
+                doDebug &&
+                    debugLog("dictionary", dictionary.nodeId.toString(), "is not deprecated: the 1.03 dictionaries are needed");
                 return false;
             }
-            const deprecatedNodeId = p.targets[0].targetId;
-            const dataValue = await session.read({ nodeId: deprecatedNodeId, attributeId: AttributeIds.Value });
-            if (dataValue.statusCode.isGood() && dataValue.value.value === false) {
-                doDebug && debugLog("server implements 1.03 dictionary but Deprecated node is true");
+            if (hasDataTypeDefinition === false) {
+                doDebug &&
+                    debugLog(
+                        "the DataTypes of dictionary",
+                        dictionary.nodeId.toString(),
+                        "have no DataTypeDefinition: the 1.03 dictionaries are needed"
+                    );
                 return false;
             }
         }
+        doDebug && debugLog("the DataTypes described by 1.03 dictionaries also expose a DataTypeDefinition");
+        return true;
+    }
+
+    if (serverCapabilities.indexOf(ComplexTypes2017) >= 0) {
+        doDebug && debugLog("server implements ComplexTypes2017");
+        return true;
     }
 
     // Try to find AT LEAST ONE custom DataType and check its DataTypeDefinition

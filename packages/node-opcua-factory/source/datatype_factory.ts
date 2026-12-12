@@ -60,6 +60,35 @@ export class DataTypeFactory {
         return this.baseDataFactories;
     }
 
+    /**
+     * Returns the first value `pick` finds in this factory or, depth first and in order, in the
+     * factories it falls back to. Each factory is visited once: the fallbacks of the factories of a
+     * server form a graph in which every factory can be reached through many paths (each one may
+     * fall back to all the factories built before it), and following every path made a lookup that
+     * finds nothing take exponential time.
+     */
+    private _findInChain<T>(pick: (factory: DataTypeFactory) => T | undefined): T | undefined {
+        const visited = new Set<DataTypeFactory>();
+        const visit = (factory: DataTypeFactory): T | undefined => {
+            if (visited.has(factory)) {
+                return undefined;
+            }
+            visited.add(factory);
+            const found = pick(factory);
+            if (found !== undefined) {
+                return found;
+            }
+            for (const base of factory.baseDataFactories) {
+                const foundInBase = visit(base);
+                if (foundInBase !== undefined) {
+                    return foundInBase;
+                }
+            }
+            return undefined;
+        };
+        return visit(this);
+    }
+
     public hasBuiltInType(name: string): boolean {
         return hasBuiltInType(name);
     }
@@ -82,34 +111,14 @@ export class DataTypeFactory {
     }
 
     public hasEnumeration(enumName: string): boolean {
-        if (this._enumerations.has(enumName)) {
+        if (this._findInChain((factory) => factory._enumerations.get(enumName))) {
             return true;
         }
-        for (const factory of this.baseDataFactories) {
-            const e = factory.hasEnumeration(enumName);
-            if (e) {
-                return true;
-            }
-        }
-        if (hasBuiltInEnumeration(enumName)) {
-            return true;
-        }
-        return false;
+        return hasBuiltInEnumeration(enumName);
     }
 
     public getEnumeration(enumName: string): EnumerationDefinitionSchema | null {
-        if (this._enumerations.has(enumName)) {
-            return this._enumerations.get(enumName) || null;
-        }
-        for (const factory of this.baseDataFactories) {
-            const hasEnum = factory.hasEnumeration(enumName);
-            if (hasEnum) {
-                const e = factory.getEnumeration(enumName);
-                return e;
-            }
-        }
-        const ee = getBuiltInEnumeration(enumName);
-        return ee;
+        return this._findInChain((factory) => factory._enumerations.get(enumName)) || getBuiltInEnumeration(enumName);
     }
     //  ----------------------------
 
@@ -122,17 +131,8 @@ export class DataTypeFactory {
         throw new Error(`Cannot find StructureType constructor for dataType ${dataTypeNodeId.toString()}`);
     }
     public getStructureInfoForDataType(dataTypeNodeId: NodeId): StructureInfo | null {
-        const structureInfo = this._structureInfoByDataTypeMap.get(dataTypeNodeId.toString());
-        if (structureInfo) {
-            return structureInfo;
-        }
-        for (const factory of this.baseDataFactories) {
-            const structureInfo2 = factory.getStructureInfoForDataType(dataTypeNodeId);
-            if (structureInfo2) {
-                return structureInfo2;
-            }
-        }
-        return null;
+        const key = dataTypeNodeId.toString();
+        return this._findInChain((factory) => factory._structureInfoByDataTypeMap.get(key)) || null;
     }
     // ----------------------------------------------------------------------------------------------------
     // Access by typeName
@@ -145,18 +145,9 @@ export class DataTypeFactory {
     }
 
     public getStructureInfoByTypeName(typeName: string): StructureInfo {
-        const structureInfo = this._structureInfoByName.get(typeName);
+        const structureInfo = this._findInChain((factory) => factory._structureInfoByName.get(typeName));
         if (structureInfo) {
             return structureInfo;
-        }
-        for (const factory of this.baseDataFactories) {
-            if (!factory.hasStructureByTypeName(typeName)) {
-                continue;
-            }
-            const structureInfo2 = factory.getStructureInfoByTypeName(typeName);
-            if (structureInfo2) {
-                return structureInfo2;
-            }
         }
         /* c8 ignore start */
         if (doDebug) {
@@ -168,15 +159,7 @@ export class DataTypeFactory {
     }
 
     public hasStructureByTypeName(typeName: string): boolean {
-        if (this._structureInfoByName.has(typeName)) {
-            return true;
-        }
-        for (const factory of this.baseDataFactories) {
-            if (factory.hasStructureByTypeName(typeName)) {
-                return true;
-            }
-        }
-        return false;
+        return this._findInChain((factory) => factory._structureInfoByName.get(typeName)) !== undefined;
     }
 
     public getStructuredTypeSchema(typeName: string): IStructuredTypeSchema {

@@ -35,6 +35,7 @@ import {
     convertDataTypeDefinitionToStructureTypeSchema
 } from "../convert_data_type_definition_to_structuretype_schema.js";
 import type { ExtraDataTypeManager } from "../extra_data_type_manager.js";
+import { dictionaryTypesHaveDataTypeDefinition } from "./dictionary_types_have_data_type_definition.js";
 
 const doDebug = checkDebugFlag("populate_data_type_manager_103");
 const debugLog = make_debugLog("populate_data_type_manager_103");
@@ -509,7 +510,14 @@ async function _extractDataTypeDictionary(
 ): Promise<void> {
     const dataTypeDictionaryNodeId = d.reference.nodeId;
 
-    if (!_isOldDataTypeDictionary(d)) {
+    // A dictionary marked Deprecated is normally backed by DataTypeDefinition attributes, but
+    // not always: CODESYS marks its DI dictionary as deprecated and serves no DataTypeDefinition.
+    // In that case the BSD is the only description of these types.
+    const useSchema =
+        _isOldDataTypeDictionary(d) ||
+        (d.rawSchema.length > 0 && (await dictionaryTypesHaveDataTypeDefinition(session, dataTypeDictionaryNodeId)) === false);
+
+    if (!useSchema) {
         if (doDebug) {
             const [name, namespace] = await Promise.all([
                 session.read({ nodeId: dataTypeDictionaryNodeId, attributeId: AttributeIds.BrowseName }),
