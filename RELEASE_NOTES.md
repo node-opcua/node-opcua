@@ -1,4 +1,4 @@
-## Unreleased
+## Release 2.194.0
 
   - address-space: `toNodeset2XML` and `toNodesetRecords` take a `filter`. Its `node` and `reference`
     functions select the nodes and the references to export. The header lists only the namespaces and
