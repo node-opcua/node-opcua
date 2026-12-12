@@ -60,6 +60,8 @@ export interface CacheForFieldResolution {
     category: FieldCategory;
     allowSubTypes?: boolean;
     dataType?: NodeId;
+    // only the internal placeholder of a DataType cycle is deferred (see DeferredFieldResolution)
+    deferred?: false;
 }
 export type ResolveReject<T> = [resolve: (value: T) => void, reject: (err: Error) => void];
 
@@ -71,6 +73,29 @@ export interface ICache {
     hitCount?: number;
 
     $$resolveStuff?: Map<string, ResolveReject<unknown>[]>;
+
+    // wait-for graph between in-flight conversions: owner key -> (target key -> number of pending waits)
+    $$waitFor?: Map<string, Map<string, number>>;
+    // callbacks to fire (with the schema) when the conversion of a given key succeeds
+    $$onConverted?: Map<string, ((schema: IStructuredTypeSchema) => void)[]>;
+}
+
+// A DataType that is part of a cycle of in-flight conversions cannot be resolved yet: its field gets a
+// placeholder whose schema is filled in later, when the conversion of the target has finished.
+interface DeferredFieldResolution {
+    fieldTypeName: string;
+    schema: undefined;
+    category: FieldCategory;
+    dataType: NodeId;
+    deferred: true;
+}
+
+// Thrown (internally) instead of waiting for an in-flight conversion that is itself waiting for us:
+// such a wait would never end.
+class DataTypeCycleError extends Error {
+    constructor(public readonly targetKey: string) {
+        super(`DataType cycle detected while waiting for ${targetKey}`);
+    }
 }
 
 async function memoize<T>(
@@ -218,7 +243,8 @@ async function resolve2(
     dataTypeNodeId: NodeId,
     dataTypeManager: ExtraDataTypeManager,
     fieldTypeName: string,
-    cache: ICache
+    cache: ICache,
+    owner: string | undefined
 ): Promise<{ schema: TypeDefinition | undefined; category: FieldCategory }> {
     const dataTypeFactory = dataTypeManager.getDataTypeFactoryForNamespace(dataTypeNodeId.namespace);
     const category = await findDataTypeCategory(session, cache, dataTypeNodeId);
@@ -281,7 +307,7 @@ async function resolve2(
                     }
                 } else {
                     const isAbstract = false;
-                    schema = await convertDataTypeDefinitionToStructureTypeSchema(
+                    schema = await convertImpl(
                         session,
                         dataTypeNodeId,
                         fieldTypeName,
@@ -289,7 +315,8 @@ async function resolve2(
                         null,
                         dataTypeManager,
                         isAbstract,
-                        cache
+                        cache,
+                        owner
                     );
                     const structuredTypeSchema = schema as IStructuredTypeSchema;
                     if (
@@ -303,6 +330,12 @@ async function resolve2(
             break;
     }
     return { schema, category };
+}
+
+async function countFieldsOfDefinition(session: IBasicSessionAsync2, dataTypeNodeId: NodeId): Promise<number> {
+    const dataValue = await session.read({ attributeId: AttributeIds.DataTypeDefinition, nodeId: dataTypeNodeId });
+    const definition = dataValue.statusCode.isGood() ? dataValue.value.value : null;
+    return definition instanceof StructureDefinition ? definition.fields?.length || 0 : 0;
 }
 
 const isExtensionObject = async (session: IBasicSessionAsync2, dataTypeNodeId: NodeId, cache: ICache): Promise<boolean> => {
@@ -327,7 +360,29 @@ async function resolveFieldType(
     session: IBasicSessionAsync2,
     dataTypeNodeId: NodeId,
     dataTypeManager: ExtraDataTypeManager,
-    cache: ICache
+    cache: ICache,
+    owner: string | undefined
+): Promise<CacheForFieldResolution | DeferredFieldResolution | null> {
+    try {
+        return await resolveFieldTypeMemoized(session, dataTypeNodeId, dataTypeManager, cache, owner);
+    } catch (err) {
+        if (!(err instanceof DataTypeCycleError)) {
+            throw err;
+        }
+        // DataTypes may legitimately depend on each other in a cycle: do not wait for the conversion
+        // in progress (it waits for us), return a placeholder instead. It is caught here, outside
+        // memoize, so that it is never stored in the fieldResolution cache.
+        const fieldTypeName = await readBrowseNameWithCache(session, dataTypeNodeId, cache);
+        return { category: FieldCategory.complex, fieldTypeName, schema: undefined, dataType: dataTypeNodeId, deferred: true };
+    }
+}
+
+async function resolveFieldTypeMemoized(
+    session: IBasicSessionAsync2,
+    dataTypeNodeId: NodeId,
+    dataTypeManager: ExtraDataTypeManager,
+    cache: ICache,
+    owner: string | undefined
 ): Promise<CacheForFieldResolution | null> {
     return await memoize(cache, "fieldResolution", dataTypeNodeId, async () => {
         const dataTypeFactory = dataTypeManager.getDataTypeFactoryForNamespace(dataTypeNodeId.namespace);
@@ -409,7 +464,7 @@ async function resolveFieldType(
             schema = dataTypeFactory.getEnumeration(fieldTypeName) || undefined;
         } else {
             doDebug && debugLog(` type ${fieldTypeName} has not been seen yet, let resolve it`);
-            const res = await resolve2(session, dataTypeNodeId, dataTypeManager, fieldTypeName, cache);
+            const res = await resolve2(session, dataTypeNodeId, dataTypeManager, fieldTypeName, cache, owner);
             schema = res.schema;
             category = res.category;
         }
@@ -484,39 +539,107 @@ async function findBasicDataTypeEx(
     });
 }
 
-async function nonReentrant<T>(cache: ICache, prefix: string, dataTypeNodeId: NodeId, func: () => Promise<T>): Promise<T> {
+const CONVERT_PREFIX = "convertDataTypeDefinitionToStructureTypeSchema";
+
+function addWait(cache: ICache, owner: string, target: string): void {
+    cache.$$waitFor = cache.$$waitFor || new Map();
+    let targets = cache.$$waitFor.get(owner);
+    if (!targets) {
+        targets = new Map();
+        cache.$$waitFor.set(owner, targets);
+    }
+    targets.set(target, (targets.get(target) || 0) + 1);
+}
+
+function removeWait(cache: ICache, owner: string, target: string): void {
+    const targets = cache.$$waitFor?.get(owner);
+    if (!targets) return;
+    const n = (targets.get(target) || 0) - 1;
+    if (n > 0) {
+        targets.set(target, n);
+        return;
+    }
+    targets.delete(target);
+    if (targets.size === 0) {
+        cache.$$waitFor?.delete(owner);
+    }
+}
+
+// true if `from` is `to`, or waits (directly or not) for `to`
+function waitsFor(cache: ICache, from: string, to: string): boolean {
+    const visited = new Set<string>();
+    const stack = [from];
+    while (stack.length) {
+        const k = stack.pop() as string;
+        if (k === to) return true;
+        if (visited.has(k)) continue;
+        visited.add(k);
+        for (const next of cache.$$waitFor?.get(k)?.keys() || []) {
+            stack.push(next);
+        }
+    }
+    return false;
+}
+
+async function nonReentrant(
+    cache: ICache,
+    prefix: string,
+    dataTypeNodeId: NodeId,
+    owner: string | undefined,
+    func: (key: string) => Promise<IStructuredTypeSchema>
+): Promise<IStructuredTypeSchema> {
     const key = prefix + dataTypeNodeId.toString();
 
     const existingArr = cache.$$resolveStuff?.get(key);
     if (existingArr) {
+        // waiting for a conversion that (indirectly) waits for us would never end
+        if (owner !== undefined && waitsFor(cache, key, owner)) {
+            throw new DataTypeCycleError(key);
+        }
         doDebug && debugLog(` re-entering !${key}`);
-        return await new Promise<T>((resolve, reject) => {
-            existingArr.push([resolve, reject] as ResolveReject<unknown>);
-        });
+        if (owner !== undefined) addWait(cache, owner, key);
+        try {
+            return await new Promise<IStructuredTypeSchema>((resolve, reject) => {
+                existingArr.push([resolve, reject] as ResolveReject<unknown>);
+            });
+        } finally {
+            if (owner !== undefined) removeWait(cache, owner, key);
+        }
     }
     const arr: ResolveReject<unknown>[] = [];
     cache.$$resolveStuff = cache.$$resolveStuff || new Map();
     cache.$$resolveStuff.set(key, arr);
+    if (owner !== undefined) addWait(cache, owner, key);
 
-    return await new Promise<T>((_resolve, _reject) => {
-        arr.push([_resolve, _reject] as ResolveReject<unknown>);
+    try {
+        return await new Promise<IStructuredTypeSchema>((_resolve, _reject) => {
+            arr.push([_resolve, _reject] as ResolveReject<unknown>);
 
-        (async () => {
-            try {
-                const result = await func();
+            (async () => {
+                try {
+                    const result = await func(key);
 
-                cache.$$resolveStuff?.delete(key);
-                for (const [resolve] of arr) {
-                    resolve(result);
+                    cache.$$resolveStuff?.delete(key);
+                    for (const [resolve] of arr) {
+                        resolve(result);
+                    }
+                    const callbacks = cache.$$onConverted?.get(key);
+                    cache.$$onConverted?.delete(key);
+                    for (const callback of callbacks || []) {
+                        callback(result);
+                    }
+                } catch (err) {
+                    cache.$$resolveStuff?.delete(key);
+                    cache.$$onConverted?.delete(key);
+                    for (const [_resolve, reject] of arr) {
+                        reject(err as Error);
+                    }
                 }
-            } catch (err) {
-                cache.$$resolveStuff?.delete(key);
-                for (const [_resolve, reject] of arr) {
-                    reject(err as Error);
-                }
-            }
-        })();
-    });
+            })();
+        });
+    } finally {
+        if (owner !== undefined) removeWait(cache, owner, key);
+    }
 }
 
 export async function convertDataTypeDefinitionToStructureTypeSchema(
@@ -529,7 +652,32 @@ export async function convertDataTypeDefinitionToStructureTypeSchema(
     isAbstract: boolean,
     cache: ICache
 ): Promise<IStructuredTypeSchema> {
-    return await nonReentrant(cache, "convertDataTypeDefinitionToStructureTypeSchema", dataTypeNodeId, async () => {
+    return await convertImpl(
+        session,
+        dataTypeNodeId,
+        name,
+        definition,
+        dataTypeDescription,
+        dataTypeManager,
+        isAbstract,
+        cache,
+        undefined
+    );
+}
+
+// `owner` is the key of the conversion that asks for this one (undefined at top level)
+async function convertImpl(
+    session: IBasicSessionAsync2,
+    dataTypeNodeId: NodeId,
+    name: string,
+    definition: DataTypeDefinition,
+    dataTypeDescription: IDataTypeDescriptionMini | null,
+    dataTypeManager: ExtraDataTypeManager,
+    isAbstract: boolean,
+    cache: ICache,
+    owner: string | undefined
+): Promise<IStructuredTypeSchema> {
+    return await nonReentrant(cache, CONVERT_PREFIX, dataTypeNodeId, owner, async (selfKey) => {
         if (definition instanceof StructureDefinition) {
             const dataTypeFactory = dataTypeManager.getDataTypeFactoryForNamespace(dataTypeNodeId.namespace);
 
@@ -541,6 +689,10 @@ export async function convertDataTypeDefinitionToStructureTypeSchema(
             if (baseSchema) {
                 const possibleFields = extractAllPossibleFields(baseSchema);
                 fieldCountToIgnore += possibleFields.length;
+            } else if (!sameNodeId(definition.baseDataType, dataTypeNodeId)) {
+                // the base type may be unknown yet because it is part of a cycle and still being converted:
+                // its definition lists the inherited fields that must not be repeated
+                fieldCountToIgnore += await countFieldsOfDefinition(session, definition.baseDataType);
             }
 
             const fields: FieldInterfaceOptions[] = [];
@@ -570,6 +722,7 @@ export async function convertDataTypeDefinitionToStructureTypeSchema(
             const bitFields: BitField[] | undefined = isUnion ? undefined : [];
 
             const postActions: ((schema: IStructuredTypeSchema) => void)[] = [];
+            const deferredFields: { fieldName: string; targetKey: string }[] = [];
 
             if (definition.fields) {
                 // pre-fetch all dataTypes in parallel
@@ -588,7 +741,7 @@ export async function convertDataTypeDefinitionToStructureTypeSchema(
                     dataTypesToResolve.push(fieldD.dataType);
                 }
                 await Promise.all([
-                    ...dataTypesToResolve.map((dataType) => resolveFieldType(session, dataType, dataTypeManager, cache)),
+                    ...dataTypesToResolve.map((dataType) => resolveFieldType(session, dataType, dataTypeManager, cache, selfKey)),
                     ...dataTypesToResolve.map((dataType) => findBasicDataTypeEx(session, dataType, cache)),
                     !isAbstract ? _findEncodings(session, dataTypeNodeId) : Promise.resolve(null)
                 ]);
@@ -597,7 +750,9 @@ export async function convertDataTypeDefinitionToStructureTypeSchema(
                     definition.fields.slice(fieldCountToIgnore).map(async (fieldD) => {
                         const isSelf = sameNodeId(fieldD.dataType, dataTypeNodeId);
                         // Pre-fetch async data for each field in parallel
-                        const rt = isSelf ? null : await resolveFieldType(session, fieldD.dataType, dataTypeManager, cache);
+                        const rt = isSelf
+                            ? null
+                            : await resolveFieldType(session, fieldD.dataType, dataTypeManager, cache, selfKey);
                         const basicDataType = rt
                             ? await findBasicDataTypeEx(session, rt.dataType || fieldD.dataType, cache)
                             : isSelf
@@ -643,6 +798,22 @@ export async function convertDataTypeDefinitionToStructureTypeSchema(
                     }
                     const resolvedField = rt;
 
+                    if (resolvedField.deferred) {
+                        // cycle between DataTypes: the schema is known when the target conversion ends
+                        field.fieldType = resolvedField.fieldTypeName;
+                        field.category = resolvedField.category;
+                        field.dataType = resolvedField.dataType;
+                        field.allowSubTypes = currentAllowSubTypes;
+                        field.basicDataType = basicDataType;
+                        fields.push(field);
+                        // stand-in until the real schema is known (the schema constructor needs one)
+                        field.schema = ExtensionObject.schema;
+                        deferredFields.push({
+                            fieldName: fieldD.name || "",
+                            targetKey: CONVERT_PREFIX + resolvedField.dataType.toString()
+                        });
+                        continue;
+                    }
                     const { schema, category, fieldTypeName, dataType } = resolvedField;
 
                     field.fieldType = fieldTypeName;
@@ -660,7 +831,7 @@ export async function convertDataTypeDefinitionToStructureTypeSchema(
                 definition.baseDataType = resolveNodeId(DataTypeIds.Union); // aka DataTypeIds.Union
             }
 
-            const a = await resolveFieldType(session, definition.baseDataType, dataTypeManager, cache);
+            const a = await resolveFieldType(session, definition.baseDataType, dataTypeManager, cache, selfKey);
 
             const baseType = a ? a.fieldTypeName : isUnion ? "Union" : "ExtensionObject";
 
@@ -676,6 +847,20 @@ export async function convertDataTypeDefinitionToStructureTypeSchema(
             postActions.forEach((action) => {
                 action(structuredTypeSchema);
             });
+
+            // fields that refer to a DataType of a cycle get their schema when its conversion ends;
+            // the target is waiting for us, so it cannot end before the callbacks are registered
+            for (const { fieldName, targetKey } of deferredFields) {
+                cache.$$onConverted = cache.$$onConverted || new Map();
+                const callbacks = cache.$$onConverted.get(targetKey) || [];
+                callbacks.push((targetSchema) => {
+                    const builtField = structuredTypeSchema.fields.find((f) => f.originalName === fieldName);
+                    if (builtField) {
+                        builtField.schema = targetSchema;
+                    }
+                });
+                cache.$$onConverted.set(targetKey, callbacks);
+            }
 
             doDebug && debugLog("DONE ! convertDataTypeDefinitionToStructureTypeSchema = ", dataTypeNodeId.toString());
             return structuredTypeSchema;
