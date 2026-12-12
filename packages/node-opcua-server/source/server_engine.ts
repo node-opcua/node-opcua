@@ -2095,7 +2095,10 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
         }
         return {
             findNode: (nodeId: NodeIdLike) => {
-                const resolved = resolveNodeId(nodeId);
+                // the address space resolves the NodeId, and not the bare resolveNodeId: it knows
+                // the namespace table and the aliases, so the finder accepts every form that
+                // addressSpace.findNode accepts. A `nsu=<uri>` NodeId was refused before.
+                const resolved = addressSpace.resolveNodeId(nodeId);
                 if (!backend.namespaces.has(resolved.namespace)) {
                     return addressSpace.findNode(resolved);
                 }
