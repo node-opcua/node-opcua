@@ -25,7 +25,6 @@ import {
 } from "node-opcua-nodeid";
 import {
     type BrowseDescriptionLike,
-    browseAll,
     findBasicDataType,
     type IBasicSessionAsync,
     type IBasicSessionAsync2,
@@ -44,6 +43,7 @@ import {
 //
 import { DataType } from "node-opcua-variant";
 import type { ExtraDataTypeManager } from "./extra_data_type_manager.js";
+import { browseOne } from "./private/browse_helpers.js";
 import { _findEncodings } from "./private/find_encodings.js";
 
 const debugLog = make_debugLog("convert_data_type_definition_to_structuretype_schema");
@@ -141,7 +141,7 @@ async function findSuperType(session: IBasicSessionAsync2, dataTypeNodeId: NodeI
             referenceTypeId: resolveNodeId("HasSubtype"),
             resultMask: makeResultMask("NodeId | ReferenceType | BrowseName | NodeClass")
         };
-        const result3 = await browseAll(session, nodeToBrowse3);
+        const result3 = await browseOne(session, nodeToBrowse3);
 
         /* c8 ignore start */
         if (result3.statusCode.isNotGood()) {

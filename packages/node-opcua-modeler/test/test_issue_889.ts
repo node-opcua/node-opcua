@@ -127,6 +127,9 @@ describe("loading very large DataType Definitions ", function (this: Mocha.Suite
         return session;
     }
 
+    // PseudoSession.browse(node) forwards to its array form and the spy sees both: count the array calls only
+    const countArrayCalls = (spy: sinon.SinonSpy) => spy.getCalls().filter((c) => Array.isArray(c.args[0])).length;
+
     async function check(uaDataType: UADataType[], extractor: (uaDataType: UADataType) => Promise<StructureInfo | null>) {
         const results: StructureInfo[] = [];
         const notFound: UADataType[] = [];
@@ -208,8 +211,8 @@ describe("loading very large DataType Definitions ", function (this: Mocha.Suite
 
         // since 1.04 (september 2021) 1.04 datatype is in force
         browseSpy.callCount.should.be.greaterThanOrEqual(1);
-        browseSpy.callCount.should.be.lessThanOrEqual(4878);
-        browseNextSpy.callCount.should.eql(97);
+        countArrayCalls(browseSpy).should.be.lessThanOrEqual(4878);
+        countArrayCalls(browseNextSpy).should.eql(97);
 
         // verify that all datastructure have been extracted
         const extractor = async (uaDataType: UADataType) => dataTypeManager.getStructureInfoForDataType(uaDataType.nodeId);
@@ -233,8 +236,8 @@ describe("loading very large DataType Definitions ", function (this: Mocha.Suite
 
         // since 1.04 (september 2021) 1.04 datatype is in force
         browseSpy.callCount.should.be.greaterThanOrEqual(1);
-        browseSpy.callCount.should.be.lessThanOrEqual(4874);
-        browseNextSpy.callCount.should.eql(97);
+        countArrayCalls(browseSpy).should.be.lessThanOrEqual(4874);
+        countArrayCalls(browseNextSpy).should.eql(97);
 
         const a = dataTypeManager.getDataTypeFactory(1) as unknown as DataTypeFactoryPriv;
         a._structureInfoByDataTypeMap.size.should.eql(allDataTypes.length);

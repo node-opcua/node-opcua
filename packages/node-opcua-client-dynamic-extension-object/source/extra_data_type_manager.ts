@@ -11,6 +11,7 @@ import type { NodeId } from "node-opcua-nodeid";
 import type { IBasicSessionAsync2 } from "node-opcua-pseudo-session";
 import type { AnyConstructorFunc } from "node-opcua-schemas";
 
+import { browseOne } from "./private/browse_helpers.js";
 import { readDataTypeDefinitionAndBuildType } from "./private/populate_data_type_manager_104.js";
 
 const warningLog = make_warningLog("ExtraDataTypeManager");
@@ -207,7 +208,7 @@ export class ExtraDataTypeManager {
         }
 
         // Need to find the DataType for this binary encoding
-        const browseResult = await this._session.browse({
+        const browseResult = await browseOne(this._session, {
             nodeId: binaryEncodingNodeId,
             referenceTypeId: "HasEncoding",
             browseDirection: BrowseDirection.Inverse,

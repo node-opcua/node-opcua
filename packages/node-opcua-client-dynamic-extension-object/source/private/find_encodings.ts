@@ -1,9 +1,10 @@
 import { BrowseDirection, makeNodeClassMask, makeResultMask } from "node-opcua-data-model";
 import { NodeId, resolveNodeId } from "node-opcua-nodeid";
-import { type BrowseDescriptionLike, browseAll, type ISessionForBrowseAll } from "node-opcua-pseudo-session";
+import type { BrowseDescriptionLike } from "node-opcua-pseudo-session";
 import type { DataTypeAndEncodingId } from "node-opcua-schemas";
+import { browseOne, type SessionForBrowseOne } from "./browse_helpers.js";
 
-export async function _findEncodings(session: ISessionForBrowseAll, dataTypeNodeId: NodeId): Promise<DataTypeAndEncodingId> {
+export async function _findEncodings(session: SessionForBrowseOne, dataTypeNodeId: NodeId): Promise<DataTypeAndEncodingId> {
     const nodeToBrowse: BrowseDescriptionLike = {
         browseDirection: BrowseDirection.Forward,
         includeSubtypes: true,
@@ -14,7 +15,7 @@ export async function _findEncodings(session: ISessionForBrowseAll, dataTypeNode
         referenceTypeId: resolveNodeId("HasEncoding"),
         resultMask: makeResultMask("ReferenceType | IsForward | BrowseName | NodeClass | TypeDefinition")
     };
-    const result = await browseAll(session, nodeToBrowse);
+    const result = await browseOne(session, nodeToBrowse);
     const references = result.references || [];
     if (references.length === 0) {
         // xx throw new Error("Cannot find encodings on type " + dataTypeNodeId.toString() + " statusCode " + result.statusCode.toString());
