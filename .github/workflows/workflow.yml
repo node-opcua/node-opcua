@@ -61,6 +61,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          # on a pull request HEAD is the merge commit: HEAD^1, the base, is enough to diff
+          fetch-depth: 2
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -68,6 +71,11 @@ jobs:
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm run lint
+      # A change to the sources of a package adds its release note as a file under changes/, or says
+      # `Release note: none (<reason>)` in the description (read from the event payload).
+      - name: Release note of the pull request
+        if: github.event_name == 'pull_request'
+        run: node tools/release-notes-gate.mjs check --base HEAD^1
       # Every package's mocha config must stay on the one shape that survives pnpm's
       # layout: spread packages/.mocharc.js, override only what differs, never write a
       # relative path into `require`. Cheap to check here, and the alternative is
