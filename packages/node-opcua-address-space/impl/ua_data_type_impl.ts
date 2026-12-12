@@ -319,6 +319,25 @@ export class UADataTypeImpl extends BaseNodeImpl implements UADataType {
         return definition as EnumDefinition;
     }
 
+    /**
+     * forget the definition computed so far: it is computed again from the declared fields the next time it is asked for.
+     * @internal
+     */
+    public _resetDefinition(): void {
+        this.$fullDefinition = undefined;
+    }
+
+    /**
+     * the declared fields of a DataType whose nodeset gave no <Definition>, taken from the binary dictionary.
+     * Never replaces fields that were declared.
+     * @internal
+     */
+    public _setDefinitionFromDictionary(fields: StructureFieldOptionsEx[] | EnumFieldOptions[]): void {
+        if (this.$partialDefinition?.length) return;
+        this.$partialDefinition = fields;
+        this._resetDefinition();
+    }
+
     public _getDefinition(): DataTypeDefinition | null {
         if (this.$fullDefinition !== undefined) {
             return this.$fullDefinition;

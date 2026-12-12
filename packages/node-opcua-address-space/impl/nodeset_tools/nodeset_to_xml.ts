@@ -7,6 +7,8 @@ import { types } from "node:util";
 import type {
     BaseNode,
     IAddressSpace,
+    INamespace,
+    NodesetExportOptions,
     UADataType,
     UAMethod,
     UAObject,
@@ -56,12 +58,14 @@ import { UAObjectImpl } from "../ua_object_impl.js";
 import { UAObjectTypeImpl } from "../ua_object_type_impl.js";
 import { UAVariableImpl } from "../ua_variable_impl.js";
 import type { UAVariableTypeImpl } from "../ua_variable_type_impl.js";
+import { RecordingMap } from "./nodeset_export_scope.js";
 import {
-    _constructNamespaceTranslationTable,
-    constructNamespaceDependency,
-    constructNamespacePriorityTable
-} from "./construct_namespace_dependency.js";
-import { type NodesetWalkEvent, namespaceToWalkEvents, nodeToWalkEvents, sortByNodeId } from "./nodeset_to_records.js";
+    type NodesetExportWalk,
+    type NodesetWalkEvent,
+    namespacesToWalk,
+    nodeToWalkEvents,
+    sortByNodeId
+} from "./nodeset_to_records.js";
 
 export { coerceInt64ToInt32, initXmlWriterEx, makeTypeXsd } from "../../api/loader/nodeset_xml_primitives.js";
 
@@ -198,10 +202,16 @@ function _dumpReferences(xw: XmlWriter, node: BaseNode) {
         return false;
     }
     const allReferences = node.allReferences();
-    const references = allReferences.filter(referenceToKeep);
+    const scope = xw.exportScope;
+    const references = allReferences
+        .filter(referenceToKeep)
+        .filter((reference) => !scope || scope.allowsReference(node, reference));
 
     for (const reference of references.sort(sortByNodeId)) {
         if (getReferenceType(reference).browseName.toString() === "HasSubtype" && reference.isForward) {
+            continue;
+        }
+        if (scope && !scope.claim(node, reference)) {
             continue;
         }
         xw.startElement("Reference");
@@ -985,8 +995,11 @@ function dumpUAVariable(xw: XmlWriter, node: UAVariable) {
         // made-up ones at the cost of the ones the document really did declare
         const synthesized = (node as unknown as { valueWasSynthesized?: boolean }).valueWasSynthesized;
         const dataValue = (node as UAVariableImpl).$dataValue;
-        const value = dataValue.value;
-        if (value && !synthesized && !dataValue.statusCode.equals(StatusCodes.BadWaitingForInitialData)) {
+        const overridden = xw.exportScope?.overrideValue(node);
+        const value = overridden ?? dataValue.value;
+        if (overridden) {
+            _dumpValue(xw, node, overridden);
+        } else if (value && !synthesized && !dataValue.statusCode.equals(StatusCodes.BadWaitingForInitialData)) {
             _dumpValue(xw, node, value);
         }
     }
@@ -1035,7 +1048,7 @@ function dumpUAVariableType(xw: XmlWriter, node: UAVariableType) {
         // sub elements
         dumpCommonElements(xw, node);
 
-        const value = (node as UAVariableTypeImpl).value as Variant;
+        const value = (xw.exportScope?.overrideValue(node) ?? (node as UAVariableTypeImpl).value) as Variant;
         if (value) {
             _dumpValue(xw, node, value);
         }
@@ -1163,7 +1176,8 @@ export function sortByBrowseName(x: BaseNode, y: BaseNode): number {
 
 type NodeIdString = string;
 
-export type DumpXMLOptions = Record<string, never>;
+/** what `toNodeset2XML` and `namespacesToNodeset2XML` take: see {@link NodesetExportOptions} */
+export type DumpXMLOptions = NodesetExportOptions;
 
 /** the element of one node, and nothing else: the walk decides what comes before and after it */
 function dumpElement(xw: XmlWriter, node: BaseNode): void {
@@ -1239,21 +1253,34 @@ BaseNodeImpl.prototype.dumpXML = function (this: BaseNodeImpl, xw: XmlWriter) {
     writeWalkEvents(xw, this.addressSpace, translationTable, events);
 };
 
-NamespaceImpl.prototype.toNodeset2XML = function (this: NamespaceImpl) {
-    const namespaceArrayNode = this.addressSpace.findNode(VariableIds.Server_NamespaceArray);
+/**
+ * the namespaces as one NodeSet2 document: one namespace table, one Model per namespace; a
+ * reference between two of them is written once
+ */
+export function namespacesToNodeset2XML(namespaces: INamespace[], options: DumpXMLOptions = {}): string {
+    const first = namespaces[0] as NamespaceImpl;
+    // with a filter, a first pass lets the XML writer say which namespaces it uses: the header declares those
+    const walk = namespacesToWalk(namespaces, { filter: options.filter, value: options.value }, (firstWalk) => {
+        writeNodeset2XML(firstWalk, first);
+    });
+    return writeNodeset2XML(walk, first);
+}
+
+function writeNodeset2XML(walk: NodesetExportWalk, first: NamespaceImpl): string {
+    const { events, translationTable, dependencies: dependency, scope } = walk;
+    const addressSpace = first.addressSpace;
+    const namespaceArrayNode = addressSpace.findNode(VariableIds.Server_NamespaceArray);
     const namespaceArray: string[] = namespaceArrayNode
         ? namespaceArrayNode.readAttribute(null, AttributeIds.Value).value.value
         : [];
 
     const xw: XmlWriter = new XMLWriter(true);
 
-    xw.priorityTable = constructNamespacePriorityTable(this.addressSpace).priorityTable;
-
-    const dependency = constructNamespaceDependency(this, xw.priorityTable);
-    const translationTable = _constructNamespaceTranslationTable(dependency, this);
+    xw.priorityTable = walk.priorityTable;
     xw.translationTable = translationTable;
+    // a plain export of one namespace needs no scope: every node and reference is written
+    xw.exportScope = scope.isTransparent ? undefined : scope.fresh();
     // the walk: the same records the image writer and the loader consume, plus the comments
-    const events = namespaceToWalkEvents(this);
     const header = events[0];
     if (header?.kind !== "header") {
         throw new Error("toNodeset2XML: the walk must start with the header record");
@@ -1276,7 +1303,10 @@ NamespaceImpl.prototype.toNodeset2XML = function (this: NamespaceImpl) {
         if (namespace.index === 0) {
             continue;
         }
-        const translatedIndex = translationTable.get(namespace.index);
+        const translatedIndex =
+            translationTable instanceof RecordingMap
+                ? translationTable.peek(namespace.index)
+                : translationTable.get(namespace.index);
 
         const smallName = `ns${translatedIndex}`;
         xw.writeAttribute(`xmlns:${smallName}`, makeTypeXsd(namespace.namespaceUri));
@@ -1298,7 +1328,7 @@ NamespaceImpl.prototype.toNodeset2XML = function (this: NamespaceImpl) {
         xw.startElement("Model");
         xw.writeAttribute("ModelUri", model.modelUri);
         xw.writeAttribute("Version", model.version);
-        xw.writeAttribute("PublicationDate", (model.publicationDate ?? this.publicationDate).toISOString());
+        xw.writeAttribute("PublicationDate", (model.publicationDate ?? first.publicationDate).toISOString());
         for (const required of model.requiredModels) {
             xw.startElement("RequiredModel");
             xw.writeAttribute("ModelUri", required.modelUri);
@@ -1317,9 +1347,13 @@ NamespaceImpl.prototype.toNodeset2XML = function (this: NamespaceImpl) {
     writeAliases(xw, aliases);
 
     xw.visitedNode = new Set();
-    writeWalkEvents(xw, this.addressSpace, translationTable, events.slice(1));
+    writeWalkEvents(xw, addressSpace, translationTable, events.slice(1));
 
     xw.endElement();
     xw.endDocument();
     return xw.toString();
+}
+
+NamespaceImpl.prototype.toNodeset2XML = function (this: NamespaceImpl, options?: DumpXMLOptions) {
+    return namespacesToNodeset2XML([this], options);
 };
