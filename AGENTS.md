@@ -33,6 +33,17 @@ the top. The file goes into the tarball, so a consumer can read it.
 the top of the file.** Create that heading if the last release consumed it. Do not wait for the release,
 and do not write a version number: you do not know it yet.
 
+**Each pull request adds a short entry. This rule has no exceptions for an agent.**
+
+- Write one bullet for each pull request. Keep it to one to three lines, and end it with `(#1234)`.
+- Pull requests that make one change together (a feature and its fix, a series) can share one bullet.
+  Write all their numbers at the end: `(#1234, #1240)`. The last pull request of the group adds or
+  updates that bullet.
+- A pull request that a consumer cannot see (tests, CI, refactor, docs) writes no bullet. Write
+  `Release note: none (<reason>)` in its description, so that the reviewer knows it was not forgotten.
+- Never add a bullet to the section of a release that is already published. A note that comes late
+  goes under `Unreleased`.
+
 The release stamps the version. `Unreleased` becomes `Release X.Y.Z`, so the heading is never a guess.
 Two lerna lifecycle scripts do this. `preversion` refuses a release while `Unreleased` is missing or
 empty. `version` renames the heading after lerna writes `lerna.json`. The stamped file then lands in
