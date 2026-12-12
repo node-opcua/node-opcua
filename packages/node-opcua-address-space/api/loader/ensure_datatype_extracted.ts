@@ -8,6 +8,7 @@ import {
 import { checkDebugFlag, make_debugLog } from "node-opcua-debug";
 import { DataTypeFactory, getStandardDataTypeFactory } from "node-opcua-factory";
 import type { CallbackT } from "node-opcua-status-code";
+import { StructureDefinition } from "node-opcua-types";
 import type { AddressSpacePrivate } from "../../impl/address_space_private.js";
 import {
     constructNamespaceDependency,
@@ -20,6 +21,7 @@ const doDebug = checkDebugFlag("ensure_datatype_extracted");
 
 interface UADataTypePriv extends UADataType {
     declaredDefinitionFields?: unknown[];
+    definitionWasDeclared?: boolean;
     _setDefinitionFromDictionary(fields: unknown[]): void;
     _resetDefinition(): void;
 }
@@ -39,19 +41,41 @@ interface AddressSpacePrivateWithDataTypeManager extends AddressSpacePrivate {
 function fixDefinition103(addressSpace: IAddressSpace, namespaceArray: string[], dataTypeManager: ExtraDataTypeManager): void {
     const changed = new Set<UADataTypePriv>();
     let firstChanged = namespaceArray.length;
+    const depthOf = (dataType: UADataType): number => {
+        let depth = 0;
+        for (let t = dataType.subtypeOfObj; t && depth < 128; t = t.subtypeOfObj) depth++;
+        return depth;
+    };
     for (let namespaceIndex = 1; namespaceIndex < namespaceArray.length; namespaceIndex++) {
         const df = dataTypeManager.getDataTypeFactory(namespaceIndex);
+        const candidates: {
+            dataType: UADataTypePriv;
+            schema: Parameters<typeof convertStructureTypeSchemaToStructureDefinition>[0];
+        }[] = [];
         for (const s of df.getStructureIterator()) {
             const dataType = addressSpace.findDataType(s.schema.dataTypeNodeId) as UADataTypePriv | null;
             if (!s.constructor || !dataType || !s.schema.fields?.length) {
                 continue;
             }
-            if (dataType.declaredDefinitionFields?.length) {
+            // a <Definition> is a declaration, an empty one included: only a DataType the nodeset left without one is completed
+            if (dataType.definitionWasDeclared || dataType.declaredDefinitionFields?.length) {
                 continue;
             }
-            const sd = convertStructureTypeSchemaToStructureDefinition(s.schema);
-            if (!sd.fields?.length) continue;
-            dataType._setDefinitionFromDictionary(sd.fields);
+            candidates.push({ dataType, schema: s.schema });
+        }
+        // supertypes first: a subtype keeps only the fields its supertype does not already provide
+        candidates.sort((a, b) => depthOf(a.dataType) - depthOf(b.dataType));
+        for (const { dataType, schema } of candidates) {
+            const sd = convertStructureTypeSchemaToStructureDefinition(schema);
+            // the dictionary lists the fields of the supertype again
+            const inherited = dataType.subtypeOfObj?.getDefinition();
+            const inheritedNames = inherited instanceof StructureDefinition ? (inherited.fields || []).map((f) => f.name) : [];
+            const all = sd.fields || [];
+            let skipped = 0;
+            while (skipped < inheritedNames.length && all[skipped]?.name === inheritedNames[skipped]) skipped++;
+            const own = all.slice(skipped);
+            if (!own.length) continue;
+            dataType._setDefinitionFromDictionary(own);
             changed.add(dataType);
             firstChanged = Math.min(firstChanged, namespaceIndex);
         }
@@ -62,7 +86,12 @@ function fixDefinition103(addressSpace: IAddressSpace, namespaceArray: string[],
                     ? addressSpace.findDataType(e.dataTypeNodeId)
                     : [...addressSpace.getNamespace(namespaceIndex).dataTypeIterator()].find((d) => d.browseName.name === e.name)
             ) as UADataTypePriv | null | undefined;
-            if (!dataType || dataType.declaredDefinitionFields?.length || !dataType.isEnumeration()) {
+            if (
+                !dataType ||
+                dataType.definitionWasDeclared ||
+                dataType.declaredDefinitionFields?.length ||
+                !dataType.isEnumeration()
+            ) {
                 continue;
             }
             // the typescript enum holds each name and each value: the values are the numbers
