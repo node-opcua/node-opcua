@@ -20,6 +20,7 @@ import type {
     CreateDataTypeOptions,
     CreateNodeOptions,
     EnumerationItem,
+    NodesetExportOptions,
     RequiredModel,
     UADataType,
     UAEventType,
@@ -1632,7 +1633,7 @@ export class NamespaceImpl implements NamespacePrivate {
     // -------------------------------------------------------------------------
     // State and Transition
     // -------------------------------------------------------------------------
-    public toNodeset2XML(): string {
+    public toNodeset2XML(_options?: NodesetExportOptions): string {
         return "<toNodeset2XML>has not be installed</toNodeset2XML>!";
     }
     // installed by impl/nodeset_tools/nodeset_to_records.ts

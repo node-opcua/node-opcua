@@ -176,7 +176,26 @@ function shortcut(namespace: INamespace) {
  * argument. The data types it walks now come from the published iterator; the narrowing that
  * remains is for constructNamespaceDependency, which is internal.
  */
-export function dumpToBSD(namespace: Namespace): string {
+export interface DumpToBSDOptions {
+    /** which data types the dictionary describes; all of them when absent. Rejected ones are left out, and so are the imports only they needed */
+    dataType?(dataType: UADataType): boolean;
+}
+
+/** the namespaces (indexes) a data type of the dictionary refers to: its supertype and the types of its fields */
+function namespacesReferencedBy(dataType: UADataType): Set<number> {
+    const used = new Set<number>();
+    const definition = dataType.getDefinition();
+    if (definition instanceof StructureDefinition) {
+        used.add(definition.baseDataType.namespace);
+        for (const field of definition.fields || []) {
+            used.add(field.dataType.namespace);
+        }
+    }
+    return used;
+}
+
+export function dumpToBSD(namespace: Namespace, options: DumpToBSDOptions = {}): string {
+    const accepted = options.dataType;
     const _namespace = namespace as unknown as NamespacePrivate;
     const dependency: INamespace[] = constructNamespaceDependency(_namespace);
 
@@ -197,9 +216,20 @@ export function dumpToBSD(namespace: Namespace): string {
 
     map.set(namespace.index, "tns");
 
+    // with a predicate, the namespaces only the rejected types refer to are not declared
+    let referenced: Set<number> | undefined;
+    if (accepted) {
+        referenced = new Set<number>();
+        for (const dataType of namespace.dataTypeIterator()) {
+            if (!accepted(dataType) || !isDescribedInBSD(dataType)) continue;
+            for (const index of namespacesReferencedBy(dataType)) referenced.add(index);
+        }
+    }
+    const isImported = (dependantNamespace: INamespace) => !referenced || referenced.has(dependantNamespace.index);
+
     for (const dependantNamespace of dependency) {
         const namespaceIndex = dependantNamespace.index;
-        if (namespaceIndex === 0 || namespaceIndex === namespace.index) {
+        if (namespaceIndex === 0 || namespaceIndex === namespace.index || !isImported(dependantNamespace)) {
             continue;
         }
         const ns = shortcut(dependantNamespace);
@@ -212,13 +242,14 @@ export function dumpToBSD(namespace: Namespace): string {
 
     // <opc:Import Namespace="http://opcfoundation.org/UA/"/>
     for (const dependantNamespace of dependency) {
-        if (dependantNamespace.index === namespace.index) {
+        if (dependantNamespace.index === namespace.index || !isImported(dependantNamespace)) {
             continue;
         }
         xw.startElement("opc:Import").writeAttribute("Namespace", dependantNamespace.namespaceUri).endElement();
     }
     //
     for (const dataType of namespace.dataTypeIterator()) {
+        if (accepted && !accepted(dataType)) continue;
         dumpDataTypeToBSD(xw, dataType, map);
     }
     xw.endElement();

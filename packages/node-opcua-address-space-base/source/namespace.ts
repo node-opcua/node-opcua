@@ -13,7 +13,7 @@ import type {
     RolePermissionTypeOptions,
     StructureFieldOptions
 } from "node-opcua-types";
-import type { VariantLike } from "node-opcua-variant";
+import type { Variant, VariantLike } from "node-opcua-variant";
 
 import type { IAddressSpace } from "./address_space.js";
 import type { AddReferenceOpts, BaseNode, ConstructNodeIdOptions } from "./base_node.js";
@@ -25,10 +25,36 @@ import type { UAEventType } from "./ua_event_type.js";
 import type { UAMethod } from "./ua_method.js";
 import type { UAObject } from "./ua_object.js";
 import type { UAObjectType } from "./ua_object_type.js";
+import type { UAReference } from "./ua_reference.js";
 import type { UAReferenceType } from "./ua_reference_type.js";
 import type { UAVariable } from "./ua_variable.js";
 import type { UAVariableType } from "./ua_variable_type.js";
 import type { UAView } from "./ua_view.js";
+
+/**
+ * Decides what an export of a namespace to a NodeSet2 document leaves out.
+ */
+export interface NodesetExportFilter {
+    /**
+     * Called for every node of the exported namespaces; false: the node is not exported. The
+     * verdict is final and concerns that node only: rejecting a node does not reject its children
+     * (they may belong to another parent too), so to leave out a subtree reject each of its nodes.
+     */
+    node?(node: BaseNode): boolean;
+    /** false: this reference of an exported node is not written */
+    reference?(node: BaseNode, reference: UAReference): boolean;
+}
+
+/** the options of `INamespace.toNodeset2XML` */
+export interface NodesetExportOptions {
+    /** what to leave out; every node and every reference is written when absent */
+    filter?: NodesetExportFilter;
+    /**
+     * the value written for a Variable or VariableType: a Variant to write instead of the stored value,
+     * undefined to write the stored one. It applies with or without a filter.
+     */
+    value?(node: UAVariable | UAVariableType): Variant | undefined;
+}
 
 export interface CreateNodeOptions {
     addressSpace?: IAddressSpace;
@@ -387,7 +413,7 @@ export declare interface INamespace extends INamespaceIterable {
 
     addMethod(parent: UAObject | UAObjectType, options: AddMethodOptions): UAMethod;
 
-    toNodeset2XML(): string;
+    toNodeset2XML(options?: NodesetExportOptions): string;
     /**
      * @internal
      */

@@ -8,7 +8,6 @@ import {
 import { checkDebugFlag, make_debugLog } from "node-opcua-debug";
 import { DataTypeFactory, getStandardDataTypeFactory } from "node-opcua-factory";
 import type { CallbackT } from "node-opcua-status-code";
-import type { StructureField } from "node-opcua-types";
 import type { AddressSpacePrivate } from "../../impl/address_space_private.js";
 import {
     constructNamespaceDependency,
@@ -20,32 +19,74 @@ const debugLog = make_debugLog("ensure_datatype_extracted");
 const doDebug = checkDebugFlag("ensure_datatype_extracted");
 
 interface UADataTypePriv extends UADataType {
-    $partialDefinition?: StructureField[];
+    declaredDefinitionFields?: unknown[];
+    _setDefinitionFromDictionary(fields: unknown[]): void;
+    _resetDefinition(): void;
 }
 
 interface AddressSpacePrivateWithDataTypeManager extends AddressSpacePrivate {
     $$extraDataTypeManager?: ExtraDataTypeManager;
 }
 
+/**
+ * A DataType a nodeset declares without a <Definition> (a 1.03 document) is described by the binary dictionary only:
+ * the extension-object constructor's schema has its fields, the node has none. The fields are copied to the node here, once,
+ * after the dictionaries are processed; a definition that has fields is never touched.
+ *
+ * Plain structures, arrays, optional fields and unions follow the schema; an enumeration takes the names and values of the
+ * dictionary's enumerated type.
+ */
 function fixDefinition103(addressSpace: IAddressSpace, namespaceArray: string[], dataTypeManager: ExtraDataTypeManager): void {
-    // fix datatype _getDefinition();
+    const changed = new Set<UADataTypePriv>();
+    let firstChanged = namespaceArray.length;
     for (let namespaceIndex = 1; namespaceIndex < namespaceArray.length; namespaceIndex++) {
         const df = dataTypeManager.getDataTypeFactory(namespaceIndex);
         for (const s of df.getStructureIterator()) {
-            const dataType = addressSpace.findDataType(s.schema.dataTypeNodeId) as UADataTypePriv;
-            if (!s.constructor) {
+            const dataType = addressSpace.findDataType(s.schema.dataTypeNodeId) as UADataTypePriv | null;
+            if (!s.constructor || !dataType || !s.schema.fields?.length) {
                 continue;
             }
-            if (!dataType) {
+            if (dataType.declaredDefinitionFields?.length) {
                 continue;
             }
-            if (dataType.$partialDefinition?.length) {
+            const sd = convertStructureTypeSchemaToStructureDefinition(s.schema);
+            if (!sd.fields?.length) continue;
+            dataType._setDefinitionFromDictionary(sd.fields);
+            changed.add(dataType);
+            firstChanged = Math.min(firstChanged, namespaceIndex);
+        }
+        for (const e of df.getEnumIterator()) {
+            // the dictionary names an enumerated type; the schema does not always know its NodeId, then the browse name finds it
+            const dataType = (
+                e.dataTypeNodeId && !e.dataTypeNodeId.isEmpty()
+                    ? addressSpace.findDataType(e.dataTypeNodeId)
+                    : [...addressSpace.getNamespace(namespaceIndex).dataTypeIterator()].find((d) => d.browseName.name === e.name)
+            ) as UADataTypePriv | null | undefined;
+            if (!dataType || dataType.declaredDefinitionFields?.length || !dataType.isEnumeration()) {
                 continue;
             }
-            // debugLog(" Exploration", dataType.browseName.toString());
-            if (!dataType.$partialDefinition || (dataType.$partialDefinition.length === 0 && s.schema.fields?.length > 0)) {
-                const sd = convertStructureTypeSchemaToStructureDefinition(s.schema);
-                dataType.$partialDefinition = sd.fields || undefined;
+            // the typescript enum holds each name and each value: the values are the numbers
+            const fields: { name: string; value: number }[] = [];
+            for (const [name, value] of Object.entries(e.enumValues as unknown as Record<string, unknown>)) {
+                if (typeof value === "number") fields.push({ name, value });
+            }
+            if (fields.length === 0) continue;
+            dataType._setDefinitionFromDictionary(fields);
+            changed.add(dataType);
+            firstChanged = Math.min(firstChanged, namespaceIndex);
+        }
+    }
+    if (changed.size === 0) return;
+    // a subtype's definition holds its supertype's fields: it is worked out again too. Nothing else is touched.
+    for (let namespaceIndex = firstChanged; namespaceIndex < namespaceArray.length; namespaceIndex++) {
+        for (const dataType of addressSpace.getNamespace(namespaceIndex).dataTypeIterator()) {
+            let ancestor = dataType.subtypeOfObj as UADataTypePriv | null;
+            for (let guard = 128; ancestor && guard > 0; guard--) {
+                if (changed.has(ancestor)) {
+                    (dataType as UADataTypePriv)._resetDefinition();
+                    break;
+                }
+                ancestor = ancestor.subtypeOfObj as UADataTypePriv | null;
             }
         }
     }

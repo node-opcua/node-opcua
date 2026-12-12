@@ -14,6 +14,8 @@ import type {
     BaseNode,
     IAddressSpace,
     INamespace,
+    NodesetExportFilter,
+    NodesetExportOptions,
     UADataType,
     UAObject,
     UAReference,
@@ -74,6 +76,7 @@ import {
     constructNamespaceDependency,
     constructNamespacePriorityTable
 } from "./construct_namespace_dependency.js";
+import { NodesetExportScope, RecordingMap } from "./nodeset_export_scope.js";
 import {
     _dumpVariantExtensionObjectValue_Body,
     coerceInt64ToInt32,
@@ -92,6 +95,10 @@ export interface ToNodesetRecordsOptions {
      */
     includeDraft?: boolean;
     includeDeprecated?: boolean;
+    /** what to leave out of the export; see {@link NodesetExportFilter} */
+    filter?: NodesetExportFilter;
+    /** the value written for a Variable or VariableType instead of the stored one; see {@link NodesetExportOptions} */
+    value?: NodesetExportOptions["value"];
 }
 
 /** the order the exporters list nodes in: by NodeId string, what the XML writer sorted by all along */
@@ -117,7 +124,16 @@ class RecordExporter {
     private readonly priorityTable: number[];
     private readonly dependency: INamespace[];
     private readonly sortedDependencies: INamespace[];
-    private readonly translationTable: Map<number, number>;
+    /** the namespaces this export writes, in the order of the exported file's namespace table */
+    private readonly namespaces: NamespaceImpl[];
+    /** the one whose walk is under way */
+    private namespace: NamespaceImpl;
+    private readonly scope: NodesetExportScope;
+    /** the namespaces the filter is told about, whether or not a node of them is written */
+    private readonly exportedNamespaces: NamespaceImpl[];
+    private readonly translationTable: RecordingMap;
+    /** the namespaces (address-space indexes) of the nodes written */
+    private readonly writtenNamespaces = new Set<number>();
     private readonly namespaceArray: string[];
     private readonly namespacesMap: Record<string, string>;
     private readonly definitionMap: DefinitionMap2;
@@ -128,14 +144,62 @@ class RecordExporter {
         this.records.push({ kind: "section", text });
     }
 
-    constructor(private readonly namespace: NamespaceImpl) {
+    /**
+     * @param restrict when given, the document is restricted to what a first walk used: the namespace table holds the
+     * namespaces that walk translated, and only the namespaces it wrote get a Model
+     */
+    constructor(
+        namespaces: NamespaceImpl[],
+        options: ToNodesetRecordsOptions = {},
+        private readonly restrict?: { used: ReadonlySet<number>; written: ReadonlySet<number> }
+    ) {
+        if (namespaces.length === 0) throw new NodesetExportError("nothing to export: no namespace");
+        const namespace = namespaces[0];
         const addressSpace = namespace.addressSpace;
+        for (const other of namespaces) {
+            if (other.addressSpace !== addressSpace)
+                throw new NodesetExportError("the namespaces belong to different address spaces");
+        }
         this.addressSpace = addressSpace;
         this.priorityTable = constructNamespacePriorityTable(addressSpace).priorityTable;
-        this.dependency = constructNamespaceDependency(namespace, this.priorityTable);
-        this.translationTable = _constructNamespaceTranslationTable(this.dependency, namespace) as Map<number, number>;
+        const isUsed = (index: number) => !restrict || index === 0 || restrict.used.has(index);
+        if (namespaces.length === 1) {
+            this.dependency = constructNamespaceDependency(namespace, this.priorityTable).filter(
+                (d) => isUsed(d.index) || (d.index === namespace.index && (!restrict || restrict.written.has(d.index)))
+            );
+            this.translationTable = new RecordingMap(
+                _constructNamespaceTranslationTable(
+                    this.dependency,
+                    this.dependency.includes(namespace) ? namespace : (undefined as unknown as INamespace)
+                )
+            );
+        } else {
+            // the union of the dependencies, in loading order: the first one is the UA namespace
+            const union = new Map<number, INamespace>();
+            for (const exported of namespaces) {
+                for (const dependency of constructNamespaceDependency(exported, this.priorityTable)) {
+                    union.set(dependency.index, dependency);
+                }
+            }
+            this.dependency = [...union.values()]
+                .filter((d) => isUsed(d.index))
+                .sort((a, b) => this.priorityTable[a.index] - this.priorityTable[b.index]);
+            this.translationTable = new RecordingMap(this.dependency.map((d, i) => [d.index, i]));
+        }
         this.sortedDependencies = [...this.dependency].sort((a, b) =>
             (this.translationTable.get(a.index) ?? 0) > (this.translationTable.get(b.index) ?? 0) ? 1 : -1
+        );
+        const byTable = (a: NamespaceImpl, b: NamespaceImpl) =>
+            (this.translationTable.get(a.index) ?? 0) - (this.translationTable.get(b.index) ?? 0);
+        // a namespace that nothing was written from, and nothing written uses, is not in the document
+        this.namespaces = [...new Set(namespaces)].filter((n) => !restrict || restrict.written.has(n.index)).sort(byTable);
+        this.exportedNamespaces = [...new Set(namespaces)];
+        this.namespace = this.namespaces[0];
+        this.scope = new NodesetExportScope(
+            addressSpace,
+            new Set(this.exportedNamespaces.map((n) => n.index)),
+            options.filter,
+            options.value
         );
         const namespaceArrayNode = addressSpace.findNode(VariableIds.Server_NamespaceArray);
         this.namespaceArray = namespaceArrayNode ? namespaceArrayNode.readAttribute(null, AttributeIds.Value).value.value : [];
@@ -186,18 +250,49 @@ class RecordExporter {
     }
 
     /** the exported file's namespace table, address-space index to file index */
-    public get translation(): Map<number, number> {
+    public get translation(): RecordingMap {
         return this.translationTable;
     }
 
+    /** the namespaces whose indexes the walk translated, and those it wrote nodes of */
+    public get usage(): { used: ReadonlySet<number>; written: ReadonlySet<number> } {
+        return { used: this.translationTable.used, written: this.writtenNamespaces };
+    }
+
+    /** the namespaces the exported file depends on or holds, in the order its namespace declarations are written */
+    public get dependencies(): INamespace[] {
+        return this.dependency;
+    }
+
+    public get priorities(): number[] {
+        return this.priorityTable;
+    }
+
+    public get exportScope(): NodesetExportScope {
+        return this.scope;
+    }
+
     public run(): NodesetWalkEvent[] {
-        const namespace = this.namespace;
+        this.translationTable.recording = true;
         this.records.push(this.header());
+        for (const namespace of this.exportedNamespaces.slice().sort(this.byTable)) {
+            if (this.restrict && !this.namespaces.includes(namespace)) continue;
+            this.namespace = namespace;
+            this.runNamespace(namespace);
+        }
+        return this.records;
+    }
+
+    private readonly byTable = (a: NamespaceImpl, b: NamespaceImpl) =>
+        (this.translationTable.peek(a.index) ?? 0) - (this.translationTable.peek(b.index) ?? 0);
+
+    private runNamespace(namespace: NamespaceImpl): void {
+        const accepted = (node: BaseNode) => this.scope.accepts(node);
 
         this.section("ReferenceTypes");
         const referenceTypes = [...namespace._referenceTypeIterator()].sort(sortByBrowseName);
         for (const referenceType of referenceTypes) {
-            this.dumpReferenceType(referenceType);
+            if (accepted(referenceType)) this.dumpReferenceType(referenceType);
         }
 
         const dataTypes = [...namespace._dataTypeIterator()].sort(sortByBrowseName);
@@ -232,20 +327,36 @@ class RecordExporter {
                 this.dumpNode(node);
             }
         }
-        return this.records;
     }
 
     // #region header
     private header(): NodesetHeaderRecord {
-        const namespace = this.namespace;
         const namespaceUris = this.sortedDependencies.filter((d) => d.index !== 0).map((d) => d.namespaceUri);
-        const requiredModels = this.sortedDependencies
-            .filter((d) => d.index !== namespace.index)
-            .map((d) => ({ modelUri: d.namespaceUri, version: d.version, publicationDate: d.publicationDate }));
         const aliases: Record<string, NodeId> = {};
-        const aliasesVisited = new Set<string>();
-        for (const node of namespace.nodeIterator()) {
-            this.buildUpAliases(node, aliases, aliasesVisited);
+        const models: NodesetHeaderRecord["models"] = [];
+        for (const namespace of this.namespaces) {
+            // what this model needs: its own dependencies, other exported models included
+            const needed =
+                this.exportedNamespaces.length === 1
+                    ? this.sortedDependencies
+                    : constructNamespaceDependency(namespace, this.priorityTable)
+                          .filter((d) => this.translationTable.peek(d.index) !== undefined)
+                          .sort((a, b) => (this.translationTable.peek(a.index) ?? 0) - (this.translationTable.peek(b.index) ?? 0));
+            const requiredModels = needed
+                .filter((d) => d.index !== namespace.index && (d.index !== 0 || !this.restrict || this.restrict.used.has(0)))
+                .map((d) => ({ modelUri: d.namespaceUri, version: d.version, publicationDate: d.publicationDate }));
+            models.push({
+                modelUri: namespace.namespaceUri,
+                version: namespace.version,
+                publicationDate: namespace.publicationDate,
+                requiredModels
+            });
+            const own: Record<string, NodeId> = {};
+            const aliasesVisited = new Set<string>();
+            for (const node of namespace.nodeIterator()) {
+                if (this.scope.accepts(node)) this.buildUpAliases(node, own, aliasesVisited);
+            }
+            this.mergeAliases(aliases, own);
         }
         // sorted by name, as the XML writes them: two exports of one namespace are diffable line by line
         const sortedAliases: Record<string, NodeId> = {};
@@ -253,16 +364,22 @@ class RecordExporter {
         return {
             kind: "header",
             namespaceUris,
-            models: [
-                {
-                    modelUri: namespace.namespaceUri,
-                    version: namespace.version,
-                    publicationDate: namespace.publicationDate,
-                    requiredModels
-                }
-            ],
+            models,
             aliases: sortedAliases
         };
+    }
+
+    /** one name, one NodeId: two namespaces that give a name two NodeIds cannot share a document */
+    private mergeAliases(into: Record<string, NodeId>, from: Record<string, NodeId>): void {
+        for (const [name, nodeId] of Object.entries(from)) {
+            const known = Object.hasOwn(into, name) ? into[name] : undefined;
+            if (known && known.toString() !== nodeId.toString()) {
+                throw new NodesetExportError(
+                    `alias ${name} stands for ${known.toString()} in one exported namespace and for ${nodeId.toString()} in another`
+                );
+            }
+            setOwnProperty(into, name, nodeId);
+        }
     }
 
     private buildUpAliases(node: BaseNode, aliases: Record<string, NodeId>, aliasesVisited: Set<string>): void {
@@ -279,6 +396,7 @@ class RecordExporter {
             }
         }
         for (const reference of node.allReferences()) {
+            if (!this.scope.allowsReference(node, reference)) continue;
             const key = this.b(getReferenceType(reference).browseName);
             // the XML export overwrites a reference-type alias each time it meets it; same value every time
             setOwnProperty(aliases, key, this.t(reference.referenceType));
@@ -334,7 +452,11 @@ class RecordExporter {
             return false;
         };
         // the node's own order: the XML writer sorts them when it writes, a reload keeps them as they were
-        const references = node.allReferences().filter(keep);
+        const references = node
+            .allReferences()
+            .filter(keep)
+            .filter((reference) => this.scope.allowsReference(node, reference))
+            .filter((reference) => this.scope.claim(node, reference));
         const out: NodesetReferenceRecord[] = [];
         for (const reference of references) {
             if (getReferenceType(reference).browseName.toString() === "HasSubtype" && reference.isForward) continue;
@@ -356,6 +478,7 @@ class RecordExporter {
 
     /** what `dumpCommonAttributes` and `dumpCommonElements` write, for every class */
     private common(node: BaseNode): NodesetNodeRecord {
+        this.writtenNamespaces.add(node.nodeId.namespace);
         const record: NodesetNodeRecord = {
             kind: "node",
             nodeClass: node.nodeClass,
@@ -421,6 +544,7 @@ class RecordExporter {
     }
 
     private dumpNode(node: BaseNode): void {
+        if (!this.scope.accepts(node)) return;
         switch (node.nodeClass) {
             case NodeClass.Object:
                 this.dumpObject(node as UAObject);
@@ -497,6 +621,7 @@ class RecordExporter {
     }
 
     private dumpReferenceType(node: UAReferenceType): void {
+        if (!this.scope.accepts(node)) return;
         this.markVisited(node);
         const record = this.common(node);
         if (node.symmetric) record.symmetric = true;
@@ -519,9 +644,9 @@ class RecordExporter {
         // in the order the references were added, as the XML export always walked them; a record
         // stream keeps that order in its references, so a reload reproduces it
         for (const encoding of node.findReferencesExAsObject("HasEncoding", BrowseDirection.Forward)) {
-            if (encoding.nodeClass !== NodeClass.Object) continue;
+            if (encoding.nodeClass !== NodeClass.Object || !this.scope.accepts(encoding)) continue;
             const description = encoding.findReferencesAsObject("HasDescription")[0];
-            if (description) this.dumpVariable(description as UAVariable);
+            if (description && this.scope.accepts(description)) this.dumpVariable(description as UAVariable);
             this.dumpObjectInner(encoding as UAObject);
         }
         this.dumpAggregates(node);
@@ -606,10 +731,14 @@ class RecordExporter {
         this.arrayDimensionsOf(node, record);
         if (this.addressSpace.findNode(node.dataType)) record.dataType = this.t(node.dataType);
         const dataValue = (node as UAVariableImpl).$dataValue;
+        const overridden = this.scope.overrideValue(node);
         // a value the loader made up for a variable the document left unvalued is not the document's
         // to write back; see valueWasSynthesized in nodeset_record_applier
         const synthesized = (node as unknown as { valueWasSynthesized?: boolean }).valueWasSynthesized;
-        if (dataValue?.value && !synthesized && !dataValue.statusCode.equals(StatusCodes.BadWaitingForInitialData)) {
+        if (overridden) {
+            const value = this.valueOf(node, overridden);
+            if (value) record.value = value;
+        } else if (dataValue?.value && !synthesized && !dataValue.statusCode.equals(StatusCodes.BadWaitingForInitialData)) {
             const value = this.valueOf(node, dataValue.value);
             if (value) record.value = value;
         }
@@ -624,7 +753,7 @@ class RecordExporter {
         if (node.valueRank !== -1) record.valueRank = node.valueRank;
         if (this.addressSpace.findNode(node.dataType)) record.dataType = this.t(node.dataType);
         this.arrayDimensionsOf(node, record);
-        const value = (node as UAVariableTypeImpl).value as Variant | undefined;
+        const value = (this.scope.overrideValue(node) ?? (node as UAVariableTypeImpl).value) as Variant | undefined;
         if (value) {
             const exported = this.valueOf(node, value);
             if (exported) record.value = exported;
@@ -715,7 +844,7 @@ class RecordExporter {
             const result = describe(typeSystem);
             if (result.length !== 1) continue;
             const dictionary = addressSpace.findNode(result[0].nodeId) as UAVariable | null;
-            if (!dictionary) continue;
+            if (!dictionary || !this.scope.accepts(dictionary)) continue;
             this.section(typeSystemId === ObjectIds.OPCBinarySchema_TypeSystem ? "DataSystem - Binary" : "DataSystem - Xml");
             for (const component of dictionary.getComponents()) {
                 if (!this.visited.has(this.hash(component))) this.dumpNode(component);
@@ -852,8 +981,50 @@ class RecordExporter {
 }
 
 /** the records of a namespace with the comment markers the XML export places between them */
-export function namespaceToWalkEvents(namespace: INamespace): NodesetWalkEvent[] {
-    return new RecordExporter(namespace as NamespaceImpl).run();
+export function namespaceToWalkEvents(namespace: INamespace, options: ToNodesetRecordsOptions = {}): NodesetWalkEvent[] {
+    return new RecordExporter([namespace as NamespaceImpl], options).run();
+}
+
+/** the walk of an export: its events and what the writers need to turn them into a document */
+export interface NodesetExportWalk {
+    events: NodesetWalkEvent[];
+    /** the address-space index of a namespace to its index in the document */
+    translationTable: Map<number, number>;
+    /** the namespaces the document holds or depends on, in table order */
+    dependencies: INamespace[];
+    priorityTable: number[];
+    scope: NodesetExportScope;
+}
+
+const hasFilter = (options: ToNodesetRecordsOptions): boolean =>
+    !!(options.filter?.node || options.filter?.reference || options.value);
+
+/** the walk over one or several namespaces, written to the same document */
+export function namespacesToWalk(
+    namespaces: INamespace[],
+    options: ToNodesetRecordsOptions = {},
+    /** called with a first walk of a filtered export, to let a writer record what it translates */
+    dryRun?: (walk: NodesetExportWalk) => void
+): NodesetExportWalk {
+    let exporter = new RecordExporter(namespaces as NamespaceImpl[], options);
+    let events = exporter.run();
+    if (hasFilter(options)) {
+        // what is written is known only now: the document declares the namespaces it uses and no others
+        dryRun?.(describe(exporter, events));
+        exporter = new RecordExporter(namespaces as NamespaceImpl[], options, exporter.usage);
+        events = exporter.run();
+    }
+    return describe(exporter, events);
+}
+
+function describe(exporter: RecordExporter, events: NodesetWalkEvent[]): NodesetExportWalk {
+    return {
+        events,
+        translationTable: exporter.translation,
+        dependencies: exporter.dependencies,
+        priorityTable: exporter.priorities,
+        scope: exporter.exportScope
+    };
 }
 
 /**
@@ -862,13 +1033,22 @@ export function namespaceToWalkEvents(namespace: INamespace): NodesetWalkEvent[]
  * events' ids are in
  */
 export function nodeToWalkEvents(node: BaseNode): { events: NodesetWalkEvent[]; translationTable: Map<number, number> } {
-    const exporter = new RecordExporter(node.namespace as NamespaceImpl);
+    const exporter = new RecordExporter([node.namespace as NamespaceImpl]);
     return { events: exporter.walkFrom(node), translationTable: exporter.translation };
 }
 
 /** the records of a namespace; see {@link ToNodesetRecordsOptions} */
-export function namespaceToRecords(namespace: INamespace, _options: ToNodesetRecordsOptions = {}): NodesetRecord[] {
-    return namespaceToWalkEvents(namespace).filter((event): event is NodesetRecord => event.kind !== "section");
+export function namespaceToRecords(namespace: INamespace, options: ToNodesetRecordsOptions = {}): NodesetRecord[] {
+    return namespaceToWalkEvents(namespace, options).filter((event): event is NodesetRecord => event.kind !== "section");
+}
+
+/**
+ * the records of several namespaces as one document: one header (the union of their namespace
+ * tables, one model each), then the nodes of each namespace in table order. A reference between
+ * two of the namespaces is written once.
+ */
+export function namespacesToRecords(namespaces: INamespace[], options: ToNodesetRecordsOptions = {}): NodesetRecord[] {
+    return namespacesToWalk(namespaces, options).events.filter((event): event is NodesetRecord => event.kind !== "section");
 }
 
 export interface NamespaceToImageOptions extends Pick<NodesetImageWriterOptions, "addressSpaceVersion" | "createdAt"> {}
