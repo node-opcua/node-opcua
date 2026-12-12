@@ -57,6 +57,8 @@ export interface UADataTypeOptions extends InternalBaseNodeOptions {
     isOptionSet?: boolean;
     /** the <Definition> Name as declared; see UADataTypeImpl.declaredDefinitionName */
     definitionName?: string;
+    /** the nodeset had a <Definition> element for this DataType, empty or not */
+    definitionDeclared?: boolean;
     isAbstract?: boolean;
     symbolicName?: string;
 }
@@ -116,6 +118,12 @@ export class UADataTypeImpl extends BaseNodeImpl implements UADataType {
      */
     public declaredDefinitionName?: string;
 
+    /**
+     * whether the nodeset gave this DataType a <Definition> element, even an empty one: a declaration
+     * is never completed from the binary dictionary
+     */
+    public definitionWasDeclared = false;
+
     /** the fields of the <Definition> as declared, for a DataType the address space models no further */
     public get declaredDefinitionFields(): StructureFieldOptionsEx[] | EnumFieldOptions[] | undefined {
         return this.$partialDefinition;
@@ -127,6 +135,7 @@ export class UADataTypeImpl extends BaseNodeImpl implements UADataType {
             this.$partialDefinition = options.partialDefinition;
         }
         this.isOptionSetDataType = !!options.isOptionSet;
+        this.definitionWasDeclared = !!options.definitionDeclared;
         if (options.definitionName) {
             this.declaredDefinitionName = options.definitionName;
         }
@@ -333,7 +342,7 @@ export class UADataTypeImpl extends BaseNodeImpl implements UADataType {
      * @internal
      */
     public _setDefinitionFromDictionary(fields: StructureFieldOptionsEx[] | EnumFieldOptions[]): void {
-        if (this.$partialDefinition?.length) return;
+        if (this.definitionWasDeclared || this.$partialDefinition?.length) return;
         this.$partialDefinition = fields;
         this._resetDefinition();
     }

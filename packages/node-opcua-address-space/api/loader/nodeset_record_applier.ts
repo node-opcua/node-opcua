@@ -707,6 +707,7 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
             partialDefinition: fields,
             // the address space models no OptionSet, so the flag and the fields above are all that
             // is left of the declaration; without them the DataType cannot be written back out
+            definitionDeclared: record.definition !== undefined,
             isOptionSet: record.definition?.isOptionSet,
             isUnion: record.definition?.isUnion,
             // the <Definition> Name, but only when the document spelled it bare. The catalogue uses

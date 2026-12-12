@@ -21,16 +21,19 @@ import {
     namespacesToRecords
 } from "../dist/api/index.js";
 import { generateAddressSpace } from "../distNodeJS/index.js";
+import { chainOf } from "./nodeset_chain.js";
 
 const URI = "urn:test:export:old";
 
-const bsd = `<opc:TypeDictionary xmlns:opc="http://opcfoundation.org/BinarySchema/" xmlns:ua="http://opcfoundation.org/UA/" xmlns:tns="${URI}" DefaultByteOrder="LittleEndian" TargetNamespace="${URI}"><opc:Import Namespace="http://opcfoundation.org/UA/"/><opc:EnumeratedType Name="Color" LengthInBits="32"><opc:EnumeratedValue Name="Red" Value="0"/><opc:EnumeratedValue Name="Green" Value="1"/></opc:EnumeratedType><opc:StructuredType Name="Point" BaseType="ua:ExtensionObject"><opc:Field Name="X" TypeName="opc:Double"/><opc:Field Name="Y" TypeName="opc:Double"/></opc:StructuredType><opc:StructuredType Name="Segment" BaseType="ua:ExtensionObject"><opc:Field Name="Start" TypeName="tns:Point"/><opc:Field Name="Length" TypeName="opc:Double"/></opc:StructuredType><opc:StructuredType Name="Other" BaseType="ua:ExtensionObject"><opc:Field Name="Z" TypeName="opc:Int32"/></opc:StructuredType></opc:TypeDictionary>`;
+const bsd = `<opc:TypeDictionary xmlns:opc="http://opcfoundation.org/BinarySchema/" xmlns:ua="http://opcfoundation.org/UA/" xmlns:tns="${URI}" DefaultByteOrder="LittleEndian" TargetNamespace="${URI}"><opc:Import Namespace="http://opcfoundation.org/UA/"/><opc:EnumeratedType Name="Color" LengthInBits="32"><opc:EnumeratedValue Name="Red" Value="0"/><opc:EnumeratedValue Name="Green" Value="1"/></opc:EnumeratedType><opc:StructuredType Name="Point" BaseType="ua:ExtensionObject"><opc:Field Name="X" TypeName="opc:Double"/><opc:Field Name="Y" TypeName="opc:Double"/></opc:StructuredType><opc:StructuredType Name="Segment" BaseType="ua:ExtensionObject"><opc:Field Name="Start" TypeName="tns:Point"/><opc:Field Name="Length" TypeName="opc:Double"/></opc:StructuredType><opc:StructuredType Name="Point3D" BaseType="tns:Point"><opc:Field Name="X" TypeName="opc:Double"/><opc:Field Name="Y" TypeName="opc:Double"/><opc:Field Name="Z" TypeName="opc:Double"/></opc:StructuredType><opc:StructuredType Name="Tagged" BaseType="tns:Point"><opc:Field Name="X" TypeName="opc:Double"/><opc:Field Name="Y" TypeName="opc:Double"/></opc:StructuredType><opc:StructuredType Name="Other" BaseType="ua:ExtensionObject"><opc:Field Name="Z" TypeName="opc:Int32"/></opc:StructuredType></opc:TypeDictionary>`;
 
-// name, data type, encoding, description
+// name, data type, encoding, description, supertype, whether the document declares an (empty) <Definition>
 const types = [
-    ["Point", 1000, 1100, 1200],
-    ["Segment", 1001, 1101, 1201],
-    ["Other", 1002, 1102, 1202]
+    ["Point", 1000, 1100, 1200, "i=22", false],
+    ["Segment", 1001, 1101, 1201, "i=22", false],
+    ["Other", 1002, 1102, 1202, "i=22", false],
+    ["Point3D", 1004, 1104, 1204, "ns=1;i=1000", false],
+    ["Tagged", 1005, 1105, 1205, "ns=1;i=1000", true]
 ] as const;
 
 /** a document of the 1.03 era: no <Definition> anywhere, the structures are described by the dictionary only */
@@ -45,8 +48,10 @@ ${types
             n,
             dt,
             enc,
-            desc
-        ]) => `<UADataType NodeId="ns=1;i=${dt}" BrowseName="1:${n}"><DisplayName>${n}</DisplayName><References><Reference ReferenceType="HasSubtype" IsForward="false">i=22</Reference><Reference ReferenceType="HasEncoding">ns=1;i=${enc}</Reference></References></UADataType>
+            desc,
+            base,
+            declared
+        ]) => `<UADataType NodeId="ns=1;i=${dt}" BrowseName="1:${n}"><DisplayName>${n}</DisplayName><References><Reference ReferenceType="HasSubtype" IsForward="false">${base}</Reference><Reference ReferenceType="HasEncoding">ns=1;i=${enc}</Reference></References>${declared ? `<Definition Name="${n}"/>` : ""}</UADataType>
 <UAObject NodeId="ns=1;i=${enc}" BrowseName="Default Binary"><DisplayName>Default Binary</DisplayName><References><Reference ReferenceType="HasEncoding" IsForward="false">ns=1;i=${dt}</Reference><Reference ReferenceType="HasDescription">ns=1;i=${desc}</Reference><Reference ReferenceType="HasTypeDefinition">i=76</Reference></References></UAObject>
 <UAVariable NodeId="ns=1;i=${desc}" BrowseName="${n}" ParentNodeId="ns=1;i=1500" DataType="String"><DisplayName>${n}</DisplayName><References><Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=1500</Reference><Reference ReferenceType="HasTypeDefinition">i=69</Reference></References><Value><String xmlns="http://opcfoundation.org/UA/2008/02/Types.xsd">${n}</String></Value></UAVariable>`
     )
@@ -130,6 +135,35 @@ describe("dictionaries and values of an export", function (this: Mocha.Suite) {
             }
         });
 
+        it("gives a subtype its own fields only, each field once", async () => {
+            should(fieldsOf(dataTypeOf(space, "Point3D"))).eql(["X:ns=0;i=11:-1", "Y:ns=0;i=11:-1", "Z:ns=0;i=11:-1"]);
+            const Point3D = (
+                space as unknown as {
+                    getExtensionObjectConstructor(nodeId: unknown): new (
+                        options?: unknown
+                    ) => {
+                        binaryStoreSize(): number;
+                        encode(stream: BinaryStream): void;
+                        decode(stream: BinaryStream): void;
+                    };
+                }
+            ).getExtensionObjectConstructor(dataTypeOf(space, "Point3D").nodeId);
+            const value = new Point3D({ x: 1, y: 2, z: 3 });
+            const stream = new BinaryStream(value.binaryStoreSize());
+            value.encode(stream);
+            stream.rewind();
+            const decoded = new Point3D();
+            decoded.decode(stream);
+            should(JSON.parse(JSON.stringify(decoded))).eql({ x: 1, y: 2, z: 3 });
+        });
+
+        it("does not complete an empty <Definition>: the subtype keeps its inherited fields", () => {
+            should(fieldsOf(dataTypeOf(space, "Tagged"))).eql(["X:ns=0;i=11:-1", "Y:ns=0;i=11:-1"]);
+            should(
+                (dataTypeOf(space, "Tagged") as unknown as { declaredDefinitionFields?: unknown[] }).declaredDefinitionFields
+            ).eql([]);
+        });
+
         it("leaves a definition that was declared alone", async () => {
             const di = AddressSpace.create();
             try {
@@ -147,6 +181,24 @@ describe("dictionaries and values of an export", function (this: Mocha.Suite) {
                 }
             } finally {
                 di.dispose();
+            }
+        });
+    });
+
+    describe("1b. a companion specification whose subtype adds no field", () => {
+        it("lists the inherited field once", async () => {
+            const addressSpace = AddressSpace.create();
+            try {
+                const files = chainOf("machineryResult").map((n) => nodesets[n as keyof typeof nodesets]);
+                await generateAddressSpace(addressSpace, files, { imageStore: false });
+                const uri = "http://opcfoundation.org/UA/Machinery/Result/";
+                const type = [...namespaceOf(addressSpace, uri).dataTypeIterator()].find(
+                    (d) => d.browseName.name === "ResultTransferOptionsDataType"
+                );
+                if (!type) throw new Error("no ResultTransferOptionsDataType");
+                should(fieldsOf(type).filter((f) => f.startsWith("ResultId:") || f.startsWith("resultId:")).length).eql(1);
+            } finally {
+                addressSpace.dispose();
             }
         });
     });
@@ -252,7 +304,7 @@ describe("dictionaries and values of an export", function (this: Mocha.Suite) {
             const reloaded = await load(xml);
             try {
                 const names = [...namespaceOf(reloaded).dataTypeIterator()].map((d) => d.browseName.name).sort();
-                should(names).eql(["Color", "Point", "Segment"]);
+                should(names).eql(["Color", "Point", "Point3D", "Segment", "Tagged"]);
                 const dictionary = reloaded.findNode(`ns=${namespaceOf(reloaded).index};i=1500`) as unknown as {
                     readValue(): { value: { value: Buffer } };
                 };
