@@ -23,7 +23,7 @@
 export const UNRELEASED = "Unreleased";
 export const RELEASE_RE = /^Release (\d+\.\d+\.\d+)$/;
 const LEGACY_RE = /^version \d+\.\d+$/;
-const BULLET_RE = /^\s*-\s+\S/;
+export const BULLET_RE = /^\s*-\s+\S/;
 
 /**
  * Every section of the document, in order, in either heading style.

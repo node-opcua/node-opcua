@@ -29,28 +29,29 @@ note small.
 `RELEASE_NOTES.md` is in the root of the repository. It is the primary record. The newest section is at
 the top. The file goes into the tarball, so a consumer can read it.
 
-**Write the lines in the pull request that makes the change. Put them under the `Unreleased` heading at
-the top of the file.** Create that heading if the last release consumed it. Do not wait for the release,
-and do not write a version number: you do not know it yet.
+**Add one fragment file in the pull request that makes the change: `changes/<branch-or-topic>.md`.**
+`changes/README.md` holds the rules. Do not edit `RELEASE_NOTES.md` in a pull request, and do not write
+a version number: you do not know it yet.
 
-**Each pull request adds a short entry. This rule has no exceptions for an agent.**
+**Each pull request adds its note. This rule has no exceptions for an agent.**
 
-- Write one bullet for each pull request. Keep it to one to three lines, and end it with `(#1234)`.
-- Pull requests that make one change together (a feature and its fix, a series) can share one bullet.
+- Add one fragment for each pull request. Keep it to one to three lines, and end it with `(#1234)`.
+- Pull requests that make one change together (a feature and its fix, a series) can share one fragment.
   Write all their numbers at the end: `(#1234, #1240)`. The last pull request of the group adds or
-  updates that bullet.
-- A pull request that a consumer cannot see (tests, CI, refactor, docs) writes no bullet. Write
+  updates that fragment.
+- A pull request that a consumer cannot see (tests, CI, refactor, docs) adds no file. Write
   `Release note: none (<reason>)` in its description, so that the reviewer knows it was not forgotten.
+  CI checks this.
 - Never add a bullet to the section of a release that is already published. A note that comes late
-  goes under `Unreleased`.
+  goes in a new fragment.
 
-The release stamps the version. `Unreleased` becomes `Release X.Y.Z`, so the heading is never a guess.
-Two lerna lifecycle scripts do this. `preversion` refuses a release while `Unreleased` is missing or
-empty. `version` renames the heading after lerna writes `lerna.json`. The stamped file then lands in
-lerna's own release commit.
+The release writes the section `Release X.Y.Z` from the fragments and deletes them. Two lerna lifecycle
+scripts do this. `preversion` refuses a release with no fragment. `version` writes the section after
+lerna writes `lerna.json`. The section and the deletions then land in lerna's own release commit. The
+release also takes the bullets of an `Unreleased` section, if one is left from before the fragments.
 
-The rename is automatic. Do not rename the heading yourself: then `preversion` finds no `Unreleased`
-heading and stops the release.
+The section is automatic. Do not write it yourself: `version` refuses to add fragments to a section
+that exists.
 
 To cut a release, start from the tip of `master`:
 
@@ -67,24 +68,24 @@ after the last minor.
 
 Write a GitHub release for a minor only. Do not write a full note for a patch tag.
 
-**A release with nothing to say is a defect.** If `Unreleased` is empty, either the change was not
-user-visible, or somebody forgot the bullet. Find out which before you release.
+**A release with nothing to say is a defect.** If there is no fragment, either the change was not
+user-visible, or somebody forgot the note. Find out which before you release.
 
 ### Section format
 
-Write a heading with `##`:
+The release writes each section in this form:
 
 ```
-## Unreleased
+## Release X.Y.Z
 
-  - area: what the change does, in short active present tense. (#1234)
-  - **behaviour change** what a consumer sees differently, and the new default.
-  - **breaking** what stops to work, and what to do in its place.
-  - **api** a public signature or a required member that changed.
+  - **breaking** what stops to work, and what to do in its place. (#1234)
+  - **behaviour change** what a consumer sees differently, and the new default. (#1235)
+  - **api** a public signature or a required member that changed. (#1236)
+  - area: what the change does, in short active present tense. (#1237)
 ```
 
-Indent each bullet two spaces. Write a pull request as `(#1234)`. Write an issue as `issue #1234`. Do
-not use an em-dash.
+A fragment holds one of these bullets without its dash. Write a pull request as `(#1234)`. Write an
+issue as `issue #1234`. Do not use an em-dash.
 
 Do not write a title over a line of `=`. That older style needs the underline to stay the same length
 as the title, which is one more thing to get wrong. The gate still reads it, because another file can
@@ -92,7 +93,7 @@ keep that style.
 
 Sections before 2.187.32 keep a descriptive heading. They carry their release in square brackets at
 the end, for example `## OPC UA JSON follows Part 6 1.04 and 1.05 [2.187.10]`. Leave those headings as
-they are. Write a new section as `## Unreleased`.
+they are.
 
 ### GitHub release note shape
 
@@ -119,8 +120,8 @@ Put the pull request links in the topic sections. Do not put a long list of numb
 
 ### Security-relevant fixes: rules for public text
 
-Public text includes a commit message, a pull request, an issue, a comment, `RELEASE_NOTES.md` and a
-GitHub release. GitHub keeps the history of an edit. A line that you remove later stays public.
+Public text includes a commit message, a pull request, an issue, a comment, a fragment,
+`RELEASE_NOTES.md` and a GitHub release. GitHub keeps the history of an edit. A line that you remove later stays public.
 
 - Do not write an advisory identifier or a CVE identifier.
 - Do not write "attacker", "exploit", "vulnerability", "bypass", "leak" or "fail-open".
