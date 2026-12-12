@@ -123,4 +123,29 @@ describe("ServerEngine with a compact address space: one namespace table for bot
         should(read()).eql(StatusCodes.Good);
         await engine.closeSession(session.authenticationToken, true, "CloseSession");
     });
+
+    it("finds a node by nsu= NodeId, as the address space does", async () => {
+        const namespaceUri = "urn:test:compact:ns:nsu";
+        const ns = engine.registerCompactNamespace(namespaceUri);
+        compact.addVariable({
+            nodeId: `ns=${ns};s=Flow`,
+            browseName: "Flow",
+            organizedBy: "ns=0;i=85",
+            dataType: "Double",
+            value: { dataType: DataType.Double, value: 1 }
+        });
+        // the finder and the address space must accept the same forms: a caller that holds one
+        // of them cannot know which of the two spaces serves the node it asks for
+        const byIndex = engine.nodeFinder.findNode(`ns=${ns};s=Flow`);
+        should(byIndex?.nodeId.toString()).eql(`ns=${ns};s=Flow`);
+        const byUri = engine.nodeFinder.findNode(`nsu=${namespaceUri};s=Flow`);
+        should(byUri?.nodeId.toString()).eql(`ns=${ns};s=Flow`);
+        // and the same for a node object, which the finder hands to the address space
+        const server = engine.nodeFinder.findNode("nsu=http://opcfoundation.org/UA/;i=2253");
+        should(server?.nodeId.toString()).eql("ns=0;i=2253");
+        should(engine.addressSpace?.findNode(`nsu=${namespaceUri};s=Flow`)).eql(
+            null,
+            "the node objects do not hold a node of a compact namespace"
+        );
+    });
 });
