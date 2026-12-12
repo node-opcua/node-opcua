@@ -99,6 +99,10 @@ export interface ToNodesetRecordsOptions {
     filter?: NodesetExportFilter;
     /** the value written for a Variable or VariableType instead of the stored one; see {@link NodesetExportOptions} */
     value?: NodesetExportOptions["value"];
+    /** the order of the namespace table; see {@link NodesetExportOptions} */
+    namespaceOrder?: NodesetExportOptions["namespaceOrder"];
+    /** keep an exported namespace the filter emptied; see {@link NodesetExportOptions} */
+    keepEmptyNamespaces?: boolean;
 }
 
 /** the order the exporters list nodes in: by NodeId string, what the XML writer sorted by all along */
@@ -162,17 +166,28 @@ class RecordExporter {
         }
         this.addressSpace = addressSpace;
         this.priorityTable = constructNamespacePriorityTable(addressSpace).priorityTable;
-        const isUsed = (index: number) => !restrict || index === 0 || restrict.used.has(index);
+        const byIndex = options.namespaceOrder === "index";
+        const keepEmpty = options.keepEmptyNamespaces === true;
+        const exportedIndexes = new Set(namespaces.map((n) => n.index));
+        const isExportedAndKept = (index: number) => keepEmpty && exportedIndexes.has(index);
+        const isUsed = (index: number) => !restrict || index === 0 || restrict.used.has(index) || isExportedAndKept(index);
         if (namespaces.length === 1) {
             this.dependency = constructNamespaceDependency(namespace, this.priorityTable).filter(
-                (d) => isUsed(d.index) || (d.index === namespace.index && (!restrict || restrict.written.has(d.index)))
+                (d) =>
+                    isUsed(d.index) ||
+                    (d.index === namespace.index && (!restrict || restrict.written.has(d.index) || isExportedAndKept(d.index)))
             );
-            this.translationTable = new RecordingMap(
-                _constructNamespaceTranslationTable(
-                    this.dependency,
-                    this.dependency.includes(namespace) ? namespace : (undefined as unknown as INamespace)
-                )
-            );
+            if (byIndex) {
+                this.dependency.sort((a, b) => a.index - b.index);
+                this.translationTable = new RecordingMap(this.dependency.map((d, i) => [d.index, i]));
+            } else {
+                this.translationTable = new RecordingMap(
+                    _constructNamespaceTranslationTable(
+                        this.dependency,
+                        this.dependency.includes(namespace) ? namespace : (undefined as unknown as INamespace)
+                    )
+                );
+            }
         } else {
             // the union of the dependencies, in loading order: the first one is the UA namespace
             const union = new Map<number, INamespace>();
@@ -183,7 +198,7 @@ class RecordExporter {
             }
             this.dependency = [...union.values()]
                 .filter((d) => isUsed(d.index))
-                .sort((a, b) => this.priorityTable[a.index] - this.priorityTable[b.index]);
+                .sort((a, b) => (byIndex ? a.index - b.index : this.priorityTable[a.index] - this.priorityTable[b.index]));
             this.translationTable = new RecordingMap(this.dependency.map((d, i) => [d.index, i]));
         }
         this.sortedDependencies = [...this.dependency].sort((a, b) =>
@@ -192,7 +207,10 @@ class RecordExporter {
         const byTable = (a: NamespaceImpl, b: NamespaceImpl) =>
             (this.translationTable.get(a.index) ?? 0) - (this.translationTable.get(b.index) ?? 0);
         // a namespace that nothing was written from, and nothing written uses, is not in the document
-        this.namespaces = [...new Set(namespaces)].filter((n) => !restrict || restrict.written.has(n.index)).sort(byTable);
+        // (unless the caller asked to keep the namespaces it exports)
+        this.namespaces = [...new Set(namespaces)]
+            .filter((n) => !restrict || restrict.written.has(n.index) || isExportedAndKept(n.index))
+            .sort(byTable);
         this.exportedNamespaces = [...new Set(namespaces)];
         this.namespace = this.namespaces[0];
         this.scope = new NodesetExportScope(

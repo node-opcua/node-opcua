@@ -54,6 +54,19 @@ export interface NodesetExportOptions {
      * undefined to write the stored one. It applies with or without a filter.
      */
     value?(node: UAVariable | UAVariableType): Variant | undefined;
+    /**
+     * the order of the namespaces in the document's namespace table.
+     * "dependency" (the default): by loading priority, a namespace after those it depends on.
+     * "index": by index in the address space, so that the namespaces of the document keep their relative order.
+     */
+    namespaceOrder?: "dependency" | "index";
+    /**
+     * true: every namespace passed for export stays in the namespace table and keeps its Model,
+     * even when the filter left it without any node. With `namespaceOrder: "index"` and every
+     * namespace exported, a NodeId keeps its namespace index in the document.
+     * false (the default): a namespace nothing is written from or to is left out.
+     */
+    keepEmptyNamespaces?: boolean;
 }
 
 export interface CreateNodeOptions {

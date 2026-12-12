@@ -1260,9 +1260,18 @@ BaseNodeImpl.prototype.dumpXML = function (this: BaseNodeImpl, xw: XmlWriter) {
 export function namespacesToNodeset2XML(namespaces: INamespace[], options: DumpXMLOptions = {}): string {
     const first = namespaces[0] as NamespaceImpl;
     // with a filter, a first pass lets the XML writer say which namespaces it uses: the header declares those
-    const walk = namespacesToWalk(namespaces, { filter: options.filter, value: options.value }, (firstWalk) => {
-        writeNodeset2XML(firstWalk, first);
-    });
+    const walk = namespacesToWalk(
+        namespaces,
+        {
+            filter: options.filter,
+            value: options.value,
+            namespaceOrder: options.namespaceOrder,
+            keepEmptyNamespaces: options.keepEmptyNamespaces
+        },
+        (firstWalk) => {
+            writeNodeset2XML(firstWalk, first);
+        }
+    );
     return writeNodeset2XML(walk, first);
 }
 
