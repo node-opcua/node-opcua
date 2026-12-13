@@ -243,6 +243,21 @@ function g_sendError(
     channel.send_response("MSG", response, message);
 }
 
+/** log the failure of a request, and answer the client with a generic ServiceFault */
+function g_answerInternalError(
+    channel: ServerSecureChannelLayer,
+    message: Message,
+    ResponseClass: ResponseClassType,
+    err: unknown
+): void {
+    errorLog("Internal error while handling a request", (err as Error)?.message);
+    try {
+        g_sendError(channel, message, ResponseClass, StatusCodes.BadInternalError);
+    } catch (err2) {
+        errorLog("Cannot send the ServiceFault", (err2 as Error)?.message);
+    }
+}
+
 const default_build_info: BuildInfoOptions = {
     manufacturerName: "NodeOPCUA : MIT Licence ( see http://node-opcua.github.io/)",
     productName: "NodeOPCUA-Server",
@@ -3788,7 +3803,11 @@ export abstract class OPCUAServerCore<
                                 this.#renewUserTokenKey(channel, session, requestedEcdhPolicy, response)
                             ].filter((promise): promise is Promise<void> => !!promise);
                             if (pending.length > 0) {
-                                Promise.allSettled(pending).then(answer);
+                                Promise.allSettled(pending)
+                                    .then(answer)
+                                    .catch((err) => {
+                                        errorLog("ActivateSession: cannot complete the activation", (err as Error).message);
+                                    });
                             } else {
                                 answer();
                             }
@@ -4006,7 +4025,22 @@ export abstract class OPCUAServerCore<
      *
      * @private
      */
-    protected async _apply_on_SessionObject(
+    protected _apply_on_SessionObject(
+        ResponseClass: ResponseClassType,
+        message: Message,
+        channel: ServerSecureChannelLayer,
+        actionToPerform: (
+            session: ServerSession,
+            sendResponse: (response: Response) => void,
+            sendError: (statusCode: StatusCode) => void
+        ) => void | Promise<void>
+    ): void {
+        this.#apply_on_SessionObjectAsync(ResponseClass, message, channel, actionToPerform).catch((err) => {
+            g_answerInternalError(channel, message, ResponseClass, err);
+        });
+    }
+
+    async #apply_on_SessionObjectAsync(
         ResponseClass: ResponseClassType,
         message: Message,
         channel: ServerSecureChannelLayer,
@@ -4119,7 +4153,23 @@ export abstract class OPCUAServerCore<
         }
     }
 
-    protected async _apply_on_Subscription(
+    protected _apply_on_Subscription(
+        ResponseClass: ResponseClassType,
+        message: Message,
+        channel: ServerSecureChannelLayer,
+        actionToPerform: (
+            session: ServerSession,
+            subscription: Subscription,
+            sendResponse: (response: Response) => void,
+            sendError: (statusCode: StatusCode) => void
+        ) => Promise<void>
+    ): void {
+        this.#apply_on_SubscriptionAsync(ResponseClass, message, channel, actionToPerform).catch((err) => {
+            g_answerInternalError(channel, message, ResponseClass, err);
+        });
+    }
+
+    async #apply_on_SubscriptionAsync(
         ResponseClass: ResponseClassType,
         message: Message,
         channel: ServerSecureChannelLayer,

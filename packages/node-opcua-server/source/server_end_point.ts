@@ -1173,9 +1173,13 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
             notify();
         }, 1000);
         guard.unref();
-        this._initiateListenerRelease().then(() => {
+        const done = () => {
             clearTimeout(guard);
             notify();
+        };
+        this._initiateListenerRelease().then(done, (err) => {
+            warningLog("suspendConnection: cannot release the listener", (err as Error).message);
+            done();
         });
     }
 

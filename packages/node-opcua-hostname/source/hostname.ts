@@ -141,4 +141,6 @@ export function ipv4ToHex(ip: string): string {
 }
 
 // note : under windows ... echo %COMPUTERNAME%.%USERDNSDOMAIN%
-prepareFQDN();
+prepareFQDN().catch((err) => {
+    console.warn("node-opcua-hostname: cannot compute the fully qualified domain name:", (err as Error).message);
+});

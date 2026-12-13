@@ -23,4 +23,7 @@ async function main() {
     console.log(chalk.red.bold(" shutting down completed "));
 }
 
-main();
+main().catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+});
