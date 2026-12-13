@@ -4912,6 +4912,8 @@ importers:
 
   tools/check-test-ports: {}
 
+  tools/ci-checks: {}
+
   tools/esm-convert:
     devDependencies:
       typescript-5:

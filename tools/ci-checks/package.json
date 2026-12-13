@@ -1,0 +1,10 @@
+{
+    "name": "@sterfive/ci-checks",
+    "version": "1.0.0",
+    "private": true,
+    "description": "runs the lint:ci checks, from one list, in parallel (scheduling logic of tools/ci-checks.mjs)",
+    "type": "module",
+    "scripts": {
+        "test": "node test/test_runner.js"
+    }
+}
