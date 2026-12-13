@@ -1,3 +1,20 @@
+## Release 2.195.0
+
+  - address-space: `dumpToBSD` of namespace 0 no longer throws `BaseDataType (ns=0;i=24) has no
+    StructureDefinition`. The dictionary does not describe `Structure`, like the standard dictionary.
+    (#1977)
+  - server: the node finder of the engine accepts a `nsu=<uri>` NodeId. It resolves the NodeId with the
+    address space, which holds the namespace table, so the finder accepts each form that
+    `addressSpace.findNode` accepts. (#1978)
+  - address-space: a filtered export has two new options. `namespaceOrder: "index"` orders the namespace table by index in the address space. `keepEmptyNamespaces: true` keeps a namespace that the filter left without nodes. Together they keep the namespace index of each NodeId.
+    (#1979)
+  - client: decide whether the 1.03 dictionaries are needed from the DataTypeDefinition the server really exposes; structures of servers that advertise ComplexTypes2017 but describe their types only in a 1.03 dictionary (CODESYS, ABB AC500) decode again instead of staying OpaqueStructure. DI types of such servers decode too.
+    data type discovery sends fewer service calls: it no longer reads the server limits before each browse.
+    (#1980)
+  - address-space: `generateAddressSpace` no longer stays pending when structure DataTypes depend on
+    each other in a cycle (a field of a subtype, or two structures that refer to each other).
+    (#1981)
+
 ## Release 2.194.0
 
   - address-space: `toNodeset2XML` and `toNodesetRecords` take a `filter`. Its `node` and `reference`

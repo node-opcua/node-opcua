@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-factory",
     "type": "module",
-    "version": "2.193.0",
+    "version": "2.195.0",
     "description": "pure nodejs OPCUA SDK - module factory",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",

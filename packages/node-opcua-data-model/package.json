@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-data-model",
     "type": "module",
-    "version": "2.193.0",
+    "version": "2.195.0",
     "description": "pure nodejs OPCUA SDK - module data-model",
     "scripts": {
         "build": "tsc -b",
@@ -22,12 +22,12 @@
         "node-opcua-basic-types": "2.193.0",
         "node-opcua-binary-stream": "2.190.0",
         "node-opcua-enum": "2.190.0",
-        "node-opcua-factory": "2.193.0",
+        "node-opcua-factory": "2.195.0",
         "node-opcua-nodeid": "2.190.0",
         "node-opcua-status-code": "2.190.0"
     },
     "devDependencies": {
-        "node-opcua-packet-analyzer": "2.193.0"
+        "node-opcua-packet-analyzer": "2.195.0"
     },
     "author": "Etienne Rossignon",
     "license": "MIT",
