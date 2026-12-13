@@ -34,7 +34,9 @@ If the tag is not there, stop. `gh release create` makes the tag itself, which g
 
 ## 2. Collect the facts
 
-The section of `RELEASE_NOTES.md` at the tag is the record of what changed, because each pull request writes its own lines. Read it in full first. Then collect the counts, the span of dates, the list of pull requests, and the new contributors.
+The section of `RELEASE_NOTES.md` at the tag is the record of what changed. Read it in full first. Then collect the counts, the span of dates, the list of pull requests, and the contributors.
+
+A pull request does not write into `RELEASE_NOTES.md`. It adds one fragment under `changes/`, and the release assembles the fragments into the next section and deletes them. `changes/README.md` holds that format. A fragment ends with its pull request, `(#1234)`, so a section whose bullets carry no number was written before that convention: take its pull requests from git instead.
 
 **The trap.** `RELEASE_NOTES.md` names a dependency version **at the point that the bump happened**, so it gives the version from the middle of the release. A later pull request can bump it again. Read the file at the tag:
 
@@ -57,7 +59,12 @@ In this order. Leave a part out rather than fill it.
 5. **Behaviour changes to review before upgrading**, then `#### Smaller changes` with one line for each. **Put them in order of what they cost.** A breaking change next to a deprecated accessor reads as if the two are the same size.
 6. **Sections by subject**. Start each one with why it matters, not with what it is.
 7. **After you upgrade**: numbered steps. Include "if you do not want this feature, do nothing".
-8. **Pull requests** in a `<details>` block, then the link to the full changelog.
+8. **`### 🙏 Contributors`**, when somebody outside the project helped. One `*` bullet for each, saying
+   what they did: `* @handle reported ... in #1477`. Write the handle bare, with no link around it: a
+   bare handle is a mention, which credits the person, and a link to the same profile does not.
+   **Leave the section out when the only name would be the maintainer's.** A section that appears on
+   every release teaches the reader to skip it. Name a person with no handle in bold.
+9. **Pull requests** in a `<details>` block, then the link to the full changelog.
 
 Make the length fit the release. Three pull requests are about 900 words. Forty are about 2500. A small release that is filled out to look big stops being read.
 
@@ -87,7 +94,7 @@ grep -c "—" "$P"      # em-dash
 
 Each count is zero. Then look for a sentence of prose longer than about 35 words, and for text that belongs to a draft and not to a release: "draft", "worktree", "TODO", "left for you".
 
-Read the exit code itself. **Do not put a check at the end of a pipe**: `check | tail` gives the exit code of `tail`, which hides a failure, and `push | head` can hide the line that says the push worked.
+Read the exit code itself. **Do not put a check at the end of a pipe.** `check | tail` gives the exit code of `tail`, which hides a failure. `push | head` can hide the line that says the push worked.
 
 ## 6. Publish, then look at it
 
@@ -102,7 +109,7 @@ Publishing replaces a public page, so ask first. Revise one time, after the revi
 
 ## Rules that do not bend
 
-**A fix with a security side.** Give no advisory number and no CVE number. Do not write "attacker", "exploit", "vulnerability", "bypass" or "leak". Describe the change as ordinary correctness work. Name no weakness that the release does not correct. A credit for a reporter goes on the line of its own item, never in a block of credits and never under a heading about security: a block of the names of reporters is a section of security credits whatever its heading says.
+**A fix with a security side.** Give no advisory number and no CVE number. Do not write "attacker", "exploit", "vulnerability", "bypass" or "leak". Describe the change as ordinary correctness work. Name no weakness that the release does not correct. A credit for somebody who reported a problem with a security side goes on the line of its own item. Keep those out of the contributors section and out of any block: a block of the names of such reporters is a section of security credits whatever its heading says. A contributors section for ordinary help is a different thing, and it is wanted.
 
 **An experimental feature.** Mark each line about one. Say that it is optional, that it is off by default, and that it makes a warning when it starts. Do not call it stable or ready for production. `EXPERIMENTAL.md` holds the list, and `pnpm run check:experimental` keeps that page, the tags in the code and the warnings in agreement.
 
