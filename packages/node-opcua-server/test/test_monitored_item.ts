@@ -2097,3 +2097,67 @@ describe("MonitoredItem recording an unchanged value of an object type", () => {
         monitoredItem.dispose();
     });
 });
+
+describe("Server Side MonitoredItem - samplingInterval revision (regression)", () => {
+    beforeEach(function (this: Mocha.Context) {
+        this.clock = sinon.useFakeTimers();
+    });
+    afterEach(function (this: Mocha.Context) {
+        this.clock.restore();
+    });
+
+    // A client-supplied samplingInterval is a Double, so NaN and +Infinity are
+    // representable on the wire. OPC 10000-4 5.12.1.2 asks the server to revise an
+    // illegal value of a revisable parameter, not to reject it. Before the fix a
+    // non-finite value reached an assert that threw.
+    function make(samplingInterval: number) {
+        const monitoredItem = createMonitoredItem({
+            clientHandle: 1,
+            discardOldest: true,
+            queueSize: 10,
+            samplingInterval,
+            monitoredItemId: 50
+        });
+        monitoredItem.$subscription = fakeSubscription;
+        monitoredItem.setNode(fakeNode);
+        return monitoredItem;
+    }
+
+    it("SIR-1 creating a MonitoredItem with samplingInterval NaN revises it, and does not throw", () => {
+        let monitoredItem: ReturnType<typeof make> | undefined;
+        should(() => {
+            monitoredItem = make(NaN);
+        }).not.throwError();
+        should(Number.isFinite(monitoredItem!.samplingInterval)).eql(true);
+        should(monitoredItem!.samplingInterval).eql(MonitoredItem.defaultSamplingInterval);
+        monitoredItem!.terminate();
+        monitoredItem!.dispose();
+    });
+
+    it("SIR-2 modify() revises a non-finite or negative samplingInterval instead of throwing", () => {
+        const cases: Array<[number, number]> = [
+            [NaN, MonitoredItem.defaultSamplingInterval],
+            [-2, MonitoredItem.defaultSamplingInterval],
+            [Number.POSITIVE_INFINITY, MonitoredItem.maximumSamplingInterval]
+        ];
+        for (const [requested, expectedRevised] of cases) {
+            const monitoredItem = make(100);
+            let result: MonitoredItemModifyResult | undefined;
+            should(() => {
+                result = monitoredItem.modify(
+                    null,
+                    new MonitoringParameters({
+                        clientHandle: 1,
+                        samplingInterval: requested,
+                        discardOldest: true,
+                        queueSize: 10
+                    })
+                );
+            }).not.throwError();
+            should(Number.isFinite(result!.revisedSamplingInterval)).eql(true);
+            should(result!.revisedSamplingInterval).eql(expectedRevised);
+            monitoredItem.terminate();
+            monitoredItem.dispose();
+        }
+    });
+});

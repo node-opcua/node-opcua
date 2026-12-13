@@ -1650,4 +1650,19 @@ describe("Subscription#adjustSamplingInterval", () => {
         subscription.terminate();
         subscription.dispose();
     });
+    it("should adjust sampling interval to subscription publish interval when requested sampling interval is NaN", () => {
+        // samplingInterval is a client-supplied Double, so NaN is representable. OPC
+        // 10000-4 5.12.1.2 revises an illegal value rather than rejecting it; a plain
+        // `< 0` test lets NaN pass because every comparison with NaN is false.
+        const subscription = makeSubscription({
+            publishingInterval: 1234,
+            publishEngine: fake_publish_engine,
+            globalCounter: { totalMonitoredItemCount: 0 },
+            serverCapabilities: { maxMonitoredItems: 10000, maxMonitoredItemsPerSubscription: 1000 }
+        });
+        should(subscription.adjustSamplingInterval(NaN, fake_node)).eql(subscription.publishingInterval);
+        should(Number.isFinite(subscription.adjustSamplingInterval(NaN, fake_node))).eql(true);
+        subscription.terminate();
+        subscription.dispose();
+    });
 });
