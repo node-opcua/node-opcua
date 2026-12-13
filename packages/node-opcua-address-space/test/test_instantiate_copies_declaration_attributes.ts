@@ -187,7 +187,7 @@ describe("instantiate copies the RolePermissions and AccessRestrictions of the I
 });
 
 // the mini nodeset has no BaseInterfaceType: the interface case loads the standard nodeset
-describe("instantiate copies the RolePermissions of the members of an interface", function () {
+describe("instantiate copies the RolePermissions of the members of an interface", function (this: Mocha.Suite) {
     this.timeout(60000);
     let space: AddressSpace;
     let ns: Namespace;
