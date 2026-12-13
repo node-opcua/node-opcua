@@ -40,6 +40,7 @@ const port17 = 5822;
 const port18 = 5823;
 const port19 = 5824;
 const port20 = 5825;
+const port21 = 5827;
 const ports = [
     port1,
     port2,
@@ -60,7 +61,8 @@ const ports = [
     port17,
     port18,
     port19,
-    port20
+    port20,
+    port21
 ];
 let portIndex = 0;
 
@@ -805,6 +807,46 @@ describe("testing ClientTCP_transport", function (this: Mocha.Suite) {
         });
         clientTransport.on("close", () => {
             spyOnConnect.callCount.should.eql(1);
+            done();
+        });
+        clientTransport.connect(endpointUrl, (err) => {
+            should.not.exist(err);
+        });
+    });
+
+    it("TCS-14 should keep the receive buffer size it sent in its Hello when the Acknowledge announces a larger one", (done) => {
+        const ownReceiveBufferSize = 64 * 1024;
+        // the transport of beforeEach never connected: replace it by one with its own Hello sizes
+        clientTransport.removeAllListeners();
+        clientTransport.dispose();
+        clientTransport = new ClientTCP_transport({ receiveBufferSize: ownReceiveBufferSize });
+        clientTransport.on("connect", spyOnConnect);
+        clientTransport.on("close", spyOnClose);
+
+        const largeAcknowledgeMessage = new AcknowledgeMessage({
+            protocolVersion: 0,
+            receiveBufferSize: 0xffffffff,
+            sendBufferSize: 0xffff,
+            maxMessageSize: 0xffffffff,
+            maxChunkCount: 0xffffffff
+        });
+        const spyOnServerWrite = sinon.spy((socket, _data) => {
+            // a chunk header announcing more than the client said it can receive
+            const largeChunkHeader = Buffer.alloc(8);
+            largeChunkHeader.write("MSGF", 0, "ascii");
+            largeChunkHeader.writeUInt32LE(4 * ownReceiveBufferSize, 4);
+            socket.write(Buffer.concat([packTcpMessage("ACK", largeAcknowledgeMessage), largeChunkHeader]));
+        });
+        fakeServer.pushResponse(spyOnServerWrite);
+
+        clientTransport.on("chunk", (_messageChunk) => {
+            done(new Error("Not expecting a message"));
+        });
+        clientTransport.on("close", () => {
+            spyOnConnect.callCount.should.eql(1);
+            should(clientTransport.receiveBufferSize).eql(ownReceiveBufferSize);
+            // the values of the server still apply to what the client sends
+            should(clientTransport.parameters?.receiveBufferSize).eql(0xffffffff);
             done();
         });
         clientTransport.connect(endpointUrl, (err) => {

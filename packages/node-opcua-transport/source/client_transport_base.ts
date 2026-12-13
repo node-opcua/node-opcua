@@ -279,7 +279,15 @@ export abstract class ClientTransportBase extends TCP_transport {
             }
 
             this.parameters = response;
-            this.setLimits(response);
+            // the Acknowledge carries the server's own sizes. The chunks that this client
+            // receives stay within the ReceiveBufferSize that it sent in its Hello
+            // (OPC UA Part 6, 7.1.2.4); the raw values in `parameters` still drive what it sends.
+            this.setLimits({
+                receiveBufferSize: Math.min(response.receiveBufferSize, this._helloSettings.receiveBufferSize),
+                sendBufferSize: response.sendBufferSize,
+                maxMessageSize: response.maxMessageSize,
+                maxChunkCount: response.maxChunkCount
+            });
 
             /* c8 ignore next */
             doTraceHelloAck && warningLog("receiving Ack\n", response.toString());

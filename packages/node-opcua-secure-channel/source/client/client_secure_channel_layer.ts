@@ -154,6 +154,13 @@ interface RequestData {
     chunk_count: number;
 }
 
+// in a Hello or an Acknowledge, zero means "no limit"
+function smallestNonZero(a: number | undefined, b: number | undefined): number {
+    if (!a) return b || 0;
+    if (!b) return a;
+    return Math.min(a, b);
+}
+
 function process_request_callback(requestData: RequestData, err?: Error | null, response?: Response) {
     assert(typeof requestData.callback === "function");
 
@@ -1075,6 +1082,8 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
             throw new Error("internal error");
         }
         /* c8 ignore stop */
+        // the responses also stay within the sizes that this client sent in its Hello
+        const ownSettings = this.#_transport.getTransportSettings();
         // use to receive Server response
         this.#messageBuilder = new MessageBuilder(this.#tokenStack.serverKeyProvider(), {
             name: "client",
@@ -1083,8 +1092,8 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
             acceptSignedOnlyOpenSecureChannel: this.#_usesEcPolicy(),
             securityMode: this.securityMode,
             maxChunkSize: this.#_transport.receiveBufferSize || 0,
-            maxChunkCount: this.#_transport.maxChunkCount || 0,
-            maxMessageSize: this.#_transport.maxMessageSize || 0
+            maxChunkCount: smallestNonZero(this.#_transport.maxChunkCount, ownSettings.maxChunkCount),
+            maxMessageSize: smallestNonZero(this.#_transport.maxMessageSize, ownSettings.maxMessageSize)
         });
 
         /* c8 ignore start */
