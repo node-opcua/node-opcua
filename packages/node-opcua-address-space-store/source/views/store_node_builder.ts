@@ -539,13 +539,20 @@ export class StoreNodeBuilder {
         rule: NodeId | undefined
     ): StoreNodeView {
         const kind = this.#aggregationKind(reference);
+        // OPC 10000-3 6.4.2: the copy takes the RolePermissions and AccessRestrictions of the declaration
+        const nodes = this.#space.store.nodes;
+        const rolePermissions = nodes.rolePermissions(member.index);
         const common = {
             browseName: member.browseName,
             namespaceIndex,
             displayName: member.displayName[0],
             description: member.description,
             [kind]: parent,
-            references: rule ? [{ referenceType: HAS_MODELLING_RULE, nodeId: rule }] : undefined
+            references: rule ? [{ referenceType: HAS_MODELLING_RULE, nodeId: rule }] : undefined,
+            rolePermissions: rolePermissions
+                ? rolePermissions.map((r) => ({ roleId: r.roleId, permissions: r.permissions }))
+                : undefined,
+            accessRestrictions: nodes.accessRestrictions(member.index)
         };
         const typeDefinition = member.typeDefinitionObj ?? undefined;
         const create = (): StoreNodeView => {

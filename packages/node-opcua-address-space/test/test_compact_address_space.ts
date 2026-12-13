@@ -458,6 +458,32 @@ describe("compact address space: AddressSpace.createCompact and the file loader"
             should(childNames(second).sort()).eql(["A", "B"]);
         });
 
+        it("copies the RolePermissions and AccessRestrictions of a member declaration (OPC 10000-3 6.4.2)", () => {
+            const type = makeType("GuardedMembersType");
+            const guarded = addMandatory(type, "Guarded") as unknown as { index: number };
+            const open = addMandatory(type, "Open") as unknown as { index: number };
+            const nodes = addressSpace.store.nodes;
+            const table = [{ roleId: resolveNodeId("ns=0;i=15680"), permissions: 4129 }];
+            nodes.setRolePermissions(guarded.index, table);
+            nodes.setAccessRestrictions(guarded.index, 1);
+
+            const instance = addressSpace.instantiate({ browseName: "Guarded1", organizedBy: objects(), typeDefinition: type });
+            const memberIndex = (name: string) =>
+                (
+                    (instance as { getProperties(): { browseName: { name?: string | null }; index: number }[] })
+                        .getProperties()
+                        .find((p) => p.browseName.name === name) as { index: number }
+                ).index;
+
+            const copied = nodes.rolePermissions(memberIndex("Guarded"));
+            should(copied).eql(table);
+            should(copied).not.equal(nodes.rolePermissions(guarded.index));
+            should(nodes.accessRestrictions(memberIndex("Guarded"))).eql(1);
+            should(nodes.rolePermissions(memberIndex("Open"))).eql(null);
+            should(nodes.accessRestrictions(memberIndex("Open"))).eql(undefined);
+            should(nodes.rolePermissions(open.index)).eql(null);
+        });
+
         it("sees a member added to a type after an instance was made", () => {
             const type = makeType("GrowingType");
             addMandatory(type, "First");
