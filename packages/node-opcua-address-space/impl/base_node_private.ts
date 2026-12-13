@@ -1091,7 +1091,11 @@ export function _clone<T extends UAObject | UAVariable | UAMethod, O>(
         browseName: originalNode.browseName,
         description: originalNode.description,
         displayName: originalNode.displayName,
-        nodeClass: originalNode.nodeClass
+        nodeClass: originalNode.nodeClass,
+        // OPC 10000-3 6.4.2: the instance takes the attributes of its InstanceDeclaration as initial values
+        // (own values of the declaration only, not the inherited defaults)
+        rolePermissions: options.rolePermissions ?? originalNode.rolePermissions?.map((r) => ({ ...r })),
+        accessRestrictions: options.accessRestrictions ?? originalNode.accessRestrictions
     };
     constructorOptions.references = options.references || [];
 

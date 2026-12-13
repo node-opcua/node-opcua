@@ -1,5 +1,6 @@
-import type { LocalizedText, NodeClass, QualifiedName } from "node-opcua-data-model";
+import type { AccessRestrictionsFlag, LocalizedText, NodeClass, QualifiedName } from "node-opcua-data-model";
 import type { NodeId, NodeIdLike } from "node-opcua-nodeid";
+import type { RolePermissionTypeOptions } from "node-opcua-types";
 import type { BaseNode } from "./base_node.js";
 import { CloneHelper } from "./clone_helper.js";
 import type { ModellingRuleType } from "./modelling_rule_type.js";
@@ -58,6 +59,10 @@ export interface CloneOptions /* extends ConstructNodeIdOptions */ {
     browseName?: QualifiedName;
     descriptions?: LocalizedText;
     modellingRule?: ModellingRuleType;
+    /** initial RolePermissions of the clone (defaults to those of the node that is cloned) */
+    rolePermissions?: RolePermissionTypeOptions[];
+    /** initial AccessRestrictions of the clone (defaults to those of the node that is cloned) */
+    accessRestrictions?: AccessRestrictionsFlag;
 
     // for variables
     accessLevel?: number;
