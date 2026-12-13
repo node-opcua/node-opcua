@@ -140,6 +140,8 @@ export class UAObjectTypeImpl extends BaseNodeImpl<BaseNodeEvents> implements UA
 
         const copyAlsoModellingRules = topMostParentIsObjectTypeOrVariableType(addressSpace, options);
 
+        // the RolePermissions and AccessRestrictions of the ObjectType node guard the type node itself:
+        // the instance does not take them (its members take those of their declarations, see _clone)
         const opts: AddObjectOptions = {
             browseName: options.browseName,
             componentOf: options.componentOf,

@@ -578,6 +578,10 @@ function _register_existing_children(original: BaseNode, cloned: BaseNode, extra
  * instance re-declaring a child of a base type). What the clone already has is recorded as the
  * clone of the base declaration's same-named children; what the base declaration adds is cloned
  * in, subject to the same filter and the same browse-name guard as the clone's own children.
+ *
+ * The attributes of the clone (RolePermissions, AccessRestrictions...) are those of the nearest
+ * declaration only: a declaration that shadows a base declaration replaces it.
+ * A subtype that declares a member again without a RolePermissions table gives an instance without one.
  */
 function _merge_base_declaration(
     baseDeclaration: BaseNode,
@@ -1094,7 +1098,8 @@ export function _clone<T extends UAObject | UAVariable | UAMethod, O>(
         nodeClass: originalNode.nodeClass,
         // OPC 10000-3 6.4.2: the instance takes the attributes of its InstanceDeclaration as initial values
         // (own values of the declaration only, not the inherited defaults)
-        rolePermissions: options.rolePermissions ?? originalNode.rolePermissions?.map((r) => ({ ...r })),
+        rolePermissions:
+            options.rolePermissions ?? originalNode.rolePermissions?.map((r) => ({ roleId: r.roleId, permissions: r.permissions })),
         accessRestrictions: options.accessRestrictions ?? originalNode.accessRestrictions
     };
     constructorOptions.references = options.references || [];
