@@ -1,0 +1,17 @@
+{
+    "name": "@sterfive/check-floating-promise",
+    "version": "1.0.0",
+    "private": true,
+    "description": "a promise chain or an async call used as a statement, with no rejection handler",
+    "bin": {
+        "check-floating-promise": "src/index.js"
+    },
+    "type": "module",
+    "scripts": {
+        "check": "node src/index.js",
+        "test": "node test/test_rule.js"
+    },
+    "devDependencies": {
+        "typescript-5": "npm:typescript@5.9.3"
+    }
+}

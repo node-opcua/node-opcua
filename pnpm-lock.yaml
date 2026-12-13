@@ -4864,6 +4864,12 @@ importers:
 
   tools/check-experimental: {}
 
+  tools/check-floating-promise:
+    devDependencies:
+      typescript-5:
+        specifier: npm:typescript@5.9.3
+        version: typescript@5.9.3
+
   tools/check-import-cycles:
     devDependencies:
       typescript-5:
