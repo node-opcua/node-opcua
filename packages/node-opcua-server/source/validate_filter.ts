@@ -63,7 +63,8 @@ function __validateDataChangeFilter(filter: DataChangeFilter, itemToMonitor: Rea
     }
 
     if (filter.deadbandType === DeadbandType.Percent) {
-        if (filter.deadbandValue < 0 || filter.deadbandValue > 100) {
+        // written as !(in range) so that NaN, for which every comparison is false, is refused too
+        if (!(filter.deadbandValue >= 0 && filter.deadbandValue <= 100)) {
             return StatusCodes.BadDeadbandFilterInvalid;
         }
 

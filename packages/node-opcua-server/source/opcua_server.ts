@@ -4016,7 +4016,9 @@ export abstract class OPCUAServerCore<
             sendError: (statusCode: StatusCode) => void
         ) => void | Promise<void>
     ): Promise<void> {
+        let responseSent = false;
         function sendResponse(response1: Response) {
+            responseSent = true;
             try {
                 if (message.session) {
                     const counterName = ResponseClass.schema.name.replace("Response", "");
@@ -4042,6 +4044,7 @@ export abstract class OPCUAServerCore<
         }
 
         function sendError(statusCode: StatusCode) {
+            responseSent = true;
             if (message.session) {
                 message.session.incrementRequestErrorCounter(ResponseClass.schema.name.replace("Response", ""));
             }
@@ -4103,7 +4106,16 @@ export abstract class OPCUAServerCore<
             // would otherwise become a rejected promise that nothing observes. Answer the client
             // with a ServiceFault and keep the server running.
             errorLog("Internal error while performing a session-scoped service", err);
-            sendError(StatusCodes.BadInternalError);
+            if (responseSent) {
+                // the action already answered (or failed while answering): send nothing more
+                return;
+            }
+            try {
+                sendError(StatusCodes.BadInternalError);
+            } catch (err2) {
+                // the channel cannot take the ServiceFault either (for example it is closed)
+                errorLog("Cannot send the ServiceFault for a session-scoped service", err2);
+            }
         }
     }
 

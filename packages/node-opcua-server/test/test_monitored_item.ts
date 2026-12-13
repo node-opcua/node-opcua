@@ -2134,7 +2134,7 @@ describe("Server Side MonitoredItem - samplingInterval revision (regression)", (
         monitoredItem!.dispose();
     });
 
-    it("SIR-2 modify() revises a non-finite or negative samplingInterval instead of throwing", () => {
+    it("SIR-2 MonitoredItem.modify() falls back to its default for a non-finite or negative samplingInterval (the server maps these to the publishing interval before it calls modify)", () => {
         const cases: Array<[number, number]> = [
             [NaN, MonitoredItem.defaultSamplingInterval],
             [-2, MonitoredItem.defaultSamplingInterval],

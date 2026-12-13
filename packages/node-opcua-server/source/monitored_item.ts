@@ -968,6 +968,28 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
         const old_samplingInterval = this.samplingInterval;
         const old_exceptionBased = this._exceptionBased;
 
+        // Validate the new filter before anything is changed: a refused modification leaves the
+        // monitored item as it was, with its previous filter and parameters.
+        if (monitoringParameters?.filter) {
+            if (!this.node) {
+                throw new Error("setMonitoringParameters: expecting a valid node");
+            }
+            const statusCodeFilter = validateFilter(
+                monitoringParameters.filter,
+                this.itemToMonitor,
+                this.node as unknown as BaseNode,
+                {
+                    maxWhereClauseParameters: this.$subscription?.maxWhereClauseParameters,
+                    maxSelectClauseParameters: this.$subscription?.maxSelectClauseParameters
+                }
+            );
+            if (statusCodeFilter.isNot(StatusCodes.Good)) {
+                return new MonitoredItemModifyResult({
+                    statusCode: statusCodeFilter
+                });
+            }
+        }
+
         this.timestampsToReturn = timestampsToReturn || this.timestampsToReturn;
 
         if (!monitoringParameters) {
@@ -995,26 +1017,6 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
         this._adjust_queue_to_match_new_queue_size();
 
         this._adjustSampling(old_samplingInterval, old_exceptionBased);
-
-        if (monitoringParameters.filter) {
-            if (!this.node) {
-                throw new Error("setMonitoringParameters: expecting a valid node");
-            }
-            const statusCodeFilter = validateFilter(
-                monitoringParameters.filter,
-                this.itemToMonitor,
-                this.node as unknown as BaseNode,
-                {
-                    maxWhereClauseParameters: this.$subscription?.maxWhereClauseParameters,
-                    maxSelectClauseParameters: this.$subscription?.maxSelectClauseParameters
-                }
-            );
-            if (statusCodeFilter.isNot(StatusCodes.Good)) {
-                return new MonitoredItemModifyResult({
-                    statusCode: statusCodeFilter
-                });
-            }
-        }
 
         // validate filter
         // note : The DataChangeFilter does not have an associated result structure.
