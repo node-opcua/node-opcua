@@ -123,11 +123,24 @@ describe("store data type validation: what a Variable's DataType accepts on a wr
     });
 
     it("answers the resolution once per DataType", () => {
-        const resolve = () => space.dataTypes.resolve(space.store.nodes.dataType(variable("ns=0;i=2259").index));
-        should(resolve()).eql(DataType.Int32);
-        const t0 = process.hrtime.bigint();
-        for (let i = 0; i < 100000; i++) resolve();
-        const ns = Number(process.hrtime.bigint() - t0) / 100000;
-        should(ns).be.below(2000, `a remembered resolution: ${ns.toFixed(0)} ns`);
+        // counts the HasSubtype lookups of the walk, not the time: a timing limit fails on a busy machine
+        const store = space.store;
+        const dataType = store.nodes.dataType(variable("ns=0;i=2259").index);
+        space.dataTypes.invalidate();
+        const targets = store.targets;
+        let lookups = 0;
+        store.targets = function (this: typeof store, ...args: Parameters<typeof targets>) {
+            lookups++;
+            return targets.apply(this, args);
+        };
+        try {
+            should(space.dataTypes.resolve(dataType)).eql(DataType.Int32);
+            const firstWalk = lookups;
+            should(firstWalk).be.above(0);
+            for (let i = 0; i < 1000; i++) should(space.dataTypes.resolve(dataType)).eql(DataType.Int32);
+            should(lookups).eql(firstWalk, "a remembered resolution walks no HasSubtype reference");
+        } finally {
+            store.targets = targets;
+        }
     });
 });
