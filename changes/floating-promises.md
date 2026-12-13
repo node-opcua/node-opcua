@@ -1,0 +1,2 @@
+**api** server: `_apply_on_SessionObject` and `_apply_on_Subscription` of `OPCUAServer` now return `void`. If a request fails in them, the server answers a ServiceFault with `BadInternalError`.
+Each promise chain of the packages now handles its rejection, and `lint:ci` refuses a new chain that does not (`check:floatingpromise`). A client subscription skips an event for an unknown `clientHandle`, with a warning. (#1988)

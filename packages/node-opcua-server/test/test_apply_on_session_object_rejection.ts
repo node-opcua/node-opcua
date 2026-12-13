@@ -8,6 +8,9 @@ import { BrowseResponse, type ServiceFault } from "node-opcua-types";
 import should from "should";
 import { OPCUAServer } from "../dist/index.js";
 
+// the server is never started; the constructor needs a port
+const port = 26871;
+
 type Applier = {
     _apply_on_SessionObject(responseClass: unknown, message: unknown, channel: unknown, action: () => Promise<void>): void;
     _apply_on_Subscription(responseClass: unknown, message: unknown, channel: unknown, action: () => Promise<void>): void;
@@ -17,7 +20,7 @@ describe("_apply_on_SessionObject / _apply_on_Subscription - a failing answer", 
     this.timeout(30_000);
     let server: OPCUAServer;
     before(() => {
-        server = new OPCUAServer({ port: 26871 });
+        server = new OPCUAServer({ port });
     });
     after(async () => {
         await server.shutdown(0);
