@@ -112,9 +112,9 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
-    "@biomejs/biome": "^2.6.9",
+    "@biomejs/biome": "^2.6.10",
     "@types/mocha": "^10.0.10",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "app-module-path": "^2.2.0",
     "bignumber.js": "^11.1.5",
     "c8": "12.0.0",

@@ -39,7 +39,7 @@
         "node-opcua-transport": "2.193.0"
     },
     "devDependencies": {
-        "@playwright/test": "^1.65.2",
+        "@playwright/test": "^1.66.0",
         "@types/ws": "^8.18.2",
         "buffer": "^6.0.3",
         "esbuild": "^0.28.2",
@@ -48,7 +48,7 @@
         "node-opcua-test-helpers": "2.189.0",
         "process": "^0.11.10",
         "util": "^0.12.5",
-        "ws": "^8.23.1"
+        "ws": "^8.23.2"
     },
     "author": "Sterfive SAS",
     "license": "MIT",
