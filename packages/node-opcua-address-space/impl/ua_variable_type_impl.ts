@@ -322,6 +322,8 @@ export class UAVariableTypeImpl extends BaseNodeImpl<BaseNodeEvents> implements 
                 ? undefined
                 : defaultDataValue.value;
 
+        // the RolePermissions and AccessRestrictions of the VariableType node guard the type node itself:
+        // the instance does not take them (its members take those of their declarations, see _clone)
         const opts: AddVariableOptions = {
             arrayDimensions,
             browseName: options.browseName,
