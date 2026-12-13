@@ -92,13 +92,21 @@ describe("monitored item with a non-finite samplingInterval", function (this: Mo
                         {
                             itemToMonitor: { nodeId, attributeId: AttributeIds.Value },
                             monitoringMode: MonitoringMode.Reporting,
-                            requestedParameters: { clientHandle: 1, samplingInterval: NaN, queueSize: 10, discardOldest: true }
+                            requestedParameters: { clientHandle: 1, samplingInterval: -1, queueSize: 10, discardOldest: true }
+                        },
+                        {
+                            itemToMonitor: { nodeId, attributeId: AttributeIds.Value },
+                            monitoringMode: MonitoringMode.Reporting,
+                            requestedParameters: { clientHandle: 2, samplingInterval: NaN, queueSize: 10, discardOldest: true }
                         }
                     ]
                 })
             );
             should(resp.results?.[0]?.statusCode.isGood()).eql(true);
+            should(resp.results?.[1]?.statusCode.isGood()).eql(true);
+            // NaN is revised exactly as -1 (the subscription's publishing interval)
             should(Number.isFinite(resp.results?.[0]?.revisedSamplingInterval)).eql(true);
+            should(resp.results?.[1]?.revisedSamplingInterval).eql(resp.results?.[0]?.revisedSamplingInterval);
 
             // the server still answers afterwards
             const dataValue = await session.read({ nodeId, attributeId: AttributeIds.Value });
@@ -127,17 +135,17 @@ describe("monitored item with a non-finite samplingInterval", function (this: Mo
                 new CreateMonitoredItemsRequest({
                     subscriptionId: sub.subscriptionId,
                     timestampsToReturn: TimestampsToReturn.Both,
-                    itemsToCreate: [
-                        {
-                            itemToMonitor: { nodeId, attributeId: AttributeIds.Value },
-                            monitoringMode: MonitoringMode.Reporting,
-                            requestedParameters: { clientHandle: 1, samplingInterval: 500, queueSize: 10, discardOldest: true }
-                        }
-                    ]
+                    itemsToCreate: [1, 2].map((clientHandle) => ({
+                        itemToMonitor: { nodeId, attributeId: AttributeIds.Value },
+                        monitoringMode: MonitoringMode.Reporting,
+                        requestedParameters: { clientHandle, samplingInterval: 500, queueSize: 10, discardOldest: true }
+                    }))
                 })
             );
             should(created.results?.[0]?.statusCode.isGood()).eql(true);
-            const monitoredItemId = created.results?.[0]?.monitoredItemId ?? 0;
+            should(created.results?.[1]?.statusCode.isGood()).eql(true);
+            const id1 = created.results?.[0]?.monitoredItemId ?? 0;
+            const id2 = created.results?.[1]?.monitoredItemId ?? 0;
 
             // modifyMonitoredItems has a callback overload returning void, so the one-argument
             // Promise form is selected explicitly.
@@ -147,14 +155,21 @@ describe("monitored item with a non-finite samplingInterval", function (this: Mo
                     timestampsToReturn: TimestampsToReturn.Both,
                     itemsToModify: [
                         {
-                            monitoredItemId,
-                            requestedParameters: { clientHandle: 1, samplingInterval: NaN, queueSize: 10, discardOldest: true }
+                            monitoredItemId: id1,
+                            requestedParameters: { clientHandle: 1, samplingInterval: -1, queueSize: 10, discardOldest: true }
+                        },
+                        {
+                            monitoredItemId: id2,
+                            requestedParameters: { clientHandle: 2, samplingInterval: NaN, queueSize: 10, discardOldest: true }
                         }
                     ]
                 })
             ) as unknown as Promise<ModifyMonitoredItemsResponse>)) as ModifyMonitoredItemsResponse;
             should(resp.results?.[0]?.statusCode.isGood()).eql(true);
+            should(resp.results?.[1]?.statusCode.isGood()).eql(true);
+            // NaN is revised exactly as -1 (the subscription's publishing interval)
             should(Number.isFinite(resp.results?.[0]?.revisedSamplingInterval)).eql(true);
+            should(resp.results?.[1]?.revisedSamplingInterval).eql(resp.results?.[0]?.revisedSamplingInterval);
 
             const dataValue = await session.read({ nodeId, attributeId: AttributeIds.Value });
             should(dataValue.statusCode.isGood()).eql(true);
@@ -165,10 +180,8 @@ describe("monitored item with a non-finite samplingInterval", function (this: Mo
     });
 
     it("SI-3 an error thrown inside a session-scoped service answers a ServiceFault, and does not stop the server", async () => {
-        // Force an internal failure on the CreateMonitoredItems path (the one the advisory
-        // reached). Before the fix the thrown error escaped the un-awaited
-        // _apply_on_SessionObject as a rejected promise and the process exited; now it
-        // becomes a BadInternalError answered to that one client.
+        // Force an internal failure on the CreateMonitoredItems path: the service answers
+        // BadInternalError to that client, and the other services go on.
         const engine = server.engine as { prepareMonitoredItems: (...args: unknown[]) => unknown };
         const original = engine.prepareMonitoredItems.bind(engine);
         engine.prepareMonitoredItems = () => {

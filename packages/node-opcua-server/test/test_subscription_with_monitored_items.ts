@@ -623,6 +623,14 @@ describe("SM1 - Subscriptions and MonitoredItems", function (this: ITestContext)
             );
             createResult2.statusCode.should.eql(StatusCodes.BadDeadbandFilterInvalid);
 
+            // NaN is not a value between 0 and 100 either
+            const createResultNaN = await subscription.createMonitoredItem(
+                addressSpace,
+                TimestampsToReturn.Both,
+                _create_MonitoredItemCreateRequest_with_deadbandValue(NaN)
+            );
+            should(createResultNaN.statusCode).eql(StatusCodes.BadDeadbandFilterInvalid);
+
             const monitoredItemCreateRequest3 = _create_MonitoredItemCreateRequest_with_deadbandValue(90);
             const createResult3 = await subscription.createMonitoredItem(
                 addressSpace,
@@ -630,6 +638,53 @@ describe("SM1 - Subscriptions and MonitoredItems", function (this: ITestContext)
                 monitoredItemCreateRequest3
             );
             createResult3.statusCode.should.eql(StatusCodes.Good);
+        });
+    });
+
+    it("SM1-7b a modification with an out-of-bound deadband is refused and keeps the previous filter", async () => {
+        await on_subscription(async (subscription: Subscription) => {
+            const createResult = await subscription.createMonitoredItem(
+                addressSpace,
+                TimestampsToReturn.Both,
+                new MonitoredItemCreateRequest({
+                    itemToMonitor: { nodeId: analogItemNode, attributeId: AttributeIds.Value },
+                    monitoringMode: MonitoringMode.Reporting,
+                    requestedParameters: {
+                        queueSize: 10,
+                        samplingInterval: 100,
+                        filter: new DataChangeFilter({
+                            trigger: DataChangeTrigger.Status,
+                            deadbandType: DeadbandType.Percent,
+                            deadbandValue: 90
+                        })
+                    }
+                })
+            );
+            should(createResult.statusCode).eql(StatusCodes.Good);
+            const monitoredItem = subscription.getMonitoredItem(createResult.monitoredItemId);
+            should(monitoredItem).not.eql(null);
+            if (!monitoredItem) return;
+
+            for (const deadbandValue of [NaN, 110, -1]) {
+                const modifyResult = monitoredItem.modify(
+                    TimestampsToReturn.Both,
+                    new MonitoringParameters({
+                        clientHandle: 1,
+                        samplingInterval: 500,
+                        queueSize: 3,
+                        discardOldest: true,
+                        filter: new DataChangeFilter({
+                            trigger: DataChangeTrigger.Status,
+                            deadbandType: DeadbandType.Percent,
+                            deadbandValue
+                        })
+                    })
+                );
+                should(modifyResult.statusCode).eql(StatusCodes.BadDeadbandFilterInvalid);
+                // nothing was changed by the refused modification
+                should((monitoredItem.filter as DataChangeFilter).deadbandValue).eql(90);
+                should(monitoredItem.queueSize).eql(10);
+            }
         });
     });
 

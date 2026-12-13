@@ -1665,4 +1665,38 @@ describe("Subscription#adjustSamplingInterval", () => {
         subscription.terminate();
         subscription.dispose();
     });
+
+    function nodeWithMinimumSamplingInterval(value: number) {
+        return {
+            readAttribute: (_context: ISessionContext | null, _attributeId: AttributeIds) =>
+                new DataValue({ value: { dataType: DataType.Double, value } })
+        };
+    }
+
+    it("should keep a requested 0 when the node's MinimumSamplingInterval is -1 (indeterminate)", () => {
+        const subscription = makeSubscription({
+            publishingInterval: 1234,
+            publishEngine: fake_publish_engine,
+            globalCounter: { totalMonitoredItemCount: 0 },
+            serverCapabilities: { maxMonitoredItems: 10000, maxMonitoredItemsPerSubscription: 1000 }
+        });
+        should(subscription.adjustSamplingInterval(0, nodeWithMinimumSamplingInterval(-1))).eql(0);
+        should(subscription.adjustSamplingInterval(0, nodeWithMinimumSamplingInterval(NaN))).eql(0);
+        subscription.terminate();
+        subscription.dispose();
+    });
+
+    it("should bound a requested 0 by maximumSamplingInterval when the node's MinimumSamplingInterval is larger", () => {
+        const subscription = makeSubscription({
+            publishingInterval: 1234,
+            publishEngine: fake_publish_engine,
+            globalCounter: { totalMonitoredItemCount: 0 },
+            serverCapabilities: { maxMonitoredItems: 10000, maxMonitoredItemsPerSubscription: 1000 }
+        });
+        should(subscription.adjustSamplingInterval(0, nodeWithMinimumSamplingInterval(1e10))).eql(
+            MonitoredItem.maximumSamplingInterval
+        );
+        subscription.terminate();
+        subscription.dispose();
+    });
 });

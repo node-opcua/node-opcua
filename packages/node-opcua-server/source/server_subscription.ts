@@ -1100,13 +1100,15 @@ export class Subscription extends EventEmitter {
             );
 
             // TODO if attributeId === AttributeIds.Value : sampling interval required here
-            if (dataValueSamplingInterval.statusCode.isGood()) {
+            const nodeMinimumSamplingInterval = dataValueSamplingInterval.value.value;
+            if (dataValueSamplingInterval.statusCode.isGood() && nodeMinimumSamplingInterval >= 0) {
                 // node provides a Minimum sampling interval ...
-                samplingInterval = dataValueSamplingInterval.value.value;
-                assert(samplingInterval >= 0 && samplingInterval <= MonitoredItem.maximumSamplingInterval);
+                samplingInterval = Math.min(nodeMinimumSamplingInterval, MonitoredItem.maximumSamplingInterval);
 
                 // note : at this stage, a samplingInterval===0 means that the data item is really exception-based
             }
+            // A MinimumSamplingInterval of -1 (indeterminate, OPC 10000-3 5.6.2) or another value that is
+            // not usable keeps the requested 0: the MonitoredItem then revises it to its fastest rate.
         } else if (samplingInterval < MonitoredItem.minimumSamplingInterval) {
             samplingInterval = MonitoredItem.minimumSamplingInterval;
         } else if (samplingInterval > MonitoredItem.maximumSamplingInterval) {

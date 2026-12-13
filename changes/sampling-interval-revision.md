@@ -1,2 +1,3 @@
-**behaviour change** server: the server now revises a monitored item's requested samplingInterval that is not a usable number (NaN or a negative value) to a usable value, as OPC 10000-4 5.12.1.2 asks, instead of refusing it. A session-scoped service that fails now answers a ServiceFault.
-(#1984)
+**behaviour change** server: a requested samplingInterval that is NaN or negative is revised to the subscription's publishing interval, on CreateMonitoredItems and on ModifyMonitoredItems (OPC 10000-4 5.12.1.2).
+A percent deadband that is NaN gives BadDeadbandFilterInvalid, and a refused ModifyMonitoredItems leaves the monitored item unchanged.
+A session-scoped service that fails answers a ServiceFault. (#1984, #1987)
