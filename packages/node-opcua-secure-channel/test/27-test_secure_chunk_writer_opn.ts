@@ -17,7 +17,8 @@ import {
     SecurityTokenRequestType,
     SymmetricAlgorithmSecurityHeader
 } from "node-opcua-service-secure-channel";
-import { StatusCodes } from "node-opcua-status-code";
+import { type StatusCode, StatusCodes } from "node-opcua-status-code";
+import { StatusCodes2 } from "node-opcua-transport";
 import should from "should";
 import {
     computeDerivedKeys,
@@ -315,7 +316,8 @@ describe("SecureChunkWriter: OpenSecureChannel", function (this: Mocha.Suite) {
                             const header = makeHeader(securityPolicy, keySize, keySize, true);
                             const security = realSecurity(securityPolicy, keySize, keySize, async);
                             const limit = maxBodySize(securityMode, makeParams(header, security, 1));
-                            const messages = [makeRequest(32), makeRequest(limit), makeRequest(limit + 200)];
+                            // the last one fills the body of one chunk
+                            const messages = [makeRequest(32), makeRequest(limit - encodedLength(makeRequest(0)))];
 
                             const messageBuilder = new MessageBuilder(
                                 { getDerivedKey: () => null },
@@ -362,6 +364,19 @@ describe("SecureChunkWriter: OpenSecureChannel", function (this: Mocha.Suite) {
                             await settled;
                             should(errors).eql([]);
                             should(received.length).eql(messages.length);
+
+                            // a message that does not fit one chunk leaves as several chunks: the builder
+                            // refuses the first one (an OPN message is one final chunk)
+                            const refused: StatusCode[] = [];
+                            messageBuilder.on("error", (_err, statusCode) => refused.push(statusCode));
+                            const split = await chunkWithChunker(
+                                chunker,
+                                makeParams(header, security, messages.length + 1),
+                                makeRequest(limit + 200)
+                            );
+                            should(split.chunks.length).be.greaterThan(1);
+                            await messageBuilder.feed(split.chunks[0]);
+                            should(refused.map((statusCode) => statusCode.name)).eql([StatusCodes2.BadTcpMessageTypeInvalid.name]);
                             received.forEach(({ message, requestId }, index) => {
                                 should(requestId).eql(index + 1);
                                 should(message.clientNonce).eql(messages[index].clientNonce);
