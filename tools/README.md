@@ -89,6 +89,7 @@ Each has its own README with the reasoning behind the rule.
 - `check-dirname/`: shipped source reaches its own location through one anchor
 - `check-cjs-globals/`: `require`/`module`/`exports` used as a value do not exist in an ES module
 - `check-c8-ignore/`: a coverage ignore hint c8 does not read, so the line is counted anyway
+- `check-floating-promise/`: a promise chain or an async call used as a statement, with no rejection handler
 - `esm-convert/`: the mechanical half of converting a package to ESM (not a gate)
 - `check-module-identity/`: a file must reach any one package by a single route
 - `check-pack/`: declared entry points must actually be published, and every shipped dist file must have a source
@@ -119,6 +120,7 @@ tools/
 ├── check-dirname/           # One __dirname anchor per module
 ├── check-cjs-globals/       # No require/module/exports as a value in an ES module
 ├── check-c8-ignore/         # Coverage hints in the form c8 actually reads
+├── check-floating-promise/  # Promises whose rejection nobody handles
 ├── esm-convert/             # CJS -> ESM, the automatable part
 ├── check-module-identity/   # One route per package
 ├── check-entry-points/      # types describes the module main loads
@@ -146,6 +148,7 @@ tools/
 ├── check-child-process.mjs
 ├── check-cjs-globals.mjs
 ├── check-c8-ignore.mjs
+├── check-floating-promise.mjs
 ├── esm-convert.mjs
 ├── check-module-identity.mjs
 ├── check-entry-points.mjs
