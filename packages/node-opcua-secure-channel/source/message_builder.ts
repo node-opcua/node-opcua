@@ -277,6 +277,11 @@ export class MessageBuilder extends MessageBuilderBase {
      * numeric id of its type (namespace 0), the message body and the offset of its fields; true when it did
      */
     public rawRequestHandler: ((typeId: number, body: Buffer, offset: number) => boolean) | null = null;
+    /**
+     * The largest OPN (OpenSecureChannel) chunk the builder reads, in bytes: a security header with
+     * a certificate chain, a nonce and a signature fit well within it.
+     */
+    public static readonly maxOpenSecureChannelChunkSize = 64 * 1024;
     readonly #objectFactory: ObjectFactory;
     #previousSequenceNumber: number;
     readonly #derivedKeyProvider: IDerivedKeyProvider;
@@ -370,6 +375,22 @@ export class MessageBuilder extends MessageBuilderBase {
                 }
                 return true;
             } else {
+                if (msgType === "OPN") {
+                    // OPC 10000-6 6.7.2: IsFinal is always "F" for an OPN message, so it is one chunk.
+                    // Refuse another chunk, and a large one, before it is decrypted.
+                    if (this.messageHeader.isFinal !== "F") {
+                        return this._report_error(
+                            StatusCodes2.BadTcpMessageTypeInvalid,
+                            `an OpenSecureChannel message must be one final chunk (IsFinal = ${this.messageHeader.isFinal})`
+                        );
+                    }
+                    if (binaryStream.buffer.length > MessageBuilder.maxOpenSecureChannelChunkSize) {
+                        return this._report_error(
+                            StatusCodes2.BadTcpMessageTooLarge,
+                            `an OpenSecureChannel chunk is limited to ${MessageBuilder.maxOpenSecureChannelChunkSize} bytes: got ${binaryStream.buffer.length}`
+                        );
+                    }
+                }
                 this.securityHeader = chooseSecurityHeader(msgType);
                 this.securityHeader.decode(binaryStream);
 
