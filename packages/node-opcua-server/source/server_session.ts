@@ -753,7 +753,9 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
 
     public registerSessionShutdownTask(task: SessionShutdownTask): void {
         if (this.status === "closed" || this.status === "disposed") {
-            void this._runShutdownTask(task);
+            this._runShutdownTask(task).catch((err) => {
+                errorLog("Session shutdown task has failed:", (err as Error).message);
+            });
             return;
         }
         this._shutdownTasks.push(task);

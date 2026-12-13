@@ -206,7 +206,9 @@ export class FileTypeData {
             true
         );
 
-        this.refresh();
+        this.refresh().catch((err) => {
+            warningLog("FileType: cannot refresh the file content", (err as Error).message);
+        });
     }
 
     public set openCount(value: number) {

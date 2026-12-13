@@ -1858,7 +1858,9 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
 
             // If a Server terminates a Session for any other reason, Subscriptions  associated with the Session,
             // are not deleted. => deleteSubscription= false
-            void this.closeSession(session.authenticationToken, /*deleteSubscription=*/ false, /* reason =*/ "Timeout");
+            this.closeSession(session.authenticationToken, /*deleteSubscription=*/ false, /* reason =*/ "Timeout").catch((err) => {
+                warningLog("cannot close the session after its timeout", (err as Error).message);
+            });
 
             this.incrementSessionTimeoutCount();
         });

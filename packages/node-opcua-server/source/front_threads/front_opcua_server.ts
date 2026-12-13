@@ -1,3 +1,4 @@
+import { make_warningLog } from "node-opcua-debug";
 /**
  * @module node-opcua-server
  *
@@ -33,6 +34,8 @@ import { EncodedResponse } from "./encoded_response.js";
 import { encodeMessageBody, type FrontToWorker, type WorkerToFront } from "./protocol.js";
 import type { RemoteEngine } from "./remote_engine.js";
 import { tokenKeyOf } from "./token_key.js";
+
+const warningLog = make_warningLog("front_opcua_server");
 
 function variantBytes(value: VariantOptions | Variant): Uint8Array {
     const variant = value instanceof Variant ? value : new Variant(value);
@@ -174,11 +177,16 @@ export class FrontOPCUAServer extends OPCUAServerCore<RemoteEngine> {
         const activation = this.#remote.activationOf(session);
         if (!activation) return;
         const record = this.#remote.recordOf(session);
-        void this.#remote.workerOf(token).then((worker) => {
-            if (worker < 0) return;
-            const announced: FrontToWorker = { kind: "session", record, activation };
-            this.#workers[worker].postMessage(announced);
-        });
+        void this.#remote
+            .workerOf(token)
+            .then((worker) => {
+                if (worker < 0) return;
+                const announced: FrontToWorker = { kind: "session", record, activation };
+                this.#workers[worker].postMessage(announced);
+            })
+            .catch((err) => {
+                warningLog("front: cannot announce the session to its worker", (err as Error).message);
+            });
     }
 
     #answered(message: WorkerToFront): void {

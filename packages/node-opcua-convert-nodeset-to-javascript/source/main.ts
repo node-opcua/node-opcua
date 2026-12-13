@@ -93,4 +93,7 @@ async function main() {
     await runWithConcurrency(folders, concurrency, cleanUpTypescriptModule);
     await updateParentTSConfig();
 }
-void main();
+main().catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+});

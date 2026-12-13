@@ -537,10 +537,14 @@ export class FrontThreadEngine {
                         return this.#failure(requests[k]);
                     })
                 )
-            ).then((settled) => {
-                const reply: EngineToFront = { kind: "replies", ids, payloads: settled };
-                worker.postMessage(reply);
-            });
+            )
+                .then((settled) => {
+                    const reply: EngineToFront = { kind: "replies", ids, payloads: settled };
+                    worker.postMessage(reply);
+                })
+                .catch((err) => {
+                    warningLog("front thread reply failed", (err as Error).message);
+                });
             return;
         }
         const reply: EngineToFront = { kind: "replies", ids, payloads };

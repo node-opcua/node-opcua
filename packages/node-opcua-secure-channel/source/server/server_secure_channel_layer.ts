@@ -1931,112 +1931,125 @@ export class ServerSecureChannelLayer extends EventEmitter {
         return null;
     }
     #_handle_OpenSecureChannelRequest(messageRequest: Message) {
-        this.beforeHandleOpenSecureChannelRequest().then(() => {
-            let description: string = "";
-            // If the SecurityMode is not None then the Server shall verify that a SenderCertificate and a
-            // ReceiverCertificateThumbprint were specified in the SecurityHeader.
-            /* c8 ignore start */
-            if (!messageRequest.securityHeader) {
-                return this.#_on_OpenSecureChannelRequestError(
-                    StatusCodes.BadSecurityModeRejected,
-                    "invalid security header",
-                    messageRequest
-                );
-            }
-            /* c8 ignore stop */
+        this.beforeHandleOpenSecureChannelRequest()
+            .then(() => {
+                let description: string = "";
+                // If the SecurityMode is not None then the Server shall verify that a SenderCertificate and a
+                // ReceiverCertificateThumbprint were specified in the SecurityHeader.
+                /* c8 ignore start */
+                if (!messageRequest.securityHeader) {
+                    return this.#_on_OpenSecureChannelRequestError(
+                        StatusCodes.BadSecurityModeRejected,
+                        "invalid security header",
+                        messageRequest
+                    );
+                }
+                /* c8 ignore stop */
 
-            const request = messageRequest.request as OpenSecureChannelRequest;
-            const requestId = messageRequest.requestId;
+                const request = messageRequest.request as OpenSecureChannelRequest;
+                const requestId = messageRequest.requestId;
 
-            /* c8 ignore start */
-            if (request.securityMode === MessageSecurityMode.Invalid) {
-                return this.#_on_OpenSecureChannelRequestError(
-                    StatusCodes.BadSecurityModeRejected,
-                    "invalid security mode",
-                    messageRequest
-                );
-            }
-            /* c8 ignore stop */
+                /* c8 ignore start */
+                if (request.securityMode === MessageSecurityMode.Invalid) {
+                    return this.#_on_OpenSecureChannelRequestError(
+                        StatusCodes.BadSecurityModeRejected,
+                        "invalid security mode",
+                        messageRequest
+                    );
+                }
+                /* c8 ignore stop */
 
-            // let prepare self.securityHeader;
-            const securityHeader = this.#_prepare_response_security_header(request, messageRequest);
+                // let prepare self.securityHeader;
+                const securityHeader = this.#_prepare_response_security_header(request, messageRequest);
 
-            /* c8 ignore start */
-            if (!(requestId !== 0 && requestId > 0)) {
-                warningLog("OpenSecureChannelRequest: requestId");
-                return this.#_on_OpenSecureChannelRequestError(StatusCodes2.BadTcpInternalError, "invalid request", messageRequest);
-            }
-            /* c8 ignore stop */
+                /* c8 ignore start */
+                if (!(requestId !== 0 && requestId > 0)) {
+                    warningLog("OpenSecureChannelRequest: requestId");
+                    return this.#_on_OpenSecureChannelRequestError(
+                        StatusCodes2.BadTcpInternalError,
+                        "invalid request",
+                        messageRequest
+                    );
+                }
+                /* c8 ignore stop */
 
-            const statusCodeClientNonce = this.#_check_client_nonce(request.clientNonce);
-            if (statusCodeClientNonce.isNotGood()) {
-                return this.#_on_OpenSecureChannelRequestError(statusCodeClientNonce, "invalid nonce", messageRequest);
-            }
+                const statusCodeClientNonce = this.#_check_client_nonce(request.clientNonce);
+                if (statusCodeClientNonce.isNotGood()) {
+                    return this.#_on_OpenSecureChannelRequestError(statusCodeClientNonce, "invalid nonce", messageRequest);
+                }
 
-            if (!this.#_check_receiverCertificateThumbprint(messageRequest.securityHeader)) {
-                description =
-                    "Server#OpenSecureChannelRequest : Invalid receiver certificate thumbprint : the thumbprint doesn't match server certificate !";
-                return this.#_on_OpenSecureChannelRequestError(StatusCodes.BadCertificateInvalid, description, messageRequest);
-            }
+                if (!this.#_check_receiverCertificateThumbprint(messageRequest.securityHeader)) {
+                    description =
+                        "Server#OpenSecureChannelRequest : Invalid receiver certificate thumbprint : the thumbprint doesn't match server certificate !";
+                    return this.#_on_OpenSecureChannelRequestError(StatusCodes.BadCertificateInvalid, description, messageRequest);
+                }
 
-            const serverNonce = this.#_make_serverNonce();
-            let derivedKeys: SecureChannelKeys | null;
-            try {
-                derivedKeys = this.#_make_derivedKeys(
-                    serverNonce,
-                    request.clientNonce,
-                    request.requestType === SecurityTokenRequestType.Renew
-                );
-            } catch (err) {
-                // the nonce of the client is not a public key of the curve of the policy
-                return this.#_on_OpenSecureChannelRequestError(
-                    StatusCodes.BadNonceInvalid,
-                    `invalid nonce: ${(err as Error).message}`,
-                    messageRequest
-                );
-            }
-            const securityToken: ChannelSecurityToken = this.#_prepare_security_token(request, derivedKeys);
-            if (derivedKeys) {
-                this.#currentIkm = derivedKeys.ikm ?? null;
-            }
-            const response: Response = new OpenSecureChannelResponse({
-                responseHeader: { serviceResult: StatusCodes.Good },
-                securityToken: securityToken,
-                serverNonce: serverNonce || undefined,
-                serverProtocolVersion: this.#protocolVersion
-            });
-            /* c8 ignore start */
-            if (doTraceServerMessage) {
-                console.log("Transport maxMessageSize = ", this.#transport.maxMessageSize);
-                console.log("Transport maxChunkCount  = ", this.#transport.maxChunkCount);
-            }
-            /* c8 ignore stop */
+                const serverNonce = this.#_make_serverNonce();
+                let derivedKeys: SecureChannelKeys | null;
+                try {
+                    derivedKeys = this.#_make_derivedKeys(
+                        serverNonce,
+                        request.clientNonce,
+                        request.requestType === SecurityTokenRequestType.Renew
+                    );
+                } catch (err) {
+                    // the nonce of the client is not a public key of the curve of the policy
+                    return this.#_on_OpenSecureChannelRequestError(
+                        StatusCodes.BadNonceInvalid,
+                        `invalid nonce: ${(err as Error).message}`,
+                        messageRequest
+                    );
+                }
+                const securityToken: ChannelSecurityToken = this.#_prepare_security_token(request, derivedKeys);
+                if (derivedKeys) {
+                    this.#currentIkm = derivedKeys.ikm ?? null;
+                }
+                const response: Response = new OpenSecureChannelResponse({
+                    responseHeader: { serviceResult: StatusCodes.Good },
+                    securityToken: securityToken,
+                    serverNonce: serverNonce || undefined,
+                    serverProtocolVersion: this.#protocolVersion
+                });
+                /* c8 ignore start */
+                if (doTraceServerMessage) {
+                    console.log("Transport maxMessageSize = ", this.#transport.maxMessageSize);
+                    console.log("Transport maxChunkCount  = ", this.#transport.maxChunkCount);
+                }
+                /* c8 ignore stop */
 
-            const messageResponse = {
-                ...messageRequest,
-                securityHeader: securityHeader
-            };
+                const messageResponse = {
+                    ...messageRequest,
+                    securityHeader: securityHeader
+                };
 
-            this.send_response("OPN", response, messageResponse, (_err) => {
-                const responseHeader = response.responseHeader;
-                if (responseHeader.serviceResult !== StatusCodes.Good) {
-                    warningLog("OpenSecureChannelRequest Closing communication ", responseHeader.serviceResult.toString());
-                    this.#status = "closing";
-                    this.close();
-                } else {
-                    this.#status = "open";
-                    this.emit("open");
-                    if (request.requestType === SecurityTokenRequestType.Renew) {
-                        /**
-                         * notify the observers that the client has renewed the security token
-                         * of the channel. The token carries no key material.
-                         * @event securityTokenRenewed
-                         */
-                        this.emit("securityTokenRenewed", securityToken);
+                this.send_response("OPN", response, messageResponse, (_err) => {
+                    const responseHeader = response.responseHeader;
+                    if (responseHeader.serviceResult !== StatusCodes.Good) {
+                        warningLog("OpenSecureChannelRequest Closing communication ", responseHeader.serviceResult.toString());
+                        this.#status = "closing";
+                        this.close();
+                    } else {
+                        this.#status = "open";
+                        this.emit("open");
+                        if (request.requestType === SecurityTokenRequestType.Renew) {
+                            /**
+                             * notify the observers that the client has renewed the security token
+                             * of the channel. The token carries no key material.
+                             * @event securityTokenRenewed
+                             */
+                            this.emit("securityTokenRenewed", securityToken);
+                        }
                     }
+                });
+            })
+            .catch((err) => {
+                errorLog("OpenSecureChannelRequest: cannot handle the request", (err as Error).message);
+                try {
+                    this.#_on_OpenSecureChannelRequestError(StatusCodes.BadInternalError, "internal error", messageRequest);
+                } catch (err2) {
+                    errorLog("OpenSecureChannelRequest: cannot answer the request", (err2 as Error).message);
                 }
             });
-        });
     }
 
     #_abort(err: Error) {

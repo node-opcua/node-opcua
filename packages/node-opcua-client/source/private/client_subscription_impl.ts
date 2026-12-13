@@ -746,7 +746,12 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
         const events = notification.events || [];
         for (const event of events) {
             const monitorItemObj = this.#monitoredItems[event.clientHandle];
-            assert(monitorItemObj, "Expecting a monitored item");
+            if (!monitorItemObj) {
+                warningLog(
+                    `ClientSubscription: received an event for an unknown monitored item, clientHandle = ${event.clientHandle}`
+                );
+                continue;
+            }
 
             const monitoredItemImpl = monitorItemObj as ClientMonitoredItemImpl;
             monitoredItemImpl._notify_event(event.eventFields || []);
@@ -780,52 +785,58 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
             this.emit("received_notifications", notificationMessage);
             // let publish a global event
 
-            promoteOpaqueStructureInNotificationData(this.session, notificationData).then(() => {
-                detectLongOperation(
-                    () => {
-                        // now process all notifications
-                        for (const notification of notificationData) {
-                            /* c8 ignore start */
-                            if (!notification) {
-                                continue;
-                            }
-                            /* c8 ignore stop */
+            promoteOpaqueStructureInNotificationData(this.session, notificationData)
+                .then(() => {
+                    detectLongOperation(
+                        () => {
+                            // now process all notifications
+                            for (const notification of notificationData) {
+                                /* c8 ignore start */
+                                if (!notification) {
+                                    continue;
+                                }
+                                /* c8 ignore stop */
 
-                            // DataChangeNotification / StatusChangeNotification / EventNotification
-                            switch (notification.schema.name) {
-                                case "DataChangeNotification":
-                                    // now inform each individual monitored item
-                                    this.__on_publish_response_DataChangeNotification(notification as DataChangeNotification);
-                                    break;
-                                case "StatusChangeNotification":
-                                    this.__on_publish_response_StatusChangeNotification(notification as StatusChangeNotification);
-                                    break;
-                                case "EventNotificationList":
-                                    this.__on_publish_response_EventNotificationList(notification as EventNotificationList);
-                                    break;
-                                default:
-                                    warningLog(" Invalid notification :", notification.toString());
+                                // DataChangeNotification / StatusChangeNotification / EventNotification
+                                switch (notification.schema.name) {
+                                    case "DataChangeNotification":
+                                        // now inform each individual monitored item
+                                        this.__on_publish_response_DataChangeNotification(notification as DataChangeNotification);
+                                        break;
+                                    case "StatusChangeNotification":
+                                        this.__on_publish_response_StatusChangeNotification(
+                                            notification as StatusChangeNotification
+                                        );
+                                        break;
+                                    case "EventNotificationList":
+                                        this.__on_publish_response_EventNotificationList(notification as EventNotificationList);
+                                        break;
+                                    default:
+                                        warningLog(" Invalid notification :", notification.toString());
+                                }
                             }
+                        },
+                        (duration: number) => {
+                            const s = (a: unknown) => {
+                                const b = a as { $_slowNotifCount: number; $_maxDuration: number };
+                                b.$_slowNotifCount = b.$_slowNotifCount || 0;
+                                b.$_maxDuration = b.$_maxDuration || 0;
+                                return b;
+                            };
+                            s(this).$_maxDuration = Math.max(s(this).$_maxDuration, duration);
+                            if (s(this).$_slowNotifCount > 0 && s(this).$_slowNotifCount % 1000 !== 0) return;
+                            s(this).$_slowNotifCount++;
+                            warningLog(
+                                `[NODE-OPCUA-W32]}: monitored.item event handler takes too much time : operation duration ${duration} ms [repeated ${
+                                    s(this).$_slowNotifCount
+                                } times]\n         please ensure that your monitoredItem event handler is not blocking the event loop.`
+                            );
                         }
-                    },
-                    (duration: number) => {
-                        const s = (a: unknown) => {
-                            const b = a as { $_slowNotifCount: number; $_maxDuration: number };
-                            b.$_slowNotifCount = b.$_slowNotifCount || 0;
-                            b.$_maxDuration = b.$_maxDuration || 0;
-                            return b;
-                        };
-                        s(this).$_maxDuration = Math.max(s(this).$_maxDuration, duration);
-                        if (s(this).$_slowNotifCount > 0 && s(this).$_slowNotifCount % 1000 !== 0) return;
-                        s(this).$_slowNotifCount++;
-                        warningLog(
-                            `[NODE-OPCUA-W32]}: monitored.item event handler takes too much time : operation duration ${duration} ms [repeated ${
-                                s(this).$_slowNotifCount
-                            } times]\n         please ensure that your monitoredItem event handler is not blocking the event loop.`
-                        );
-                    }
-                );
-            });
+                    );
+                })
+                .catch((err) => {
+                    warningLog("ClientSubscription: cannot process the notification message", (err as Error).message);
+                });
         }
     }
 

@@ -1,3 +1,4 @@
+import { make_warningLog } from "node-opcua-debug";
 /**
  * @module node-opcua-server
  *
@@ -78,6 +79,8 @@ import { EngineChannel, RemoteCompactBackend } from "./remote_backend.js";
 import { RemoteEngine } from "./remote_engine.js";
 import { DESCRIBED_ATTRIBUTES, describeFromRead, type RemoteObjectHost, RemoteObjectNode } from "./remote_object_node.js";
 import { ResolvedRolesContext } from "./resolved_roles_context.js";
+
+const warningLog = make_warningLog("session_worker");
 
 /**
  * the secure channel of a front as the services here see it: what they touch of one (its id, the
@@ -303,10 +306,15 @@ class WorkerEngine extends RemoteEngine implements RemoteObjectHost {
             const reported: Promise<void> = new Promise<void>((resolve) =>
                 queueMicrotask(() => {
                     this.#changes = null;
-                    void this.#channel.call<null>({ kind: "subscriptionChanges", changes }).then(() => {
-                        if (this.#reported === reported) this.#reported = null;
-                        resolve();
-                    });
+                    this.#channel
+                        .call<null>({ kind: "subscriptionChanges", changes })
+                        .catch((err) => {
+                            warningLog("session worker: cannot report the subscription changes", (err as Error).message);
+                        })
+                        .then(() => {
+                            if (this.#reported === reported) this.#reported = null;
+                            resolve();
+                        });
                 })
             );
             this.#reported = reported;
@@ -714,10 +722,15 @@ async function main(): Promise<void> {
                 void engine.drop(message.token, message.deleteSubscriptions);
                 break;
             case "callSubscriptionMethod":
-                void engine.callSubscriptionMethod(message.token, message.request).then((result) => {
-                    const called: FrontToEngine = { kind: "subscriptionMethodCalled", id: message.id, result };
-                    port.postMessage(called);
-                });
+                engine
+                    .callSubscriptionMethod(message.token, message.request)
+                    .then((result) => {
+                        const called: FrontToEngine = { kind: "subscriptionMethodCalled", id: message.id, result };
+                        port.postMessage(called);
+                    })
+                    .catch((err) => {
+                        warningLog("session worker: cannot call the subscription method", (err as Error).message);
+                    });
                 break;
             case "exportSubscription": {
                 const exported: FrontToEngine = {

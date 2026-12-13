@@ -1,3 +1,4 @@
+import { make_warningLog } from "node-opcua-debug";
 /**
  * @module node-opcua-server
  *
@@ -50,6 +51,8 @@ import {
     type ValueReply,
     WATCH
 } from "./protocol.js";
+
+const warningLog = make_warningLog("remote_backend");
 
 const MAX_AGE_CACHED = 0x7fffffff;
 // descriptions kept per generation of this cache: two generations, so that what a request just
@@ -750,7 +753,11 @@ export class RemoteCompactBackend implements FrontNodeHost {
             monitoredItemId: item?.monitoredItemId ?? 0
         });
         this.#pendingEventWatches.add(registered);
-        void registered.then(() => this.#pendingEventWatches.delete(registered));
+        void registered
+            .then(() => this.#pendingEventWatches.delete(registered))
+            .catch((err) => {
+                warningLog("remote backend: cannot register the event watch", (err as Error).message);
+            });
         return () => {
             this.#eventWatches.delete(id);
             void this.#channel.call<unknown>({ kind: "unwatchEvents", id });

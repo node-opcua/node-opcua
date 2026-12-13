@@ -1,3 +1,4 @@
+import { make_warningLog } from "node-opcua-debug";
 /**
  * @module node-opcua-server
  *
@@ -63,6 +64,8 @@ import {
 } from "./protocol.js";
 import type { EngineChannel, RemoteCompactBackend } from "./remote_backend.js";
 import { tokenKeyOf } from "./token_key.js";
+
+const warningLog = make_warningLog("remote_engine");
 
 function bytesOfExtensionObject(token: UserIdentityToken | undefined): Uint8Array | null {
     if (!token) return null;
@@ -314,7 +317,9 @@ export class RemoteEngine extends EventEmitter implements IServerEngineForServer
         const session = this.sessions.get(token);
         if (!session) return;
         this.#closedByEngine.add(token);
-        void this.closeSession(session.authenticationToken, true, reason as ClosingReason);
+        this.closeSession(session.authenticationToken, true, reason as ClosingReason).catch((err) => {
+            warningLog("remote engine: cannot close the session", (err as Error).message);
+        });
     }
 
     /**

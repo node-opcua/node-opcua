@@ -127,4 +127,7 @@ async function main() {
         process.exit(1);
     });
 }
-main();
+main().catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+});
