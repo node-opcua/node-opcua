@@ -4096,7 +4096,15 @@ export abstract class OPCUAServerCore<
             message.session.keepAlive();
         }
         message.session.incrementTotalRequestCount();
-        await actionToPerform(message.session as ServerSession, sendResponse, sendError);
+        try {
+            await actionToPerform(message.session as ServerSession, sendResponse, sendError);
+        } catch (err) {
+            // Some callers do not await this promise, so an error thrown by a service action
+            // would otherwise become a rejected promise that nothing observes. Answer the client
+            // with a ServiceFault and keep the server running.
+            errorLog("Internal error while performing a session-scoped service", err);
+            sendError(StatusCodes.BadInternalError);
+        }
     }
 
     protected async _apply_on_Subscription(
@@ -4873,8 +4881,11 @@ export abstract class OPCUAServerCore<
                         });
                     }
 
-                    // adjust samplingInterval if === -1
-                    if (item.requestedParameters.samplingInterval === -1) {
+                    // A negative or non-finite samplingInterval asks for the subscription's
+                    // publishing interval (OPC 10000-4 5.12.1.2 revises, does not reject). The
+                    // test is !(x >= 0) so that NaN is caught too; Create does the same in
+                    // Subscription.adjustSamplingInterval.
+                    if (!(item.requestedParameters.samplingInterval >= 0)) {
                         item.requestedParameters.samplingInterval = subscription.publishingInterval;
                     }
                     return monitoredItem.modify(timestampsToReturn, item.requestedParameters);

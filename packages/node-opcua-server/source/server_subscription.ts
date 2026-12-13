@@ -1074,10 +1074,13 @@ export class Subscription extends EventEmitter {
      * @private
      */
     public adjustSamplingInterval(samplingInterval: number, node?: IReadAttributeCapable): number {
-        if (samplingInterval < 0) {
+        if (!(samplingInterval >= 0)) {
             // - The value -1 indicates that the default sampling interval defined by the publishing
             //   interval of the Subscription is requested.
             // - Any negative number is interpreted as -1.
+            // - A value that is not a usable number (NaN) is treated the same way: OPC 10000-4
+            //   5.12.1.2 asks the server to revise an illegal value, not to reject it. The test is
+            //   !(x >= 0) because every comparison with NaN is false, so a plain `< 0` lets NaN pass.
             samplingInterval = this.publishingInterval;
         } else if (samplingInterval === 0) {
             /* c8 ignore next */

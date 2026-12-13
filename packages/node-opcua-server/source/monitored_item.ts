@@ -108,8 +108,11 @@ function _adjust_sampling_interval(
         }
         return Math.max(MonitoredItem.minimumSamplingInterval, node_minimumSamplingInterval);
     }
-    assert(samplingInterval >= 0, " this case should have been prevented outside");
-    samplingInterval = samplingInterval || MonitoredItem.defaultSamplingInterval;
+    if (!(samplingInterval > 0)) {
+        // A non-finite or non-positive requested interval is revised to a usable default
+        // (OPC 10000-4 5.12.1.2). This also covers NaN, for which every comparison is false.
+        samplingInterval = MonitoredItem.defaultSamplingInterval;
+    }
     samplingInterval = Math.max(samplingInterval, MonitoredItem.minimumSamplingInterval);
     samplingInterval = Math.min(samplingInterval, MonitoredItem.maximumSamplingInterval);
     samplingInterval =
@@ -157,7 +160,8 @@ function _validate_parameters(monitoringParameters: MonitoringParameters) {
     assert(Object.hasOwn(monitoringParameters, "clientHandle"));
     assert(Object.hasOwn(monitoringParameters, "samplingInterval"));
     assert(Number.isFinite(monitoringParameters.clientHandle));
-    assert(Number.isFinite(monitoringParameters.samplingInterval));
+    // samplingInterval is a client-supplied Double: a non-finite value is revised by
+    // _adjust_sampling_interval below, not asserted here (OPC 10000-4 5.12.1.2).
     assert(typeof monitoringParameters.discardOldest === "boolean");
     assert(Number.isFinite(monitoringParameters.queueSize));
     assert(monitoringParameters.queueSize >= 0);
