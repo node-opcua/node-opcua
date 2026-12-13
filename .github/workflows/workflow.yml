@@ -53,9 +53,8 @@ jobs:
           fi
           echo "Generated files are in sync."
 
-  # Enforces the repo-wide Biome gate (lint + format + import order) across
-  # packages/, packages_extra/, and tools/. Pure static check, no build
-  # needed — kept fast and separate from the build/test matrix jobs.
+  # The static checks of tools/ci-checks.mjs: the repo-wide Biome gate (lint + format + import
+  # order) and the gates of tools/. No build needed — kept fast and separate from the build/test matrix jobs.
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -70,105 +69,11 @@ jobs:
           node-version: 24.x
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm run lint
-      # A change to the sources of a package adds its release note as a file under changes/, or says
-      # `Release note: none (<reason>)` in the description (read from the event payload).
-      - name: Release note of the pull request
-        if: github.event_name == 'pull_request'
-        run: node tools/release-notes-gate.mjs check --base HEAD^1
-      # Every package's mocha config must stay on the one shape that survives pnpm's
-      # layout: spread packages/.mocharc.js, override only what differs, never write a
-      # relative path into `require`. Cheap to check here, and the alternative is
-      # finding out from a package that will not start - which is how the last one went.
-      - run: pnpm run check:mocharc
-      # Module-scope await anywhere in the graph makes `require("node-opcua")` throw
-      # ERR_REQUIRE_ASYNC_MODULE, which is how every CommonJS consumer loads us. The test
-      # suite would not notice: it loads packages with `import`, where top-level await is
-      # legal. Only a consumer's application finds out. Checked here so it cannot happen.
-      # Which directories each gate looks at, derived from what each package publishes
-      # rather than a hardcoded source/src. That assumption had already cost coverage
-      # twice: source_nodejs was never scanned, and renaming a package's trees to api/impl
-      # dropped 151 files out of every gate at once, all of which kept reporting clean.
-      - name: Unit tests for shipped-directory discovery
-        run: node tools/shared/test/test_shipped_dirs.js
-      - run: pnpm run check:tla
-      - name: Unit tests for the top-level-await detector
-        run: node tools/check-no-tla/test/test_detector.js
-      # The logger factories take a module-name literal, never __filename. Those globals
-      # do not exist in ESM or in a browser bundle, and the value was only ever reduced
-      # to a basename anyway - so the literal is what the DEBUG env var already matches
-      # on. Gated because 207 call sites drifted into the old shape once already.
-      - run: pnpm run check:debugname
-      - name: Unit tests for the debug-name rule
-        run: node tools/check-debug-name/test/test_rule.js
-      # ESM has no extension search and no directory resolution, so every relative
-      # specifier must name the emitted file. CommonJS tolerates both forms, which is why
-      # ~4900 extensionless ones accumulated and why they could all be written before any
-      # package flips. Gated so they cannot come back.
-      - run: pnpm run check:importext
-      - name: Unit tests for the import-extension rule
-        run: node tools/check-import-extension/test/test_rule.js
-      # Circular imports that would throw under ESM. It classifies rather than counts: a
-      # cycle only fails here when a member uses a cyclic binding while its own body runs
-      # (a class heritage clause, a module-scope initializer). Of the 14 cycles this repo
-      # had, 11 were harmless and flagging those would have made the gate noise.
-      - run: pnpm run check:cycles
-      # A class published as `X as unknown as new () => X` asserts something the compiler
-      # cannot check, so the class and the interface it claims drift. Address-space had 15,
-      # and behind them a Transition typed as a bare BaseNode rather than the UAObject it
-      # is, an alarm requiring a property its own interface made optional, and a method
-      # returning a wider type than promised. One documented exemption remains.
-      - run: pnpm run check:ctorcast
-      - name: Unit tests for the construction-cast rule
-        run: node tools/check-construction-cast/test/test_rule.js
-      # The root has required node >=22.13 since 18/20 were dropped from CI, but the root is
-      # private and never published: the umbrella still said >=18 and 110 packages said
-      # nothing, so a consumer on an unsupported Node was never warned. It matters more at
-      # 3.0, where require() of an ES module needs 22.12 and below that fails hard.
-      - run: pnpm run check:engines
-      - name: Unit tests for the engines rule
-        run: node tools/check-engines/test/test_rule.js
-      # Neither __dirname nor __filename exists in an ES module or a browser bundle. FEAT-1
-      # gave each module a single anchor line to change at the flip and asserted the tree was
-      # clean; nothing gated it, and four raw uses had reappeared by the time the migration
-      # resumed, two in packages written after FEAT-1 closed.
-      - run: pnpm run check:dirname
-      - name: Unit tests for the dirname rule
-        run: node tools/check-dirname/test/test_rule.js
-      - run: pnpm run check:identity
-      # A package that needs its own version imports a generated constant and does not read
-      # package.json at load. This keeps each generated file equal to its package.json.
-      - run: pnpm run check:packageversion
-      # A package's types must describe the module its main loads. When the two named
-      # different modules, node-opcua-address-space came to declare twelve names its main
-      # did not export: they compiled and were undefined at run time, for every consumer of
-      # the published API. Absolute; the internal-tag half of the rule is a baseline.
-      - run: pnpm run check:entrypoints
-      - name: Catalog images match their NodeSet2 files
-        run: pnpm run check:nodeset-images
-      - name: Unit tests for the entry-points rule
-        run: node tools/check-entry-points/test/test_rule.js
-      # `a?.b.should.eql(x)` short-circuits the whole chain, so a null skips the assertion
-      # and the test passes having checked nothing. 1441 were reaching their subject through
-      # `?.` or `!`; they now pass it to should(), which asserts on undefined instead of
-      # skipping or throwing a bare TypeError.
-      - run: pnpm run check:shortcircuit
-      - name: Unit tests for the short-circuit rule
-        run: node tools/check-short-circuit-assertion/test/test_rule.js
-      - name: Unit tests for the cycle rule
-        run: node tools/check-import-cycles/test/test_rule.js
-      # Raw private-key access is being migrated to the opaque key-operations
-      # path (HSM/KMS capable); the baseline ratchet only ever tightens, so a
-      # new .getPrivateKey( call site fails here instead of slipping in.
-      - run: pnpm run check:privatekey
-      # obj[key] = value does not write a data property when key is "__proto__" - it
-      # invokes [[SetPrototypeOf]]. GHSA-vjmq-2f58-rg3x was exactly this: a StructureField
-      # name taken from wire/nodeset data used as a dynamic key with no check. Syntactic,
-      # so it flags every unguarded computed-key write and leans on a baseline (any
-      # already-reviewed finding) to keep the gate to just what's new.
-      - run: pnpm run check:protopollution
-      - name: Unit tests for the proto-pollution rule
-        run: node tools/check-proto-pollution/test/test_rule.js
+      # One list of checks (tools/ci-checks.mjs), run in parallel, shared with `pnpm run lint:ci`.
+      # On a pull request it also checks the release note: a change to the sources of a package
+      # adds its release note under changes/, or says `Release note: none (<reason>)`.
+      - name: Checks
+        run: node tools/ci-checks.mjs ${{ github.event_name == 'pull_request' && '--base HEAD^1' || '' }}
 
   # A gate rather than a lint step, because what it guards is not style. Two test files
   # holding one fixed port collide as soon as the runner schedules them together, and the
