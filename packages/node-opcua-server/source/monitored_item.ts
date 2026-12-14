@@ -64,6 +64,14 @@ import { DataType, sameVariant, Variant } from "node-opcua-variant";
 import { canReceiveEvent } from "./audit_event_permissions.js";
 import { isRefreshBracketEvent } from "./condition_refresh_bracket.js";
 import { checkWhereClauseOnAdressSpace as checkWhereClauseOnAddressSpace } from "./filter/check_where_clause_on_address_space.js";
+import {
+    overflowEventFieldValue,
+    overflowMessage,
+    overflowSeverity,
+    overflowSourceName,
+    serverObjectNodeId,
+    whereClauseAcceptsOverflowEvent
+} from "./filter/overflow_event_filter_context.js";
 import type { CompactMonitorableNode, MonitorableNode } from "./monitorable_node.js";
 import { appendToTimer, removeFromTimer } from "./node_sampler.js";
 import type { SamplingFunc } from "./sampling_func.js";
@@ -136,12 +144,6 @@ const maxQueueSize = 5000;
 const minimumEventQueueSize = 100;
 const defaultEventQueueSize = 1000;
 
-const serverObjectNodeId = coerceNodeId("ns=0;i=2253");
-const overflowEventTypeNodeId = coerceNodeId("ns=0;i=3035");
-const overflowSourceName = "Internal/EventQueueOverflow";
-const overflowMessage = "Event queue overflow";
-const overflowSeverity = 1;
-
 /**
  * The fields of an EventQueueOverflowEventType Event for the select clauses of an item, for a node that has no
  * address space here: only the fields of BaseEventType are known, the others are Null (as for any Event without them).
@@ -155,25 +157,7 @@ function overflowEventFieldsWithoutAddressSpace(selectClauses: SimpleAttributeOp
         if (clause.attributeId !== AttributeIds.Value || !name) {
             return new Variant();
         }
-        switch (name) {
-            case "EventId":
-                return new Variant({ dataType: DataType.ByteString, value: eventId });
-            case "EventType":
-                return new Variant({ dataType: DataType.NodeId, value: overflowEventTypeNodeId });
-            case "SourceNode":
-                return new Variant({ dataType: DataType.NodeId, value: serverObjectNodeId });
-            case "SourceName":
-                return new Variant({ dataType: DataType.String, value: overflowSourceName });
-            case "Time":
-            case "ReceiveTime":
-                return new Variant({ dataType: DataType.DateTime, value: now });
-            case "Message":
-                return new Variant({ dataType: DataType.LocalizedText, value: { text: overflowMessage } });
-            case "Severity":
-                return new Variant({ dataType: DataType.UInt16, value: overflowSeverity });
-            default:
-                return new Variant();
-        }
+        return overflowEventFieldValue(name, eventId, now) ?? new Variant();
     });
 }
 
@@ -536,6 +520,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
     private _node: MonitorableNode | null;
     public queue: QueueItem[];
     private _overflowEvent: EventFieldList | null = null;
+    private _overflowDecision: { filter: EventFilter; accepted: boolean } | null = null;
     private _semantic_version: number;
     private _is_sampling = false;
     private _onSampled?: (err: Error | null, dataValue?: DataValue) => void;
@@ -1855,11 +1840,18 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
     /**
      * OPC 10000-5 6.4.34: the SourceNode is the Server Object, the SourceName is "Internal/EventQueueOverflow".
      * The fields come from the select clauses of the item, as for any other Event.
-     * The where clause does not apply: it would hide the one Event that tells the Client about the loss.
+     * The where clause applies, as to any Event: a Client that wants it names its type, or has no where clause.
      */
     private _makeOverflowEvent(): EventFieldList | null {
         const filter = this.filter;
         if (!(filter instanceof EventFilter)) {
+            return null;
+        }
+        // the where clause decides, as for any Event: the answer is the same every time for one filter
+        if (this._overflowDecision?.filter !== filter) {
+            this._overflowDecision = { filter, accepted: whereClauseAcceptsOverflowEvent(filter.whereClause) };
+        }
+        if (!this._overflowDecision.accepted) {
             return null;
         }
         const selectClauses = filter.selectClauses ?? [];
@@ -1883,7 +1875,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
     /**
      * OPC 10000-4 5.13.1.5: when the first Event is discarded, an EventQueueOverflowEventType Event is added to the
      * queue, in addition to its size. It goes to the front when discardOldest is true (and is then never discarded),
-     * and to the end otherwise. No second one is added while the first waits in the queue.
+     * and to the end otherwise. No second one is added while the first waits in the queue. The where clause applies to it.
      */
     private _enqueue_event_notification(notification: EventFieldList) {
         const queuedOverflow = this._takeOverflowEvent();
@@ -1897,7 +1889,8 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
         } else if (this.queue.length < this.queueSize) {
             this.queue.push(notification);
         } else {
-            this.queue[this.queue.length - 1] = notification;
+            this.queue.pop(); // the last event is replaced by the new one
+            this.queue.push(notification);
             discarded = true;
         }
         this._restoreOverflowEvent(queuedOverflow, discarded, notification);
