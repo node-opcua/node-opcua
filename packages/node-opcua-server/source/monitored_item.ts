@@ -2,6 +2,7 @@
  * @module node-opcua-server
  */
 
+import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 import chalk from "chalk";
 import {
@@ -134,6 +135,47 @@ const maxQueueSize = 5000;
 // but the last of each cycle.
 const minimumEventQueueSize = 100;
 const defaultEventQueueSize = 1000;
+
+const serverObjectNodeId = coerceNodeId("ns=0;i=2253");
+const overflowEventTypeNodeId = coerceNodeId("ns=0;i=3035");
+const overflowSourceName = "Internal/EventQueueOverflow";
+const overflowMessage = "Event queue overflow";
+const overflowSeverity = 1;
+
+/**
+ * The fields of an EventQueueOverflowEventType Event for the select clauses of an item, for a node that has no
+ * address space here: only the fields of BaseEventType are known, the others are Null (as for any Event without them).
+ */
+function overflowEventFieldsWithoutAddressSpace(selectClauses: SimpleAttributeOperand[]): Variant[] {
+    const now = new Date();
+    const eventId = randomBytes(16);
+    return selectClauses.map((clause) => {
+        const path = clause.browsePath ?? [];
+        const name = path.length === 1 && path[0].namespaceIndex === 0 ? path[0].name : null;
+        if (clause.attributeId !== AttributeIds.Value || !name) {
+            return new Variant();
+        }
+        switch (name) {
+            case "EventId":
+                return new Variant({ dataType: DataType.ByteString, value: eventId });
+            case "EventType":
+                return new Variant({ dataType: DataType.NodeId, value: overflowEventTypeNodeId });
+            case "SourceNode":
+                return new Variant({ dataType: DataType.NodeId, value: serverObjectNodeId });
+            case "SourceName":
+                return new Variant({ dataType: DataType.String, value: overflowSourceName });
+            case "Time":
+            case "ReceiveTime":
+                return new Variant({ dataType: DataType.DateTime, value: now });
+            case "Message":
+                return new Variant({ dataType: DataType.LocalizedText, value: { text: overflowMessage } });
+            case "Severity":
+                return new Variant({ dataType: DataType.UInt16, value: overflowSeverity });
+            default:
+                return new Variant();
+        }
+    });
+}
 
 function _adjust_event_queue_size(queueSize: number): number {
     if (queueSize === 0) {
@@ -1817,24 +1859,25 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
      */
     private _makeOverflowEvent(): EventFieldList | null {
         const filter = this.filter;
-        const addressSpace = (this.node as Partial<BaseNode> | null)?.addressSpace;
-        if (!addressSpace || !(filter instanceof EventFilter)) {
+        if (!(filter instanceof EventFilter)) {
             return null;
         }
-        const eventType = addressSpace.findEventType("EventQueueOverflowEventType");
-        if (!eventType) {
-            return null;
+        const selectClauses = filter.selectClauses ?? [];
+        const addressSpace = (this.node as Partial<BaseNode> | null)?.addressSpace;
+        const eventType = addressSpace?.findEventType("EventQueueOverflowEventType");
+        if (!addressSpace || !eventType) {
+            // a node whose address space is elsewhere (the engine of front threads): the fields are made here
+            return this._makeEventFieldList(overflowEventFieldsWithoutAddressSpace(selectClauses));
         }
         const eventData = addressSpace.constructEventData(eventType, {
             $eventDataSource: eventType,
-            sourceNode: { dataType: DataType.NodeId, value: coerceNodeId("ns=0;i=2253") },
-            sourceName: { dataType: DataType.String, value: "Internal/EventQueueOverflow" },
-            message: { dataType: DataType.LocalizedText, value: { text: "Event queue overflow" } },
-            severity: { dataType: DataType.UInt16, value: 1 }
+            sourceNode: { dataType: DataType.NodeId, value: serverObjectNodeId },
+            sourceName: { dataType: DataType.String, value: overflowSourceName },
+            message: { dataType: DataType.LocalizedText, value: { text: overflowMessage } },
+            severity: { dataType: DataType.UInt16, value: overflowSeverity }
         });
         const fieldContext = this.getSessionContext() ?? SessionContext.defaultContext;
-        const eventFields = extractEventFields(fieldContext, filter.selectClauses ?? [], eventData);
-        return this._makeEventFieldList(eventFields);
+        return this._makeEventFieldList(extractEventFields(fieldContext, selectClauses, eventData));
     }
 
     /**
