@@ -33,7 +33,7 @@ import {
 import type { PreciseClock } from "node-opcua-date-time";
 import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
 import type { ExtensionObject } from "node-opcua-extension-object";
-import type { NodeId } from "node-opcua-nodeid";
+import { coerceNodeId, type NodeId } from "node-opcua-nodeid";
 import { type NumericalRange0, NumericRange } from "node-opcua-numeric-range";
 import { ObjectRegistry } from "node-opcua-object-registry";
 import { EventFilter, extractEventFields } from "node-opcua-service-filter";
@@ -59,7 +59,7 @@ import {
     type SimpleAttributeOperand,
     type SubscriptionDiagnosticsDataType
 } from "node-opcua-types";
-import { sameVariant, Variant } from "node-opcua-variant";
+import { DataType, sameVariant, Variant } from "node-opcua-variant";
 import { canReceiveEvent } from "./audit_event_permissions.js";
 import { isRefreshBracketEvent } from "./condition_refresh_bracket.js";
 import { checkWhereClauseOnAdressSpace as checkWhereClauseOnAddressSpace } from "./filter/check_where_clause_on_address_space.js";
@@ -493,6 +493,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
 
     private _node: MonitorableNode | null;
     public queue: QueueItem[];
+    private _overflowEvent: EventFieldList | null = null;
     private _semantic_version: number;
     private _is_sampling = false;
     private _onSampled?: (err: Error | null, dataValue?: DataValue) => void;
@@ -1775,13 +1776,114 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
             );
             assert(dataChangeNotification.value.statusCode.hasOverflowBit);
         }
-        if (this.$subscription?.subscriptionDiagnostics) {
-            this.$subscription.subscriptionDiagnostics.monitoringQueueOverflowCount++;
+        const diagnostics = this.$subscription?.subscriptionDiagnostics;
+        if (diagnostics) {
+            diagnostics.monitoringQueueOverflowCount++;
+            if (notification instanceof EventFieldList) {
+                diagnostics.eventQueueOverflowCount++;
+            }
         }
-        // to do: eventQueueOverflowCount
+    }
+
+    /**
+     * The EventQueueOverflowEventType Event that this item holds in its queue, or null.
+     * It is at the front of the queue when discardOldest is true, and at the end otherwise.
+     */
+    private _queuedOverflowEvent(): EventFieldList | null {
+        const ov = this._overflowEvent;
+        if (ov && (this.queue[0] === ov || this.queue[this.queue.length - 1] === ov)) {
+            return ov;
+        }
+        return null;
+    }
+
+    /** takes the overflow Event out of the queue, so that the queue holds the Events of the Client alone */
+    private _takeOverflowEvent(): EventFieldList | null {
+        const ov = this._queuedOverflowEvent();
+        if (ov) {
+            if (this.queue[0] === ov) {
+                this.queue.shift();
+            } else {
+                this.queue.pop();
+            }
+        }
+        return ov;
+    }
+
+    /**
+     * OPC 10000-5 6.4.34: the SourceNode is the Server Object, the SourceName is "Internal/EventQueueOverflow".
+     * The fields come from the select clauses of the item, as for any other Event.
+     * The where clause does not apply: it would hide the one Event that tells the Client about the loss.
+     */
+    private _makeOverflowEvent(): EventFieldList | null {
+        const filter = this.filter;
+        const addressSpace = (this.node as Partial<BaseNode> | null)?.addressSpace;
+        if (!addressSpace || !(filter instanceof EventFilter)) {
+            return null;
+        }
+        const eventType = addressSpace.findEventType("EventQueueOverflowEventType");
+        if (!eventType) {
+            return null;
+        }
+        const eventData = addressSpace.constructEventData(eventType, {
+            $eventDataSource: eventType,
+            sourceNode: { dataType: DataType.NodeId, value: coerceNodeId("ns=0;i=2253") },
+            sourceName: { dataType: DataType.String, value: "Internal/EventQueueOverflow" },
+            message: { dataType: DataType.LocalizedText, value: { text: "Event queue overflow" } },
+            severity: { dataType: DataType.UInt16, value: 1 }
+        });
+        const fieldContext = this.getSessionContext() ?? SessionContext.defaultContext;
+        const eventFields = extractEventFields(fieldContext, filter.selectClauses ?? [], eventData);
+        return this._makeEventFieldList(eventFields);
+    }
+
+    /**
+     * OPC 10000-4 5.13.1.5: when the first Event is discarded, an EventQueueOverflowEventType Event is added to the
+     * queue, in addition to its size. It goes to the front when discardOldest is true (and is then never discarded),
+     * and to the end otherwise. No second one is added while the first waits in the queue.
+     */
+    private _enqueue_event_notification(notification: EventFieldList) {
+        const queuedOverflow = this._takeOverflowEvent();
+        let discarded = false;
+        if (this.discardOldest) {
+            this.queue.push(notification);
+            if (this.queue.length > this.queueSize) {
+                this.queue.shift();
+                discarded = true;
+            }
+        } else if (this.queue.length < this.queueSize) {
+            this.queue.push(notification);
+        } else {
+            this.queue[this.queue.length - 1] = notification;
+            discarded = true;
+        }
+        this._restoreOverflowEvent(queuedOverflow, discarded, notification);
+    }
+
+    private _restoreOverflowEvent(queuedOverflow: EventFieldList | null, discarded: boolean, notification: QueueItem) {
+        let ov = queuedOverflow;
+        if (discarded) {
+            this.overflow = true;
+            this._setOverflowBit(notification);
+            if (!ov) {
+                ov = this._makeOverflowEvent();
+                this._overflowEvent = ov;
+            }
+        }
+        if (ov) {
+            if (this.discardOldest) {
+                this.queue.unshift(ov);
+            } else {
+                this.queue.push(ov);
+            }
+        }
     }
 
     private _enqueue_notification(notification: QueueItem) {
+        if (notification instanceof EventFieldList) {
+            this._enqueue_event_notification(notification);
+            return;
+        }
         if (this.queueSize === 1) {
             // https://reference.opcfoundation.org/v104/Core/docs/Part4/5.12.1/#5.12.1.5
             // If the queue size is one, the queue becomes a buffer that always contains the newest
@@ -2019,6 +2121,8 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
     }
 
     private _adjust_queue_to_match_new_queue_size() {
+        const queuedOverflow = this._takeOverflowEvent();
+        const lengthBefore = this.queue.length;
         // adjust queue size if necessary
         if (this.queueSize < this.queue.length) {
             if (this.discardOldest) {
@@ -2050,7 +2154,10 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
                 }
             }
         }
-        assert(this.queue.length <= this.queueSize);
+        const discardedEvents = this.queue.length < lengthBefore && this.queue[0] instanceof EventFieldList;
+        const lastDiscarded = this.queue[this.queue.length - 1];
+        this._restoreOverflowEvent(queuedOverflow, discardedEvents, lastDiscarded);
+        assert(this.queue.length - (this._queuedOverflowEvent() ? 1 : 0) <= this.queueSize);
     }
 
     private _adjustSampling(old_samplingInterval: number, old_exceptionBased: boolean) {
