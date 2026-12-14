@@ -478,7 +478,9 @@ function adaptBody(
                 pojo[field.name] = [];
             } else {
                 const valueAsArray = value as unknown[];
-                pojo[field.name] = valueAsArray.map((a: unknown) => (a ? decoder(a as never, builder, namespaceArray) : undefined));
+                pojo[field.name] = valueAsArray.map((a: unknown) =>
+                    a !== undefined && a !== null ? decoder(a as never, builder, namespaceArray) : undefined
+                );
             }
         } else {
             if (value !== undefined && value !== null) {
