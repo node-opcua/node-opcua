@@ -3,9 +3,11 @@
  *
  * One-call wiring for role-based security (OPC 10000-18) with a **single source
  * of truth**. It owns one user store and one identity store and exposes them
- * through the server `userManager` bridge — the only integration point the
- * server core uses to resolve a session's Roles (`getUserRoles`) and to back
- * each Role's `Identities` Property (`getIdentitiesForRole`).
+ * through the server `userManager` bridge, which authenticates the users and
+ * backs each Role's `Identities` Property (`getIdentitiesForRole`). A session's
+ * Roles come from the `RoleSetResolver` that `install()` registers: it sees the
+ * real identity token and the session context, so the Role restrictions apply.
+ * Between `server.start()` and `install()`, sessions get no RoleSet Role.
  *
  * Because the `userManager` is created **before** the server (it is a
  * constructor option) but the RoleSet / User Management Methods are installed
@@ -192,7 +194,7 @@ export async function createRoleBasedSecurity(options?: CreateRoleBasedSecurityO
         }
     }
 
-    const userManager = createUserManager(userStore, identityStore);
+    const userManager = createUserManager(userStore, identityStore, { resolveRolesByName: false });
 
     return {
         userStore,
