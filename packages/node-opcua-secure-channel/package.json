@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-secure-channel",
     "type": "module",
-    "version": "2.195.0",
+    "version": "2.196.0",
     "description": "pure nodejs OPCUA SDK - module secure-channel",
     "main": "./dist/source/index.js",
     "types": "./dist/source/index.d.ts",
@@ -33,7 +33,7 @@
         "node-opcua-service-endpoints": "2.195.0",
         "node-opcua-service-secure-channel": "2.195.0",
         "node-opcua-status-code": "2.190.0",
-        "node-opcua-transport": "2.195.0",
+        "node-opcua-transport": "2.196.0",
         "node-opcua-types": "2.195.0",
         "node-opcua-utils": "2.190.0"
     },

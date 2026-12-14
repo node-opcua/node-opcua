@@ -1,3 +1,24 @@
+## Release 2.196.0
+
+  - **behaviour change** server: a requested samplingInterval that is NaN or negative is revised to the subscription's publishing interval, on CreateMonitoredItems and on ModifyMonitoredItems (OPC 10000-4 5.12.1.2).
+    A percent deadband that is NaN gives BadDeadbandFilterInvalid, and a refused ModifyMonitoredItems leaves the monitored item unchanged.
+    A session-scoped service that fails answers a ServiceFault. (#1984, #1987)
+  - **behaviour change** client: the `receiveBufferSize`, `maxMessageSize` and `maxChunkCount` of `transportSettings` now
+    also apply to the messages that the client receives, as OPC UA Part 6 (7.1.2.4) describes. Before, the values of the
+    Acknowledge of the server applied. (#1985)
+  - **behaviour change** address-space: `instantiate()` copies the RolePermissions and AccessRestrictions of each InstanceDeclaration to the new node, as OPC 10000-3 §6.4.2 describes; the compact address space does the same (experimental). The type node's own table stays on the type. Thanks to Tyler Graves for the report.
+    (#1986)
+  - **behaviour change** secure channel: an OPN (OpenSecureChannel) message must arrive as one final chunk, as OPC UA Part 6 (6.7.2) describes, and that chunk is at most 64 KiB. The message builder refuses a split or larger OPN before it decrypts it.
+    (#1989)
+  - **behaviour change** role-set-server: `createRoleBasedSecurity` takes each Role from the RoleSet resolver, which
+    sees the identity token and the session context. `createUserManager` has a new option `resolveRolesByName`; it keeps
+    the lookup by name unless it is `false`. (#1992)
+  - **behaviour change** server: an absolute deadbandValue that is NaN or infinite gives BadDeadbandFilterInvalid, on CreateMonitoredItems and on ModifyMonitoredItems, as a percent one already does. (#1993)
+  - **behaviour change** server: an event monitored item whose queue overflows now receives an EventQueueOverflowEventType event, as OPC 10000-4 5.13.1.5 asks. The server adds it once, when the first event is discarded: at the front of the queue if discardOldest is true, at the end if it is false. It comes in addition to the queue size and carries the fields that the item selected. The where clause of the item applies to it: a client that filters on its own event type does not receive it. A client with no where clause, or one that names BaseEventType or the overflow type, does. The subscription diagnostic eventQueueOverflowCount counts each discarded event. (#1994)
+  - **api** server: `_apply_on_SessionObject` and `_apply_on_Subscription` of `OPCUAServer` now return `void`. If a request fails in them, the server answers a ServiceFault with `BadInternalError`.
+    Each promise chain of the packages now handles its rejection, and `lint:ci` refuses a new chain that does not (`check:floatingpromise`). A client subscription skips an event for an unknown `clientHandle`, with a warning. (#1988)
+  - secure channel: the server answers an OpenSecureChannel request with no client nonce with BadNonceInvalid, in the modes Sign and SignAndEncrypt. (#1991)
+
 ## Release 2.195.0
 
   - address-space: `dumpToBSD` of namespace 0 no longer throws `BaseDataType (ns=0;i=24) has no
