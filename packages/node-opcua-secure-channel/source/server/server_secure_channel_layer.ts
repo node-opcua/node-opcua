@@ -1856,6 +1856,10 @@ export class ServerSecureChannelLayer extends EventEmitter {
             if (!cryptoFactory) {
                 return StatusCodes.BadSecurityModeRejected;
             }
+            if (!clientNonce) {
+                warningLog(chalk.red("warning client Nonce is missing"));
+                return StatusCodes.BadNonceInvalid;
+            }
             if (clientNonce.length !== getSecureChannelNonceLength(cryptoFactory)) {
                 warningLog(
                     chalk.red("warning client Nonce length doesn't match server nonce length"),

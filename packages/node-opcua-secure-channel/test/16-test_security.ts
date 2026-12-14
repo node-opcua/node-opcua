@@ -32,7 +32,7 @@ import { TransportPairDirect } from "node-opcua-transport/testHelpers.js";
 import {
     FindServersRequest,
     FindServersResponse,
-    type OpenSecureChannelRequest,
+    OpenSecureChannelRequest,
     type OpenSecureChannelResponse
 } from "node-opcua-types";
 import should from "should";
@@ -605,6 +605,44 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
 
         should(error?.message).match(/BadSecurityPolicyRejected/);
     });
+
+    for (const securityMode of [MessageSecurityMode.Sign, MessageSecurityMode.SignAndEncrypt]) {
+        it(`RR-NULL-NONCE a server refuses an OpenSecureChannelRequest with no client nonce with BadNonceInvalid: ${MessageSecurityMode[securityMode]}`, async () => {
+            const client = await makeIdentity(null, "rsa-client");
+            const server = await makeIdentity(null, "rsa-server");
+            const rejections: unknown[] = [];
+            const spy = (reason: unknown) => rejections.push(reason);
+            process.on("unhandledRejection", spy);
+            // the client sends a null ByteString (length 0xFFFFFFFF) instead of its nonce
+            const proto = OpenSecureChannelRequest.prototype;
+            const originalEncode = proto.encode;
+            proto.encode = function (this: OpenSecureChannelRequest, ...args: Parameters<typeof originalEncode>) {
+                this.clientNonce = null as unknown as Buffer;
+                return originalEncode.apply(this, args);
+            };
+            let error: Error | undefined;
+            try {
+                await performTest({
+                    securityMode,
+                    securityPolicy: SecurityPolicy.Basic256Sha256,
+                    clientCertificate: client.certificate,
+                    clientPrivateKey: client.privateKey,
+                    serverCertificate: server.certificate,
+                    serverPrivateKey: server.privateKey,
+                    shouldFailAtClientConnection: true,
+                    onClientConnectionError: (err) => {
+                        error = err;
+                    }
+                });
+                await new Promise((resolve) => setTimeout(resolve, 100));
+            } finally {
+                proto.encode = originalEncode;
+                process.removeListener("unhandledRejection", spy);
+            }
+            should(error?.message).match(/BadNonceInvalid/);
+            should(rejections.length).eql(0);
+        });
+    }
 
     it("RR-2E a server whose only certificate has an RSA key refuses ECC_nistP256 with BadSecurityPolicyRejected", async () => {
         const client = await makeIdentity("prime256v1", "ecc-client");
