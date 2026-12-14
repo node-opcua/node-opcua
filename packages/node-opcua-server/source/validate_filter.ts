@@ -62,6 +62,11 @@ function __validateDataChangeFilter(filter: DataChangeFilter, itemToMonitor: Rea
         }
     }
 
+    if (filter.deadbandType === DeadbandType.Absolute && !Number.isFinite(filter.deadbandValue)) {
+        // NaN and +/-Infinity cannot be compared against a value change
+        return StatusCodes.BadDeadbandFilterInvalid;
+    }
+
     if (filter.deadbandType === DeadbandType.Percent) {
         // written as !(in range) so that NaN, for which every comparison is false, is refused too
         if (!(filter.deadbandValue >= 0 && filter.deadbandValue <= 100)) {

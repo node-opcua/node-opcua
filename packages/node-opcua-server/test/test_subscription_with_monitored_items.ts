@@ -688,6 +688,82 @@ describe("SM1 - Subscriptions and MonitoredItems", function (this: ITestContext)
         });
     });
 
+    function _absoluteDeadbandRequest(deadbandValue: number) {
+        return new MonitoredItemCreateRequest({
+            itemToMonitor: { nodeId: analogItemNode, attributeId: AttributeIds.Value },
+            monitoringMode: MonitoringMode.Reporting,
+            requestedParameters: {
+                queueSize: 10,
+                samplingInterval: 100,
+                filter: new DataChangeFilter({
+                    trigger: DataChangeTrigger.Status,
+                    deadbandType: DeadbandType.Absolute,
+                    deadbandValue
+                })
+            }
+        });
+    }
+
+    it("SM1-7c an absolute deadband that is NaN or infinite is refused", async () => {
+        await on_subscription(async (subscription: Subscription) => {
+            for (const deadbandValue of [NaN, Infinity, -Infinity]) {
+                const createResult = await subscription.createMonitoredItem(
+                    addressSpace,
+                    TimestampsToReturn.Both,
+                    _absoluteDeadbandRequest(deadbandValue)
+                );
+                should(createResult.statusCode).eql(StatusCodes.BadDeadbandFilterInvalid);
+            }
+            const createResultOk = await subscription.createMonitoredItem(
+                addressSpace,
+                TimestampsToReturn.Both,
+                _absoluteDeadbandRequest(10)
+            );
+            should(createResultOk.statusCode).eql(StatusCodes.Good);
+        });
+    });
+
+    it("SM1-7d a modification to a non-finite absolute deadband is refused and keeps the previous filter", async () => {
+        await on_subscription(async (subscription: Subscription) => {
+            const createResult = await subscription.createMonitoredItem(
+                addressSpace,
+                TimestampsToReturn.Both,
+                _absoluteDeadbandRequest(10)
+            );
+            should(createResult.statusCode).eql(StatusCodes.Good);
+            const monitoredItem = subscription.getMonitoredItem(createResult.monitoredItemId);
+            should(monitoredItem).not.eql(null);
+            if (!monitoredItem) return;
+
+            for (const deadbandValue of [NaN, Infinity, -Infinity]) {
+                const modifyResult = monitoredItem.modify(
+                    TimestampsToReturn.Both,
+                    new MonitoringParameters({
+                        clientHandle: 1,
+                        samplingInterval: 500,
+                        queueSize: 3,
+                        discardOldest: true,
+                        filter: new DataChangeFilter({
+                            trigger: DataChangeTrigger.Status,
+                            deadbandType: DeadbandType.Absolute,
+                            deadbandValue
+                        })
+                    })
+                );
+                should(modifyResult.statusCode).eql(StatusCodes.BadDeadbandFilterInvalid);
+                should((monitoredItem.filter as DataChangeFilter).deadbandValue).eql(10);
+                should(monitoredItem.queueSize).eql(10);
+            }
+
+            // a value change is still processed with the previous filter
+            const node = addressSpace.findNode(analogItemNode) as UAVariable;
+            should(() => {
+                node.setValueFromSource({ dataType: DataType.Double, value: 1000 });
+                node.setValueFromSource({ dataType: DataType.Double, value: 2000 });
+            }).not.throw();
+        });
+    });
+
     it("SM1-8 should return BadFilterNotAllowed if a DataChangeFilter is specified on a non-Value Attribute monitored item", async () => {
         await on_subscription(async (subscription: Subscription) => {
             async function test_with_attributeId(attributeId: AttributeIds) {
