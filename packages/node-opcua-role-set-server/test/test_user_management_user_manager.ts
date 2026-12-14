@@ -75,3 +75,37 @@ describe("createUserManager", () => {
             .should.be.true();
     });
 });
+
+describe("createUserManager with resolveRolesByName: false", () => {
+    function setupNoLookup() {
+        const userStore = new InMemoryUserManagementStore();
+        const identityStore = new InMemoryIdentityMappingStore();
+        identityStore.addIdentity(
+            WellKnownRoleIds.SecurityAdmin,
+            new IdentityMappingRuleType({ criteriaType: IdentityCriteriaType.UserName, criteria: "admin" })
+        );
+        return {
+            userStore,
+            byName: createUserManager(userStore, identityStore),
+            byResolver: createUserManager(userStore, identityStore, { resolveRolesByName: false })
+        };
+    }
+
+    it("returns no Role for a user the identity store maps, while the default still resolves by name", async () => {
+        const { userStore, byName, byResolver } = setupNoLookup();
+        await userStore.addUser("admin", "pass1", UserConfigurationMask.None, "");
+        should(byResolver.getUserRoles("admin")).eql([]);
+        byName
+            .getUserRoles("admin")
+            .some((r) => sameNodeId(r, WellKnownRoleIds.SecurityAdmin))
+            .should.be.true();
+    });
+
+    it("still returns Anonymous only for a user who must change the password", async () => {
+        const { userStore, byResolver } = setupNoLookup();
+        await userStore.addUser("admin", "pass1", UserConfigurationMask.MustChangePassword, "");
+        const roles = byResolver.getUserRoles("admin");
+        should(roles.length).eql(1);
+        should(sameNodeId(roles[0], makeNodeId(WellKnownRoles.Anonymous))).eql(true);
+    });
+});

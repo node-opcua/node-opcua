@@ -60,12 +60,34 @@ export interface IManagedUserManager {
 
 const has = (mask: number, bit: number): boolean => (mask & bit) === bit;
 
+/** Options of {@link createUserManager}. */
+export interface CreateUserManagerOptions {
+    /**
+     * Whether `getUserRoles(userName)` reads the Roles of that name from the
+     * identity store. Default `true`: the user manager answers by name, so a
+     * session matches by the name it carries (an X509 session by its certificate
+     * CN), as for any plain `userManager`.
+     *
+     * With `false`, `getUserRoles` returns the Anonymous Role for a user who must
+     * change the password, and no Role otherwise. The Roles then come from the
+     * `RoleSetResolver` that `installRoleSet` registers: it sees the real identity
+     * token and the session context, so the Role restrictions apply.
+     */
+    resolveRolesByName?: boolean;
+}
+
 /**
- * Create a server `userManager` backed by the given user store. Roles are
- * resolved from `identityStore` (a UserName identity rule per user); while a
- * user must change the password, only the Anonymous Role is granted.
+ * Create a server `userManager` backed by the given user store. By default,
+ * Roles are resolved by name from `identityStore` (a UserName identity rule per
+ * user); while a user must change the password, only the Anonymous Role is
+ * granted. See {@link CreateUserManagerOptions.resolveRolesByName}.
  */
-export function createUserManager(userStore: IUserManagementStore, identityStore: IIdentityMappingStore): IManagedUserManager {
+export function createUserManager(
+    userStore: IUserManagementStore,
+    identityStore: IIdentityMappingStore,
+    options?: CreateUserManagerOptions
+): IManagedUserManager {
+    const resolveRolesByName = options?.resolveRolesByName !== false;
     const lastAuthStatus = new Map<string, StatusCode>();
     const statusBySession = new Map<string, StatusCode>();
     const anonymousOnly = (): NodeId[] => [makeNodeId(WellKnownRoles.Anonymous)];
@@ -106,6 +128,9 @@ export function createUserManager(userStore: IUserManagementStore, identityStore
             const user = userStore.getUsers().find((u) => u.userName === userName);
             if (user && has(user.userConfiguration, UserConfigurationMask.MustChangePassword)) {
                 return anonymousOnly();
+            }
+            if (!resolveRolesByName) {
+                return [];
             }
             const token: AnyUserIdentityToken = new UserNameIdentityToken({ userName });
             return identityStore.resolveRoles(token);

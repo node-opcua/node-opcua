@@ -127,7 +127,7 @@ verifier). See [`node-opcua-role-set-common`](../node-opcua-role-set-common#user
 | `createRoleBasedSecurity(options?)` | **Recommended** — one user store + one identity store behind the `userManager` bridge, with a two-phase `install(server, …)`. |
 | `installRoleSet(server, options?)` | Install RoleSet management (Roles, identities, restrictions, AddRole/RemoveRole). |
 | `installUserManagement(server, options?)` | Install User Management (§5): AddUser / ModifyUser / RemoveUser / ChangePassword. |
-| `createUserManager(userStore, identityStore)` | Build the server `userManager` bridge from a shared user + identity store. |
+| `createUserManager(userStore, identityStore, options?)` | Build the server `userManager` bridge from a shared user + identity store. `{ resolveRolesByName: false }` leaves the Roles to the RoleSet resolver. |
 | `InstallRoleSetOptions` | `{ store?, persistence?, persistencePath?, persistenceSecret? }`. |
 | `InstallRoleSetResult` | `{ store, restrictionStore, resolver }`. |
 | `InstallUserManagementOptions` / `InstallUserManagementResult` | User Management install options / result. |

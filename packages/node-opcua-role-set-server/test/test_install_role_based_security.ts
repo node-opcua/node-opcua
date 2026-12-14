@@ -5,7 +5,7 @@ import { sameNodeId } from "node-opcua-nodeid";
 import { nodesets } from "node-opcua-nodesets";
 import { serializeUser, WellKnownRoleIds } from "node-opcua-role-set-common";
 import { StatusCodes } from "node-opcua-status-code";
-import { UserConfigurationMask } from "node-opcua-types";
+import { UserConfigurationMask, UserNameIdentityToken } from "node-opcua-types";
 import should from "should";
 import { createRoleBasedSecurity } from "../source/install_role_based_security.js";
 import type { IServerForRoleSet } from "../source/install_role_set.js";
@@ -24,14 +24,19 @@ describe("createRoleBasedSecurity — one store behind the userManager bridge", 
             ]
         });
 
-        // resolution (login path)
-        const adminRoles = security.userManager.getUserRoles("admin");
-        adminRoles.some((r) => sameNodeId(r, WellKnownRoleIds.SecurityAdmin)).should.be.true();
-        adminRoles.some((r) => sameNodeId(r, WellKnownRoleIds.ConfigureAdmin)).should.be.true();
-        security.userManager
-            .getUserRoles("joe")
+        // resolution: the Roles come from the RoleSet resolver, which reads the identity
+        // store; the userManager bridge adds nothing by name.
+        const rolesOf = (userName: string) => security.identityStore.resolveRoles(new UserNameIdentityToken({ userName }));
+        rolesOf("admin")
+            .some((r) => sameNodeId(r, WellKnownRoleIds.SecurityAdmin))
+            .should.be.true();
+        rolesOf("admin")
+            .some((r) => sameNodeId(r, WellKnownRoleIds.ConfigureAdmin))
+            .should.be.true();
+        rolesOf("joe")
             .some((r) => sameNodeId(r, WellKnownRoleIds.Operator))
             .should.be.true();
+        security.userManager.getUserRoles("admin").should.eql([]);
 
         // Identities Property path — the SAME store, so it can never drift
         security.userManager
