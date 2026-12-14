@@ -181,8 +181,11 @@ export interface IServerCapabilities {
 export type ServerCapabilitiesOptions = Partial<IServerCapabilities>;
 
 export const defaultServerCapabilities: IServerCapabilities = {
-    maxBrowseContinuationPoints: 0,
-    maxHistoryContinuationPoints: 0,
+    // Part 5 allows 0 ("no restriction"), but a finite value lets a client size its use of
+    // continuation points. Browse continuation points are enforced per session
+    // (ContinuationPointManager.hasReachedMaximum); an explicit 0 still means no limit.
+    maxBrowseContinuationPoints: 50,
+    maxHistoryContinuationPoints: 50,
     maxStringLength: 16 * 1024 * 1024,
     maxArrayLength: 1024 * 1024,
     maxByteStringLength: 16 * 1024 * 1024,
@@ -291,11 +294,11 @@ export class ServerCapabilities implements IServerCapabilities {
         }
 
         this.maxBrowseContinuationPoints =
-            options.maxBrowseContinuationPoints || defaultServerCapabilities.maxBrowseContinuationPoints;
+            options.maxBrowseContinuationPoints ?? defaultServerCapabilities.maxBrowseContinuationPoints;
         this.maxQueryContinuationPoints =
             options.maxQueryContinuationPoints || defaultServerCapabilities.maxQueryContinuationPoints;
         this.maxHistoryContinuationPoints =
-            options.maxHistoryContinuationPoints || defaultServerCapabilities.maxHistoryContinuationPoints;
+            options.maxHistoryContinuationPoints ?? defaultServerCapabilities.maxHistoryContinuationPoints;
 
         this.operationLimits = new ServerOperationLimits(options.operationLimits);
 
