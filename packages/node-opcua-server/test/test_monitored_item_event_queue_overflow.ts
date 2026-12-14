@@ -215,6 +215,55 @@ describe("MonitoredItem: EventQueueOverflowEventType", function (this: Mocha.Sui
         should(diagnostics.eventQueueOverflowCount).eql(2);
     });
 
+    it("EQO-9 a node without an address space (front threads) still gets the overflow Event, made from the select clauses", async () => {
+        const id = nextId++;
+        const diagnostics = makeDiagnostics();
+        const monitoredItem = new MonitoredItem({
+            clientHandle: id,
+            discardOldest: true,
+            filter: new EventFilter({ selectClauses }),
+            itemToMonitor: { nodeId: serverObject.nodeId, attributeId: AttributeIds.EventNotifier },
+            monitoredItemId: id,
+            queueSize,
+            samplingInterval: 0,
+            timestampsToReturn: TimestampsToReturn.Neither
+        } as unknown as MonitoredItemOptions);
+        monitoredItems.push(monitoredItem);
+        monitoredItem.$subscription = { id, subscriptionDiagnostics: diagnostics } as unknown as MonitoredItem["$subscription"];
+        // a node that filters its events where they are raised, and has no address space here
+        let push: (fields: Variant[]) => void = () => {};
+        const remoteNode = {
+            nodeId: serverObject.nodeId,
+            nodeClass: serverObject.nodeClass,
+            browseName: serverObject.browseName,
+            on: () => remoteNode,
+            removeListener: () => remoteNode,
+            subscribeEvents: (_filter: EventFilter, _context: unknown, onFields: (fields: Variant[]) => void) => {
+                push = onFields;
+                return () => {};
+            }
+        };
+        monitoredItem.setNode(remoteNode as unknown as UAObject);
+        monitoredItem.setMonitoringMode(MonitoringMode.Reporting);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        for (let i = 1; i <= queueSize + 1; i++) {
+            push(
+                selectClauses.map(
+                    (_c, k) => new Variant(k === 0 ? { dataType: DataType.LocalizedText, value: { text: `event ${i}` } } : {})
+                )
+            );
+        }
+        should(monitoredItem.queue.length).eql(queueSize + 1);
+        const fields = (monitoredItem.queue[0] as EventFieldList).eventFields as Variant[];
+        should(fields[0].value.text).eql("Event queue overflow");
+        should(fields[1].value.toString()).eql(overflowEventType.toString());
+        should(fields[2].value.toString()).eql(coerceNodeId("ns=0;i=2253").toString());
+        should(fields[3].value).eql("Internal/EventQueueOverflow");
+        should(fields[8].dataType).eql(DataType.Null);
+        should(messageOf(monitoredItem.queue[1])).eql("event 2");
+        should(diagnostics.eventQueueOverflowCount).eql(1);
+    });
+
     it("EQO-8 a data change item is unchanged: overflow bit, no overflow Event, no event counter", async () => {
         const variable = addressSpace.getOwnNamespace().addVariable({
             browseName: "V",
