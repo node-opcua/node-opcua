@@ -22,15 +22,27 @@ Four sources drift apart. Look at all four. Do not take it that two of them agre
 
 ```bash
 git fetch origin --tags --quiet
-git tag --list "v2.19*" | sort -V | tail -5       # what is tagged
-gh release list --limit 5                          # what is published
-npm view node-opcua dist-tags --json               # what a user installs
+git ls-remote --tags origin | grep -v '\^{}' | sed 's|.*refs/tags/||' \
+  | grep -E '^v[0-9]' | sort -V | tail -5                 # what is tagged, asked of the server
+gh release list --limit 5                                 # what is published
+npm view node-opcua dist-tags --json                      # what a user installs
 git show origin/master:RELEASE_NOTES.md | grep -n "^## " | head -5
 ```
 
+**Ask the server which tags exist.** `git tag --list` answers from this clone, and it lags behind the
+server even straight after `git fetch --tags`. It has twice said the newest release was not tagged when
+it was. `git ls-remote --tags origin` asks the server, which is the answer you want.
+
+Two details in that pipeline earn their place. It prints a peeled `^{}` line for each annotated tag,
+which the `grep -v` drops. And it sorts by refname, not by version, so `v2.99.0` comes after `v2.196.0`
+and a plain `tail` reports the wrong newest tag: strip the refname and `sort -V`. The `grep -E` drops
+tags such as `wip` that are not versions.
+
 The note covers the span from **the last published GitHub release** to the tag. That is not always the span from the release before. A gap of thirty patch releases is normal, and the note covers all of it.
 
-If the tag is not there, stop. `gh release create` makes the tag itself, which goes around the version bump of lerna and the gate that stamps the heading.
+If the tag is not there, stop. `gh release create` makes the tag itself, which goes around the version bump of lerna and the gate that stamps the heading. Before you conclude that a tag is missing, ask the server: a heading for the version already stamped at the top of `RELEASE_NOTES.md` means `lerna version` ran, so the tag almost certainly exists.
+
+To work on a tag, fetch it by name: `git fetch origin refs/tags/<tag>:refs/tags/<tag>`.
 
 ## 2. Collect the facts
 
@@ -121,6 +133,7 @@ Publishing replaces a public page, so ask first. Revise one time, after the revi
 
 ## Traps, each one found the hard way
 
+- `git tag --list` said the newest release was not tagged, twice, when the tag was on the server. Ask the server.
 - A dependency version from `RELEASE_NOTES.md` is the version from the middle of the release. Read the file at the tag.
 - A figure that somebody gives you is not a figure that you can point to. Name its source, or leave it out.
 - `| tail` and `| head` hide the exit code and the line with the result. Do not put a check in a pipe.
