@@ -1,4 +1,5 @@
 #package-lock.json
+.codegraph/
 CTT/ServerNodeOPCUA2/
 
 # parallel runner cache files
