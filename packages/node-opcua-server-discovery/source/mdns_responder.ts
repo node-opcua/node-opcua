@@ -24,10 +24,20 @@ export class MDNSResponder {
     #recordId: number;
     public lastUpdateDate: Date = new Date();
 
+    /**
+     * fqdns already present in {@link registeredServers}, keyed by the index in that array.
+     * The browser derives `service.name` from the first DNS label of the fqdn, so a name
+     * containing dots (e.g. an applicationUri like `urn:myhost.local:AA`) would collapse
+     * to the same first label for every server on that host; the fqdn stays unique and is
+     * therefore the reliable dedup key.
+     */
+    #fqdnToIndex: Map<string, number>;
+
     constructor() {
         registry.register(this);
 
         this.registeredServers = [];
+        this.#fqdnToIndex = new Map();
 
         this.#bonjour = new Bonjour();
         this.#recordId = 0;
@@ -36,11 +46,6 @@ export class MDNSResponder {
             protocol: "tcp",
             type: "opcua-tcp"
         });
-
-        const findServiceIndex = (serverName: string) => {
-            const index = this.registeredServers.findIndex((server: ServerOnNetwork) => server.serverName === serverName);
-            return index;
-        };
 
         const addService = (service: Service) => {
             /* c8 ignore next */
@@ -67,10 +72,10 @@ export class MDNSResponder {
             //  subtypes: []
             // },
 
-            const existingIndex = findServiceIndex(service.name);
-            if (existingIndex >= 0) {
+            const fqdn = service.fqdn;
+            if (this.#fqdnToIndex.has(fqdn)) {
                 /* c8 ignore next */
-                doDebug && debugLog("Ignoring existing server ", service.name);
+                doDebug && debugLog("Ignoring existing server ", service.name, fqdn);
                 return;
             }
 
@@ -89,6 +94,7 @@ export class MDNSResponder {
             const path = service_txt.path || "";
             const discoveryUrl = `opc.tcp://${service.host}:${service.port}${path}`;
 
+            this.#fqdnToIndex.set(fqdn, this.registeredServers.length);
             this.registeredServers.push(
                 new ServerOnNetwork({
                     discoveryUrl,
@@ -104,16 +110,23 @@ export class MDNSResponder {
         };
 
         const removeService = (service: Service) => {
-            const serverName = service.name;
+            const fqdn = service.fqdn;
             /* c8 ignore next */
-            doDebug && debugLog("a OPCUA server has been unregistered in mDNS", serverName);
-            const index = findServiceIndex(serverName);
-            if (index === -1) {
+            doDebug && debugLog("a OPCUA server has been unregistered in mDNS", service.name, fqdn);
+            const index = this.#fqdnToIndex.get(fqdn);
+            if (index === undefined) {
                 /* c8 ignore next */
-                doDebug && debugLog("Cannot find server with name ", serverName, " in registeredServers");
+                doDebug && debugLog("Cannot find server with fqdn ", fqdn, " in registeredServers");
                 return;
             }
             this.registeredServers.splice(index, 1); // remove element at index
+            this.#fqdnToIndex.delete(fqdn);
+            // reindex the entries after the removed one
+            for (const [key, idx] of this.#fqdnToIndex) {
+                if (idx > index) {
+                    this.#fqdnToIndex.set(key, idx - 1);
+                }
+            }
             this.lastUpdateDate = new Date();
         };
 
@@ -121,7 +134,6 @@ export class MDNSResponder {
             /* c8 ignore next */
             doDebug && debugLog("MDNSResponder : service is up with  ", serviceToString(service));
             addService(service);
-            // console.log("records " , JSON.stringify(service.records()));
         });
 
         this.#mDNSBrowser.on("down", (service: Service) => {

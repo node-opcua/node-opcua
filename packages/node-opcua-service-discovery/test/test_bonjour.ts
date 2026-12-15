@@ -12,6 +12,7 @@ import {
     announcementToServiceConfig,
     BonjourHolder,
     multicastDNSInstanceCount,
+    sanitizeMdnsName,
     serviceToString
 } from "../dist/index.js";
 
@@ -46,6 +47,22 @@ describe("Bonjour", () => {
                 path: "path"
             }
         });
+    });
+
+    it("should sanitize dots in the mDNS name so it stays a single DNS label", () => {
+        // a dot in the instance name is a DNS label separator: the browser reads back only
+        // the part before the first dot, so `urn:myhost.local:AA` would collapse to
+        // `urn:myhost` and collide with every other server on that host
+        should(sanitizeMdnsName("urn:myhost.local:AA")).eql("urn:myhost-local:AA");
+        should(sanitizeMdnsName("plain-name")).eql("plain-name");
+        const serviceConfig = announcementToServiceConfig({
+            name: "urn:myhost.local:AA",
+            capabilities: ["DA"],
+            host: "myhost.local",
+            path: "/",
+            port: 4840
+        });
+        should(serviceConfig.name).eql("urn:myhost-local:AA");
     });
     const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
