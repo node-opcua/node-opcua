@@ -60,7 +60,7 @@ describe("Bonjour", () => {
             capabilities: ["DA"],
             host: "myhost.local",
             path: "/",
-            port: 4840
+            port
         });
         should(serviceConfig.name).eql("urn:myhost-local:AA");
     });
