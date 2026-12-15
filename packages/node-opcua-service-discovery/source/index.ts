@@ -22,7 +22,7 @@ export {
     ServerOnNetwork
 } from "node-opcua-types";
 export type { Announcement } from "./Announcement.js";
-export { announcementToServiceConfig } from "./announcement_to_service_config.js";
+export { announcementToServiceConfig, sanitizeMdnsName } from "./announcement_to_service_config.js";
 export { BonjourHolder, multicastDNSInstanceCount } from "./bonjourHolder.js";
 export { serverCapabilities } from "./server_capabilities.js";
 export {

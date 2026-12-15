@@ -132,7 +132,9 @@ export function t(_test: TestHarness) {
                 if (doDebug) {
                     debugLog(servers?.map((x) => x.discoveryUrl).join("\n"));
                 }
-                should(servers?.length).eql(6);
+                // 3 discovery servers + 3 registered servers must be visible; other devices on
+                // the network may also appear, so check the minimum rather than an exact count
+                should(servers?.length).be.aboveOrEqual(6);
                 debugLog("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
             }
             // query_discovery_server_for_available_servers_on_network(callback) {
@@ -141,7 +143,7 @@ export function t(_test: TestHarness) {
                 if (doDebug) {
                     debugLog(servers?.map((x) => x.discoveryUrl).join("\n"));
                 }
-                should(servers?.length).eql(6);
+                should(servers?.length).be.aboveOrEqual(6);
                 debugLog("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
             }
             {

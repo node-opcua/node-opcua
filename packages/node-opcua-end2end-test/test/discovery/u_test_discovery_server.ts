@@ -860,7 +860,10 @@ export function t(test: TestHarness) {
             await pause(3000);
             {
                 const servers = await findServersOnNetwork(discoveryServerEndpointUrl);
-                if (servers?.length !== 6) {
+                // all 5 registered servers + the LDS itself must be visible on mDNS;
+                // other OPC UA devices on the network may also appear, so check the minimum
+                const expectedMin = 6;
+                if (servers && servers.length < expectedMin) {
                     debugLog(
                         "------- findServersOnNetwork on ",
                         discoveryServerEndpointUrl,
@@ -868,15 +871,17 @@ export function t(test: TestHarness) {
                         servers.length,
                         "servers: here they are:"
                     );
-                    for (const s of servers!) {
+                    for (const s of servers) {
                         debugLog(s.toString());
                     }
                 }
-                should(servers?.length).eql(
-                    6,
+                should(servers?.length).be.aboveOrEqual(
+                    expectedMin,
                     "found " +
                         servers?.length +
-                        " server running instead of 6: may be you have a LDS running on your system. please make sure to shut it down before running the tests"
+                        " server running instead of at least " +
+                        expectedMin +
+                        ": may be you have a LDS running on your system. please make sure to shut it down before running the tests"
                 ); // 5 server + 1 discovery server
                 // servers[1].applicationUri.should.eql("urn:NodeOPCUA-Server");
             }
