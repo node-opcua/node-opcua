@@ -234,13 +234,17 @@ function estimateEtaMs() {
     const now = Date.now();
     const doneFiles = Object.keys(fileWallTime);
 
-    // speed of this run vs. history, on the files we can compare (clamped)
+    // speed of this run vs. history, on the files we can compare (clamped).
+    // The lower clamp is 1/10, not 1/3: a fast machine (e.g. an 18-core MacBook
+    // Pro) routinely runs 5-10x faster than the history recorded on a slower or
+    // throttled machine, and clamping at 1/3 priced every remaining file at 3x
+    // its real cost, making the ETA ~2-3x too high for the whole run.
     let speed = 1;
     const comparable = doneFiles.filter((f) => historyFor(f) > 0);
     if (comparable.length >= 3) {
         const actual = comparable.reduce((a, f) => a + fileWallTime[f], 0);
         const expected = comparable.reduce((a, f) => a + historyFor(f), 0);
-        speed = Math.min(3, Math.max(1 / 3, actual / expected));
+        speed = Math.min(3, Math.max(1 / 10, actual / expected));
     }
 
     // price for a file with no history
