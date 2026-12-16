@@ -1,0 +1,1 @@
+**behaviour change** node-opcua-address-space-store: a value written in place by another thread is now never read or copied half-written (a rare torn string under load), and a value whose writer was taken over is released instead of served torn. (#2000)
