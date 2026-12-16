@@ -11,7 +11,7 @@ import type { DeviationStuff } from "../../api/interfaces/alarms_and_conditions/
 import type { InstallSetPointOptions } from "../../api/interfaces/alarms_and_conditions/install_setpoint_options.js";
 import type { AddressSpacePrivate } from "../address_space_private.js";
 
-export function DeviationAlarmHelper_getSetpointNodeNode(
+export function deviationAlarmGetSetpointNodeNode(
     this: DeviationStuff
 ): UAVariableT<number, DataType.Double> | UAVariableT<number, DataType.Float> | undefined {
     assert(this.setpointNode.readValue().value.dataType === DataType.NodeId);
@@ -25,7 +25,7 @@ export function DeviationAlarmHelper_getSetpointNodeNode(
     return this.setpointNodeNode;
 }
 
-export function DeviationAlarmHelper_getSetpointValue(this: DeviationStuff): number | null {
+export function deviationAlarmGetSetpointValue(this: DeviationStuff): number | null {
     assert(this.setpointNode !== undefined);
     assert(Object.hasOwn(this, "setpointNodeNode"));
     if (!this.setpointNodeNode) {
@@ -42,11 +42,11 @@ export function DeviationAlarmHelper_getSetpointValue(this: DeviationStuff): num
     return node.readValue().value.value;
 }
 
-export function DeviationAlarmHelper_onSetpointDataValueChange(this: DeviationStuff, _dataValue: DataValue): void {
+export function deviationAlarmOnSetpointDataValueChange(this: DeviationStuff, _dataValue: DataValue): void {
     this._setStateBasedOnInputValue(this.getInputNodeValue());
 }
 
-export function DeviationAlarmHelper_install_setpoint(this: DeviationStuff, options: InstallSetPointOptions): void {
+export function deviationAlarmInstallSetpoint(this: DeviationStuff, options: InstallSetPointOptions): void {
     assert(this.setpointNode.browseName.toString() === "SetpointNode");
 
     const addressSpace = this.addressSpace as AddressSpacePrivate;

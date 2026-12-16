@@ -34,13 +34,13 @@ import { StatusCodes } from "node-opcua-status-code";
 import { isNullOrUndefined } from "node-opcua-utils";
 import { DataType, Variant, VariantArrayType, verifyRankAndDimensions } from "node-opcua-variant";
 import { SessionContext } from "../api/session_context.js";
-import { initialize_properties_and_components } from "./_instantiate_helpers.js";
+import { initializePropertiesAndComponents } from "./_instantiate_helpers.js";
 import type { AddressSpacePrivate } from "./address_space_private.js";
 import { BaseNodeImpl, type InternalBaseNodeOptions } from "./base_node_impl.js";
 import { ToStringBuilder, UAVariableType_toString } from "./base_node_private.js";
 import { checkValueRankCompatibility } from "./check_value_rank_compatibility.js";
 import { _getBasicDataType } from "./get_basic_datatype.js";
-import { construct_isSubtypeOf, get_subtypeOf, get_subtypeOfObj } from "./tool_isSubtypeOf.js";
+import { constructIsSubtypeOf, getSubtypeOf, getSubtypeOfObj } from "./tool_isSubtypeOf.js";
 
 const debugLog = make_debugLog("ua_variable_type_impl");
 const doDebug = checkDebugFlag("ua_variable_type_impl");
@@ -148,17 +148,17 @@ export class UAVariableTypeImpl extends BaseNodeImpl<BaseNodeEvents> implements 
     public readonly nodeClass = NodeClass.VariableType;
 
     public get subtypeOf(): NodeId | null {
-        return get_subtypeOf.call(this);
+        return getSubtypeOf.call(this);
     }
 
     public get subtypeOfObj(): UAVariableType | null {
-        return get_subtypeOfObj.call(this) as UAVariableType;
+        return getSubtypeOfObj.call(this) as UAVariableType;
     }
 
-    public isSubtypeOf = construct_isSubtypeOf<UAVariableType>(UAVariableTypeImpl);
+    public isSubtypeOf = constructIsSubtypeOf<UAVariableType>(UAVariableTypeImpl);
 
     /** @deprecated - use  isSubtypeOf instead */
-    public isSupertypeOf = deprecate(construct_isSubtypeOf<UAVariableType>(UAVariableTypeImpl));
+    public isSupertypeOf = deprecate(constructIsSubtypeOf<UAVariableType>(UAVariableTypeImpl));
 
     public readonly isAbstract: boolean;
     public dataType: NodeId;
@@ -355,7 +355,7 @@ export class UAVariableTypeImpl extends BaseNodeImpl<BaseNodeEvents> implements 
         // xx assert(instance.minimumSamplingInterval === options.minimumSamplingInterval);
         const copyAlsoAllOptionals = options.copyAlsoAllOptionals || false;
 
-        initialize_properties_and_components(
+        initializePropertiesAndComponents(
             instance,
             baseVariableType,
             this,

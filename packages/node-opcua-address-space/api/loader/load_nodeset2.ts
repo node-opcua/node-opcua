@@ -48,7 +48,7 @@ function __make_back_references(namespace: INamespace, settled: Set<BaseNode>) {
  * applier created through another helper, is propagated whole by the sweep, each of its
  * references checked against its target
  */
-function make_back_references(addressSpace: IAddressSpace, pending: PendingBackReferences): void {
+function makeBackReferences(addressSpace: IAddressSpace, pending: PendingBackReferences): void {
     const addressSpacePrivate = addressSpace as AddressSpacePrivate;
     addressSpacePrivate.suspendBackReference = false;
     // the getters of every browse name the files declared, in one batch (see child_accessors.ts)
@@ -166,7 +166,7 @@ export class NodeSetLoader {
     async terminate(): Promise<void> {
         const addressSpace1 = this.addressSpace;
         const queues = this.queues;
-        make_back_references(addressSpace1, this.applier.takePendingBackReferences());
+        makeBackReferences(addressSpace1, this.applier.takePendingBackReferences());
 
         // setting up Server_NamespaceArray
 

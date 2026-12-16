@@ -120,7 +120,7 @@ interface BaseNodeCache {
     _referenceIdx: ReferenceIndex;
     /** the property name this node is exposed as on its parents (see child_accessors.ts) */
     _accessorName?: string;
-    /** how many children this node exposes through an own accessor (see install_child_as_object_property) */
+    /** how many children this node exposes through an own accessor (see installChildAsObjectProperty) */
     _ownChildAccessors?: number;
 }
 
@@ -245,17 +245,17 @@ export class ToStringBuilder implements ToStringOption {
     }
 }
 
-function set_as_processed(options: ToStringOption, nodeId: NodeId) {
+function setAsProcessed(options: ToStringOption, nodeId: NodeId) {
     options.cycleDetector[nodeId.toString()] = nodeId;
 }
-function is_already_processed(options: ToStringOption, nodeId: NodeId): boolean {
+function isAlreadyProcessed(options: ToStringOption, nodeId: NodeId): boolean {
     return !!options.cycleDetector[nodeId.toString()];
 }
 
 export function BaseNode_toString(this: BaseNode, options: ToStringOption): void {
     options.level = options.level || 1;
 
-    set_as_processed(options, this.nodeId);
+    setAsProcessed(options, this.nodeId);
 
     options.add("");
     options.add(`${options.padding}          nodeId              : ${this.nodeId.toString()}`);
@@ -279,7 +279,7 @@ export function BaseNode_References_toString(this: BaseNode, options: ToStringOp
 
     options.add(`${options.padding}    references                :   length =${_private._referenceIdx.size}`);
 
-    function dump_reference(follow: boolean, reference: UAReference | null) {
+    function dumpReference(follow: boolean, reference: UAReference | null) {
         if (!reference) {
             return;
         }
@@ -320,8 +320,8 @@ export function BaseNode_References_toString(this: BaseNode, options: ToStringOp
             return;
         }
         if (o) {
-            if (!is_already_processed(options, o.nodeId)) {
-                set_as_processed(options, o.nodeId);
+            if (!isAlreadyProcessed(options, o.nodeId)) {
+                setAsProcessed(options, o.nodeId);
                 if (options.level > 1 && follow) {
                     const rr = (o as { toString(options: ToStringOptionBase): string }).toString({
                         cycleDetector: options.cycleDetector,
@@ -336,7 +336,7 @@ export function BaseNode_References_toString(this: BaseNode, options: ToStringOp
 
     // direct reference
     for (const r of _private._referenceIdx.values()) {
-        dump_reference(false, r);
+        dumpReference(false, r);
     }
 
     options.add(
@@ -347,7 +347,7 @@ export function BaseNode_References_toString(this: BaseNode, options: ToStringOp
             " ( references held by other nodes involving this node)"
     );
     for (const r of _private._back_referenceIdx.values()) {
-        dump_reference(false, r);
+        dumpReference(false, r);
     }
     // backward reference
 }

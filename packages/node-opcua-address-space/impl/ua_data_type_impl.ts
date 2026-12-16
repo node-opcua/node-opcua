@@ -32,7 +32,7 @@ import {
     ToStringBuilder,
     type ToStringOption
 } from "./base_node_private.js";
-import { construct_isSubtypeOf, get_subtypeOf, get_subtypeOfObj } from "./tool_isSubtypeOf.js";
+import { constructIsSubtypeOf, getSubtypeOf, getSubtypeOfObj } from "./tool_isSubtypeOf.js";
 
 const debugLog = make_debugLog("DATA_TYPE");
 const doDebug = checkDebugFlag("DATA_TYPE");
@@ -80,16 +80,16 @@ export class UADataTypeImpl extends BaseNodeImpl implements UADataType {
      *
      */
     public get subtypeOf(): NodeId | null {
-        return get_subtypeOf.call(this);
+        return getSubtypeOf.call(this);
     }
 
     public get subtypeOfObj(): UADataType | null {
-        return get_subtypeOfObj.call(this) as unknown as UADataType;
+        return getSubtypeOfObj.call(this) as unknown as UADataType;
     }
 
     /** @deprecated */
-    public isSupertypeOf = construct_isSubtypeOf<UADataType>(UADataTypeImpl);
-    public isSubtypeOf = construct_isSubtypeOf<UADataType>(UADataTypeImpl);
+    public isSupertypeOf = constructIsSubtypeOf<UADataType>(UADataTypeImpl);
+    public isSubtypeOf = constructIsSubtypeOf<UADataType>(UADataTypeImpl);
 
     public readonly isAbstract: boolean;
     // the EnumStrings / EnumValues children, reached through the child accessors: declared for the

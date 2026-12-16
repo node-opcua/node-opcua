@@ -17,7 +17,7 @@ const _warningLog = make_warningLog("continuation_point_manager");
 
 let counter = 0;
 
-function make_key() {
+function makeKey() {
     // return crypto.randomBytes(32);
     counter += 1;
     return Buffer.from(counter.toString(), "utf-8");
@@ -205,7 +205,7 @@ export class ContinuationPointManager implements IContinuationPointManager {
         // split the array in two ( values)
         const current_block = values.splice(0, maxValues);
 
-        const key = make_key();
+        const key = makeKey();
         const keyHash = key.toString("utf-8");
 
         const result = {

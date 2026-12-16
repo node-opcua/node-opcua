@@ -40,7 +40,7 @@ const debugLog = make_debugLog("ua_method_impl");
 const doDebug = checkDebugFlag("ua_method_impl");
 const errorLog = make_errorLog("ua_method_impl");
 
-function default_check_valid_argument(arg: unknown): boolean {
+function defaultCheckValidArgument(arg: unknown): boolean {
     return (arg as object) instanceof Argument;
 }
 
@@ -49,7 +49,7 @@ export interface IMethodOptons extends InternalBaseNodeOptions {
 }
 export class UAMethodImpl extends BaseNodeImpl<UAMethodEvents> implements UAMethod {
     public static checkValidArgument(args: unknown): boolean {
-        return default_check_valid_argument(args);
+        return defaultCheckValidArgument(args);
     }
 
     public readonly nodeClass = NodeClass.Method;

@@ -19,11 +19,11 @@ import { StatusCodes } from "node-opcua-status-code";
 import { DataType } from "node-opcua-variant";
 
 import { SessionContext } from "../api/session_context.js";
-import { initialize_properties_and_components } from "./_instantiate_helpers.js";
+import { initializePropertiesAndComponents } from "./_instantiate_helpers.js";
 import type { AddressSpacePrivate } from "./address_space_private.js";
 import { BaseNodeImpl, type InternalBaseNodeOptions } from "./base_node_impl.js";
 import { ToStringBuilder, UAObjectType_toString } from "./base_node_private.js";
-import { construct_isSubtypeOf, get_subtypeOf, get_subtypeOfObj } from "./tool_isSubtypeOf.js";
+import { constructIsSubtypeOf, getSubtypeOf, getSubtypeOfObj } from "./tool_isSubtypeOf.js";
 import { assertUnusedChildBrowseName, topMostParentIsObjectTypeOrVariableType } from "./ua_variable_type_impl.js";
 
 export interface UAObjectTypeOptions extends InternalBaseNodeOptions {
@@ -49,16 +49,16 @@ export class UAObjectTypeImpl extends BaseNodeImpl<BaseNodeEvents> implements UA
         return this.getMethods().length > 0;
     }
     public get subtypeOf(): NodeId | null {
-        return get_subtypeOf.call(this);
+        return getSubtypeOf.call(this);
     }
 
     public get subtypeOfObj(): UAObjectType | null {
-        return get_subtypeOfObj.call(this) as unknown as UAObjectType;
+        return getSubtypeOfObj.call(this) as unknown as UAObjectType;
     }
 
-    public isSubtypeOf = construct_isSubtypeOf<UAObjectType>(UAObjectTypeImpl);
+    public isSubtypeOf = constructIsSubtypeOf<UAObjectType>(UAObjectTypeImpl);
     /** @deprecated - use  isSubtypeOf instead */
-    public isSupertypeOf = construct_isSubtypeOf<UAObjectType>(UAObjectTypeImpl);
+    public isSupertypeOf = constructIsSubtypeOf<UAObjectType>(UAObjectTypeImpl);
 
     constructor(options: UAObjectTypeOptions) {
         super(options);
@@ -172,7 +172,7 @@ export class UAObjectTypeImpl extends BaseNodeImpl<BaseNodeEvents> implements UA
         const instance = namespace.addObject(opts);
 
         const copyAlsoAllOptionals = options.copyAlsoAllOptionals || false;
-        initialize_properties_and_components(
+        initializePropertiesAndComponents(
             instance,
             baseObjectType,
             this,

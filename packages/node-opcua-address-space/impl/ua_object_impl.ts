@@ -31,7 +31,7 @@ import { NodeId } from "node-opcua-nodeid";
 import type { NumericRange } from "node-opcua-numeric-range";
 import { StatusCodes } from "node-opcua-status-code";
 import { DataType } from "node-opcua-variant";
-import { apply_condition_refresh, type ConditionRefreshCache } from "./apply_condition_refresh.js";
+import { applyConditionRefresh, type ConditionRefreshCache } from "./apply_condition_refresh.js";
 import { BaseNodeImpl, type InternalBaseNodeOptions } from "./base_node_impl.js";
 import { _clone, ToStringBuilder, UAObject_toString } from "./base_node_private.js";
 
@@ -248,7 +248,7 @@ export class UAObjectImpl<T extends UAObjectEvents & ListenerSignature<T> = UAOb
         }
     }
     public _conditionRefresh(_cache?: ConditionRefreshCache): void {
-        apply_condition_refresh.call(this, _cache);
+        applyConditionRefresh.call(this, _cache);
     }
 
     public toString(): string {

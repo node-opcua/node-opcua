@@ -16,7 +16,7 @@ import { BaseNodeImpl, type InternalBaseNodeOptions } from "./base_node_impl.js"
 import { BaseNode_getCache } from "./base_node_private.js";
 import { ReferenceImpl } from "./reference_impl.js";
 import { referenceTypeVersion } from "./reference_type_version.js";
-import { construct_isSubtypeOf, construct_slow_isSubtypeOf, get_subtypeOf, get_subtypeOfObj } from "./tool_isSubtypeOf.js";
+import { constructIsSubtypeOf, constructSlowIsSubtypeOf, getSubtypeOf, getSubtypeOfObj } from "./tool_isSubtypeOf.js";
 
 /**
  * the key a reference type is indexed under: no string is built for a numeric NodeId, which is
@@ -97,25 +97,25 @@ export class UAReferenceTypeImpl extends BaseNodeImpl<BaseNodeEvents> implements
     public readonly inverseName: LocalizedText;
 
     public get subtypeOfObj(): UAReferenceType | null {
-        return get_subtypeOfObj.call(this) as unknown as UAReferenceType;
+        return getSubtypeOfObj.call(this) as unknown as UAReferenceType;
     }
 
     public get subtypeOf(): NodeId | null {
-        return get_subtypeOf.call(this);
+        return getSubtypeOf.call(this);
     }
 
     /**
      * returns true if self is  a super type of baseType
      */
-    public isSubtypeOf = construct_isSubtypeOf<UAReferenceType>(UAReferenceTypeImpl);
+    public isSubtypeOf = constructIsSubtypeOf<UAReferenceType>(UAReferenceTypeImpl);
 
     /** @deprecated - use `isSubtypeOf` instead*/
-    public isSupertypeOf = construct_isSubtypeOf<UAReferenceType>(UAReferenceTypeImpl);
+    public isSupertypeOf = constructIsSubtypeOf<UAReferenceType>(UAReferenceTypeImpl);
 
     /**
      * @private
      */
-    public _slow_isSubtypeOf = construct_slow_isSubtypeOf<UAReferenceType>(UAReferenceTypeImpl);
+    public _slow_isSubtypeOf = constructSlowIsSubtypeOf<UAReferenceType>(UAReferenceTypeImpl);
 
     constructor(options: UAReferenceTypeOptions) {
         super(options);

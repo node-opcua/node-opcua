@@ -10,7 +10,7 @@ import type { PromoteToAlarmOptions } from "../../api/interfaces/alarms_and_cond
 import type { PromoteToLimitAlarmOptions } from "../../api/interfaces/alarms_and_conditions/promote_to_limit_alarm_options.js";
 import type { UAAlarmConditionEx } from "../../api/interfaces/alarms_and_conditions/ua_alarm_condition_ex.js";
 import type { UALimitAlarmEx } from "../../api/interfaces/alarms_and_conditions/ua_limit_alarm_ex.js";
-import { initialize_properties_and_components } from "../_instantiate_helpers.js";
+import { initializePropertiesAndComponents } from "../_instantiate_helpers.js";
 import { _initialize_acknowledgeable_condition_node } from "./ua_acknowledgeable_condition_impl.js";
 import {
     _initialize_alarm_condition_node,
@@ -265,7 +265,7 @@ export function promoteToLimitAlarm(node: UAObject, options?: PromoteToLimitAlar
     if (missing.length > 0) {
         const baseObjectType = addressSpace.findObjectType("BaseObjectType") as UAObjectType;
         // adds the requested optionals only: a child the node already has is never cloned twice
-        initialize_properties_and_components(node, baseObjectType, typeDefinition, false, false, missing);
+        initializePropertiesAndComponents(node, baseObjectType, typeDefinition, false, false, missing);
     }
 
     // ---------- the wiring, as instantiateExclusiveLimitAlarm / instantiateNonExclusiveLimitAlarm run it

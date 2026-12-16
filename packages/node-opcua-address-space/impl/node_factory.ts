@@ -1160,7 +1160,7 @@ export function _addObjectOrVariableType<_T>(
     }
     const references: UAReference[] = [];
 
-    function process_subtypeOf_options(this: NamespaceImpl, options2: CreateNodeOptions, references1: AddReferenceOpts[]) {
+    function processSubtypeOfOptions(this: NamespaceImpl, options2: CreateNodeOptions, references1: AddReferenceOpts[]) {
         // check common misspelling mistake
         assert(!(options2 as unknown as Record<string, unknown>).subTypeOf, "misspell error : it should be 'subtypeOf' instead");
         if (Object.hasOwn(options2, "hasTypeDefinition")) {
@@ -1183,7 +1183,7 @@ export function _addObjectOrVariableType<_T>(
         });
     }
 
-    process_subtypeOf_options.call(this, options, references);
+    processSubtypeOfOptions.call(this, options, references);
 
     const objectType = this.internalCreateNode({
         browseName: options.browseName,

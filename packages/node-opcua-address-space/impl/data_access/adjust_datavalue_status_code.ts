@@ -27,7 +27,7 @@ function isOutOfRange(value: number, range: Range): boolean {
  * so every such comparison is silently false and a genuinely out-of-range multi-element
  * write was never being rejected. Each element is compared numerically instead.
  */
-function validate_value_range(range: Range, variant: Variant): boolean {
+function validateValueRange(range: Range, variant: Variant): boolean {
     const value = variant.value;
     if (variant.arrayType === VariantArrayType.Array || variant.arrayType === VariantArrayType.Matrix) {
         if (value === null || value === undefined) {
@@ -53,7 +53,7 @@ export function adjustDataValueStatusCode(
 ): StatusCode {
     const instrumentRange = variable.getChildByName("InstrumentRange") as UAVariable | null;
     if (instrumentRange && instrumentRange.nodeClass === NodeClass.Variable) {
-        if (!validate_value_range(instrumentRange.readValue().value.value as Range, dataValue.value)) {
+        if (!validateValueRange(instrumentRange.readValue().value.value as Range, dataValue.value)) {
             if (!acceptValueOutOfRange) {
                 return StatusCodes.BadOutOfRange;
             } else {

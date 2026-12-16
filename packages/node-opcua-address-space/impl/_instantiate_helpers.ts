@@ -108,7 +108,7 @@ function _initialize_properties_and_components<B extends UAObject | UAVariable |
     extraInfo.level--;
 }
 
-export function initialize_properties_and_components<
+export function initializePropertiesAndComponents<
     B extends UAObject | UAVariable | UAMethod,
     T extends UAVariableType | UAObjectType
 >(
@@ -148,7 +148,7 @@ export function initialize_properties_and_components<
     );
 
     // instantiate optionals from interfaces
-    instantiate_interface_children<B>(
+    instantiateInterfaceChildren<B>(
         nodeType,
         extraInfo,
         instance,
@@ -168,7 +168,7 @@ export function initialize_properties_and_components<
     reconstructSharedHierarchicalReferences(extraInfo);
 }
 
-function instantiate_interface_children<B extends UAObject | UAVariable | UAMethod>(
+function instantiateInterfaceChildren<B extends UAObject | UAVariable | UAMethod>(
     nodeType: UAObjectType | UAVariableType,
     extraInfo: CloneHelper,
     instance: B,

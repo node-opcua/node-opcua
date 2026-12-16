@@ -30,7 +30,7 @@ function isCondition(node: object): node is ConditionLike {
     return typeof (node as Partial<ConditionLike>)._resend_conditionEvents === "function";
 }
 
-export function apply_condition_refresh(this: UAObject | UAVariable, cache?: ConditionRefreshCache): void {
+export function applyConditionRefresh(this: UAObject | UAVariable, cache?: ConditionRefreshCache): void {
     // visit all notifiers recursively
     cache = cache || new Map();
     const notifiers = this.getNotifiers();
