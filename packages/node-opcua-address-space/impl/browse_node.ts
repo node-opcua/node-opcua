@@ -40,7 +40,7 @@ import {
     HasEventSourceReferenceType,
     HasNotifierReferenceType,
     HasPropertyReferenceType,
-    normalize_referenceTypeId,
+    normalizeReferenceTypeId,
     OrganizesReferenceType,
     referenceScanMemoThreshold,
     resolveReferenceNode,
@@ -532,7 +532,7 @@ export function browseNode(
 
     const addressSpace = this.addressSpace;
 
-    const referenceTypeId = normalize_referenceTypeId(addressSpace, browseDescription.referenceTypeId);
+    const referenceTypeId = normalizeReferenceTypeId(addressSpace, browseDescription.referenceTypeId);
     assert(referenceTypeId instanceof NodeId);
 
     const browseDirection =

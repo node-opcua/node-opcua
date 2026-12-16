@@ -21,6 +21,7 @@ import type { ISetStateOptions } from "../../api/interfaces/i_set_state_options.
 import { registerNodePromoter } from "../../api/loader/register_node_promoter.js";
 import { UAVariableImpl, UAVariableImplT } from "../ua_variable_impl.js";
 import { add_dataItem_stuff } from "./add_dataItem_stuff.js";
+import { promoteDiscreteNode } from "./discrete_helpers.js";
 
 export type { UAMultiStateDiscrete } from "node-opcua-nodeset-ua";
 
@@ -118,18 +119,10 @@ export type UAMultiStateDiscreteImpl<T, DT extends DataType> = UAMultiStateDiscr
 export const UAMultiStateDiscreteImpl = UAMultiStateDiscreteImplBase;
 
 export function promoteToMultiStateDiscrete<T, DT extends DataType>(node: UAVariable): UAMultiStateDiscreteImpl<T, DT> {
-    if (node instanceof UAMultiStateDiscreteImpl) {
-        return node; // already promoted
-    }
-    Object.setPrototypeOf(node, UAMultiStateDiscreteImpl.prototype);
-    assert(node instanceof UAMultiStateDiscreteImpl, "should now  be a State Machine");
-    const _node = node as UAMultiStateDiscreteImpl<T, DT>;
-
-    _node._post_initialize();
-
-    assert(_node.enumStrings.browseName.toString() === "EnumStrings");
-    _node.install_extra_properties();
-    return node as UAMultiStateDiscreteImpl<T, DT>;
+    return promoteDiscreteNode(node, UAMultiStateDiscreteImpl, (promoted) => {
+        assert(promoted.enumStrings.browseName.toString() === "EnumStrings");
+        promoted.install_extra_properties();
+    }) as UAMultiStateDiscreteImpl<T, DT>;
 }
 registerNodePromoter(VariableTypeIds.MultiStateDiscreteType, promoteToMultiStateDiscrete);
 

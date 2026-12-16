@@ -929,7 +929,7 @@ export abstract class BaseNodeImpl<T extends BaseNodeEvents & ListenerSignature<
         const visit = (reference: UAReference) => {
             if (reference.isForward) {
                 if (hasChild.checkHasSubtype(reference.referenceType) || organizes.checkHasSubtype(reference.referenceType)) {
-                    install_child_as_object_property(self, resolveReferenceNode(addressSpace, reference));
+                    installChildAsObjectProperty(self, resolveReferenceNode(addressSpace, reference));
                 }
             } else if (
                 hasComponent.checkHasSubtype(reference.referenceType) ||
@@ -939,7 +939,7 @@ export abstract class BaseNodeImpl<T extends BaseNodeEvents & ListenerSignature<
                 // Only this node is new, so only this node has to appear on the parent.
                 // Re-walking every child the parent already has made building a folder
                 // of N children cost O(N^2) - measured at 7.2s for 3000 children.
-                install_child_as_object_property(resolveReferenceNode(addressSpace, reference), self);
+                installChildAsObjectProperty(resolveReferenceNode(addressSpace, reference), self);
             }
         };
         const _private = BaseNode_getPrivate(this);
@@ -971,7 +971,7 @@ export abstract class BaseNodeImpl<T extends BaseNodeEvents & ListenerSignature<
         }
         const childNode = resolveReferenceNode(addressSpace, reference);
         if (childNode) {
-            uninstall_child_object_property(this, childNode);
+            uninstallChildObjectProperty(this, childNode);
         }
     }
 
@@ -1631,7 +1631,7 @@ export function resolveScannedReferences(addressSpace: IAddressSpace, references
     return unresolved;
 }
 
-function nodeid_is_nothing(nodeid: NodeId): boolean {
+function nodeidIsNothing(nodeid: NodeId): boolean {
     return nodeid.value === 0 && nodeid.namespace === 0;
 }
 
@@ -1641,7 +1641,7 @@ function nodeid_is_nothing(nodeid: NodeId): boolean {
  * @param referenceTypeId {String|NodeId|null} : the referenceType either as a string or a nodeId
  * @return {NodeId}
  */
-export function normalize_referenceTypeId(addressSpace: IAddressSpace, referenceTypeId?: NodeIdLike | null): NodeId {
+export function normalizeReferenceTypeId(addressSpace: IAddressSpace, referenceTypeId?: NodeIdLike | null): NodeId {
     if (!referenceTypeId) {
         return makeNodeId(0);
     }
@@ -1655,7 +1655,7 @@ export function normalize_referenceTypeId(addressSpace: IAddressSpace, reference
     try {
         nodeId = addressSpace.resolveNodeId(referenceTypeId);
     } catch (err) {
-        errorLog("cannot normalize_referenceTypeId", referenceTypeId);
+        errorLog("cannot normalizeReferenceTypeId", referenceTypeId);
         throw err;
     }
     assert(nodeId);
@@ -1672,7 +1672,7 @@ export function _filter_by_referenceType(
     referenceTypeId: NodeId
 ) {
     // make sure we have a valid referenceTypeId if not null
-    if (!nodeid_is_nothing(referenceTypeId)) {
+    if (!nodeidIsNothing(referenceTypeId)) {
         assert(referenceTypeId instanceof NodeId);
         const referenceType = this.addressSpace.findNode(referenceTypeId) as UAReferenceType;
         dumpIf(!referenceType, referenceTypeId);
@@ -1872,14 +1872,14 @@ export function defineSharedChildAccessors(browseNames: string[]): void {
  *
  * This is the runtime fallback of child_accessors.ts, for names no loaded nodeset declared.
  */
-/** see install_child_as_object_property */
+/** see installChildAsObjectProperty */
 export const maxOwnChildAccessorsPerParent = 1000;
 
 /** the child an own accessor was installed for, kept on the getter itself */
 const installedFor = Symbol("installedFor");
 type OwnChildAccessor = { [installedFor]?: BaseNode };
 
-function install_child_as_object_property(parentObj: BaseNode | null, child: BaseNode | null): void {
+function installChildAsObjectProperty(parentObj: BaseNode | null, child: BaseNode | null): void {
     // the parent may be unresolvable while a nodeset is still loading
     if (!parentObj || !child) {
         return;
@@ -1905,13 +1905,13 @@ function install_child_as_object_property(parentObj: BaseNode | null, child: Bas
         hasSharedChildAccessor(name) ? resolveChildAccessor(parentObj, name) : child;
     get[installedFor] = child;
     Object.defineProperty(parentObj, name, {
-        configurable: true, // so that uninstall_child_object_property can remove it
+        configurable: true, // so that uninstallChildObjectProperty can remove it
         enumerable: true,
         get
     });
 }
 
-function uninstall_child_object_property(parentObj: BaseNode, child: BaseNode): void {
+function uninstallChildObjectProperty(parentObj: BaseNode, child: BaseNode): void {
     const name = BaseNode_getPrivate(child)?._accessorName;
     if (!name) {
         return;

@@ -9,7 +9,7 @@ import type {
 } from "node-opcua-address-space-base";
 import assert from "node-opcua-assert";
 import { VariableTypeIds } from "node-opcua-constants";
-import { coerceLocalizedText, type LocalizedText, type LocalizedTextLike } from "node-opcua-data-model";
+import type { LocalizedText, LocalizedTextLike } from "node-opcua-data-model";
 import { DataType, Variant } from "node-opcua-variant";
 import type { AddTwoStateDiscreteOptions } from "../../api/address_space_ts.js";
 import type { UATwoStateDiscreteEx } from "../../api/interfaces/data_access/ua_two_state_discrete_ex.js";
@@ -17,6 +17,7 @@ import type { ISetStateOptions } from "../../api/interfaces/i_set_state_options.
 import { registerNodePromoter } from "../../api/loader/register_node_promoter.js";
 import { UAVariableImpl, UAVariableImplT } from "../ua_variable_impl.js";
 import { add_dataItem_stuff } from "./add_dataItem_stuff.js";
+import { addLocalizedTextProperty, promoteDiscreteNode } from "./discrete_helpers.js";
 
 /** @internal */
 export class UATwoStateDiscreteImplBase extends UAVariableImplT<boolean, DataType.Boolean> implements UATwoStateDiscreteEx {
@@ -100,14 +101,7 @@ export type UATwoStateDiscreteImpl = UATwoStateDiscreteImplBase;
 export const UATwoStateDiscreteImpl = UATwoStateDiscreteImplBase;
 
 export function promoteToTwoStateDiscrete(node: UAVariable): UATwoStateDiscreteEx {
-    if (node instanceof UATwoStateDiscreteImpl) {
-        return node; // already promoted
-    }
-    Object.setPrototypeOf(node, UATwoStateDiscreteImpl.prototype);
-    assert(node instanceof UATwoStateDiscreteImpl, "should now  be a UATwoStateDiscrete");
-    const _node = node as UATwoStateDiscreteImpl;
-    _node._post_initialize();
-    return _node;
+    return promoteDiscreteNode(node, UATwoStateDiscreteImpl);
 }
 registerNodePromoter(VariableTypeIds.TwoStateDiscreteType, promoteToTwoStateDiscrete);
 
@@ -154,32 +148,8 @@ export function _addTwoStateDiscrete(namespace: INamespace, options: AddTwoState
 
     add_dataItem_stuff(variable, options);
 
-    namespace.addVariable({
-        browseName: { name: "TrueState", namespaceIndex: 0 },
-        dataType: "LocalizedText",
-        minimumSamplingInterval: 0,
-        propertyOf: variable,
-        typeDefinition: "PropertyType",
-        modellingRule: options.modellingRule ? "Mandatory" : undefined,
-        value: new Variant({
-            dataType: DataType.LocalizedText,
-            value: coerceLocalizedText(options.trueState || "ON")
-        })
-    });
-
-    namespace.addVariable({
-        browseName: { name: "FalseState", namespaceIndex: 0 },
-        dataType: "LocalizedText",
-        minimumSamplingInterval: 0,
-        propertyOf: variable,
-        typeDefinition: "PropertyType",
-        modellingRule: options.modellingRule ? "Mandatory" : undefined,
-
-        value: new Variant({
-            dataType: DataType.LocalizedText,
-            value: coerceLocalizedText(options.falseState || "OFF")
-        })
-    });
+    addLocalizedTextProperty(namespace, variable, "TrueState", options.trueState || "ON", options.modellingRule);
+    addLocalizedTextProperty(namespace, variable, "FalseState", options.falseState || "OFF", options.modellingRule);
 
     variable.install_extra_properties();
 

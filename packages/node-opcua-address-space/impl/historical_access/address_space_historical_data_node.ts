@@ -874,7 +874,7 @@ function _historyRead(
     }
 }
 
-function on_value_change(this: UAVariableImpl, newDataValue: DataValue): void {
+function onValueChange(this: UAVariableImpl, newDataValue: DataValue): void {
     this._historyPush.call(this, newDataValue);
 }
 
@@ -1014,9 +1014,9 @@ export function AddressSpace_installHistoricalDataNode(
         dataValue.statusCode.isNot(StatusCodes.BadWaitingForInitialData) &&
         dataValue.statusCode.isNot(StatusCodes.UncertainInitialValue)
     ) {
-        on_value_change.call(node, dataValue);
+        onValueChange.call(node, dataValue);
     }
-    node.on("value_changed", on_value_change);
+    node.on("value_changed", onValueChange);
 
     // update the index of historizing nodes in the addressSpace
     node.addressSpace.historizingNodes = node.addressSpace.historizingNodes || new Set();

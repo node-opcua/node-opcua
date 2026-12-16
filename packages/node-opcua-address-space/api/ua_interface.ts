@@ -1,6 +1,6 @@
 import type { UAObject, UAObjectType, UAVariable, UAVariableType } from "node-opcua-address-space-base";
 import { NodeClass } from "node-opcua-types";
-import { initialize_properties_and_components } from "../impl/_instantiate_helpers.js";
+import { initializePropertiesAndComponents } from "../impl/_instantiate_helpers.js";
 
 export function implementInterface(
     uaNode: UAObject | UAObjectType | UAVariable | UAVariableType,
@@ -23,7 +23,7 @@ export function implementInterface(
 
     const copyAlsoModellingRules = isModellingType;
     const copyAlsoAllOptionals = isModellingType;
-    initialize_properties_and_components(
+    initializePropertiesAndComponents(
         uaNode as UAObject | UAVariable,
         topMost,
         interfaceType,

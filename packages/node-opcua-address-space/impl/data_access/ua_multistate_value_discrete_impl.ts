@@ -33,6 +33,7 @@ import { registerNodePromoter } from "../../api/loader/register_node_promoter.js
 import { _getBasicDataTypeFromDataTypeNodeId } from "../get_basic_datatype.js";
 import { UAVariableImpl } from "../ua_variable_impl.js";
 import { add_dataItem_stuff } from "./add_dataItem_stuff.js";
+import { promoteDiscreteNode } from "./discrete_helpers.js";
 
 function convertToArray<T>(array: ArrayLike<T> | T[]): T[] {
     if (Array.isArray(array)) return array;
@@ -55,7 +56,7 @@ const getCoerceToInt32 = (dataType: DataType) => {
 
 type Number = number | Int64 | UInt64;
 
-function install_synchronization<T extends Number, DT extends DataType>(
+function installSynchronization<T extends Number, DT extends DataType>(
     _variable: UAVariableImpl & UAMultiStateValueDiscreteEx<T, DT>
 ) {
     _variable.on("value_changed", (dataValue: DataValue) => {
@@ -228,7 +229,7 @@ export class UAMultiStateValueDiscreteImplBase<T extends Number, DT extends Data
         validateIsNumericDataType(this.dataType.value);
 
         // find the enum value type
-        install_synchronization(this as unknown as UAVariableImpl & UAMultiStateValueDiscreteEx<T, DT>);
+        installSynchronization(this as unknown as UAVariableImpl & UAMultiStateValueDiscreteEx<T, DT>);
     }
 }
 // This intersection stays, unlike the one MultiStateDiscrete used to have. One class serves
@@ -250,13 +251,7 @@ export const UAMultiStateValueDiscreteImpl = UAMultiStateValueDiscreteImplBase a
 export function promoteToMultiStateValueDiscrete<T extends Number, DT extends DataType>(
     node: UAVariable
 ): UAMultiStateValueDiscreteImpl<T, DT> {
-    if (node instanceof UAMultiStateValueDiscreteImpl) {
-        return node; // already promoted
-    }
-    Object.setPrototypeOf(node, UAMultiStateValueDiscreteImpl.prototype);
-    assert(node instanceof UAMultiStateValueDiscreteImpl, "should now  be a State Machine");
-    (node as UAMultiStateValueDiscreteImpl<T, DT>)._post_initialize();
-    return node as UAMultiStateValueDiscreteImpl<T, DT>;
+    return promoteDiscreteNode(node, UAMultiStateValueDiscreteImpl) as UAMultiStateValueDiscreteImpl<T, DT>;
 }
 
 registerNodePromoter(VariableTypeIds.MultiStateValueDiscreteType, promoteToMultiStateValueDiscrete);

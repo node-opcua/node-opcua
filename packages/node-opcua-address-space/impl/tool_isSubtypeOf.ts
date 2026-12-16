@@ -82,7 +82,7 @@ export function wipeMemorizedStuff(node: object) {
 
 //  http://jsperf.com/underscore-js-memoize-refactor-test
 //  http://addyosmani.com/blog/faster-javascript-memoization/
-function wrap_memoize<T extends object, P, R>(
+function wrapMemoize<T extends object, P, R>(
     func: MemberFuncValue<T, P, R>,
     hashFunc?: (this: T, param: P) => string | number
 ): MemberFuncValue<T, P, R> {
@@ -121,8 +121,8 @@ export type IsSubtypeOfFunc<T extends UAType> = (this: T, baseType: T) => boolea
 
 export type UAType = UAReferenceType | UADataType | UAObjectType | UAVariableType;
 
-export function construct_isSubtypeOf<T extends UAType>(Class: typeof BaseNodeImpl): IsSubtypeOfFunc<T> {
-    return wrap_memoize(function (this: T, baseType: T | NodeIdLike): boolean {
+export function constructIsSubtypeOf<T extends UAType>(Class: typeof BaseNodeImpl): IsSubtypeOfFunc<T> {
+    return wrapMemoize(function (this: T, baseType: T | NodeIdLike): boolean {
         if (!(baseType instanceof Class)) {
             throw new Error(
                 "expecting baseType to be " +
@@ -140,7 +140,7 @@ export function construct_isSubtypeOf<T extends UAType>(Class: typeof BaseNodeIm
     }, hashBaseNode);
 }
 
-export function construct_slow_isSubtypeOf<T extends UAType>(Class: typeof BaseNodeImpl) {
+export function constructSlowIsSubtypeOf<T extends UAType>(Class: typeof BaseNodeImpl) {
     return function (this: T, baseType: T | NodeIdLike): boolean {
         return _slow_isSubtypeOf.call(this, Class, baseType);
     };
@@ -149,12 +149,12 @@ export function construct_slow_isSubtypeOf<T extends UAType>(Class: typeof BaseN
 /**
  * returns the nodeId of the Type which is the super type of this
  */
-export function get_subtypeOf<T extends BaseNode>(this: T): NodeId | null {
-    const s = get_subtypeOfObj.call(this);
+export function getSubtypeOf<T extends BaseNode>(this: T): NodeId | null {
+    const s = getSubtypeOfObj.call(this);
     return s ? s.nodeId : null;
 }
 
-export function get_subtypeOfObj<T extends BaseNode>(this: T): T | null {
+export function getSubtypeOfObj<T extends BaseNode>(this: T): T | null {
     const _cache = BaseNode_getCache(this);
 
     if (_cache._subtypeOfObj === undefined) {

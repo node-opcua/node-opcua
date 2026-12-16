@@ -12,7 +12,7 @@ export function isNodeIdString(str: string): boolean {
     return str.substring(0, 2) === "i=" || str.substring(0, 3) === "ns=";
 }
 
-function is_valid_reference(ref: UAReference): boolean {
+function isValidReference(ref: UAReference): boolean {
     const hasRequestedProperties =
         Object.hasOwn(ref, "referenceType") && Object.hasOwn(ref, "nodeId") && !isNullOrUndefined(ref.isForward);
 
@@ -169,7 +169,7 @@ export class ReferenceImpl implements UAReference {
         // optional to speed up when AddReferenceOpts is in fact a Reference !
         this._referenceType = (options as Partial<ReferenceImpl>)._referenceType;
         this.node = options.node;
-        assert(is_valid_reference(this));
+        assert(isValidReference(this));
     }
 
     /**

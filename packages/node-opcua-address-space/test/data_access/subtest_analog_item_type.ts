@@ -360,7 +360,7 @@ export function subtest_analog_item_type(maintest: MainTest): void {
             function makeUInt16ArrayItem() {
                 const objectsFolder = addressSpace.rootFolder.objects;
                 return namespace.addAnalogDataItem({
-                    browseName: "UInt16ArrayAnalog" + Date.now() + Math.random(),
+                    browseName: `UInt16ArrayAnalog${Date.now()}${Math.random()}`,
                     dataType: "UInt16",
                     definition: "",
                     engineeringUnits: standardUnits.degree_celsius,
@@ -402,7 +402,7 @@ export function subtest_analog_item_type(maintest: MainTest): void {
             });
 
             it("writing multiple elements via IndexRange with one element out of range shall return BadOutOfRange", async () => {
-                // this is the latent bug: validate_value_range used to compare the write's
+                // this is the latent bug: validateValueRange used to compare the write's
                 // array value against the range with plain `<`/`>`, which coerces a
                 // multi-element array through Array.prototype.toString into a comma-joined
                 // string that parses to NaN - every such comparison was silently false, so a

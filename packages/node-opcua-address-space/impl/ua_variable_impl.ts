@@ -81,7 +81,7 @@ import {
 } from "node-opcua-variant";
 import { convertToCallbackFunction1 } from "../api/helpers/multiform_func.js";
 import { SessionContext } from "../api/session_context.js";
-import { apply_condition_refresh, type ConditionRefreshCache } from "./apply_condition_refresh.js";
+import { applyConditionRefresh, type ConditionRefreshCache } from "./apply_condition_refresh.js";
 import { BaseNodeImpl, type InternalBaseNodeOptions } from "./base_node_impl.js";
 import { _clone, ToStringBuilder, UAVariable_toString, valueRankToString } from "./base_node_private.js";
 import { loadClock } from "./bulk_load_clock.js";
@@ -108,25 +108,25 @@ const warningLog = make_warningLog("ua_variable_impl");
 const doDebug = checkDebugFlag("ua_variable_impl");
 const errorLog = make_errorLog("ua_variable_impl");
 
-export function adjust_accessLevel(accessLevel: string | number | AccessLevelFlag | null | undefined): AccessLevelFlag {
+export function adjustAccessLevel(accessLevel: string | number | AccessLevelFlag | null | undefined): AccessLevelFlag {
     const flag = makeAccessLevelFlag(accessLevel ?? "CurrentRead | CurrentWrite");
     assert(Number.isFinite(flag));
     return flag;
 }
 
-export function adjust_userAccessLevel(
+export function adjustUserAccessLevel(
     userAccessLevel: string | number | AccessLevelFlag | null | undefined,
     accessLevel: string | number | AccessLevelFlag | null
 ): AccessLevelFlag | undefined {
     if (userAccessLevel === undefined) {
         return undefined;
     }
-    userAccessLevel = adjust_accessLevel(userAccessLevel);
-    accessLevel = adjust_accessLevel(accessLevel);
+    userAccessLevel = adjustAccessLevel(userAccessLevel);
+    accessLevel = adjustAccessLevel(accessLevel);
     return makeAccessLevelFlag(accessLevel & userAccessLevel);
 }
 
-function adjust_samplingInterval(minimumSamplingInterval: number): number {
+function adjustSamplingInterval(minimumSamplingInterval: number): number {
     assert(Number.isFinite(minimumSamplingInterval));
     if (minimumSamplingInterval < 0) {
         return -1; // only -1 is a valid negative value for samplingInterval and means "unspecified"
@@ -134,7 +134,7 @@ function adjust_samplingInterval(minimumSamplingInterval: number): number {
     return minimumSamplingInterval;
 }
 
-function is_StatusCode(v: unknown): boolean {
+function isStatusCode(v: unknown): boolean {
     return !!(
         v?.constructor &&
         (v instanceof StatusCode ||
@@ -148,7 +148,7 @@ function isThenable<T>(v: T | PromiseLike<T>): v is PromiseLike<T> {
     return typeof (v as PromiseLike<T> | null | undefined)?.then === "function";
 }
 
-function default_func(this: UAVariable, dataValue1: DataValue, callback1: CallbackT<StatusCode>) {
+function defaultFunc(this: UAVariable, dataValue1: DataValue, callback1: CallbackT<StatusCode>) {
     return _default_writable_timestamped_set_func.call(this, dataValue1, callback1);
 }
 
@@ -301,11 +301,11 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
 
         this.dataType = this.resolveNodeId(options.dataType); // DataType (NodeId)
 
-        this.accessLevel = adjust_accessLevel(options.accessLevel);
+        this.accessLevel = adjustAccessLevel(options.accessLevel);
 
-        this.userAccessLevel = adjust_userAccessLevel(options.userAccessLevel, this.accessLevel);
+        this.userAccessLevel = adjustUserAccessLevel(options.userAccessLevel, this.accessLevel);
 
-        this.minimumSamplingInterval = adjust_samplingInterval(options.minimumSamplingInterval || 0);
+        this.minimumSamplingInterval = adjustSamplingInterval(options.minimumSamplingInterval || 0);
 
         this.historizing = !!options.historizing; // coerced to boolean"
 
@@ -949,7 +949,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
             return;
         }
 
-        const write_func = this._timestamped_set_func || default_func;
+        const write_func = this._timestamped_set_func || defaultFunc;
         if (!write_func) {
             warningLog(` warning ${this.nodeId.toString()} ${this.browseName.toString()} has no setter. \n`);
             warningLog("Please make sure to bind the variable or to pass a valid value: new Variant({}) during construction time");
@@ -1098,7 +1098,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
                 return StatusCodes.BadTypeMismatch;
             }
             // check that destination data is also an array
-            assert(check_valid_array(this.$dataValue.value.dataType, this.$dataValue.value.value));
+            assert(checkValidArray(this.$dataValue.value.dataType, this.$dataValue.value.value));
             const destArr = this.$dataValue.value.value;
             const result = indexRange.set_values(destArr, newArrayOrMatrix);
             if (result.statusCode.isNot(StatusCodes.Good)) {
@@ -1383,8 +1383,8 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
         assert(typeof this._timestamped_set_func !== "function", "UAVariable already bound");
         assert(typeof this._timestamped_get_func !== "function", "UAVariable already bound");
 
-        bind_getter.call(this, options);
-        bind_setter.call(this, options);
+        bindGetter.call(this, options);
+        bindSetter.call(this, options);
 
         const _historyRead = options.historyRead;
         if (_historyRead) {
@@ -2060,7 +2060,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
     }
 
     public _conditionRefresh(_cache?: ConditionRefreshCache): void {
-        apply_condition_refresh.call(this, _cache);
+        applyConditionRefresh.call(this, _cache);
     }
 
     public handle_semantic_changed(_dataValue: DataValue): void {
@@ -2197,7 +2197,7 @@ export interface UAVariableImplExtArray {
     $$indexPropertyName?: string;
 }
 
-function check_valid_array(dataType: DataType, array: unknown): boolean {
+function checkValidArray(dataType: DataType, array: unknown): boolean {
     if (Array.isArray(array)) {
         return true;
     }
@@ -2305,7 +2305,7 @@ type f1<T, D, R> = (this: T, data: D) => R;
 type f2<T, D, R> = (this: T, data: D) => Promise<R>;
 type f3<T, D, R> = (this: T, data: D, callback: (err: Error | null, r?: R) => void) => void;
 
-function turn_sync_to_async<T, D, R>(f: f1<T, D, R> | f2<T, D, R> | f3<T, D, R>, numberOfArgs: number): f3<T, D, R> {
+function turnSyncToAsync<T, D, R>(f: f1<T, D, R> | f2<T, D, R> | f3<T, D, R>, numberOfArgs: number): f3<T, D, R> {
     if (f.length <= numberOfArgs) {
         return function (this: T, data: D, callback: (err: Error | null, r?: R) => void) {
             const ff2 = f as f2<T, D, R>;
@@ -2459,7 +2459,7 @@ function _Variable_bind_with_simple_get(this: UAVariableImpl, options: GetterOpt
         const value: Variant | StatusCode = (this._get_func as GetFunc)();
 
         // a getter returns a Variant on every read but a failing one: test for it first, as
-        // is_StatusCode ends in comparisons of constructor names
+        // isStatusCode ends in comparisons of constructor names
         if (value instanceof Variant) {
             if (!this.$dataValue?.statusCode.isGoodish() || !sameVariant(this.$dataValue.value, value)) {
                 // rebuilding artificially timestamps with current clock as they are not provided
@@ -2475,7 +2475,7 @@ function _Variable_bind_with_simple_get(this: UAVariableImpl, options: GetterOpt
         }
 
         /* c8 ignore start */
-        if (!is_StatusCode(value)) {
+        if (!isStatusCode(value)) {
             errorLog(
                 " Bind variable error: ",
                 " : the getter must return a Variant or a StatusCode" + "\nvalue_check.constructor.name ",
@@ -2506,7 +2506,7 @@ function _Variable_bind_with_simple_set(this: UAVariableImpl, options: SimpleSet
     assert(!this._set_func);
 
     //
-    const set_func = turn_sync_to_async<UAVariable, Variant, StatusCode>(options.set as VariableSetter, 1);
+    const set_func = turnSyncToAsync<UAVariable, Variant, StatusCode>(options.set as VariableSetter, 1);
     this._set_func = set_func;
 
     assert(set_func.length >= 2, " set function must have 2 arguments ( variant, callback)");
@@ -2599,16 +2599,16 @@ interface SetterOptions {
     timestamped_get?: TimestampGetFunc;
     timestamped_get_ctx?: VariableDataValueGetterWithContext;
 }
-function bind_setter(this: UAVariableImpl, options: SetterOptions) {
+function bindSetter(this: UAVariableImpl, options: SetterOptions) {
     if (options.timestamped_set && options.timestamped_set_ctx) {
-        throw new Error("bind_setter : options should not specify both timestamped_set and timestamped_set_ctx ");
+        throw new Error("bindSetter : options should not specify both timestamped_set and timestamped_set_ctx ");
     }
     if (options.set && typeof options.set === "function") {
         // variation 1
         if (options.timestamped_set === undefined) {
             _Variable_bind_with_simple_set.call(this, options as SimpleSetOptions);
         } else {
-            throw new Error("bind_setter : options should not specify both set and timestamped_set ");
+            throw new Error("bindSetter : options should not specify both set and timestamped_set ");
         }
     } else if (typeof options.timestamped_set === "function") {
         // variation 2
@@ -2673,7 +2673,7 @@ interface GetterOptions {
     dataType?: DataType | string;
     value?: unknown;
 }
-function bind_getter(this: UAVariableImpl, options: GetterOptions) {
+function bindGetter(this: UAVariableImpl, options: GetterOptions) {
     if (typeof options.get === "function") {
         // variation 1
         _Variable_bind_with_simple_get.call(this, options);
@@ -2689,7 +2689,7 @@ function bind_getter(this: UAVariableImpl, options: GetterOptions) {
     } else if (typeof options.refreshFunc === "function") {
         // variation 3
         if (options.get !== undefined || options.timestamped_get !== undefined) {
-            throw new Error("bind_getter : options should not specify both get and timestamped_get ");
+            throw new Error("bindGetter : options should not specify both get and timestamped_get ");
         }
         _Variable_bind_with_async_refresh.call(this, { refreshFunc: options.refreshFunc });
     } else {
