@@ -57,7 +57,7 @@ export { instantiateCertificateExpirationAlarm } from "../impl/alarms_and_condit
 /** The event name a node emits when one of its attributes changes. */
 export { childAccessorNamesShadowedBy, makeAttributeEventName } from "../impl/base_node_impl.js";
 /** @internal */
-export { add_dataItem_stuff } from "../impl/data_access/add_dataItem_stuff.js";
+export { add_dataItem_stuff, addDataItemStuff } from "../impl/data_access/add_dataItem_stuff.js";
 /** @internal */
 export { adjustDataValueStatusCode } from "../impl/data_access/adjust_datavalue_status_code.js";
 /** @see promoteToStateMachine */

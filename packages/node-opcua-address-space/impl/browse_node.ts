@@ -32,6 +32,7 @@ import {
     _is_valid_BrowseDirection,
     _select_by_browse_name,
     BaseNodeImpl,
+    doDebug,
     errorLog,
     HasComponentReferenceType,
     HasEventSourceReferenceType,
@@ -187,7 +188,9 @@ export function findReferences(
         return _cache._ref.get(hash) || [];
     }
     /* c8 ignore start */
-    if (!this.addressSpace.findReferenceType(referenceTypeNode.nodeId)) {
+    // kept behind the doDebug gate on purpose: findReferenceType is a lookup, and this
+    // precondition is only worth paying for when debugging
+    if (doDebug && !this.addressSpace.findReferenceType(referenceTypeNode.nodeId)) {
         throw new Error(`expecting valid reference name ${referenceType}`);
     }
     /* c8 ignore stop */

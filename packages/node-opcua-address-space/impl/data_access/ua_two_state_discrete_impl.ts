@@ -16,7 +16,7 @@ import type { UATwoStateDiscreteEx } from "../../api/interfaces/data_access/ua_t
 import type { ISetStateOptions } from "../../api/interfaces/i_set_state_options.js";
 import { registerNodePromoter } from "../../api/loader/register_node_promoter.js";
 import { UAVariableImpl, UAVariableImplT } from "../ua_variable_impl.js";
-import { add_dataItem_stuff } from "./add_dataItem_stuff.js";
+import { addDataItemStuff } from "./add_dataItem_stuff.js";
 import { addLocalizedTextProperty, promoteDiscreteNode } from "./discrete_helpers.js";
 
 /** @internal */
@@ -146,7 +146,7 @@ export function _addTwoStateDiscrete(namespace: INamespace, options: AddTwoState
     assert(dataValueVerif.value.dataType === DataType.Boolean);
     */
 
-    add_dataItem_stuff(variable, options);
+    addDataItemStuff(variable, options);
 
     addLocalizedTextProperty(namespace, variable, "TrueState", options.trueState || "ON", options.modellingRule);
     addLocalizedTextProperty(namespace, variable, "FalseState", options.falseState || "OFF", options.modellingRule);

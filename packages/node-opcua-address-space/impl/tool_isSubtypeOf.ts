@@ -139,12 +139,20 @@ export function constructIsSubtypeOf<T extends UAType>(Class: typeof BaseNodeImp
         return _slow_isSubtypeOf.call(this, Class, baseType as T);
     }, hashBaseNode);
 }
+/**
+ * @deprecated use {@link constructIsSubtypeOf} instead.
+ */
+export const construct_isSubtypeOf = constructIsSubtypeOf;
 
 export function constructSlowIsSubtypeOf<T extends UAType>(Class: typeof BaseNodeImpl) {
     return function (this: T, baseType: T | NodeIdLike): boolean {
         return _slow_isSubtypeOf.call(this, Class, baseType);
     };
 }
+/**
+ * @deprecated use {@link constructSlowIsSubtypeOf} instead.
+ */
+export const construct_slow_isSubtypeOf = constructSlowIsSubtypeOf;
 
 /**
  * returns the nodeId of the Type which is the super type of this
@@ -153,6 +161,10 @@ export function getSubtypeOf<T extends BaseNode>(this: T): NodeId | null {
     const s = getSubtypeOfObj.call(this);
     return s ? s.nodeId : null;
 }
+/**
+ * @deprecated use {@link getSubtypeOf} instead.
+ */
+export const get_subtypeOf = getSubtypeOf;
 
 export function getSubtypeOfObj<T extends BaseNode>(this: T): T | null {
     const _cache = BaseNode_getCache(this);
@@ -167,3 +179,7 @@ export function getSubtypeOfObj<T extends BaseNode>(this: T): T | null {
     }
     return (_cache._subtypeOfObj as T) || null;
 }
+/**
+ * @deprecated use {@link getSubtypeOfObj} instead.
+ */
+export const get_subtypeOfObj = getSubtypeOfObj;
