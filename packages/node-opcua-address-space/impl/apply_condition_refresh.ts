@@ -54,7 +54,3 @@ export function applyConditionRefresh(this: UAObject | UAVariable, cache?: Condi
         }
     }
 }
-/**
- * @deprecated use {@link applyConditionRefresh} instead.
- */
-export const apply_condition_refresh = applyConditionRefresh;

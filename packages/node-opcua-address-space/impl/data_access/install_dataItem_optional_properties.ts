@@ -72,7 +72,3 @@ export function installDataItemOptionalProperties(variable: UAVariable, options:
         });
     }
 }
-/**
- * @deprecated use {@link installDataItemOptionalProperties} instead.
- */
-export const add_dataItem_stuff = installDataItemOptionalProperties;

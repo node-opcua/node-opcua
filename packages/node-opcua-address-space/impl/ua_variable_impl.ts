@@ -113,10 +113,6 @@ export function adjustAccessLevel(accessLevel: string | number | AccessLevelFlag
     assert(Number.isFinite(flag));
     return flag;
 }
-/**
- * @deprecated use {@link adjustAccessLevel} instead.
- */
-export const adjust_accessLevel = adjustAccessLevel;
 
 export function adjustUserAccessLevel(
     userAccessLevel: string | number | AccessLevelFlag | null | undefined,
@@ -129,10 +125,6 @@ export function adjustUserAccessLevel(
     accessLevel = adjustAccessLevel(accessLevel);
     return makeAccessLevelFlag(accessLevel & userAccessLevel);
 }
-/**
- * @deprecated use {@link adjustUserAccessLevel} instead.
- */
-export const adjust_userAccessLevel = adjustUserAccessLevel;
 
 function adjustSamplingInterval(minimumSamplingInterval: number): number {
     assert(Number.isFinite(minimumSamplingInterval));

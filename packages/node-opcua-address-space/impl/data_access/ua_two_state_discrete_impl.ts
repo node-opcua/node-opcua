@@ -16,8 +16,8 @@ import type { UATwoStateDiscreteEx } from "../../api/interfaces/data_access/ua_t
 import type { ISetStateOptions } from "../../api/interfaces/i_set_state_options.js";
 import { registerNodePromoter } from "../../api/loader/register_node_promoter.js";
 import { UAVariableImpl, UAVariableImplT } from "../ua_variable_impl.js";
-import { installDataItemOptionalProperties } from "./add_dataItem_stuff.js";
 import { addLocalizedTextProperty, promoteDiscreteNode } from "./discrete_helpers.js";
+import { installDataItemOptionalProperties } from "./install_dataItem_optional_properties.js";
 
 /** @internal */
 export class UATwoStateDiscreteImplBase extends UAVariableImplT<boolean, DataType.Boolean> implements UATwoStateDiscreteEx {
