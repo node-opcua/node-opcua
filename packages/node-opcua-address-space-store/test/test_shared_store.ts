@@ -535,10 +535,10 @@ describe("shared store: the columns of a store read from another thread", functi
         }
         const { written } = await result;
         await worker.terminate();
-        // the seqlock plus the layout guard should make every read whole; under a full parallel run on a
-        // fast machine a rare torn read was still seen (a claim taken over while the worker was
-        // descheduled). Tolerate up to reads/10000, like the front-threads test.
-        should(torn).be.belowOrEqual(Math.max(0, Math.floor(reads / 10000)), `torn reads out of ${reads}`);
+        // every read is whole: the value's seqlock orders the fields, and each heap slot has its own
+        // sequence word, so a slot half written (a writer descheduled mid-write, its claim taken over)
+        // is retried, never read or copied torn
+        should(torn).eql(0, `torn reads out of ${reads}`);
         should(reads).be.above(1000);
         should(written).be.above(1000);
         should(compactions).be.above(2, "the heap compacted under the writer");

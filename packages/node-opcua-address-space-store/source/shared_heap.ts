@@ -13,6 +13,12 @@
  * the layout moves: a reader still holding the old buffers reads a consistent old state until it
  * takes the new ones, and a writer of another thread leaves the value to the owner.
  *
+ * Each slot also has its own sequence word, odd while the slot is being written: a reader copies
+ * the bytes only between two equal even values of it, so that a half-written slot is never read,
+ * even by a reader for which the node's version word did not move (a writer whose claim was taken
+ * over while it was descheduled). The length is the slot's commit point, moved by
+ * compare-exchange, so a slot released meanwhile cannot be resurrected by that writer.
+ *
  * The new buffer holds the live bytes and a quarter more, in steps of 64 KB: the room the next
  * moved slots and new values take before the next compaction, which copies the live bytes once
  * more. A larger reserve would compact less often, at the cost of memory that stays empty.
@@ -24,6 +30,8 @@ const ALIGN = 8;
 const STEP = 65536;
 // the room a compaction leaves, as a fraction of the live bytes
 const RESERVE = 0.25;
+/** how many times a reader retries a slot whose sequence word is odd or moved before giving up */
+const MAX_SLOT_READ_ATTEMPTS = 1024;
 
 /** the heap's counters, shared: the first free byte, and the bytes of the slots left behind */
 const TOP = 0;
@@ -50,12 +58,24 @@ export function leaveSlot(state: Int32Array, capacity: number): void {
     if (capacity > 0) Atomics.add(state, GARBAGE, capacity);
 }
 
+/** the sequence word of slot `i` moves to odd: the slot is being written */
+export function beginSlotWrite(seq: Int32Array, i: number): void {
+    Atomics.add(seq, i, 1);
+}
+
+/** the sequence word of slot `i` moves back to even: the slot is whole again */
+export function endSlotWrite(seq: Int32Array, i: number): void {
+    Atomics.add(seq, i, 1);
+}
+
 export class SharedHeap {
     readonly #space: ColumnSpace;
     #bytes: Uint8Array;
     #offset: Int32Array;
     #length: Int32Array;
     #capacity: Int32Array;
+    /** the sequence word of each slot, odd while it is written: the slot's own seqlock */
+    #seq: Int32Array;
     readonly #state: Int32Array;
     /**
      * called before a compaction, with the node the owner is writing: the writers of other threads
@@ -69,11 +89,14 @@ export class SharedHeap {
         this.#offset = space.allocate(Int32Array, nodes);
         this.#length = space.allocate(Int32Array, nodes);
         this.#capacity = space.allocate(Int32Array, nodes);
+        this.#seq = space.allocate(Int32Array, nodes);
         this.#state = space.allocate(Int32Array, 2);
     }
 
     /** the bytes of node `i`, written by the owner under the node's claim */
     public write(i: number, bytes: Uint8Array): void {
+        const seq = this.#seq;
+        beginSlotWrite(seq, i);
         const length = bytes.length;
         if (length > this.#capacity[i]) {
             const capacity = slotFor(length);
@@ -89,18 +112,30 @@ export class SharedHeap {
         }
         this.#bytes.set(bytes, this.#offset[i]);
         this.#length[i] = length; // check-proto-pollution: ok - typed array, node index
+        endSlotWrite(seq, i);
     }
 
     /** node `i` has no bytes (its slot is kept, for the next value) */
     public clear(i: number): void {
+        beginSlotWrite(this.#seq, i);
         this.#length[i] = 0; // check-proto-pollution: ok - typed array, node index
+        endSlotWrite(this.#seq, i);
     }
 
-    /** node `i` is gone: its slot is garbage */
+    /**
+     * node `i` is gone, or its claim was taken over while its holder was descheduled mid-write: its
+     * slot is garbage, never read again and never copied by a compaction. The length goes first, so
+     * that a reader never sees a live capacity with a zeroed length, and a writer resuming
+     * afterwards cannot resurrect the slot: its length is the commit point, moved by
+     * compare-exchange (see writeBytes)
+     */
     public release(i: number): void {
         leaveSlot(this.#state, this.#capacity[i]);
-        this.#capacity[i] = 0; // check-proto-pollution: ok - typed array, node index
         this.#length[i] = 0; // check-proto-pollution: ok - typed array, node index
+        this.#capacity[i] = 0; // check-proto-pollution: ok - typed array, node index
+        // leave the sequence word even: a holder resuming mid-write still moves it, and readers retry
+        const s = Atomics.load(this.#seq, i);
+        if ((s & 1) !== 0) Atomics.compareExchange(this.#seq, i, s, s + 1);
     }
 
     public length(i: number): number {
@@ -113,12 +148,32 @@ export class SharedHeap {
         return this.#bytes.slice(offset, offset + this.#length[i]);
     }
 
+    /**
+     * a copy of the bytes of node `i`, or null when the slot is not live (no value, or released).
+     * The copy is taken between two equal even values of the slot's sequence word, so it is whole:
+     * a slot being written is retried, never returned half written
+     */
+    public copyIfLive(i: number): Uint8Array | null {
+        const seq = this.#seq;
+        for (let attempt = 0; attempt < MAX_SLOT_READ_ATTEMPTS; attempt++) {
+            const s1 = Atomics.load(seq, i);
+            if ((s1 & 1) !== 0) continue; // the slot is being written
+            if (this.#capacity[i] === 0 || this.#length[i] === 0) return null;
+            const offset = this.#offset[i];
+            const length = this.#length[i];
+            const out = this.#bytes.slice(offset, offset + length);
+            if (Atomics.load(seq, i) === s1) return out;
+        }
+        return null;
+    }
+
     /** room for node indexes below `nodes` */
     public resize(nodes: number): void {
         const space = this.#space;
         this.#offset = space.resized(this.#offset, nodes, Int32Array);
         this.#length = space.resized(this.#length, nodes, Int32Array);
         this.#capacity = space.resized(this.#capacity, nodes, Int32Array);
+        this.#seq = space.resized(this.#seq, nodes, Int32Array);
     }
 
     /** the bytes in use, garbage included */
@@ -137,6 +192,7 @@ export class SharedHeap {
             offset: bufferOf(this.#offset),
             length: bufferOf(this.#length),
             capacity: bufferOf(this.#capacity),
+            seq: bufferOf(this.#seq),
             state: bufferOf(this.#state)
         };
     }
@@ -153,13 +209,29 @@ export class SharedHeap {
         const offset = space.allocate(Int32Array, nodes);
         const length = space.allocate(Int32Array, nodes);
         const capacity = space.allocate(Int32Array, nodes);
+        const seq = space.allocate(Int32Array, nodes);
+        seq.set(this.#seq);
+        // a writer whose claim was taken over may have left its sequence word odd on the old
+        // buffers: even here, so that a reader of the new ones never waits on it
+        for (let i = 0; i < nodes; i++) if ((seq[i] & 1) !== 0) seq[i] += 1;
         let top = 0;
         for (let i = 0; i < nodes; i++) {
-            const used = this.#capacity[i];
-            if (used === 0) continue;
-            const n = this.#length[i];
+            if (this.#capacity[i] === 0) continue;
+            // copied between two equal even values of the slot's sequence word: a slot a writer of
+            // another thread is halfway through is retried, never copied torn
+            let n = -1;
+            let off = -1;
+            for (let attempt = 0; attempt < MAX_SLOT_READ_ATTEMPTS; attempt++) {
+                const s1 = Atomics.load(this.#seq, i);
+                if ((s1 & 1) !== 0) continue;
+                n = this.#length[i];
+                off = this.#offset[i];
+                bytes.set(this.#bytes.subarray(off, off + n), top);
+                if (Atomics.load(this.#seq, i) === s1) break;
+                n = -1;
+            }
+            if (n < 0) continue; // still being written: left out, the writer rewrites it
             const slot = slotFor(n);
-            bytes.set(this.#bytes.subarray(this.#offset[i], this.#offset[i] + n), top);
             offset[i] = top; // check-proto-pollution: ok - typed array, node index
             length[i] = n; // check-proto-pollution: ok - typed array, node index
             capacity[i] = slot; // check-proto-pollution: ok - typed array, node index
@@ -169,6 +241,7 @@ export class SharedHeap {
         this.#offset = offset;
         this.#length = length;
         this.#capacity = capacity;
+        this.#seq = seq;
         Atomics.store(this.#state, TOP, top);
         Atomics.store(this.#state, GARBAGE, 0);
         space.relayout();
@@ -182,6 +255,8 @@ export interface SharedHeapBuffers {
     length: SharedArrayBuffer;
     /** the bytes of each node's slot: what a value written in place may take without a new slot */
     capacity: SharedArrayBuffer;
+    /** the sequence word of each slot, odd while the slot is written (see copyIfLive) */
+    seq: SharedArrayBuffer;
     /** the first free byte and the garbage (see takeSlot, leaveSlot) */
     state: SharedArrayBuffer;
 }
