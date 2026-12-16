@@ -20,7 +20,7 @@ import type { AddMultiStateDiscreteOptions } from "../../api/address_space_ts.js
 import type { ISetStateOptions } from "../../api/interfaces/i_set_state_options.js";
 import { registerNodePromoter } from "../../api/loader/register_node_promoter.js";
 import { UAVariableImpl, UAVariableImplT } from "../ua_variable_impl.js";
-import { add_dataItem_stuff } from "./add_dataItem_stuff.js";
+import { addDataItemStuff } from "./add_dataItem_stuff.js";
 import { promoteDiscreteNode } from "./discrete_helpers.js";
 
 export type { UAMultiStateDiscrete } from "node-opcua-nodeset-ua";
@@ -163,7 +163,7 @@ export function _addMultiStateDiscrete<T, DT extends DataType>(
         valueRank: -2
     });
 
-    add_dataItem_stuff(variable, options);
+    addDataItemStuff(variable, options);
 
     const enumStrings = options.enumStrings.map((value: string) => {
         return coerceLocalizedText(value);

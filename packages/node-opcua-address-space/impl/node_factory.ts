@@ -66,7 +66,7 @@ import type { UATransitionEx } from "../api/interfaces/state_machine/ua_transiti
 import type { AddAnalogDataItemOptions, AddDataItemOptions } from "../api/namespace_data_access.js";
 import type { UATwoStateVariableEx } from "../api/ua_two_state_variable_ex.js";
 import { BaseNodeImpl } from "./base_node_impl.js";
-import { add_dataItem_stuff } from "./data_access/add_dataItem_stuff.js";
+import { addDataItemStuff } from "./data_access/add_dataItem_stuff.js";
 import { _addMultiStateDiscrete } from "./data_access/ua_multistate_discrete_impl.js";
 import { _addMultiStateValueDiscrete } from "./data_access/ua_multistate_value_discrete_impl.js";
 import { _addTwoStateDiscrete } from "./data_access/ua_two_state_discrete_impl.js";
@@ -359,7 +359,7 @@ export function addDataItem<T, DT extends DataType>(this: NamespaceImpl, options
         typeDefinition: dataItemType.nodeId
     });
 
-    add_dataItem_stuff(variable, options);
+    addDataItemStuff(variable, options);
 
     variable.install_extra_properties();
     return variable as UADataItem<T, DT>;
@@ -406,7 +406,7 @@ export function addAnalogDataItem<T, DT extends DataType>(
 
     const variable = createAnalogVariable(this, options);
 
-    add_dataItem_stuff(variable, options);
+    addDataItemStuff(variable, options);
 
     // mandatory (EURange in the specs)
     // OPC Unified Architecture, Part 8  6  Release 1.02

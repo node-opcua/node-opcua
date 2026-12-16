@@ -26,7 +26,7 @@ export interface ArgumentDef {
     dataType: DataType;
     valueRank?: undefined | number;
 }
-export function encode_ArgumentList(definition: ArgumentDef[], args: unknown[], stream: OutputBinaryStream): void {
+export function encodeArgumentList(definition: ArgumentDef[], args: unknown[], stream: OutputBinaryStream): void {
     assert(definition.length === args.length);
 
     assert(Array.isArray(definition));
@@ -59,8 +59,12 @@ export function encode_ArgumentList(definition: ArgumentDef[], args: unknown[], 
         }
     }
 }
+/**
+ * @deprecated use {@link encodeArgumentList} instead.
+ */
+export const encode_ArgumentList = encodeArgumentList;
 
-export function decode_ArgumentList(definition: ArgumentDef[], stream: BinaryStream): unknown[] {
+export function decodeArgumentList(definition: ArgumentDef[], stream: BinaryStream): unknown[] {
     /* c8 ignore start */
     if (!Array.isArray(definition)) {
         throw new Error(
@@ -95,6 +99,10 @@ export function decode_ArgumentList(definition: ArgumentDef[], stream: BinaryStr
     }
     return args;
 }
+/**
+ * @deprecated use {@link decodeArgumentList} instead.
+ */
+export const decode_ArgumentList = decodeArgumentList;
 
 export function binaryStoreSize_ArgumentList(description: ArgumentDef[], args: unknown[]): number {
     assert(Array.isArray(description));
@@ -102,7 +110,7 @@ export function binaryStoreSize_ArgumentList(description: ArgumentDef[], args: u
     assert(args.length === description.length);
 
     const stream = new BinaryStreamSizeCalculator();
-    encode_ArgumentList(description, args, stream);
+    encodeArgumentList(description, args, stream);
     return stream.length;
 }
 

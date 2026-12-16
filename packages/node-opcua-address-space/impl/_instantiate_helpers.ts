@@ -120,6 +120,7 @@ export function initializePropertiesAndComponents<
     optionals?: string[]
 ): void {
     const extraInfo = new CloneHelper();
+
     // flushed below, once the whole tree is cloned
     extraInfo.canDefer = true;
 
@@ -167,6 +168,10 @@ export function initializePropertiesAndComponents<
 
     reconstructSharedHierarchicalReferences(extraInfo);
 }
+/**
+ * @deprecated use {@link initializePropertiesAndComponents} instead.
+ */
+export const initialize_properties_and_components = initializePropertiesAndComponents;
 
 function instantiateInterfaceChildren<B extends UAObject | UAVariable | UAMethod>(
     nodeType: UAObjectType | UAVariableType,

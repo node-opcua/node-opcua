@@ -40,7 +40,7 @@ interface add_dataItem_stuffOptions {
     valuePrecision?: number;
     modellingRule?: ModellingRuleType;
 }
-export function add_dataItem_stuff(variable: UAVariable, options: add_dataItem_stuffOptions): void {
+export function addDataItemStuff(variable: UAVariable, options: add_dataItem_stuffOptions): void {
     const addressSpace = variable.addressSpace;
     const namespace = addressSpace.getNamespace(variable.nodeId.namespace);
 
@@ -72,3 +72,7 @@ export function add_dataItem_stuff(variable: UAVariable, options: add_dataItem_s
         });
     }
 }
+/**
+ * @deprecated use {@link addDataItemStuff} instead.
+ */
+export const add_dataItem_stuff = addDataItemStuff;
