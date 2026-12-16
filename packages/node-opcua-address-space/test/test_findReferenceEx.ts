@@ -1,4 +1,3 @@
-import chalk from "chalk";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import { nodesets } from "node-opcua-nodesets";
 import { AddressSpace, type UAReference } from "../dist/api/index.js";
@@ -50,7 +49,7 @@ describe("testing findReferencesEx", () => {
             .filter((x: UAReference) => isMandatory(x))
             .map((x: UAReference) => x.node?.browseName.name?.toString());
 
-        console.log("Aggregates from ", deviceType.browseName.toString(), ": ", chalk.yellow.bold(r1_child.sort().join(" ")));
+        console.log("Aggregates from ", deviceType.browseName.toString(), ": ", r1_child.sort().join(" "));
 
         r1_child.length.should.be.greaterThan(1);
 
@@ -63,17 +62,12 @@ describe("testing findReferencesEx", () => {
 
         r2_child.length.should.be.greaterThan(1);
 
-        console.log(
-            "Aggregates from ",
-            topologyElementType.browseName.toString(),
-            ": ",
-            chalk.yellow.bold(r2_child.sort().join(" "))
-        );
+        console.log("Aggregates from ", topologyElementType.browseName.toString(), ": ", r2_child.sort().join(" "));
 
         const optionals = ([] as (string | undefined)[])
             .concat(r1_child.sort(), r2_child.sort())
             .filter((x): x is string => x !== undefined);
-        console.log("optionals ", topologyElementType.browseName.toString(), ": ", chalk.yellow.bold(optionals.join(" ")));
+        console.log("optionals ", topologyElementType.browseName.toString(), ": ", optionals.join(" "));
 
         const valveType = addressSpace.getOwnNamespace().addObjectType({
             browseName: "ValveType",

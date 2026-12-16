@@ -1,7 +1,6 @@
 /**
  * @module node-opcua-address-space.Private
  */
-import chalk from "chalk";
 import type {
     BaseNode,
     CloneExtraInfo,
@@ -259,20 +258,14 @@ export function BaseNode_toString(this: BaseNode, options: ToStringOption): void
     set_as_processed(options, this.nodeId);
 
     options.add("");
-    options.add(options.padding + chalk.yellow("          nodeId              : ") + this.nodeId.toString());
+    options.add(`${options.padding}          nodeId              : ${this.nodeId.toString()}`);
+    options.add(`${options.padding}          nodeClass           : ${NodeClass[this.nodeClass]} (${this.nodeClass})`);
+    options.add(`${options.padding}          browseName          : ${this.browseName.toString()}`);
     options.add(
-        `${options.padding + chalk.yellow("          nodeClass           : ")}${NodeClass[this.nodeClass]} (${this.nodeClass})`
-    );
-    options.add(options.padding + chalk.yellow("          browseName          : ") + this.browseName.toString());
-    options.add(
-        options.padding +
-            chalk.yellow("          displayName         : ") +
-            this.displayName.map((f) => `${f.locale} ${f.text}`).join(" | ")
+        `${options.padding}          displayName         : ${this.displayName.map((f) => `${f.locale} ${f.text}`).join(" | ")}`
     );
 
-    options.add(
-        options.padding + chalk.yellow("          description         : ") + (this.description ? this.description.toString() : "")
-    );
+    options.add(`${options.padding}          description         : ${this.description ? this.description.toString() : ""}`);
 }
 
 export function BaseNode_References_toString(this: BaseNode, options: ToStringOption): void {
@@ -284,7 +277,7 @@ export function BaseNode_References_toString(this: BaseNode, options: ToStringOp
 
     const addressSpace = this.addressSpace;
 
-    options.add(`${options.padding + chalk.yellow("    references                : ")}  length =${_private._referenceIdx.size}`);
+    options.add(`${options.padding}    references                :   length =${_private._referenceIdx.size}`);
 
     function dump_reference(follow: boolean, reference: UAReference | null) {
         if (!reference) {
@@ -320,15 +313,7 @@ export function BaseNode_References_toString(this: BaseNode, options: ToStringOp
                 }
                 return "";
             })();
-        options.add(
-            options.padding +
-                chalk.yellow("      +-> ") +
-                reference.toString(displayOptions) +
-                " " +
-                chalk.cyan(name.padEnd(25, " ")) +
-                " " +
-                chalk.magentaBright(extra)
-        );
+        options.add(`${options.padding}      +-> ${reference.toString(displayOptions)} ${name.padEnd(25, " ")} ${extra}`);
 
         // ignore HasTypeDefinition as it has been already handled
         if (sameNodeId(reference.referenceType, hasTypeDefinition_ReferenceTypeNodeId) && reference.nodeId.namespace === 0) {
@@ -356,10 +341,10 @@ export function BaseNode_References_toString(this: BaseNode, options: ToStringOp
 
     options.add(
         options.padding +
-            chalk.yellow("    back_references                 : ") +
-            chalk.cyan("  length =") +
+            "    back_references                 : " +
+            "  length =" +
             _private._back_referenceIdx.size +
-            chalk.grey(" ( references held by other nodes involving this node)")
+            " ( references held by other nodes involving this node)"
     );
     for (const r of _private._back_referenceIdx.values()) {
         dump_reference(false, r);
@@ -371,7 +356,7 @@ function _UAType_toString(this: UAReferenceType | UADataType | UAObjectType | UA
     if (this.subtypeOfObj) {
         options.add(
             options.padding +
-                chalk.yellow("          subtypeOf           : ") +
+                "          subtypeOf           : " +
                 this.subtypeOfObj.browseName.toString() +
                 " (" +
                 this.subtypeOfObj.nodeId.toString() +
@@ -384,7 +369,7 @@ function _UAInstance_toString(this: UAVariable | UAMethod | UAObject, options: T
     if (this.typeDefinitionObj) {
         options.add(
             options.padding +
-                chalk.yellow("          typeDefinition      : ") +
+                "          typeDefinition      : " +
                 this.typeDefinitionObj.browseName.toString() +
                 " (" +
                 this.typeDefinitionObj.nodeId.toString() +
@@ -469,13 +454,9 @@ function accessLevelFlagToString(flag: AccessLevelFlag): string {
 
 function AccessLevelFlags_toString(this: UAVariable, options: ToStringOption) {
     assert(options);
-    options.add(
-        `${options.padding + chalk.yellow("          accessLevel         : ")} ${accessLevelFlagToString(this.accessLevel)}`
-    );
+    options.add(`${options.padding}          accessLevel         : ${accessLevelFlagToString(this.accessLevel)}`);
     if (this.userAccessLevel !== undefined) {
-        options.add(
-            `${options.padding + chalk.yellow("          userAccessLevel     : ")} ${accessLevelFlagToString(this.userAccessLevel)}`
-        );
+        options.add(`${options.padding}          userAccessLevel     : ${accessLevelFlagToString(this.userAccessLevel)}`);
     }
 }
 
@@ -488,14 +469,14 @@ export function VariableOrVariableType_toString(this: UAVariableType | UAVariabl
         const addressSpace = this.addressSpace;
         const d = addressSpace.findNode(this.dataType);
         const n = d ? `(${d.browseName.toString()})` : " (???)";
-        options.add(`${options.padding + chalk.yellow("          dataType            : ")} ${this.dataType}  ${n}`);
+        options.add(`${options.padding}          dataType            : ${this.dataType}  ${n}`);
     }
     if (this.nodeClass === NodeClass.Variable) {
         const _dataValue = (<WithDataValue>this).$dataValue;
         if (_dataValue) {
             options.add(
                 options.padding +
-                    chalk.yellow("          value               : ") +
+                    "          value               : " +
                     "\n" +
                     options.indent(_dataValue.toString(), `${options.padding}                        | `)
             );
@@ -504,22 +485,16 @@ export function VariableOrVariableType_toString(this: UAVariableType | UAVariabl
 
     if (Object.hasOwn(this, "valueRank")) {
         if (this.valueRank !== undefined) {
-            options.add(
-                `${options.padding + chalk.yellow("          valueRank           : ")} ${valueRankToString(this.valueRank)}`
-            );
+            options.add(`${options.padding}          valueRank           : ${valueRankToString(this.valueRank)}`);
         } else {
-            options.add(`${options.padding + chalk.yellow("          valueRank           : ")} undefined`);
+            options.add(`${options.padding}          valueRank           : undefined`);
         }
     }
     if (this.minimumSamplingInterval !== undefined) {
-        options.add(
-            `${options.padding + chalk.yellow(" minimumSamplingInterval      : ")} ${this.minimumSamplingInterval.toString()} ms`
-        );
+        options.add(`${options.padding} minimumSamplingInterval      : ${this.minimumSamplingInterval.toString()} ms`);
     }
     if (this.arrayDimensions) {
-        options.add(
-            `${options.padding + chalk.yellow(" arrayDimension               : ")} [${this.arrayDimensions.join(",").toString()} ]`
-        );
+        options.add(`${options.padding} arrayDimension               : [${this.arrayDimensions.join(",").toString()} ]`);
     }
 }
 
@@ -676,7 +651,7 @@ function _clone_collection_new(
         /* c8 ignore start */
         if (typeof node.clone !== "function") {
             warningLog(
-                chalk.red("Warning : cannot clone node ") +
+                "Warning : cannot clone node " +
                     fullPath2(node) +
                     " of class " +
                     NodeClass[node.nodeClass].toString() +
@@ -791,7 +766,7 @@ function _clone_collection_new(
                     reference.referenceType.toString({ addressSpace }),
                     "=>",
                     fullPath2(node),
-                    chalk.magentaBright(node.typeDefinitionObj?.browseName.toString())
+                    node.typeDefinitionObj?.browseName.toString()
                 );
             /* c8 ignore stop */
 
@@ -899,7 +874,8 @@ function _extractInterfaces2(typeDefinitionNode: UAObjectType | UAVariableType, 
         deduplicatedInterfaces.length &&
         traceLog(
             extraInfo.pad(),
-            chalk.yellow("Interface for ", typeDefinitionNode.browseName.toString()),
+            "Interface for ",
+            typeDefinitionNode.browseName.toString(),
             "=",
             deduplicatedInterfaces.map((x) => x.browseName.toString()).join(" ")
         );
@@ -920,7 +896,9 @@ function _cloneInterface(
     doTrace &&
         traceLog(
             extraInfo?.pad(),
-            chalk.green("-------------------- now cloning interfaces of ", node.browseName.toString(), node.nodeId.toString())
+            "-------------------- now cloning interfaces of ",
+            node.browseName.toString(),
+            node.nodeId.toString()
         );
     /* c8 ignore stop */
 
@@ -937,15 +915,13 @@ function _cloneInterface(
     const interfaces = _extractInterfaces2(typeDefinitionNode, extraInfo);
     if (interfaces.length === 0) {
         /* c8 ignore start */
-        doTrace &&
-            false &&
-            traceLog(extraInfo.pad(), chalk.yellow("No interface for ", node.browseName.toString(), node.nodeId.toString()));
+        doTrace && false && traceLog(extraInfo.pad(), "No interface for ", node.browseName.toString(), node.nodeId.toString());
         /* c8 ignore stop */
         return;
     }
 
     /* c8 ignore next */
-    doTrace && traceLog(extraInfo?.pad(), chalk.green("-------------------- interfaces are  ", interfaces.length));
+    doTrace && traceLog(extraInfo?.pad(), "-------------------- interfaces are  ", interfaces.length);
 
     const localFilter = optionalFilter.filterFor(node);
 
@@ -959,7 +935,8 @@ function _cloneInterface(
         doTrace &&
             traceLog(
                 extraInfo.pad(),
-                chalk.magentaBright("   interface ", iface.browseName.toString()),
+                "   interface ",
+                iface.browseName.toString(),
                 `\n${extraInfo?.pad()}`,
                 aggregates.map((r) => r.toString({ addressSpace })).join(`\n${extraInfo?.pad()}`)
             );
@@ -1015,18 +992,19 @@ function __clone_interfaces_related_references(
         if (doTrace)
             traceLog(
                 extraInfo?.pad(),
-                chalk.blueBright(
-                    newParent.browseName.toString(),
-                    "-----> Exploring interface ",
-                    typeDefinitionNode.browseName.toString()
-                )
+
+                newParent.browseName.toString(),
+                "-----> Exploring interface ",
+                typeDefinitionNode.browseName.toString()
             );
         while (typeDefinitionNode) {
             /* c8 ignore start */
             doTrace &&
                 traceLog(
                     extraInfo?.pad(),
-                    chalk.blueBright(newParent.browseName.toString(), "-----> Exploring ", typeDefinitionNode.browseName.toString())
+                    newParent.browseName.toString(),
+                    "-----> Exploring ",
+                    typeDefinitionNode.browseName.toString()
                 );
             /* c8 ignore stop */
             __clone_children_references(
@@ -1188,11 +1166,10 @@ export function _clone<T extends UAObject | UAVariable | UAMethod, O>(
                 doTrace &&
                     traceLog(
                         extraInfo?.pad(),
-                        chalk.blueBright(
-                            originalNode.browseName.toString(),
-                            "-----> Exploring ",
-                            typeDefinitionNode.browseName.toString()
-                        )
+
+                        originalNode.browseName.toString(),
+                        "-----> Exploring ",
+                        typeDefinitionNode.browseName.toString()
                     );
                 /* c8 ignore stop */
                 _clone_hierarchical_references(

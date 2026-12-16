@@ -1,7 +1,6 @@
 /**
  * @module node-opcua-address-space
  */
-import chalk from "chalk";
 import type { BaseNode, ISessionContext, UADataType, UAObject, UAVariable } from "node-opcua-address-space-base";
 import { assert } from "node-opcua-assert";
 import { coerceInt64, coerceInt64toInt32, type Int64 } from "node-opcua-basic-types";
@@ -454,36 +453,36 @@ function dataTypeDefinition_toString(this: UADataTypeImpl, options: ToStringOpti
         return;
     }
     const output = definition.toString();
-    options.add(options.padding + chalk.yellow(" Definition                   :             "));
+    options.add(`${options.padding} Definition                   :             `);
     for (const str of output.split("\n")) {
-        options.add(options.padding + chalk.yellow(`                              :   ${str}`));
+        options.add(`${options.padding}                              :   ${str}`);
     }
 }
 
 export function DataType_toString(this: UADataTypeImpl, options: ToStringOption): void {
     BaseNode_toString.call(this, options);
-    options.add(options.padding + chalk.yellow(`          isAbstract          : ${this.isAbstract}`));
-    options.add(options.padding + chalk.yellow(`          definitionName      : ${this.definitionName}`));
+    options.add(`${options.padding}          isAbstract          : ${this.isAbstract}`);
+    options.add(`${options.padding}          definitionName      : ${this.definitionName}`);
 
     options.add(
         options.padding +
-            chalk.yellow("          binaryEncodingNodeId: ") +
+            "          binaryEncodingNodeId: " +
             (this.binaryEncodingNodeId ? this.binaryEncodingNodeId.toString() : "<none>")
     );
     options.add(
         options.padding +
-            chalk.yellow("          xmlEncodingNodeId   : ") +
+            "          xmlEncodingNodeId   : " +
             (this.xmlEncodingNodeId ? this.xmlEncodingNodeId.toString() : "<none>")
     );
     options.add(
         options.padding +
-            chalk.yellow("          jsonEncodingNodeId  : ") +
+            "          jsonEncodingNodeId  : " +
             (this.jsonEncodingNodeId ? this.jsonEncodingNodeId.toString() : "<none>")
     );
     if (this.subtypeOfObj) {
         options.add(
             options.padding +
-                chalk.yellow("          subtypeOfObj        : ") +
+                "          subtypeOfObj        : " +
                 (this.subtypeOfObj ? this.subtypeOfObj.browseName.toString() : "")
         );
     }

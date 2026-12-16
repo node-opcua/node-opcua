@@ -1,4 +1,3 @@
-import chalk from "chalk";
 import should from "should";
 
 import type { AddressSpace, DTServerStatus, UAObjectType, UAServerStatus } from "../dist/api/index.js";
@@ -16,11 +15,11 @@ describe("Automatic Generation of  string nodeId", () => {
 
     it(
         "testing default string node creation (NodeOPCUA specified)\n\n" +
-            chalk.cyan("      Given") +
+            "      Given" +
             " a Node with a String Node ( for instance : ns=1;s=abcdef )  \n" +
-            chalk.cyan("      When ") +
+            "      When " +
             " I add a component or a property to this node, without specifying a nodeId\n" +
-            chalk.cyan("      Then ") +
+            "      Then " +
             " NodeOPCUA should assign a string nodeId to the child node made from\n" +
             "            the nodeId of the parent node and the browse name of the child.\n",
         () => {

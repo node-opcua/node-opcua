@@ -2,7 +2,6 @@
  * @module node-opcua-address-space
  */
 
-import chalk, { Chalk } from "chalk";
 import {
     type BaseNode,
     type CloneExtraInfo,
@@ -220,11 +219,7 @@ export class UAObjectImpl<T extends UAObjectEvents & ListenerSignature<T> = UAOb
             server.emit("event", eventData);
             m[server.nodeId.toString()] = server;
         } else {
-            errorLog(
-                chalk.yellow("Warning. ") +
-                    chalk.cyan("UAObject#raiseEvent") +
-                    chalk.red(" cannot find Server object on addressSpace")
-            );
+            errorLog("Warning. UAObject#raiseEvent cannot find Server object on addressSpace");
         }
 
         addInQueue(this);
@@ -270,32 +265,21 @@ export class UAObjectImpl<T extends UAObjectEvents & ListenerSignature<T> = UAOb
         };
     }
 
-    public [Symbol.for("nodejs.util.inspect.custom")](depth: number | null, inspectOptions: { colors?: boolean }): string {
-        const c = inspectOptions?.colors === false ? plainChalk : chalk;
+    public [Symbol.for("nodejs.util.inspect.custom")](depth: number | null, _inspectOptions: { colors?: boolean }): string {
         const typeName = this.typeDefinitionObj?.browseName.toString() ?? "?";
         const displayName = this.displayName.length ? this.displayName.map((d) => d.text).join(" | ") : "";
         if (depth !== null && depth <= 0) {
-            return `${c.cyan("UAObject<")}${c.green(this.browseName.toString())}${c.grey(` ${this.nodeId.toString()}`)}${c.cyan(">")}`;
+            return `UAObject<${this.browseName.toString()} ${this.nodeId.toString()}>`;
         }
         const lines = [
-            `${c.cyan("UAObject ")}${c.green(this.browseName.toString())}${c.grey(` ${this.nodeId.toString()}`)}`,
-            c.yellow("  typeDefinition : ") + typeName,
-            c.yellow("  displayName    : ") + displayName,
-            c.yellow("  eventNotifier  : ") + this._eventNotifier
+            `UAObject ${this.browseName.toString()} ${this.nodeId.toString()}`,
+            `  typeDefinition : ${typeName}`,
+            `  displayName    : ${displayName}`,
+            `  eventNotifier  : ${this._eventNotifier}`
         ];
         if (this.description?.text) {
-            lines.push(c.yellow("  description    : ") + this.description.text);
+            lines.push(`  description    : ${this.description.text}`);
         }
         return lines.join("\n");
     }
 }
-
-// A colourless chalk for `inspect(node, { colors: false })`. Not a Proxy over `chalk`
-// returning the identity for every property: chalk defines each style (`cyan`, ...)
-// on first use as a non-writable, non-configurable own data property, after which a
-// Proxy `get` trap returning anything else violates the Proxy invariant and throws a
-// TypeError. Node's own `warnMaxListenersExceeded` inspects the emitter without
-// colours, so that TypeError surfaced inside `node.on("event", ...)` when an eleventh
-// event MonitoredItem was created on the Server object, and killed the server process
-// (CTT A and C Refresh Err_004).
-const plainChalk = new Chalk({ level: 0 });

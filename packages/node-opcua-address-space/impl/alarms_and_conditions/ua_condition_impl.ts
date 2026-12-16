@@ -1,7 +1,6 @@
 /**
  * @module node-opcua-address-space.AlarmsAndConditions
  */
-import chalk from "chalk";
 import {
     type BaseNode,
     type ConditionRefreshScope,
@@ -792,6 +791,32 @@ export function _initialize_condition_node(
     Object.setPrototypeOf(conditionNode, UAConditionImpl.prototype);
     conditionNode.initialize();
 
+    _initialize_condition_wiring(conditionNode, addressSpace, conditionType, options);
+    _install_condition_variables(conditionNode, namespace);
+    _apply_initial_condition_data(conditionNode, data);
+    _bind_condition_methods(conditionNode);
+    _initialize_condition_source(conditionNode, addressSpace, options);
+
+    conditionNode.eventType.setValueFromSource({
+        dataType: DataType.NodeId,
+        value: conditionType.nodeId
+    });
+
+    _initialize_condition_class_and_name(conditionNode, addressSpace, options);
+
+    conditionNode.post_initialize();
+    _initialize_condition_branch0(conditionNode);
+
+    return conditionNode;
+}
+
+/** eventType, initial branch id and the HasCondition reference back to conditionOf */
+function _initialize_condition_wiring(
+    conditionNode: UAConditionImpl,
+    addressSpace: AddressSpacePrivate,
+    conditionType: UAEventType,
+    options: ConditionInitializationOptions
+): void {
     assert(Object.hasOwn(options, "conditionSource"), "must specify a condition source either as null or as a UAObject");
     if (!options.conditionOf) {
         options.conditionOf = options.conditionSource;
@@ -824,13 +849,15 @@ export function _initialize_condition_node(
         value: conditionType.nodeId
     });
 
-    data = data || Object.create(null);
     // install initial branch ID (null NodeId);
     conditionNode.branchId.setValueFromSource({
         dataType: DataType.NodeId,
         value: new NodeId()
     });
+}
 
+/** installs the Comment, Quality, LastSeverity condition variables and the EnabledState two-state variable */
+function _install_condition_variables(conditionNode: UAConditionImpl, namespace: INamespace): void {
     // install 'Comment' condition variable
     _install_condition_variable_type(conditionNode.comment);
 
@@ -863,7 +890,10 @@ export function _initialize_condition_node(
 
     // installing sourceName and sourceNode
     conditionNode.enabledState.setValue(true);
+}
 
+/** applies the caller-provided initial values to the matching condition variables */
+function _apply_initial_condition_data(conditionNode: UAConditionImpl, data?: Record<string, VariantOptions>): void {
     // set properties to in initial values
     Object.entries(data || {}).forEach(([key, value]) => {
         const varNode = _getCompositeKey(conditionNode, key);
@@ -881,8 +911,10 @@ export function _initialize_condition_node(
         /* c8 ignore stop */
         varNode.setValueFromSource(variant);
     });
+}
 
-    // bind condition methods -
+/** binds the enable, disable and addComment condition methods */
+function _bind_condition_methods(conditionNode: UAConditionImpl): void {
     /**
      *  @property enable
      *  @type {UAMethod}
@@ -903,77 +935,84 @@ export function _initialize_condition_node(
     conditionNode.addComment.bindMethod(_add_comment_method);
 
     assert(conditionNode instanceof UAConditionImpl);
+}
 
-    // ConditionSource => cf SourceNode
-    //  As per spec OPCUA 1.03 part 9 page 54:
-    //    The ConditionType inherits all Properties of the BaseEventType. Their semantic is defined in
-    //    Part 5. SourceNode identifies the ConditionSource.
-    //    The SourceNode is the Node which the condition is associated with, it may be the same as the
-    //    InputNode for an alarm, but it may be a separate node. For example a motor, which is a
-    //    variable with a value that is an RPM, may be the ConditionSource for Conditions that are
-    //    related to the motor as well as a temperature sensor associated with the motor. In the former
-    //    the InputNode for the High RPM alarm is the value of the Motor RPM, while in the later the
-    //    InputNode of the High Alarm would be the value of the temperature sensor that is associated
-    //    with the motor.
+/**
+ * sets SourceNode and SourceName from the condition source.
+ * As per spec OPCUA 1.03 part 9 page 54: SourceNode identifies the ConditionSource. The SourceNode is the
+ * Node which the condition is associated with; it may be the same as the InputNode for an alarm, but it may
+ * be a separate node. For example a motor, which is a variable with a value that is an RPM, may be the
+ * ConditionSource for Conditions that are related to the motor as well as a temperature sensor associated with
+ * the motor. In the former the InputNode for the High RPM alarm is the value of the Motor RPM, while in the
+ * later the InputNode of the High Alarm would be the value of the temperature sensor associated with the motor.
+ */
+function _initialize_condition_source(
+    conditionNode: UAConditionImpl,
+    addressSpace: AddressSpacePrivate,
+    options: ConditionInitializationOptions
+): void {
+    if (!options.conditionSource) {
+        return;
+    }
+    options.conditionSource = addressSpace._coerceNode(options.conditionSource);
 
-    if (options.conditionSource) {
-        options.conditionSource = addressSpace._coerceNode(options.conditionSource);
-
-        if (
-            !options.conditionSource ||
-            (options.conditionSource.nodeClass !== NodeClass.Object && options.conditionSource.nodeClass !== NodeClass.Variable)
-        ) {
-            /* c8 ignore next */
-            doDebug && debugLog(options.conditionSource);
-            throw new Error("Expecting condition source to be NodeClass.Object or Variable");
-        }
-
-        const conditionSourceNode = addressSpace.findNode(options.conditionSource.nodeId) as BaseNode;
-        if (conditionSourceNode) {
-            conditionNode.sourceNode.setValueFromSource({
-                dataType: DataType.NodeId,
-                value: conditionSourceNode.nodeId
-            });
-
-            // conditionSourceNode node must be registered as a EventSource of an other node.
-            // As per spec OPCUA 1.03 part 9 page 54:
-            //   HasNotifier and HasEventSource References are used to expose the hierarchical organization
-            //   of Event notifying Objects and ConditionSources. An Event notifying Object represents
-            //   typically an area of Operator responsibility.  The definition of such an area configuration is
-            //   outside the scope of this standard. If areas are available they shall be linked together and
-            //   with the included ConditionSources using the HasNotifier and the HasEventSource Reference
-            //   Types. The Server Object shall be the root of this hierarchy.
-            if (!sameNodeId(conditionSourceNode.nodeId, coerceNodeId("ns=0;i=2253"))) {
-                // server object
-                /* c8 ignore start */
-                if (conditionSourceNode.getEventSourceOfs().length === 0) {
-                    errorLog("conditionSourceNode = ", conditionSourceNode.browseName.toString());
-                    errorLog("conditionSourceNode = ", conditionSourceNode.nodeId.toString());
-                    throw new Error(
-                        "conditionSourceNode must be an event source " +
-                            conditionSourceNode.browseName.toString() +
-                            conditionSourceNode.nodeId.toString()
-                    );
-                }
-                /* c8 ignore stop */
-            }
-
-            // set source Node (defined in UABaseEventType)
-            conditionNode.sourceNode.setValueFromSource(conditionSourceNode.readAttribute(null, AttributeIds.NodeId).value);
-
-            // set source Name (defined in UABaseEventType)
-            const displayName: LocalizedText = conditionSourceNode.readAttribute(null, AttributeIds.DisplayName).value
-                .value as LocalizedText;
-            conditionNode.sourceName.setValueFromSource({ dataType: DataType.String, value: displayName.text });
-        }
+    if (
+        !options.conditionSource ||
+        (options.conditionSource.nodeClass !== NodeClass.Object && options.conditionSource.nodeClass !== NodeClass.Variable)
+    ) {
+        /* c8 ignore next */
+        doDebug && debugLog(options.conditionSource);
+        throw new Error("Expecting condition source to be NodeClass.Object or Variable");
     }
 
-    conditionNode.eventType.setValueFromSource({
+    const conditionSourceNode = addressSpace.findNode(options.conditionSource.nodeId) as BaseNode;
+    if (!conditionSourceNode) {
+        return;
+    }
+    conditionNode.sourceNode.setValueFromSource({
         dataType: DataType.NodeId,
-        value: conditionType.nodeId
+        value: conditionSourceNode.nodeId
     });
-    // as per spec:
 
+    // conditionSourceNode node must be registered as a EventSource of an other node.
+    // As per spec OPCUA 1.03 part 9 page 54:
+    //   HasNotifier and HasEventSource References are used to expose the hierarchical organization
+    //   of Event notifying Objects and ConditionSources. An Event notifying Object represents
+    //   typically an area of Operator responsibility.  The definition of such an area configuration is
+    //   outside the scope of this standard. If areas are available they shall be linked together and
+    //   with the included ConditionSources using the HasNotifier and the HasEventSource Reference
+    //   Types. The Server Object shall be the root of this hierarchy.
+    if (!sameNodeId(conditionSourceNode.nodeId, coerceNodeId("ns=0;i=2253"))) {
+        // server object
+        /* c8 ignore start */
+        if (conditionSourceNode.getEventSourceOfs().length === 0) {
+            errorLog("conditionSourceNode = ", conditionSourceNode.browseName.toString());
+            errorLog("conditionSourceNode = ", conditionSourceNode.nodeId.toString());
+            throw new Error(
+                "conditionSourceNode must be an event source " +
+                    conditionSourceNode.browseName.toString() +
+                    conditionSourceNode.nodeId.toString()
+            );
+        }
+        /* c8 ignore stop */
+    }
+
+    // set source Node (defined in UABaseEventType)
+    conditionNode.sourceNode.setValueFromSource(conditionSourceNode.readAttribute(null, AttributeIds.NodeId).value);
+
+    // set source Name (defined in UABaseEventType)
+    const displayName: LocalizedText = conditionSourceNode.readAttribute(null, AttributeIds.DisplayName).value
+        .value as LocalizedText;
+    conditionNode.sourceName.setValueFromSource({ dataType: DataType.String, value: displayName.text });
+}
+
+/** sets ConditionClassId/ConditionClassName and ConditionName */
+function _initialize_condition_class_and_name(
+    conditionNode: UAConditionImpl,
+    addressSpace: AddressSpacePrivate,
+    options: ConditionInitializationOptions
+): void {
+    // as per spec:
     /**
      *
      *  dataType: DataType.NodeId
@@ -1053,9 +1092,10 @@ export function _initialize_condition_node(
         conditionNode.setSourceNode(sourceNodes[0].nodeId);
         conditionNode.setSourceName(sourceNodes[0].browseName.toString());
     }
+}
 
-    conditionNode.post_initialize();
-
+/** resets the initial branch (branch 0) of the condition to its default values */
+function _initialize_condition_branch0(conditionNode: UAConditionImpl): void {
     const branch0 = conditionNode.currentBranch();
     branch0.setRetain(false);
     branch0.setComment("");
@@ -1071,8 +1111,6 @@ export function _initialize_condition_node(
 
     branch0.setReceiveTime(getMinOPCUADate());
     branch0.setTime(getMinOPCUADate());
-
-    return conditionNode;
 }
 
 function _disable_method(inputArguments: VariantLike[], context: ISessionContext, callback: CallbackT<CallMethodResultOptions>) {
@@ -1122,7 +1160,7 @@ function _condition_refresh_method(
     const addressSpace = context.object?.addressSpace as AddressSpacePrivate;
     /* c8 ignore start */
     if (doDebug) {
-        debugLog(chalk.red(" ConditionType.ConditionRefresh ! subscriptionId ="), inputArguments[0].toString());
+        debugLog(" ConditionType.ConditionRefresh ! subscriptionId =", inputArguments[0].toString());
     }
     /* c8 ignore stop */
     const subscriptionId = inputArguments[0].value;
@@ -1232,7 +1270,7 @@ function _condition_refresh2_method(
 
     /* c8 ignore start */
     if (doDebug) {
-        debugLog(chalk.cyan.bgWhite(" ConditionType.conditionRefresh2 !"));
+        debugLog(" ConditionType.conditionRefresh2 !");
     }
     /* c8 ignore stop */
 

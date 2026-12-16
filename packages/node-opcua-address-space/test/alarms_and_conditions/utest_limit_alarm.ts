@@ -1,4 +1,3 @@
-import chalk from "chalk";
 import { checkDebugFlag, make_debugLog } from "node-opcua-debug";
 import { NodeId } from "node-opcua-nodeid";
 import { StatusCodes } from "node-opcua-status-code";
@@ -37,31 +36,14 @@ function dumpEvent(addressSpace: AddressSpace, eventFields: string[], eventData:
             return;
         }
         if (variant.dataType === DataType.ByteString) {
-            debugLog(
-                w("", 20),
-                chalk.yellow(w(key, 15)),
-                chalk.cyan(w(DataType[variant.dataType], 10).toString()),
-                variant.value.toString("hex")
-            );
+            debugLog(w("", 20), w(key, 15), w(DataType[variant.dataType], 10).toString(), variant.value.toString("hex"));
         } else if (variant.dataType === DataType.NodeId) {
             const node = addressSpace.findNode(variant.value);
             const name = node ? node.browseName.toString() : variant.value.toString();
 
-            debugLog(
-                chalk.yellow(w(name, 20), w(key, 15)),
-                chalk.cyan(w(DataType[variant.dataType], 10).toString()),
-                chalk.cyan.bold(name),
-                "(",
-                w(variant.value, 20),
-                ")"
-            );
+            debugLog(w(name, 20), w(key, 15), w(DataType[variant.dataType], 10).toString(), name, "(", w(variant.value, 20), ")");
         } else {
-            debugLog(
-                w("", 20),
-                chalk.yellow(w(key, 15)),
-                chalk.cyan(w(DataType[variant.dataType], 10).toString()),
-                variant.value.toString()
-            );
+            debugLog(w("", 20), w(key, 15), w(DataType[variant.dataType], 10).toString(), variant.value.toString());
         }
     });
 }

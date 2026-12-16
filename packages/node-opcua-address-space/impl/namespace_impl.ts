@@ -2,9 +2,7 @@
  * @module node-opcua-address-space
  */
 
-import chalk from "chalk";
 import type {
-    AddBaseNodeOptions,
     AddEnumerationTypeOptions,
     AddMethodOptions,
     AddObjectOptions,
@@ -19,7 +17,6 @@ import type {
     BaseNodeEvents,
     CreateDataTypeOptions,
     CreateNodeOptions,
-    EnumerationItem,
     NodesetExportOptions,
     RequiredModel,
     UADataType,
@@ -34,8 +31,6 @@ import type {
     UAView
 } from "node-opcua-address-space-base";
 import { assert } from "node-opcua-assert";
-import { coerceInt64 } from "node-opcua-basic-types";
-import { AxisScaleEnumeration } from "node-opcua-data-access";
 import {
     AccessRestrictionsFlag,
     BrowseDirection,
@@ -46,23 +41,10 @@ import {
     type QualifiedNameLike
 } from "node-opcua-data-model";
 import { dumpIf, make_errorLog, make_warningLog } from "node-opcua-debug";
-import { coerceNodeId, NodeId, type NodeIdLike, NodeIdType, resolveNodeId, sameNodeId } from "node-opcua-nodeid";
+import { coerceNodeId, NodeId, NodeIdType, resolveNodeId } from "node-opcua-nodeid";
 import type { UAAnalogItem, UADataItem, UAInitialState, UAState } from "node-opcua-nodeset-ua";
-import { StatusCodes } from "node-opcua-status-code";
-import {
-    Argument,
-    type ArgumentOptions,
-    AxisInformation,
-    EnumDefinition,
-    EnumField,
-    EnumValueType,
-    EUInformation,
-    Range,
-    type RolePermissionType,
-    type RolePermissionTypeOptions
-} from "node-opcua-types";
-import { isNullOrUndefined } from "node-opcua-utils";
-import { DataType, Variant, VariantArrayType, type VariantOptions, verifyRankAndDimensions } from "node-opcua-variant";
+import type { RolePermissionType, RolePermissionTypeOptions } from "node-opcua-types";
+import { DataType, type VariantOptions } from "node-opcua-variant";
 import type {
     AddMultiStateDiscreteOptions,
     AddMultiStateValueDiscreteOptions,
@@ -97,34 +79,50 @@ import type { AddAnalogDataItemOptions, AddDataItemOptions } from "../api/namesp
 import type { UATwoStateVariableEx } from "../api/ua_two_state_variable_ex.js";
 import { _handle_delete_node_model_change_event, _handle_model_change_event } from "./address_space_change_event_tools.js";
 import type { AddressSpacePrivate } from "./address_space_private.js";
-import {
-    type UAAcknowledgeableConditionImpl,
-    UAAcknowledgeableConditionImplBase,
-    UAAlarmConditionImplBase,
-    UAConditionImplBase,
-    UADiscreteAlarmImplBase
-} from "./alarms_and_conditions/index.js";
-import { UAExclusiveDeviationAlarmImplBase } from "./alarms_and_conditions/ua_exclusive_deviation_alarm_impl.js";
-import { UAExclusiveLimitAlarmImplBase } from "./alarms_and_conditions/ua_exclusive_limit_alarm_impl.js";
-import { UALimitAlarmImplBase } from "./alarms_and_conditions/ua_limit_alarm_impl.js";
-import { UANonExclusiveDeviationAlarmImplBase } from "./alarms_and_conditions/ua_non_exclusive_deviation_alarm_impl.js";
-import { UANonExclusiveLimitAlarmImplBase } from "./alarms_and_conditions/ua_non_exclusive_limit_alarm_impl.js";
-import { type UAOffNormalAlarmEx, UAOffNormalAlarmImplBase } from "./alarms_and_conditions/ua_off_normal_alarm_impl.js";
+import type { UAAcknowledgeableConditionImpl } from "./alarms_and_conditions/index.js";
+import type { UAOffNormalAlarmEx } from "./alarms_and_conditions/ua_off_normal_alarm_impl.js";
 import { BaseNodeImpl } from "./base_node_impl.js";
 import { BaseNode_getPrivate } from "./base_node_private.js";
-import { add_dataItem_stuff } from "./data_access/add_dataItem_stuff.js";
-import { _addMultiStateDiscrete } from "./data_access/ua_multistate_discrete_impl.js";
-import { _addMultiStateValueDiscrete } from "./data_access/ua_multistate_value_discrete_impl.js";
-import { _addTwoStateDiscrete } from "./data_access/ua_two_state_discrete_impl.js";
+import {
+    instantiateAcknowledgeableCondition,
+    instantiateAlarmCondition,
+    instantiateCondition,
+    instantiateDiscreteAlarm,
+    instantiateExclusiveDeviationAlarm,
+    instantiateExclusiveLimitAlarm,
+    instantiateLimitAlarm,
+    instantiateNonExclusiveDeviationAlarm,
+    instantiateNonExclusiveLimitAlarm,
+    instantiateOffNormalAlarm
+} from "./condition_factory.js";
 import { _coerce_parent, _handle_hierarchy_parent } from "./handle_hierarchy_parent.js";
 //
 import { type NamespacePrivate, UANamespace_process_modelling_rule } from "./namespace_private.js";
+import {
+    addAnalogDataItem,
+    addDataItem,
+    addEnumerationType,
+    addEventType,
+    addFolder,
+    addMethod,
+    addMultiStateDiscrete,
+    addMultiStateValueDiscrete,
+    addObject,
+    addObjectType,
+    addReferenceType,
+    addState,
+    addTransition,
+    addTwoStateDiscrete,
+    addTwoStateVariable,
+    addVariable,
+    addVariableType,
+    addView,
+    addYArrayItem,
+    createDataType
+} from "./node_factory.js";
 import { type ConstructNodeIdOptions, NodeIdManager } from "./nodeid_manager.js";
 import type { NamespaceToImageOptions, ToNodesetRecordsOptions } from "./nodeset_tools/nodeset_to_records.js";
 import { coerceRolePermissions } from "./role_permissions.js";
-import type { UAStateMachineImpl, UATransitionImpl } from "./state_machine/finite_state_machine.js";
-// state machine
-import { _addTwoStateVariable } from "./state_machine/ua_two_state_variable.js";
 import { UADataTypeImpl } from "./ua_data_type_impl.js";
 import { UAMethodImpl } from "./ua_method_impl.js";
 import { UAObjectImpl } from "./ua_object_impl.js";
@@ -151,8 +149,8 @@ function _makeHashKey(nodeId: NodeId): string | number {
     }
 }
 const doDebug = false;
-const errorLog = make_errorLog("AddressSpace");
-const warningLog = make_warningLog("AddressSpace");
+export const errorLog = make_errorLog("AddressSpace");
+export const warningLog = make_warningLog("AddressSpace");
 
 const regExp1 = /^(s|i|b|g)=/;
 const regExpNamespaceDotBrowseName = /^[0-9]+:(.*)/;
@@ -161,7 +159,7 @@ export interface AddFolderOptions {
     browseName: QualifiedNameLike;
 }
 
-interface AddVariableOptions2 extends AddVariableOptions {
+export interface AddVariableOptions2 extends AddVariableOptions {
     nodeClass?: NodeClass.Variable;
 }
 
@@ -213,7 +211,7 @@ interface NamespaceConstructorOptions {
     version: string;
 }
 
-function toNodeId(nodeId: NodeId | { nodeId: NodeId } | string | number | undefined): NodeId | undefined {
+export function toNodeId(nodeId: NodeId | { nodeId: NodeId } | string | number | undefined): NodeId | undefined {
     if (!nodeId) {
         return undefined;
     }
@@ -512,10 +510,7 @@ export class NamespaceImpl implements NamespacePrivate {
      *
      */
     public addObjectType(options: AddObjectTypeOptions): UAObjectType {
-        assert(!Object.hasOwn(options, "dataType"), "an objectType should not have a dataType");
-        assert(!Object.hasOwn(options, "valueRank"), "an objectType should not have a valueRank");
-        assert(!Object.hasOwn(options, "arrayDimensions"), "an objectType should not have a arrayDimensions");
-        return this._addObjectOrVariableType(options, "BaseObjectType", NodeClass.ObjectType) as UAObjectType;
+        return addObjectType.call(this, options);
     }
 
     /**
@@ -534,81 +529,22 @@ export class NamespaceImpl implements NamespacePrivate {
      *
      */
     public addVariableType(options: AddVariableTypeOptions): UAVariableType {
-        assert(!Object.hasOwn(options, "arrayDimension"), "Do you mean ArrayDimensions ?");
-
-        // dataType
-        options.dataType = options.dataType || "Int32";
-        options.dataType = this.addressSpace._coerce_DataType(options.dataType);
-
-        // valueRank/ arrayDimensions
-        verifyRankAndDimensions(options);
-
-        // arrayDimensions
-        const variableType = this._addObjectOrVariableType(options, "BaseVariableType", NodeClass.VariableType) as UAVariableType;
-
-        variableType.dataType = options.dataType;
-        variableType.valueRank = options.valueRank || 0;
-        variableType.arrayDimensions = options.arrayDimensions || [];
-
-        return variableType as UAVariableType;
+        return addVariableType.call(this, options);
     }
 
     /**
      * add a variable as a component of the parent node
      */
     public addVariable(options: AddVariableOptions): UAVariable {
-        if (Object.hasOwn(options, "propertyOf") && options.propertyOf) {
-            assert(!options.typeDefinition || options.typeDefinition === "PropertyType");
-            options.typeDefinition = options.typeDefinition || "PropertyType";
-        } else {
-            assert(!options.typeDefinition || options.typeDefinition !== "PropertyType");
-        }
-        return this._addVariable(options as AddVariableOptions2);
+        return addVariable.call(this, options);
     }
 
     public addView(options: AddViewOptions): UAView {
-        assert(Object.hasOwn(options, "browseName"));
-        assert(Object.hasOwn(options, "organizedBy"));
-        const browseName = options.browseName;
-        assert(typeof browseName === "string");
-
-        const addressSpace = this.addressSpace;
-        const baseDataVariableTypeId = addressSpace.findVariableType("BaseDataVariableType")?.nodeId;
-
-        // ------------------------------------------ TypeDefinition
-        const _typeDefinition = options.typeDefinition || baseDataVariableTypeId;
-        options.references = options.references || [];
-
-        options.references.push({
-            isForward: true,
-            nodeId: toNodeId(_typeDefinition) || NodeId.nullNodeId,
-            referenceType: "HasTypeDefinition"
-        });
-
-        const createOptions = options as CreateNodeOptions;
-        assert(!createOptions.nodeClass);
-        createOptions.nodeClass = NodeClass.View;
-
-        const view = this.createNode(createOptions) as UAView;
-        assert(view.nodeId instanceof NodeId);
-        assert(view.nodeClass === NodeClass.View);
-        return view;
+        return addView.call(this, options);
     }
 
     public addObject(options1: AddObjectOptions): UAObject {
-        const options: CreateNodeOptions = options1 as CreateNodeOptions;
-
-        assert(!options.nodeClass || options.nodeClass === NodeClass.Object);
-        options.nodeClass = NodeClass.Object;
-
-        const typeDefinition = options.typeDefinition || "BaseObjectType";
-        options.references = options.references || [];
-        options.references.push({ referenceType: "HasTypeDefinition", isForward: true, nodeId: typeDefinition });
-        options.eventNotifier = +(options.eventNotifier || 0);
-        const obj = this.createNode(options) as UAObject;
-        assert(obj instanceof UAObjectImpl);
-        assert(obj.nodeClass === NodeClass.Object);
-        return obj;
+        return addObject.call(this, options1);
     }
 
     /**
@@ -622,22 +558,7 @@ export class NamespaceImpl implements NamespacePrivate {
      * @return {BaseNode}
      */
     public addFolder(parentFolder: UAObject, options: AddFolderOptions | string): UAObject {
-        if (typeof options === "string") {
-            options = { browseName: options };
-        }
-
-        const addressSpace = this.addressSpace;
-
-        assert(!(options as CreateNodeOptions).typeDefinition, "addFolder does not expect typeDefinition to be defined ");
-        const typeDefinition = addressSpace._coerceTypeDefinition("FolderType");
-        parentFolder = addressSpace._coerceFolder(parentFolder) as UAObject;
-        (options as CreateNodeOptions).nodeClass = NodeClass.Object;
-        (options as CreateNodeOptions).references = [
-            { referenceType: "HasTypeDefinition", isForward: true, nodeId: typeDefinition },
-            { referenceType: "Organizes", isForward: false, nodeId: parentFolder.nodeId }
-        ];
-        const node = this.createNode(options as CreateNodeOptions) as UAObject;
-        return node;
+        return addFolder.call(this, parentFolder, options);
     }
 
     /**
@@ -648,29 +569,7 @@ export class NamespaceImpl implements NamespacePrivate {
      * @param options.inverseName
      */
     public addReferenceType(options: AddReferenceTypeOptions): UAReferenceType {
-        const addressSpace = this.addressSpace;
-
-        const options1 = options as CreateNodeOptions;
-        options1.nodeClass = NodeClass.ReferenceType;
-        options1.references = options.references || [];
-        options1.nodeId = options.nodeId;
-
-        if (options.subtypeOf) {
-            const subtypeOfNodeId = addressSpace._coerceType(options.subtypeOf, "References", NodeClass.ReferenceType);
-
-            assert(subtypeOfNodeId);
-
-            options1.references.push({
-                isForward: false,
-                nodeId: subtypeOfNodeId,
-                referenceType: "HasSubtype"
-            });
-        }
-        const node = this.internalCreateNode(options1) as UAReferenceType;
-
-        node.propagate_back_references();
-
-        return node;
+        return addReferenceType.call(this, options);
     }
 
     /**
@@ -679,44 +578,14 @@ export class NamespaceImpl implements NamespacePrivate {
     // compared with their parameters erased to constraints, so declaring the narrower one
     // here makes this method fail to satisfy the very interface it implements
     public addMultiStateDiscrete<T, DT extends DataType>(options: AddMultiStateDiscreteOptions): UAMultiStateDiscreteEx<T, DT> {
-        return _addMultiStateDiscrete<T, DT>(this, options);
+        return addMultiStateDiscrete.call(this, options) as UAMultiStateDiscreteEx<T, DT>;
     }
 
     /**
 
      */
     public createDataType(options: CreateDataTypeOptions): UADataType {
-        assert(Object.hasOwn(options, "isAbstract"), "must provide isAbstract");
-        assert(!Object.hasOwn(options, "nodeClass"));
-        assert(Object.hasOwn(options, "browseName"), "must provide a browseName");
-
-        const options1 = options as unknown as { nodeClass: NodeClass; references: AddReferenceOpts[]; subtypeOf: UADataType };
-        options1.nodeClass = NodeClass.DataType;
-        options1.references = options.references || [];
-
-        if (options1.references.length === 0) {
-            if (!options1.subtypeOf) {
-                throw new Error("must provide a subtypeOf");
-            }
-        }
-        if (options1.subtypeOf) {
-            if (!(options1.subtypeOf instanceof UADataTypeImpl)) {
-                options1.subtypeOf = this.addressSpace.findDataType(options1.subtypeOf) as UADataType;
-            }
-            if (!options1.subtypeOf) {
-                throw new Error("cannot find subtypeOf ");
-            }
-            options1.references.push({
-                isForward: false,
-                nodeId: options1.subtypeOf.nodeId,
-                referenceType: "HasSubtype"
-            });
-        }
-        const node = this.internalCreateNode(options) as UADataType;
-
-        node.propagate_back_references();
-
-        return node;
+        return createDataType.call(this, options);
     }
 
     /**
@@ -965,11 +834,7 @@ export class NamespaceImpl implements NamespacePrivate {
      *
      */
     public addEventType(options: AddObjectTypeOptions): UAObjectType {
-        options.subtypeOf = options.subtypeOf || "BaseEventType";
-        // are eventType always abstract ?? No => Condition can be instantiated!
-        // but, by default is abstract is true
-        options.isAbstract = Object.hasOwn(options, "isAbstract") ? !!options.isAbstract : true;
-        return this.addObjectType(options);
+        return addEventType.call(this, options);
     }
 
     // ---------------------------------------------------------------------------------------------------
@@ -977,23 +842,7 @@ export class NamespaceImpl implements NamespacePrivate {
      *
      */
     public addDataItem<T, DT extends DataType>(options: AddDataItemOptions): UADataItem<T, DT> {
-        const addressSpace = this.addressSpace;
-        const dataType = options.dataType || "Number";
-
-        const dataItemType = addressSpace.findVariableType("DataItemType");
-        if (!dataItemType) {
-            throw new Error("Cannot find DataItemType");
-        }
-        const variable = this.addVariable({
-            ...options,
-            dataType,
-            typeDefinition: dataItemType.nodeId
-        });
-
-        add_dataItem_stuff(variable, options);
-
-        variable.install_extra_properties();
-        return variable as UADataItem<T, DT>;
+        return addDataItem.call(this, options) as UADataItem<T, DT>;
     }
 
     /**
@@ -1030,168 +879,7 @@ export class NamespaceImpl implements NamespacePrivate {
      * @return {UAVariable}
      */
     public addAnalogDataItem<T, DT extends DataType>(options: AddAnalogDataItemOptions): UAAnalogItem<T, DT> {
-        const addressSpace = this.addressSpace;
-
-        assert(Object.hasOwn(options, "engineeringUnitsRange"), "expecting engineeringUnitsRange");
-
-        const dataType = options.dataType || "Number";
-
-        const analogItemType = addressSpace.findVariableType("AnalogItemType");
-
-        if (!analogItemType) {
-            throw new Error("expecting AnalogItemType to be defined , check nodeset xml file");
-        }
-
-        // options.typeDefinition may designate a subtype of AnalogItemType (e.g. a companion
-        // specification's own AnalogItemType-derived VariableType). In that case we must honor it
-        // so that the subtype's identity - and its own mandatory members - are preserved, instead of
-        // silently downgrading the variable to a plain AnalogItemType.
-        let requestedTypeDefinition = analogItemType;
-        if (options.typeDefinition) {
-            const t =
-                options.typeDefinition instanceof BaseNodeImpl
-                    ? (options.typeDefinition as unknown as UAVariableType)
-                    : addressSpace.findVariableType(options.typeDefinition as NodeIdLike);
-            if (!t) {
-                throw new Error(`cannot find requested typeDefinition ${options.typeDefinition.toString()}`);
-            }
-            if (!t.isSubtypeOf(analogItemType)) {
-                throw new Error(`typeDefinition ${t.browseName.toString()} shall be a subtype of AnalogItemType`);
-            }
-            requestedTypeDefinition = t;
-        }
-        const isStrictSubtype = !sameNodeId(requestedTypeDefinition.nodeId, analogItemType.nodeId);
-
-        let variable: UAVariableImpl;
-        if (isStrictSubtype) {
-            // instantiate the requested subtype so that its own mandatory members
-            // (in addition to the AnalogItemType ones) get materialized.
-            const optionals: string[] = [];
-            if (Object.hasOwn(options, "instrumentRange")) {
-                optionals.push("InstrumentRange");
-            }
-            if (Object.hasOwn(options, "engineeringUnits")) {
-                optionals.push("EngineeringUnits");
-            }
-            variable = requestedTypeDefinition.instantiate({
-                browseName: options.browseName,
-                componentOf: options.componentOf,
-                dataType: addressSpace._coerce_DataType(dataType as NodeIdLike),
-                modellingRule: options.modellingRule,
-                nodeId: options.nodeId,
-                notifierOf: options.notifierOf,
-                eventSourceOf: options.eventSourceOf,
-                organizedBy: options.organizedBy,
-                optionals
-            }) as unknown as UAVariableImpl;
-        } else {
-            const clone_options = { ...options, dataType, typeDefinition: analogItemType.nodeId } as AddVariableOptions;
-            variable = this.addVariable(clone_options) as unknown as UAVariableImpl;
-        }
-
-        add_dataItem_stuff(variable, options);
-
-        // mandatory (EURange in the specs)
-        // OPC Unified Architecture, Part 8  6  Release 1.02
-        // EURange  defines the value range likely to be obtained in normal operation. It is intended for such
-        // use as automatically scaling a bar graph display
-        // Sensor or instrument failure or deactivation can result in a return ed item value which is actually
-        // outside  of  this range. Client software must be prepared to deal with this   possibility. Similarly a client
-        // may attempt to write a value that is outside  of  this range back to the server. The exact behavior
-        // (accept, reject, clamp, etc.) in this case is server - dependent. However ,   in general servers  shall  be
-        // prepared to handle this.
-        //     Example:    EURange ::= {-200.0,1400.0}
-
-        // when `variable` was instantiated from a strict AnalogItemType subtype (isStrictSubtype),
-        // EURange/InstrumentRange/EngineeringUnits may already exist as cloned mandatory/optional
-        // members of that subtype - reuse them instead of creating duplicate property nodes.
-        const euRangeExisting = variable.getPropertyByName("EURange") as UAVariableImpl | null;
-        const euRange =
-            euRangeExisting ||
-            (this.addVariable({
-                browseName: { name: "EURange", namespaceIndex: 0 },
-                dataType: "Range",
-                minimumSamplingInterval: 0,
-                modellingRule: options.modellingRule,
-                propertyOf: variable,
-                typeDefinition: "PropertyType",
-                value: new Variant({
-                    dataType: DataType.ExtensionObject,
-                    value: new Range(options.engineeringUnitsRange)
-                })
-            }) as unknown as UAVariableImpl);
-        if (euRangeExisting) {
-            euRange.setValueFromSource(
-                new Variant({ dataType: DataType.ExtensionObject, value: new Range(options.engineeringUnitsRange) }),
-                StatusCodes.Good
-            );
-        }
-
-        assert(euRange.readValue().value.value instanceof Range);
-
-        // the SemanticsChanged wiring of EURange/InstrumentRange/EngineeringUnits is generic and
-        // lives in impl/data_access/semantics_changed.ts: it covers DataItems built any other way too.
-
-        if (Object.hasOwn(options, "instrumentRange")) {
-            const instrumentRangeExisting = variable.getPropertyByName("InstrumentRange") as UAVariableImpl | null;
-            const instrumentRange =
-                instrumentRangeExisting ||
-                this.addVariable({
-                    accessLevel: "CurrentRead | CurrentWrite",
-                    browseName: { name: "InstrumentRange", namespaceIndex: 0 },
-                    dataType: "Range",
-                    minimumSamplingInterval: 0,
-                    modellingRule: options.modellingRule ? "Mandatory" : undefined,
-                    propertyOf: variable,
-                    typeDefinition: "PropertyType",
-                    value: new Variant({
-                        dataType: DataType.ExtensionObject,
-                        value: new Range(options.instrumentRange)
-                    })
-                });
-            if (instrumentRangeExisting) {
-                instrumentRange.setValueFromSource(
-                    new Variant({ dataType: DataType.ExtensionObject, value: new Range(options.instrumentRange) }),
-                    StatusCodes.Good
-                );
-            }
-        }
-        (variable as unknown as { acceptValueOutOfRange?: boolean }).acceptValueOutOfRange = options.acceptValueOutOfRange;
-
-        if (Object.hasOwn(options, "engineeringUnits")) {
-            const engineeringUnits = new EUInformation(options.engineeringUnits);
-            assert(engineeringUnits instanceof EUInformation, "expecting engineering units");
-
-            // EngineeringUnits  specifies the units for the   DataItem‟s value (e.g., degree, hertz, seconds).   The
-            // EUInformation   type is specified in   5.6.3.
-
-            const euExisting = variable.getPropertyByName("EngineeringUnits") as UAVariableImpl | null;
-            const eu =
-                euExisting ||
-                this.addVariable({
-                    accessLevel: "CurrentRead",
-                    browseName: { name: "EngineeringUnits", namespaceIndex: 0 },
-                    dataType: "EUInformation",
-                    minimumSamplingInterval: 0,
-                    modellingRule: options.modellingRule ? "Mandatory" : undefined,
-                    propertyOf: variable,
-                    typeDefinition: "PropertyType",
-                    value: new Variant({
-                        dataType: DataType.ExtensionObject,
-                        value: engineeringUnits
-                    })
-                });
-            if (euExisting) {
-                eu.setValueFromSource(
-                    new Variant({ dataType: DataType.ExtensionObject, value: engineeringUnits }),
-                    StatusCodes.Good
-                );
-            }
-        }
-
-        variable.install_extra_properties();
-
-        return variable as unknown as UAAnalogItem<T, DT>;
+        return addAnalogDataItem.call(this, options) as UAAnalogItem<T, DT>;
     }
 
     /**
@@ -1241,7 +929,7 @@ export class NamespaceImpl implements NamespacePrivate {
     public addMultiStateValueDiscrete<T, DT extends DataType>(
         options: AddMultiStateValueDiscreteOptions
     ): UAMultiStateValueDiscreteEx<T, DT> {
-        return _addMultiStateValueDiscrete<T, DT>(this, options);
+        return addMultiStateValueDiscrete.call(this, options) as UAMultiStateValueDiscreteEx<T, DT>;
     }
 
     // -
@@ -1275,76 +963,7 @@ export class NamespaceImpl implements NamespacePrivate {
      * @param options.value
      */
     public addYArrayItem<DT extends DataType.Double | DataType.Float>(options: AddYArrayItemOptions): UAYArrayItemEx<DT> {
-        assert(Object.hasOwn(options, "engineeringUnitsRange"), "expecting engineeringUnitsRange");
-        assert(Object.hasOwn(options, "axisScaleType"), "expecting axisScaleType");
-        assert(options.xAxisDefinition !== null && typeof options.xAxisDefinition === "object", "expecting a xAxisDefinition");
-
-        const addressSpace = this.addressSpace;
-
-        const YArrayItemType = addressSpace.findVariableType("YArrayItemType");
-        if (!YArrayItemType) {
-            throw new Error("expecting YArrayItemType to be defined , check nodeset xml file");
-        }
-
-        const dataType = toNodeId(options.dataType as unknown as NodeId) || toNodeId((options.value as Variant)?.dataType);
-        const optionals = [];
-        if (Object.hasOwn(options, "instrumentRange")) {
-            optionals.push("InstrumentRange");
-        }
-        const variable = YArrayItemType.instantiate({
-            browseName: options.browseName,
-            componentOf: options.componentOf,
-            dataType,
-            optionals
-        }) as UAYArrayItemEx<DataType.Float | DataType.Double>;
-
-        function coerceAxisScale(value: unknown) {
-            const ret = AxisScaleEnumeration[value as keyof typeof AxisScaleEnumeration];
-            assert(!isNullOrUndefined(ret));
-            return ret;
-        }
-
-        variable.setValueFromSource(options.value as Variant, StatusCodes.Good);
-
-        variable.euRange.setValueFromSource(
-            new Variant({
-                dataType: DataType.ExtensionObject,
-                value: new Range(options.engineeringUnitsRange)
-            })
-        );
-
-        if (Object.hasOwn(options, "instrumentRange") && variable.instrumentRange) {
-            variable.instrumentRange.setValueFromSource(
-                new Variant({
-                    dataType: DataType.ExtensionObject,
-                    value: new Range(options.instrumentRange)
-                })
-            );
-        }
-
-        variable.title.setValueFromSource(
-            new Variant({
-                dataType: DataType.LocalizedText,
-                value: coerceLocalizedText(options.title || "")
-            })
-        );
-
-        // Linear/Log/Ln
-        variable.axisScaleType.setValueFromSource(
-            new Variant({
-                dataType: DataType.Int32,
-                value: coerceAxisScale(options.axisScaleType)
-            })
-        );
-
-        variable.xAxisDefinition.setValueFromSource(
-            new Variant({
-                dataType: DataType.ExtensionObject,
-                value: new AxisInformation(options.xAxisDefinition)
-            })
-        );
-
-        return variable as unknown as UAYArrayItemEx<DT>;
+        return addYArrayItem.call(this, options) as UAYArrayItemEx<DT>;
     }
 
     // - Methods ----------------------------------------------------------------------------------------------------
@@ -1360,84 +979,7 @@ export class NamespaceImpl implements NamespacePrivate {
      * @return {Object}
      */
     public addMethod(parentObject: UAObject, options: AddMethodOptions): UAMethod {
-        const addressSpace = this.addressSpace;
-
-        assert(
-            parentObject !== null && typeof parentObject === "object" && parentObject instanceof BaseNodeImpl,
-            "expecting a valid parent object"
-        );
-        assert(Object.hasOwn(options, "browseName"));
-        options.componentOf = parentObject;
-
-        const method = this._addMethod(options);
-
-        const propertyTypeId = addressSpace._coerce_VariableTypeIds("PropertyType");
-
-        const nodeId_ArgumentDataType = "Argument"; // makeNodeId(DataTypeIds.Argument);
-
-        if (options.inputArguments) {
-            const _inputArgs = new Variant({
-                arrayType: VariantArrayType.Array,
-                dataType: DataType.ExtensionObject,
-                value: options.inputArguments.map((opt: ArgumentOptions) => new Argument(opt))
-            });
-
-            const inputArguments = this.addVariable({
-                accessLevel: "CurrentRead",
-                arrayDimensions: [_inputArgs.value.length],
-                browseName: { name: "InputArguments", namespaceIndex: 0 },
-                dataType: nodeId_ArgumentDataType,
-                description:
-                    "the definition of the input argument of method " +
-                    parentObject.browseName.toString() +
-                    "." +
-                    method.browseName.toString(),
-                minimumSamplingInterval: -1,
-                modellingRule: "Mandatory",
-                propertyOf: method,
-                typeDefinition: "PropertyType",
-                value: _inputArgs,
-                valueRank: 1
-            });
-            inputArguments.setValueFromSource(_inputArgs);
-            assert(inputArguments.typeDefinition.toString() === propertyTypeId.toString());
-            assert(Array.isArray(inputArguments.arrayDimensions));
-        }
-
-        if (options.outputArguments) {
-            const _outputArgs = new Variant({
-                arrayType: VariantArrayType.Array,
-                dataType: DataType.ExtensionObject,
-                value: options.outputArguments.map((opts) => new Argument(opts))
-            });
-
-            const outputArguments = this.addVariable({
-                accessLevel: "CurrentRead",
-                arrayDimensions: [_outputArgs.value.length],
-                browseName: { name: "OutputArguments", namespaceIndex: 0 },
-                dataType: nodeId_ArgumentDataType,
-                description:
-                    "the definition of the output arguments of method " +
-                    parentObject.browseName.toString() +
-                    "." +
-                    method.browseName.toString(),
-                minimumSamplingInterval: -1,
-                modellingRule: "Mandatory",
-                propertyOf: method,
-                typeDefinition: "PropertyType",
-                value: _outputArgs,
-                valueRank: 1
-            });
-            outputArguments.setValueFromSource(_outputArgs);
-
-            assert(outputArguments.typeDefinition.toString() === propertyTypeId.toString());
-            assert(Array.isArray(outputArguments.arrayDimensions));
-        }
-
-        // verifying post-conditions
-        parentObject.install_extra_properties();
-
-        return method;
+        return addMethod.call(this, parentObject, options);
     }
 
     // - Enumeration ------------------------------------------------------------------------------------------------
@@ -1453,181 +995,7 @@ export class NamespaceImpl implements NamespacePrivate {
      * @param options.enumeration[].description {String|LocalizedText|null}
      */
     public addEnumerationType(options: AddEnumerationTypeOptions): UADataType {
-        // Release 1.03 OPC Unified Architecture, Part 3 - page 34
-        // Enumeration DataTypes are DataTypes that represent discrete sets of named values.
-        // Enumerations are always encoded as Int32 on the wire as defined in Part 6. Enumeration
-        // DataTypes inherit directly or indirectly from the DataType Enumeration defined in 8.14.
-        // Enumerations have no encodings exposed in the IAddressSpace. To expose the human readable
-        // representation of an enumerated value the DataType Node may have the EnumString
-        // Property that contains an array of LocalizedText. The Integer representation of the enumeration
-        // value points to a position within that array. EnumValues Property can be used instead of the
-        // EnumStrings to support integer representation of enumerations that are not zero-based or have
-        // gaps. It contains an array of a Structured DataType containing the integer representation as
-        // well as the human-readable representation. An example of an enumeration DataType containing
-        // a sparse list of Integers is NodeClass which is defined in 8.30.
-
-        // OPC Unified Architecture, Part 3  Release 1.03 page 35
-        // Table 11 – DataType NodeClass
-        // EnumStrings O LocalizedText[] The EnumStrings Property only applies for Enumeration DataTypes.
-        //                               It shall not be applied for other DataTypes. If the EnumValues
-        //                               Property is provided, the EnumStrings Property shall not be provided.
-        //                               Each entry of the array of LocalizedText in this Property represents
-        //                               the human-readable representation of an enumerated value. The
-        //                               Integer representation of the enumeration value points to a position
-        //                               of the array.
-        // EnumValues O EnumValueType[]  The EnumValues Property only applies for Enumeration DataTypes.
-        //                               It shall not be applied for other DataTypes. If the EnumStrings
-        //                               Property is provided, the EnumValues Property shall not be provided.
-        //                               Using the EnumValues Property it is possible to represent.
-        //                               Enumerations with integers that are not zero-based or have gaps
-        //                               (e.g. 1, 2, 4, 8, 16).
-        //                               Each entry of the array of EnumValueType in this Property
-        //                               represents one enumeration value with its integer notation, human readable
-        //                                representation and help information.
-        // The Property EnumStrings contains human-readable representations of enumeration values and is
-        // only applied to Enumeration DataTypes. Instead of the EnumStrings Property an Enumeration
-        // DataType can also use the EnumValues Property to represent Enumerations with integer values that are not
-        // zero-based or containing gaps. There are no additional Properties defined for DataTypes in this standard.
-        // Additional parts of this series of standards may define additional Properties for DataTypes.
-
-        // 8.40 EnumValueType
-        // This Structured DataType is used to represent a human-readable representation of an
-        // Enumeration. Its elements are described inTable 27. When this type is used in an array representing
-        // human-readable representations of an enumeration, each Value shall be unique in that array.
-        // Table 27 – EnumValueType Definition
-        // Name               Type            Description
-        // EnumValueType structure
-        // Value              Int64           The Integer representation of an Enumeration.
-        // DisplayName        LocalizedText   A human-readable representation of the Value of the Enumeration.
-        // Description        LocalizedText   A localized description of the enumeration value. This field can
-        //                                    contain an empty string if no description is available.
-        // Note that the EnumValueType has been defined with a Int64 Value to meet a variety of usages.
-        // When it is used to define the string representation of an Enumeration DataType, the value range
-        // is limited to Int32, because the Enumeration DataType is a subtype of Int32. Part 8 specifies
-        // other usages where the actual value might be between 8 and 64 Bit.
-
-        assert(typeof options.browseName === "string");
-        assert(Array.isArray(options.enumeration));
-
-        const addressSpace = this.addressSpace;
-        const enumerationType = addressSpace.findDataType("Enumeration") as UADataType;
-        assert(enumerationType.nodeId instanceof NodeId);
-        assert(enumerationType instanceof UADataTypeImpl);
-        const references = [{ referenceType: "HasSubtype", isForward: false, nodeId: enumerationType.nodeId }];
-        const opts = {
-            browseName: options.browseName,
-            definition: undefined,
-            description: coerceLocalizedText(options.description) || null,
-            displayName: options.displayName || null,
-            isAbstract: false,
-            nodeClass: NodeClass.DataType,
-            references
-        };
-
-        const enumType = this.internalCreateNode(opts) as UADataType; //  as UAEnumeration;
-
-        enumType.propagate_back_references();
-
-        if (typeof options.enumeration[0] === "string") {
-            const enumeration = options.enumeration as string[];
-            // enumeration is a array of string
-            const definition = enumeration.map((str: string, _index: number) => coerceLocalizedText(str));
-
-            const value = new Variant({
-                arrayType: VariantArrayType.Array,
-                dataType: DataType.LocalizedText,
-                value: definition
-            });
-
-            const enumStrings = this.addVariable({
-                browseName: { name: "EnumStrings", namespaceIndex: 0 },
-                dataType: "LocalizedText",
-                description: "",
-                modellingRule: "Mandatory",
-                propertyOf: enumType,
-                value,
-                valueRank: 1
-            });
-            assert(enumStrings.browseName.toString() === "EnumStrings");
-
-            // set $definition
-            // EnumDefinition
-            //   This Structured DataType is used to provide the metadata for a custom Enumeration or
-            //   OptionSet DataType. It is derived from the DataType DataTypeDefinition.
-            // Enum Field:
-            //   This Structured DataType is used to provide the metadata for a field of a custom Enumeration
-            //   or OptionSet DataType. It is derived from the DataType EnumValueType. If used for an
-            //   OptionSet, the corresponding Value in the base type contains the number of the bit associated
-            //   with the field. The EnumField is formally defined in Table 37.
-            (enumType as unknown as { $fullDefinition?: EnumDefinition }).$fullDefinition = new EnumDefinition({
-                fields: enumeration.map(
-                    (x: string, index: number) =>
-                        new EnumField({
-                            name: x,
-
-                            description: coerceLocalizedText(x),
-                            value: coerceInt64(index)
-                        })
-                )
-            });
-        } else {
-            const enumeration = options.enumeration as EnumerationItem[];
-            // construct the definition object
-            const definition = enumeration.map((enumItem: EnumerationItem) => {
-                return new EnumValueType({
-                    description: coerceLocalizedText(enumItem.description),
-                    displayName: coerceLocalizedText(enumItem.displayName),
-                    value: coerceInt64(enumItem.value)
-                });
-            });
-
-            const value = new Variant({
-                arrayType: VariantArrayType.Array,
-                dataType: DataType.ExtensionObject,
-                value: definition
-            });
-
-            const enumValues = this.addVariable({
-                browseName: { name: "EnumValues", namespaceIndex: 0 },
-                dataType: "EnumValueType",
-                description: undefined,
-                modellingRule: "Mandatory",
-                propertyOf: enumType,
-                value,
-                valueRank: 1
-            });
-            assert(enumValues.browseName.toString() === "EnumValues");
-
-            (enumType as unknown as { $fullDefinition?: EnumDefinition }).$fullDefinition = new EnumDefinition({
-                fields: enumeration.map(
-                    (x: EnumerationItem, _index: number) =>
-                        new EnumField({
-                            name: x.displayName.toString(),
-
-                            description: x.description || "",
-                            value: coerceInt64(x.value)
-                        })
-                )
-            });
-        }
-        // now create the string value property
-        // <UAVariable NodeId="i=7612" BrowseName="EnumStrings"
-        //               ParentNodeId="i=852" DataType="LocalizedText" ValueRank="1">
-        // <DisplayName>EnumStrings</DisplayName>
-        // <References>
-        //   <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
-        //   <Reference ReferenceType="HasModellingRule">i=78</Reference>
-        //    <Reference ReferenceType="HasProperty" IsForward="false">i=852</Reference>
-        // </References>
-        // <Value>
-        //    <ListOfLocalizedText xmlns="http://opcfoundation.org/UA/2008/02/Types.xsd">
-        //      <LocalizedText><Locale></Locale><Text>Running</Text></LocalizedText>
-        //      <LocalizedText><Locale></Locale><Text>Failed</Text>
-        //    </ListOfLocalizedText>
-        // </Value>
-        // </UAVariable>
-
-        return enumType;
+        return addEnumerationType.call(this, options);
     }
 
     // -------------------------------------------------------------------------
@@ -1661,42 +1029,7 @@ export class NamespaceImpl implements NamespacePrivate {
         stateNumber: number,
         isInitialState: boolean
     ): UAState | UAInitialState {
-        const addressSpace = this.addressSpace;
-
-        isInitialState = !!isInitialState;
-
-        const _component = component as UAStateMachineImpl;
-
-        assert(_component.nodeClass === NodeClass.Object || _component.nodeClass === NodeClass.ObjectType);
-
-        const initialStateType = addressSpace.findObjectType("InitialStateType");
-        const stateType = addressSpace.findObjectType("StateType");
-
-        if (!initialStateType) {
-            throw new Error("Cannot find InitialStateType");
-        }
-        if (!stateType) {
-            throw new Error("Cannot find StateType");
-        }
-
-        let state: UAState | UAInitialState;
-        if (isInitialState) {
-            state = initialStateType.instantiate({
-                browseName: stateName,
-                componentOf: _component
-            }) as UAInitialState;
-        } else {
-            state = stateType.instantiate({
-                browseName: stateName,
-                componentOf: _component
-            }) as UAState;
-        }
-        // ensure state number is unique
-        state.stateNumber.setValueFromSource({
-            dataType: DataType.UInt32,
-            value: stateNumber
-        });
-        return state;
+        return addState.call(this, component, stateName, stateNumber, isInitialState);
     }
 
     /**
@@ -1708,62 +1041,7 @@ export class NamespaceImpl implements NamespacePrivate {
         transitionNumber: number,
         browseName?: QualifiedNameLike
     ): UATransitionEx {
-        const addressSpace = this.addressSpace;
-
-        const _component = component as UAStateMachineImpl;
-
-        assert(_component.nodeClass === NodeClass.Object || _component.nodeClass === NodeClass.ObjectType);
-        assert(typeof fromState === "string");
-        assert(typeof toState === "string");
-        assert(Number.isFinite(transitionNumber));
-
-        const fromStateNode = _component.getComponentByName(fromState);
-
-        /* c8 ignore start */
-        if (!fromStateNode) {
-            throw new Error(`Cannot find state with name ${fromState}`);
-        }
-        /* c8 ignore stop */
-        assert(fromStateNode.browseName.name?.toString() === fromState);
-
-        const toStateNode = _component.getComponentByName(toState);
-
-        /* c8 ignore start */
-        if (!toStateNode) {
-            throw new Error(`Cannot find state with name ${toState}`);
-        }
-        /* c8 ignore stop */
-        assert(toStateNode.browseName.name?.toString() === toState);
-
-        const transitionType = addressSpace.findObjectType("TransitionType");
-        if (!transitionType) {
-            throw new Error("Cannot find TransitionType");
-        }
-
-        browseName = browseName || `${fromState}To${toState}`; //  "Transition";
-
-        const transition = transitionType.instantiate({
-            browseName,
-            componentOf: _component
-        }) as UATransitionImpl;
-
-        transition.addReference({
-            isForward: true,
-            nodeId: toStateNode.nodeId,
-            referenceType: "ToState"
-        });
-        transition.addReference({
-            isForward: true,
-            nodeId: fromStateNode.nodeId,
-            referenceType: "FromState"
-        });
-
-        transition.transitionNumber.setValueFromSource({
-            dataType: DataType.UInt32,
-            value: transitionNumber
-        });
-
-        return transition;
+        return addTransition.call(this, component, fromState, toState, transitionNumber, browseName);
     }
 
     /**
@@ -1772,7 +1050,7 @@ export class NamespaceImpl implements NamespacePrivate {
      * @return {UATwoStateVariable}
      */
     public addTwoStateVariable(options: AddTwoStateVariableOptions): UATwoStateVariableEx {
-        return _addTwoStateVariable(this, options);
+        return addTwoStateVariable.call(this, options);
     }
 
     /**
@@ -1782,7 +1060,7 @@ export class NamespaceImpl implements NamespacePrivate {
      * @return {UATwoStateDiscrete}
      */
     public addTwoStateDiscrete(options: AddTwoStateDiscreteOptions): UATwoStateDiscreteEx {
-        return _addTwoStateDiscrete(this, options);
+        return addTwoStateDiscrete.call(this, options);
     }
 
     // --- Alarms & Conditions -------------------------------------------------
@@ -1791,7 +1069,7 @@ export class NamespaceImpl implements NamespacePrivate {
         options: InstantiateConditionOptions,
         data: Record<string, VariantOptions>
     ): UAConditionEx {
-        return UAConditionImplBase.instantiate(this, conditionTypeId, options, data);
+        return instantiateCondition.call(this, conditionTypeId, options, data);
     }
 
     public instantiateAcknowledgeableCondition(
@@ -1799,7 +1077,7 @@ export class NamespaceImpl implements NamespacePrivate {
         options: InstantiateAlarmConditionOptions,
         data?: Record<string, VariantOptions>
     ): UAAcknowledgeableConditionImpl {
-        return UAAcknowledgeableConditionImplBase.instantiate(this, conditionTypeId, options, data);
+        return instantiateAcknowledgeableCondition.call(this, conditionTypeId, options, data);
     }
 
     public instantiateAlarmCondition(
@@ -1807,7 +1085,7 @@ export class NamespaceImpl implements NamespacePrivate {
         options: InstantiateAlarmConditionOptions,
         data?: Record<string, VariantOptions>
     ): UAAlarmConditionEx {
-        return UAAlarmConditionImplBase.instantiate(this, alarmConditionTypeId, options, data);
+        return instantiateAlarmCondition.call(this, alarmConditionTypeId, options, data);
     }
 
     public instantiateLimitAlarm(
@@ -1815,7 +1093,7 @@ export class NamespaceImpl implements NamespacePrivate {
         options: InstantiateLimitAlarmOptions,
         data?: Record<string, VariantOptions>
     ): UALimitAlarmEx {
-        return UALimitAlarmImplBase.instantiate(this, limitAlarmTypeId, options, data);
+        return instantiateLimitAlarm.call(this, limitAlarmTypeId, options, data);
     }
 
     public instantiateExclusiveLimitAlarm(
@@ -1823,14 +1101,14 @@ export class NamespaceImpl implements NamespacePrivate {
         options: InstantiateLimitAlarmOptions,
         data?: Record<string, VariantOptions>
     ): UAExclusiveLimitAlarmEx {
-        return UAExclusiveLimitAlarmImplBase.instantiate(this, exclusiveLimitAlarmTypeId, options, data);
+        return instantiateExclusiveLimitAlarm.call(this, exclusiveLimitAlarmTypeId, options, data);
     }
 
     public instantiateExclusiveDeviationAlarm(
         options: InstantiateExclusiveDeviationAlarmOptions,
         data?: Record<string, VariantOptions>
     ): UAExclusiveDeviationAlarmEx {
-        return UAExclusiveDeviationAlarmImplBase.instantiate(this, "ExclusiveDeviationAlarmType", options, data);
+        return instantiateExclusiveDeviationAlarm.call(this, options, data);
     }
 
     public instantiateNonExclusiveLimitAlarm(
@@ -1838,14 +1116,14 @@ export class NamespaceImpl implements NamespacePrivate {
         options: InstantiateNonExclusiveLimitAlarmOptions,
         data?: Record<string, VariantOptions>
     ): UANonExclusiveLimitAlarmEx {
-        return UANonExclusiveLimitAlarmImplBase.instantiate(this, nonExclusiveLimitAlarmTypeId, options, data);
+        return instantiateNonExclusiveLimitAlarm.call(this, nonExclusiveLimitAlarmTypeId, options, data);
     }
 
     public instantiateNonExclusiveDeviationAlarm(
         options: InstantiateNonExclusiveDeviationAlarmOptions,
         data?: Record<string, VariantOptions>
     ): UANonExclusiveDeviationAlarmEx {
-        return UANonExclusiveDeviationAlarmImplBase.instantiate(this, "NonExclusiveDeviationAlarmType", options, data);
+        return instantiateNonExclusiveDeviationAlarm.call(this, options, data);
     }
 
     public instantiateDiscreteAlarm(
@@ -1853,13 +1131,13 @@ export class NamespaceImpl implements NamespacePrivate {
         options: InstantiateAlarmConditionOptions,
         data?: Record<string, VariantOptions>
     ): UADiscreteAlarmEx {
-        return UADiscreteAlarmImplBase.instantiate(this, discreteAlarmType, options, data);
+        return instantiateDiscreteAlarm.call(this, discreteAlarmType, options, data);
     }
     public instantiateOffNormalAlarm(
         options: InstantiateOffNormalAlarmOptions,
         data?: Record<string, VariantOptions>
     ): UAOffNormalAlarmEx {
-        return UAOffNormalAlarmImplBase.instantiate(this, "OffNormalAlarmType", options, data);
+        return instantiateOffNormalAlarm.call(this, options, data);
     }
 
     // default roles and permissions
@@ -1989,9 +1267,7 @@ export class NamespaceImpl implements NamespacePrivate {
                 const correctedName = match[1];
                 // the application is using an old scheme
                 warningLog(
-                    chalk.green(
-                        "Warning : since node-opcua 0.4.2 " + "namespace index should not be prepended to the browse name anymore"
-                    )
+                    "Warning : since node-opcua 0.4.2 " + "namespace index should not be prepended to the browse name anymore"
                 );
                 warningLog("   ", options.browseName, " will be replaced with ", correctedName);
                 warningLog(" Please update your code");
@@ -1999,13 +1275,11 @@ export class NamespaceImpl implements NamespacePrivate {
                 const indexVerify = parseInt(match[0], 10);
                 if (indexVerify !== this.index) {
                     errorLog(
-                        chalk.red.bold(
-                            "Error: namespace index used at the front of the browseName " +
-                                indexVerify +
-                                " do not match the index of the current namespace (" +
-                                this.index +
-                                ")"
-                        )
+                        "Error: namespace index used at the front of the browseName " +
+                            indexVerify +
+                            " do not match the index of the current namespace (" +
+                            this.index +
+                            ")"
                     );
                     errorLog(
                         " Please fix your code so that the created node is inserted in the correct namespace," +
@@ -2094,76 +1368,6 @@ export class NamespaceImpl implements NamespacePrivate {
         (<BaseNodeImpl>node).dispose();
     }
 
-    // --- Private stuff
-
-    private _addObjectOrVariableType<_T>(
-        options1: AddBaseNodeOptions,
-        topMostBaseType: string,
-        nodeClass: NodeClass.ObjectType | NodeClass.VariableType
-    ) {
-        const addressSpace = this.addressSpace;
-
-        assert(typeof topMostBaseType === "string");
-        assert(nodeClass === NodeClass.ObjectType || nodeClass === NodeClass.VariableType);
-
-        const options = options1 as CreateNodeOptions;
-        assert(!options.nodeClass);
-        assert(options.browseName);
-        assert(typeof options.browseName === "string");
-        if (Object.hasOwn(options, "references")) {
-            throw new Error("options.references should not be provided, use options.subtypeOf instead");
-        }
-        const references: UAReference[] = [];
-
-        function process_subtypeOf_options(this: NamespaceImpl, options2: CreateNodeOptions, references1: AddReferenceOpts[]) {
-            // check common misspelling mistake
-            assert(
-                !(options2 as unknown as Record<string, unknown>).subTypeOf,
-                "misspell error : it should be 'subtypeOf' instead"
-            );
-            if (Object.hasOwn(options2, "hasTypeDefinition")) {
-                throw new Error("hasTypeDefinition option is invalid. Do you mean typeDefinition instead ?");
-            }
-            assert(!options2.typeDefinition, " do you mean subtypeOf ?");
-
-            // subtypeOf is optional: _coerceType defaults to topMostBaseType when it's falsy.
-            const subtypeOfNodeId = addressSpace._coerceType(
-                options2.subtypeOf as unknown as string | NodeId | BaseNode,
-                topMostBaseType,
-                nodeClass
-            );
-
-            assert(subtypeOfNodeId);
-            references1.push({
-                isForward: false,
-                nodeId: subtypeOfNodeId,
-                referenceType: "HasSubtype"
-            });
-        }
-
-        process_subtypeOf_options.call(this, options, references);
-
-        const objectType = this.internalCreateNode({
-            browseName: options.browseName,
-            displayName: options.displayName,
-            description: options.description,
-            eventNotifier: +(options.eventNotifier || 0),
-            isAbstract: !!options.isAbstract,
-            nodeClass,
-            nodeId: options.nodeId,
-            references
-        });
-
-        objectType.propagate_back_references();
-
-        objectType.install_extra_properties();
-
-        if (options.postInstantiateFunc) {
-            (<BaseNodeImpl>objectType).installPostInstallFunc(options.postInstantiateFunc);
-        }
-        return objectType;
-    }
-
     // private  _adjust_options(options: any) {
     //     const ns = this.addressSpace.getNamespaceIndex(this.namespaceUri);
     //     if (!options.nodeId) {
@@ -2247,135 +1451,6 @@ export class NamespaceImpl implements NamespacePrivate {
         if (this._dataTypeMap.get(key) === node) {
             this._dataTypeMap.delete(key);
         }
-    }
-
-    /**
-     * @private
-     */
-    private _addVariable(options: AddVariableOptions2): UAVariable {
-        const addressSpace = this.addressSpace;
-
-        const baseDataVariableType = addressSpace.findVariableType("BaseDataVariableType");
-        if (!baseDataVariableType) {
-            throw new Error("cannot find BaseDataVariableType");
-        }
-        const baseDataVariableTypeId = baseDataVariableType.nodeId;
-
-        assert(Object.hasOwn(options, "browseName"), "options.browseName must be provided");
-        assert(Object.hasOwn(options, "dataType"), "options.dataType must be provided");
-
-        options.historizing = !!options.historizing;
-
-        /* c8 ignore start */
-        if (Object.hasOwn(options, "hasTypeDefinition")) {
-            throw new Error("hasTypeDefinition option is invalid. Do you mean typeDefinition instead ?");
-        }
-        /* c8 ignore stop */
-        // ------------------------------------------ TypeDefinition
-        let typeDefinition = options.typeDefinition || baseDataVariableTypeId;
-        if (typeDefinition instanceof BaseNodeImpl) {
-            /* c8 ignore start */
-            if (typeDefinition.nodeClass !== NodeClass.VariableType) {
-                const message = `invalid typeDefinition expecting a VariableType got ${NodeClass[typeDefinition.nodeClass]}`;
-                errorLog(message);
-                throw new Error(message);
-            }
-            /* c8 ignore stop */
-        }
-        typeDefinition = addressSpace._coerce_VariableTypeIds(typeDefinition);
-        assert(typeDefinition instanceof NodeId);
-
-        // ------------------------------------------ DataType
-        options.dataType = addressSpace._coerce_DataType(options.dataType || DataType.Null);
-
-        options.valueRank = isNullOrUndefined(options.valueRank)
-            ? options.arrayDimensions
-                ? options.arrayDimensions.length
-                : -1
-            : options.valueRank;
-        assert(typeof options.valueRank === "number" && Number.isFinite(options.valueRank));
-
-        options.arrayDimensions = options.arrayDimensions || null;
-        assert(options.arrayDimensions === null || Array.isArray(options.arrayDimensions));
-
-        // -----------------------------------------------------
-        const hasGetter = (options: AddVariableOptions2) => {
-            return typeof options.value?.get === "function" || typeof options.value?.timestamped_get === "function";
-        };
-
-        /* c8 ignore start */
-        if (options.minimumSamplingInterval === undefined && hasGetter(options)) {
-            // a getter has been specified and no options.minimumSamplingInterval has been specified
-            warningLog(
-                "[NODE-OPCUA-W30",
-                "namespace#addVariable a getter has been specified and minimumSamplingInterval is missing.\nMinimumSamplingInterval has been adjusted to 1000 ms\nvariable = " +
-                    options?.browseName?.toString()
-            );
-            options.minimumSamplingInterval = 1000;
-        }
-        /* c8 ignore stop */
-
-        options.minimumSamplingInterval = options.minimumSamplingInterval !== undefined ? +options.minimumSamplingInterval : 0;
-
-        /* c8 ignore start */
-        if (options.minimumSamplingInterval === 0 && hasGetter(options)) {
-            warningLog(
-                "[NODE-OPCUA-W31",
-                "namespace#addVariable a getter has been specified and minimumSamplingInterval is 0.\nThis may conduct to an unpredictable behavior.\nPlease specify a non zero minimum sampling interval"
-            );
-        }
-        /* c8 ignore stop */
-
-        let references = options.references || ([] as AddReferenceOpts[]);
-
-        references = ([] as AddReferenceOpts[]).concat(references, [
-            {
-                isForward: true,
-                nodeId: typeDefinition,
-                referenceType: "HasTypeDefinition"
-            }
-        ]);
-
-        assert(!options.nodeClass || options.nodeClass === NodeClass.Variable);
-        options.nodeClass = NodeClass.Variable;
-
-        options.references = references;
-
-        const variable = this.createNode(options as CreateNodeOptions) as UAVariable;
-        return variable;
-    }
-
-    /**
-     * @private
-     */
-    private _addMethod(options: AddMethodOptions & { eventNotifier?: number }): UAMethod {
-        const addressSpace = this.addressSpace;
-
-        assert(isNonEmptyQualifiedName(options.browseName));
-
-        const references: UAReference[] = [];
-        assert(isNonEmptyQualifiedName(options.browseName));
-
-        _handle_hierarchy_parent(addressSpace, references, options);
-
-        UANamespace_process_modelling_rule(references, options.modellingRule);
-
-        const method = this.internalCreateNode({
-            browseName: options.browseName,
-            description: options.description || "",
-            displayName: options.displayName,
-            eventNotifier: +(options.eventNotifier || 0),
-            isAbstract: false,
-            nodeClass: NodeClass.Method,
-            nodeId: options.nodeId,
-            references,
-            rolePermissions: options.rolePermissions
-        }) as UAMethod;
-        assert(method.nodeId !== null);
-        method.propagate_back_references();
-        assert(!method.typeDefinition);
-
-        return method;
     }
 }
 

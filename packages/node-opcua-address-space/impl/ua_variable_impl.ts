@@ -2,7 +2,6 @@
  * @module node-opcua-address-space
  */
 import { types } from "node:util";
-import chalk, { Chalk } from "chalk";
 import type {
     BindVariableOptions,
     CloneFilter,
@@ -54,7 +53,7 @@ import {
 } from "node-opcua-data-value";
 import { coerceClock, getCurrentClock, type PreciseClock } from "node-opcua-date-time";
 import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
-import { ExtensionObject, OpaqueStructure } from "node-opcua-extension-object";
+import { type ExtensionObject, OpaqueStructure } from "node-opcua-extension-object";
 import { NodeId, type NodeIdLike } from "node-opcua-nodeid";
 import type { UAHistoricalDataConfiguration } from "node-opcua-nodeset-ua";
 import { NumericRange } from "node-opcua-numeric-range";
@@ -91,15 +90,16 @@ import { notifySemanticsChangedIfNeeded, raiseSemanticChangeEvent } from "./data
 import { _getBasicDataType } from "./get_basic_datatype.js";
 import { type EnumerationInfo, type IEnumItem, UADataTypeImpl } from "./ua_data_type_impl.js";
 import {
-    _bindExtensionObject,
-    _bindExtensionObjectArrayOrMatrix,
-    _installExtensionObjectBindingOnProperties,
-    extractPartialData,
-    incrementElement,
+    bindExtensionObject,
+    bindExtensionObjectArray,
+    bindExtensionObjectScalar,
+    checkExtensionObjectIsCorrect,
+    incrementExtensionObjectPartial,
+    installExtensionObjectVariables,
     propagateTouchValueDownward,
     propagateTouchValueDownwardArray,
     propagateTouchValueUpward,
-    setExtensionObjectPartialValue
+    updateExtensionObjectPartial
 } from "./ua_variable_impl_ext_obj.js";
 import { validateDataTypeCorrectness } from "./validate_data_type_correctness.js";
 
@@ -107,9 +107,6 @@ const debugLog = make_debugLog("ua_variable_impl");
 const warningLog = make_warningLog("ua_variable_impl");
 const doDebug = checkDebugFlag("ua_variable_impl");
 const errorLog = make_errorLog("ua_variable_impl");
-
-// a colourless chalk; see ua_object_impl.ts for why it is not a Proxy over `chalk`
-const plainChalk = new Chalk({ level: 0 });
 
 export function adjust_accessLevel(accessLevel: string | number | AccessLevelFlag | null | undefined): AccessLevelFlag {
     const flag = makeAccessLevelFlag(accessLevel ?? "CurrentRead | CurrentWrite");
@@ -506,10 +503,10 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
             /* c8 ignore next */
             doDebug &&
                 debugLog(
-                    chalk.red(" Warning:  UAVariable#readValue ") +
-                        chalk.cyan(this.browseName.toString()) +
+                    " Warning:  UAVariable#readValue " +
+                        this.browseName.toString() +
                         " (" +
-                        chalk.yellow(this.nodeId.toString()) +
+                        this.nodeId.toString() +
                         ") exists but dataValue has not been defined"
                 );
         }
@@ -802,10 +799,10 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
                     ":\n" +
                     "the provided variant must have the expected dataType!\n" +
                     "   - the expected dataType is " +
-                    chalk.cyan(DataType[basicType]) +
+                    DataType[basicType] +
                     "\n" +
                     "   - the actual dataType   is " +
-                    chalk.magenta(DataType[variant.dataType]) +
+                    DataType[variant.dataType] +
                     "\n" +
                     "   - " +
                     variant.toString();
@@ -937,6 +934,47 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
         context = context || SessionContext.defaultContext;
         assert(context instanceof SessionContext);
 
+        const { indexRange, callback } = this._writeValueParseArgs(context, dataValue, args);
+
+        const denied = this._writeValueCheckAccess(context);
+        if (denied) {
+            callback?.(null, denied);
+            return;
+        }
+
+        const variant = adjustVariant2.call(this, dataValue.value);
+        const incompatible = this._writeValueCheckVariant(variant, dataValue);
+        if (incompatible) {
+            callback?.(null, incompatible);
+            return;
+        }
+
+        const write_func = this._timestamped_set_func || default_func;
+        if (!write_func) {
+            warningLog(` warning ${this.nodeId.toString()} ${this.browseName.toString()} has no setter. \n`);
+            warningLog("Please make sure to bind the variable or to pass a valid value: new Variant({}) during construction time");
+            callback?.(null, StatusCodes.BadNotWritable);
+            return;
+        }
+        assert(write_func);
+
+        write_func.call(
+            this,
+            dataValue,
+            (err?: Error | null, statusCode1?: StatusCode) =>
+                this._writeValueSetterDone(dataValue, indexRange, callback, err, statusCode1),
+            context,
+            indexRange
+        );
+        return undefined;
+    }
+
+    /** stamps the source/server timestamps when the caller did not, and unpacks the overloaded trailing args */
+    private _writeValueParseArgs(
+        context: ISessionContext,
+        dataValue: DataValue,
+        args: unknown[]
+    ): { indexRange: NumericRange | null; callback: StatusCodeCallback } {
         if (!dataValue.sourceTimestamp) {
             // source timestamp was not specified by the caller
             // we will set the timestamp ourself with the current clock
@@ -972,141 +1010,129 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
         assert(dataValue instanceof DataValue);
         // index range could be string
         indexRange = NumericRange.coerce(indexRange);
+        return { indexRange, callback };
+    }
 
+    /** the access checks a Write must pass: channel restrictions, Write permission, user write level */
+    private _writeValueCheckAccess(context: ISessionContext): StatusCode | null {
         // A node with AccessRestrictions (for example EncryptionRequired) accepts a Write only over a
         // channel that meets them, as readValueStatus() applies the same to a Read.
         if (this._channelRefused(context)) {
-            callback?.(null, StatusCodes.BadSecurityModeInsufficient);
-            return;
+            return StatusCodes.BadSecurityModeInsufficient;
         }
-
-        // test write permission
         if (!this.isWritable(context)) {
-            callback?.(null, StatusCodes.BadNotWritable);
-            return;
+            return StatusCodes.BadNotWritable;
         }
         if (!this.checkPermissionPrivate(context, PermissionType.Write)) {
-            callback?.(null, StatusCodes.BadUserAccessDenied);
-            return;
+            return StatusCodes.BadUserAccessDenied;
         }
-
         // isWritable() and the role permission above already passed, so a false result
         // here can only come from the UserAccessLevel attribute withholding CurrentWrite
         // for this user (Part 3 5.6.3): that is an access decision, not an unsupported call.
         if (!this.isUserWritable(context)) {
-            callback?.(null, StatusCodes.BadUserAccessDenied);
-            return;
+            return StatusCodes.BadUserAccessDenied;
         }
+        return null;
+    }
 
-        // adjust special case
-        const variant = adjustVariant2.call(this, dataValue.value);
-
+    /** variant compatibility against the node dataType, then the InstrumentRange/EngineeringUnits status adjustment */
+    private _writeValueCheckVariant(variant: Variant, dataValue: DataValue): StatusCode | null {
         const statusCode = this.checkVariantCompatibility(variant);
         if (statusCode.isNot(StatusCodes.Good)) {
-            callback?.(null, statusCode);
-            return;
+            return statusCode;
         }
-
-        // adjust dataValue.statusCode based on InstrumentRange and EngineeringUnits
         const statusCode2 = this.adjustDataValueStatusCode(dataValue);
         if (statusCode2.isNotGood()) {
-            callback?.(null, statusCode2);
+            return statusCode2;
+        }
+        return null;
+    }
+
+    /** what the setter answers: a Bad answer leaves the stored value untouched, a Good one commits through the index range */
+    private _writeValueSetterDone(
+        dataValue: DataValue,
+        indexRange: NumericRange | null,
+        callback: StatusCodeCallback,
+        err?: Error | null,
+        statusCode1?: StatusCode
+    ): void {
+        if (err) {
+            callback?.(err, statusCode1);
             return;
         }
-
-        const write_func = this._timestamped_set_func || default_func;
-
-        if (!write_func) {
-            warningLog(` warning ${this.nodeId.toString()} ${this.browseName.toString()} has no setter. \n`);
-            warningLog("Please make sure to bind the variable or to pass a valid value: new Variant({}) during construction time");
-            callback?.(null, StatusCodes.BadNotWritable);
+        // a write the setter answers Bad did not happen: the stored value stays as it was
+        if (statusCode1?.isNotGood()) {
+            callback?.(null, statusCode1);
             return;
         }
-        assert(write_func);
+        dataValue && this.verifyVariantCompatibility(dataValue.value);
 
-        write_func.call(
-            this,
-            dataValue,
-            (err?: Error | null, statusCode1?: StatusCode) => {
-                if (!err) {
-                    // a write the setter answers Bad did not happen: the stored value stays as it was
-                    if (statusCode1?.isNotGood()) {
-                        callback?.(null, statusCode1);
-                        return;
-                    }
-                    dataValue && this.verifyVariantCompatibility(dataValue.value);
+        if (indexRange && !indexRange.isEmpty()) {
+            const rangeStatus = this._writeValueApplyIndexRange(dataValue, indexRange);
+            if (rangeStatus) {
+                callback?.(null, rangeStatus);
+                return;
+            }
+        }
+        try {
+            this._internal_set_dataValue(dataValue, indexRange);
+        } catch (err) {
+            if (types.isNativeError(err)) {
+                warningLog(err.message);
+            }
+            callback?.(null, StatusCodes.BadInternalError);
+            return;
+        }
+        callback?.(null, statusCode1);
+    }
 
-                    if (indexRange && !indexRange.isEmpty()) {
-                        if (!indexRange.isValid()) {
-                            callback?.(null, StatusCodes.BadIndexRangeInvalid);
-                            return;
-                        }
+    /** writes the value into the array or matrix element the index range selects; null when committed */
+    private _writeValueApplyIndexRange(dataValue: DataValue, indexRange: NumericRange): StatusCode | null {
+        if (!indexRange.isValid()) {
+            return StatusCodes.BadIndexRangeInvalid;
+        }
+        const newArrayOrMatrix = dataValue.value.value;
 
-                        const newArrayOrMatrix = dataValue.value.value;
-
-                        if (dataValue.value.arrayType === VariantArrayType.Array) {
-                            if (this.$dataValue.value.arrayType !== VariantArrayType.Array) {
-                                callback(null, StatusCodes.BadTypeMismatch);
-                                return;
-                            }
-                            // check that destination data is also an array
-                            assert(check_valid_array(this.$dataValue.value.dataType, this.$dataValue.value.value));
-                            const destArr = this.$dataValue.value.value;
-                            const result = indexRange.set_values(destArr, newArrayOrMatrix);
-
-                            if (result.statusCode.isNot(StatusCodes.Good)) {
-                                callback?.(null, result.statusCode);
-                                return;
-                            }
-                            dataValue.value.value = result.array;
-
-                            // scrap original array so we detect range
-                            this.$dataValue.value.value = null;
-                        } else if (dataValue.value.arrayType === VariantArrayType.Matrix) {
-                            const dimensions = this.$dataValue.value.dimensions;
-                            if (this.$dataValue.value.arrayType !== VariantArrayType.Matrix || !dimensions) {
-                                // not a matrix !
-                                callback?.(null, StatusCodes.BadTypeMismatch);
-                                return;
-                            }
-                            const matrix = this.$dataValue.value.value;
-                            const result = indexRange.set_values_matrix(
-                                {
-                                    matrix,
-                                    dimensions
-                                },
-                                newArrayOrMatrix
-                            );
-                            if (result.statusCode.isNot(StatusCodes.Good)) {
-                                callback?.(null, result.statusCode);
-                                return;
-                            }
-                            dataValue.value.dimensions = this.$dataValue.value.dimensions;
-                            dataValue.value.value = result.matrix;
-
-                            // scrap original array so we detect range
-                            this.$dataValue.value.value = null;
-                        } else {
-                            callback?.(null, StatusCodes.BadTypeMismatch);
-                            return;
-                        }
-                    }
-                    try {
-                        this._internal_set_dataValue(dataValue, indexRange);
-                    } catch (err) {
-                        if (types.isNativeError(err)) {
-                            warningLog(err.message);
-                        }
-                        callback?.(null, StatusCodes.BadInternalError);
-                        return;
-                    }
-                }
-                callback?.(err || null, statusCode1);
-            },
-            context,
-            indexRange
-        );
-        return undefined;
+        if (dataValue.value.arrayType === VariantArrayType.Array) {
+            if (this.$dataValue.value.arrayType !== VariantArrayType.Array) {
+                return StatusCodes.BadTypeMismatch;
+            }
+            // check that destination data is also an array
+            assert(check_valid_array(this.$dataValue.value.dataType, this.$dataValue.value.value));
+            const destArr = this.$dataValue.value.value;
+            const result = indexRange.set_values(destArr, newArrayOrMatrix);
+            if (result.statusCode.isNot(StatusCodes.Good)) {
+                return result.statusCode;
+            }
+            dataValue.value.value = result.array;
+            // scrap original array so we detect range
+            this.$dataValue.value.value = null;
+            return null;
+        }
+        if (dataValue.value.arrayType === VariantArrayType.Matrix) {
+            const dimensions = this.$dataValue.value.dimensions;
+            if (this.$dataValue.value.arrayType !== VariantArrayType.Matrix || !dimensions) {
+                // not a matrix !
+                return StatusCodes.BadTypeMismatch;
+            }
+            const matrix = this.$dataValue.value.value;
+            const result = indexRange.set_values_matrix(
+                {
+                    matrix,
+                    dimensions
+                },
+                newArrayOrMatrix
+            );
+            if (result.statusCode.isNot(StatusCodes.Good)) {
+                return result.statusCode;
+            }
+            dataValue.value.dimensions = this.$dataValue.value.dimensions;
+            dataValue.value.value = result.matrix;
+            // scrap original array so we detect range
+            this.$dataValue.value.value = null;
+            return null;
+        }
+        return StatusCodes.BadTypeMismatch;
     }
 
     public writeAttribute(context: ISessionContext | null, writeValue: WriteValueOptions, callback: StatusCodeCallback): void;
@@ -1502,7 +1528,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
         } catch (err) {
             /* c8 ignore start */
             if (doDebug) {
-                debugLog(chalk.red("func readValueAsync has failed "));
+                debugLog("func readValueAsync has failed ");
                 if (types.isNativeError(err)) {
                     debugLog(" stack", err.stack);
                 }
@@ -1588,116 +1614,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
     }
 
     public checkExtensionObjectIsCorrect(extObj: ExtensionObject | ExtensionObject[] | null): boolean {
-        if (!extObj) {
-            return true;
-        }
-        const addressSpace = this.addressSpace;
-        if (!addressSpace) {
-            return true;
-        }
-        const dataType = addressSpace.findDataType(this.dataType);
-        if (!dataType) {
-            // may be we are in the process of loading a xml file and the corresponding dataType
-            // has not yet been loaded !
-            return true;
-        }
-        if (dataType.nodeId.namespace === 0 && dataType.nodeId.value === DataType.ExtensionObject) {
-            return true;
-        }
-        // A variable declared with a dataType that is not a Structure admits any extension
-        // object - BaseDataType is the usual case (AutoID's LastScanData, or any variable that
-        // holds whatever its source produces) - so there is no constructor to compare the value
-        // with. Asking getExtensionObjectConstructor for one used to fail an assert with no
-        // message, which turned a legitimate write from a method into a failed call.
-        const structureDataType = addressSpace.findDataType("Structure");
-        if (structureDataType && !dataType.isSubtypeOf(structureDataType)) {
-            return true;
-        }
-        const Constructor = addressSpace.getExtensionObjectConstructor(this.dataType);
-
-        if (this.valueRank === -1) {
-            /** Scalar */
-            if (Array.isArray(extObj)) {
-                return false;
-            }
-            return checkExtensionObjectIsCorrectScalar.call(this, extObj);
-        } else if (this.valueRank >= 1) {
-            /** array */
-            if (!Array.isArray(extObj)) {
-                // let's coerce this scalar into an 1-element array if it is a valid extension object
-                if (checkExtensionObjectIsCorrectScalar.call(this, extObj)) {
-                    warningLog(
-                        `warning: checkExtensionObjectIsCorrect : expecting a array but got a scalar (value rank of '${this.browseName.toString()}' is 1)\nautomatic conversion from scalar to array with 1 element is taking place.`
-                    );
-                    extObj = [extObj];
-                } else {
-                    return false;
-                }
-            }
-            return checkExtensionObjectIsCorrectArray.call(this, extObj);
-        } else if (this.valueRank === 0) {
-            // Scalar or Array
-            const isCorrectScalar = !Array.isArray(extObj) && checkExtensionObjectIsCorrectScalar.call(this, extObj);
-            const isCorrectArray =
-                Array.isArray(extObj) && checkExtensionObjectIsCorrectArray.call(this, extObj as ExtensionObject[]);
-            return isCorrectArray || isCorrectScalar;
-        } else {
-            throw new Error(
-                `checkExtensionObjectIsCorrect: Not Implemented case, please contact sterfive : this.valueRank =${this.valueRank}`
-            );
-        }
-        function checkExtensionObjectIsCorrectScalar(this: UAVariableImpl, extObj: ExtensionObject | null): boolean {
-            /* c8 ignore start */
-            if (!extObj?.constructor) {
-                errorLog(extObj);
-                throw new Error("expecting an valid extension object");
-            }
-            /* c8 ignore stop */
-
-            if (extObj.constructor.name === Constructor.name) {
-                return true;
-            }
-
-            if (extObj instanceof OpaqueStructure) {
-                throw new Error("An opaque structure is not expected here");
-            }
-            // let's verify that the constructor is a sub-class of Constructor
-            let current: IStructuredTypeSchema | null = extObj.schema;
-            while (current) {
-                if (current.name === Constructor.name) {
-                    return true;
-                }
-                current = current.getBaseSchema();
-            }
-            return false;
-        }
-
-        function checkExtensionObjectIsCorrectArray(this: UAVariableImpl, extObjArray: ExtensionObject[]): boolean {
-            /* c8 ignore start */
-            for (const extObj of extObjArray) {
-                if (!extObj?.constructor) {
-                    errorLog(extObj);
-                    throw new Error("expecting an valid extension object");
-                }
-            }
-            /* c8 ignore stop */
-            try {
-                for (const e of extObjArray) {
-                    if (!e) {
-                        continue;
-                    }
-                    if (e.constructor.name !== Constructor.name) {
-                        /* c8 ignore next */
-                        doDebug && debugLog("extObj.constructor.name ", e.constructor.name, "expected", Constructor.name);
-                        return false;
-                    }
-                }
-                return true;
-            } catch (err) {
-                errorLog(err);
-                return false;
-            }
-        }
+        return checkExtensionObjectIsCorrect.call(this, extObj);
     }
 
     public changeDataType(newDataType: NodeIdLike, newValue?: VariantLike): void {
@@ -1711,7 +1628,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
      * precondition:
      */
     public installExtensionObjectVariables(): void {
-        _installExtensionObjectBindingOnProperties(this, { createMissingProp: true });
+        installExtensionObjectVariables.call(this);
     }
     /**
 
@@ -1721,68 +1638,29 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
         optionalExtensionObject?: ExtensionObject,
         options?: BindExtensionObjectOptions
     ): ExtensionObject | null {
-        assert(this.valueRank === -1, "expecting an Scalar variable here");
-        return _bindExtensionObject(this, optionalExtensionObject, options) as ExtensionObject;
+        return bindExtensionObjectScalar.call(this, optionalExtensionObject, options);
     }
 
     public bindExtensionObjectArray(
         optionalExtensionObject?: ExtensionObject[],
         options?: BindExtensionObjectOptions
     ): ExtensionObject[] | null {
-        assert(this.valueRank >= 1, "expecting an Array or a Matrix variable here");
-        return _bindExtensionObjectArrayOrMatrix(this, optionalExtensionObject, options);
+        return bindExtensionObjectArray.call(this, optionalExtensionObject, options);
     }
 
     public bindExtensionObject(
         optionalExtensionObject?: ExtensionObject | ExtensionObject[],
         options?: BindExtensionObjectOptions
     ): ExtensionObject | ExtensionObject[] | null {
-        // coerce to ExtensionObject[] when this.valueRank === 1
-        if (
-            optionalExtensionObject &&
-            this.valueRank === 1 &&
-            !Array.isArray(optionalExtensionObject) &&
-            optionalExtensionObject instanceof ExtensionObject
-        ) {
-            warningLog(
-                "bindExtensionObject: coerce to ExtensionObject[] when valueRank === 1 and value is a scalar extension object"
-            );
-            optionalExtensionObject = [optionalExtensionObject];
-        }
-
-        if (optionalExtensionObject) {
-            if (Array.isArray(optionalExtensionObject)) {
-                assert(this.valueRank >= 1, "bindExtensionObject: expecting an Array of Matrix variable here");
-                return _bindExtensionObjectArrayOrMatrix(this, optionalExtensionObject, options);
-            } else {
-                if (this.valueRank !== -1 && this.valueRank !== 0) {
-                    throw new Error(`bindExtensionObject: expecting an Scalar variable here but got value rank ${this.valueRank}`);
-                }
-                return _bindExtensionObject(this, optionalExtensionObject, options) as ExtensionObject;
-            }
-        }
-        assert(optionalExtensionObject === undefined || optionalExtensionObject === null);
-        if (this.valueRank === -1) {
-            return _bindExtensionObject(this, undefined, options) as ExtensionObject;
-        } else if (this.valueRank === 1) {
-            return _bindExtensionObjectArrayOrMatrix(this, undefined, options);
-        } else if (this.valueRank > 1) {
-            return _bindExtensionObjectArrayOrMatrix(this, undefined, options);
-        }
-        //  unsupported case ...
-        return null;
+        return bindExtensionObject.call(this, optionalExtensionObject, options);
     }
 
     public updateExtensionObjectPartial(partialExtensionObject?: Record<string, unknown>): ExtensionObject {
-        setExtensionObjectPartialValue(this, partialExtensionObject);
-        return this.$extensionObject as ExtensionObject;
+        return updateExtensionObjectPartial.call(this, partialExtensionObject);
     }
 
     public incrementExtensionObjectPartial(path: string | string[]): void {
-        const extensionObject = this.readValue().value.value as ExtensionObject;
-        const partialData = extractPartialData(path, extensionObject);
-        incrementElement(path, partialData);
-        setExtensionObjectPartialValue(this, partialData);
+        incrementExtensionObjectPartial.call(this, path);
     }
 
     public toString(): string {
@@ -1817,12 +1695,11 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
         };
     }
 
-    public [Symbol.for("nodejs.util.inspect.custom")](depth: number | null, inspectOptions: { colors?: boolean }): string {
-        const c = inspectOptions?.colors === false ? plainChalk : chalk;
+    public [Symbol.for("nodejs.util.inspect.custom")](depth: number | null, _inspectOptions: { colors?: boolean }): string {
         const typeName = this.typeDefinitionObj?.browseName.toString() ?? "?";
         const displayName = this.displayName.length ? this.displayName.map((d) => d.text).join(" | ") : "";
         if (depth !== null && depth <= 0) {
-            return `${c.cyan("UAVariable<")}${c.green(this.browseName.toString())}${c.grey(` ${this.nodeId.toString()}`)}${c.cyan(">")}`;
+            return `UAVariable<${this.browseName.toString()} ${this.nodeId.toString()}>`;
         }
         const dt = this.dataType?.toString() ?? "?";
         let valueStr = "";
@@ -1846,24 +1723,24 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
             // ignore
         }
         const lines = [
-            `${c.cyan("UAVariable ")}${c.green(this.browseName.toString())}${c.grey(` ${this.nodeId.toString()}`)}`,
-            c.yellow("  typeDefinition : ") + typeName,
-            c.yellow("  displayName    : ") + displayName,
-            c.yellow("  dataType       : ") + dt,
-            c.yellow("  valueRank      : ") + valueRankToString(this.valueRank),
-            c.yellow("  accessLevel    : ") + AccessLevelFlag[this.accessLevel]
+            `UAVariable ${this.browseName.toString()} ${this.nodeId.toString()}`,
+            `  typeDefinition : ${typeName}`,
+            `  displayName    : ${displayName}`,
+            `  dataType       : ${dt}`,
+            `  valueRank      : ${valueRankToString(this.valueRank)}`,
+            `  accessLevel    : ${AccessLevelFlag[this.accessLevel]}`
         ];
         if (this.arrayDimensions?.length) {
-            lines.push(c.yellow("  arrayDimensions: ") + JSON.stringify(this.arrayDimensions));
+            lines.push(`  arrayDimensions: ${JSON.stringify(this.arrayDimensions)}`);
         }
         if (valueStr) {
-            lines.push(c.yellow("  value          : ") + valueStr);
+            lines.push(`  value          : ${valueStr}`);
         }
         if (statusStr && statusStr !== "Good (0x00000000)") {
-            lines.push(c.yellow("  statusCode     : ") + statusStr);
+            lines.push(`  statusCode     : ${statusStr}`);
         }
         if (this.description?.text) {
-            lines.push(c.yellow("  description    : ") + this.description.text);
+            lines.push(`  description    : ${this.description.text}`);
         }
         return lines.join("\n");
     }
@@ -2281,7 +2158,6 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
     }
 }
 
-import type { IStructuredTypeSchema } from "node-opcua-factory";
 import { withCallback } from "thenify-ex";
 
 // readValueAsync calls the unwrapped asyncRefresh directly: binding the thenified wrapper on
@@ -2452,7 +2328,8 @@ function turn_sync_to_async<T, D, R>(f: f1<T, D, R> | f2<T, D, R> | f3<T, D, R>,
             callback(null, r);
         };
     } else {
-        // a callback-style function; it may declare the trailing context and indexRange parameters
+        // a callback-style function; it may declare the trailing context and
+        // indexRange parameters
         assert(f.length >= numberOfArgs + 1 && f.length <= numberOfArgs + 3);
         return f;
     }
@@ -2547,7 +2424,7 @@ function _Variable_bind_with_timestamped_get(
         /* c8 ignore start */
         if (!(dataValue_verify instanceof DataValue) && typeof dataValue_verify.then !== "function") {
             errorLog(
-                chalk.red(" Bind variable error: "),
+                " Bind variable error: ",
                 " the timestamped_get function must return a DataValue or a Promise<DataValue>" +
                     "\n value_check.constructor.name ",
                 dataValue_verify ? dataValue_verify.constructor.name : "null"
@@ -2600,7 +2477,7 @@ function _Variable_bind_with_simple_get(this: UAVariableImpl, options: GetterOpt
         /* c8 ignore start */
         if (!is_StatusCode(value)) {
             errorLog(
-                chalk.red(" Bind variable error: "),
+                " Bind variable error: ",
                 " : the getter must return a Variant or a StatusCode" + "\nvalue_check.constructor.name ",
                 value ? value.constructor.name : "null"
             );
@@ -2654,10 +2531,8 @@ function _Variable_bind_with_simple_set(this: UAVariableImpl, options: SimpleSet
             (err: Error | null, statusCode?: StatusCode) => {
                 /* c8 ignore start */
                 if (!err && !statusCode) {
-                    errorLog(
-                        chalk.red("UAVariable Binding Error _set_func must return a StatusCode, check the bindVariable parameters")
-                    );
-                    errorLog(chalk.yellow("StatusCode.Good is assumed"));
+                    errorLog("UAVariable Binding Error _set_func must return a StatusCode, check the bindVariable parameters");
+                    errorLog("StatusCode.Good is assumed");
                     return callback(err, StatusCodes.Good, timestamped_value);
                 }
                 /* c8 ignore stop */

@@ -2,7 +2,6 @@
  * @module node-opcua-address-space
  */
 
-import chalk from "chalk";
 import type {
     AddReferenceOpts,
     BaseNode,
@@ -83,8 +82,6 @@ const doDebug = false;
 const errorLog = make_errorLog("address_space");
 const debugLog = make_debugLog("address_space");
 const warningLog = make_warningLog("address_space");
-
-import Dequeue from "dequeue";
 
 const regexNumberColumnString = /^([0-9]+):(.*)/;
 const dataTypeHierarchy: DataTypeHierarchy<UADataType> = {
@@ -902,11 +899,11 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
             if (doDebug) {
                 errorLog(
                     (field.mandatory
-                        ? chalk.red("ERROR : AddressSpace#constructEventData(eventType,options) cannot find property ")
-                        : chalk.yellow("Warning : AddressSpace#constructEventData(eventType,options) cannot find property ")) +
+                        ? "ERROR : AddressSpace#constructEventData(eventType,options) cannot find property "
+                        : "Warning : AddressSpace#constructEventData(eventType,options) cannot find property ") +
                         eventTypeNode.browseName.toString() +
                         " => " +
-                        chalk.cyan(field.lowerName)
+                        field.lowerName
                 );
             }
             /* c8 ignore stop */
@@ -1280,18 +1277,18 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
 
         const visitedMap: Record<string, BaseNode> = {};
 
-        const q = new Dequeue();
-        q.push(node);
+        const queue: BaseNode[] = [node];
+        let queueIndex = 0;
 
         const objectsFolder = this.rootFolder.objects;
         assert(objectsFolder instanceof UAObjectImpl);
 
         const results: UAView[] = [];
 
-        while (q.length) {
-            node = q.shift();
+        while (queueIndex < queue.length) {
+            const current = queue[queueIndex++];
 
-            const references = node.findReferencesEx("HierarchicalReferences", BrowseDirection.Inverse);
+            const references = current.findReferencesEx("HierarchicalReferences", BrowseDirection.Inverse);
 
             const parentNodes = references.map((r: UAReference) => ReferenceImpl.resolveReferenceNode(this, r) as BaseNode);
 
@@ -1307,7 +1304,7 @@ export class AddressSpaceImpl implements AddressSpacePrivate {
                         continue;
                     }
                     visitedMap[key] = parent;
-                    q.push(parent);
+                    queue.push(parent);
                 }
             }
         }

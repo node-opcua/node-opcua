@@ -2,7 +2,6 @@
  * @module node-opcua-address-space
  */
 
-import chalk from "chalk";
 import { assert } from "node-opcua-assert";
 import { DataTypeIds, ObjectIds, ObjectTypeIds, ReferenceTypeIds, VariableTypeIds } from "node-opcua-constants";
 import { NodeClass } from "node-opcua-data-model";
@@ -20,12 +19,11 @@ function dumpReferencesHierarchy(_addressSpace: AddressSpace) {
             level,
             referenceType.browseName.toString(),
             "(",
-            chalk.green(
-                referenceType
-                    .getAllSubtypes()
-                    .map((x: UAReferenceType) => x.browseName.toString())
-                    .join(" ")
-            ),
+
+            referenceType
+                .getAllSubtypes()
+                .map((x: UAReferenceType) => x.browseName.toString())
+                .join(" "),
             ")"
         );
 

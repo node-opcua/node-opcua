@@ -3,7 +3,6 @@
  */
 
 import { callbackify } from "node:util";
-import chalk from "chalk";
 import {
     type CloneExtraInfo,
     type CloneFilter,
@@ -171,8 +170,7 @@ export class UAMethodImpl extends BaseNodeImpl<UAMethodEvents> implements UAMeth
         }
         /* c8 ignore stop */
         assert(inputArguments === null || Array.isArray(inputArguments));
-        inputArguments = inputArguments || [];
-        inputArguments = inputArguments.map(Variant.coerce);
+        inputArguments = (inputArguments || []).map(Variant.coerce);
         assert(inputArguments.length === 0 || inputArguments[0] instanceof Variant);
         assert(context !== null && typeof context === "object");
         assert(typeof callback === "function");
@@ -189,12 +187,33 @@ export class UAMethodImpl extends BaseNodeImpl<UAMethodEvents> implements UAMeth
         };
 
         object = object || (this.parent as UAObject);
+        const callObject = this._executeCheckPreconditions(object, context, callback);
+        if (!callObject) {
+            return;
+        }
+        context.object = callObject;
 
+        const coercedInputArguments = inputArguments as Variant[];
+        this._executeInterceptorsThenCall(context, callObject, coercedInputArguments, callback).catch((err) => {
+            if (err instanceof Error) {
+                warningLog("ERR in method interceptor", err.message);
+            }
+            callback?.(err as Error, { statusCode: StatusCodes.BadInternalError });
+        });
+        return undefined;
+    }
+
+    /** the guards a method call must pass before the interceptors run; answers the callback and returns null when one fails */
+    private _executeCheckPreconditions(
+        object: UAObject | UAObjectType | null,
+        context: ISessionContext,
+        callback: CallbackT<CallMethodResultOptions>
+    ): UAObject | UAObjectType | null {
         /* c8 ignore start */
         if (!object) {
             errorLog("UAMethod#execute expects a valid object");
             callback(null, { statusCode: StatusCodes.BadInternalError });
-            return;
+            return null;
         }
         /* c8 ignore stop */
 
@@ -210,126 +229,127 @@ export class UAMethodImpl extends BaseNodeImpl<UAMethodEvents> implements UAMeth
                     NodeClass[objectNodeClass]
             );
             callback(null, { statusCode: StatusCodes.BadNodeIdInvalid });
-            return;
+            return null;
         }
         if (!this._asyncExecutionFunction) {
             warningLog(`Method ${this.nodeId.toString()} ${this.browseName.toString()} has not been bound`);
             callback(null, { statusCode: StatusCodes.BadInternalError });
-            return;
+            return null;
         }
-
         if (!this.getExecutableFlag(context)) {
             warningLog(`Method ${this.nodeId.toString()} ${this.browseName.toString()} is not executable`);
             callback(null, { statusCode: StatusCodes.BadNotExecutable });
-            return;
+            return null;
         }
-
         if (context.isAccessRestricted(this)) {
             callback(null, { statusCode: StatusCodes.BadSecurityModeInsufficient });
-            return;
+            return null;
         }
-
         if (!context.checkPermission(this, PermissionType.Call)) {
             callback(null, { statusCode: StatusCodes.BadUserAccessDenied });
-            return;
+            return null;
         }
+        return object;
+    }
 
-        // verify that input arguments are correct
-        // todo :
+    /** runs the method call interceptors sequentially; only when all answer Good does it call the bound method */
+    private async _executeInterceptorsThenCall(
+        context: ISessionContext,
+        callObject: UAObject | UAObjectType,
+        coercedInputArguments: Variant[],
+        callback: CallbackT<CallMethodResultOptions>
+    ): Promise<void> {
         const inputArgumentDiagnosticInfos: DiagnosticInfo[] = [];
-
-        context.object = object;
-
-        // ── method call interceptors ──
         const addressSpace = this.addressSpace as AddressSpacePrivate;
         const interceptors = addressSpace._methodCallInterceptors;
 
-        const coercedInputArguments = inputArguments as Variant[];
-        const callObject = object;
-
-        const runInterceptorsAndExecute = async () => {
-            // Run interceptors sequentially
-            for (const interceptor of interceptors) {
-                let status: StatusCode;
-                try {
-                    status = await interceptor(context, callObject, this, coercedInputArguments);
-                } catch (err) {
-                    if (err instanceof Error) {
-                        warningLog(chalk.red("ERR in method interceptor"), err.message);
-                    }
-                    const callMethodResponse = { statusCode: StatusCodes.BadInternalError };
-                    callback?.(err as Error, callMethodResponse);
-                    return;
-                }
-                if (status !== StatusCodes.Good) {
-                    const callMethodResult: CallMethodResultOptions = {
-                        statusCode: status,
-                        outputArguments: [],
-                        inputArgumentResults: coercedInputArguments?.map(() => status) || [],
-                        inputArgumentDiagnosticInfos
-                    };
-                    callback?.(null, callMethodResult);
-                    return;
-                }
-            }
-
-            // All interceptors passed — execute the method body
+        for (const interceptor of interceptors) {
+            let status: StatusCode;
             try {
-                this._asyncExecutionFunction?.call(
-                    this as UAMethodImpl,
-                    coercedInputArguments,
-                    context,
-                    (err: Error | null, callMethodResult?: CallMethodResultOptions) => {
-                        if (err) {
-                            /* c8 ignore start */
-                            if (doDebug) {
-                                debugLog(err.message);
-                                debugLog(err);
-                            }
-                            /* c8 ignore stop */
-                        }
-                        callMethodResult = callMethodResult || {};
-
-                        callMethodResult.statusCode = callMethodResult.statusCode || StatusCodes.Good;
-                        callMethodResult.outputArguments = callMethodResult.outputArguments || [];
-
-                        callMethodResult.inputArgumentResults =
-                            callMethodResult.inputArgumentResults?.length === coercedInputArguments?.length
-                                ? callMethodResult.inputArgumentResults
-                                : coercedInputArguments?.map(() => StatusCodes.Good);
-                        callMethodResult.inputArgumentDiagnosticInfos =
-                            callMethodResult.inputArgumentDiagnosticInfos || inputArgumentDiagnosticInfos;
-
-                        // ── afterCall event ──
-                        try {
-                            (this as UAMethod).emit("afterCall", context, coercedInputArguments, callMethodResult);
-                        } catch (afterCallErr) {
-                            if (afterCallErr instanceof Error) {
-                                warningLog(chalk.red("ERR in afterCall listener"), afterCallErr.message);
-                            }
-                        }
-
-                        callback?.(err, callMethodResult);
-                    }
-                );
+                status = await interceptor(context, callObject, this, coercedInputArguments);
             } catch (err) {
                 if (err instanceof Error) {
-                    warningLog(chalk.red("ERR in method  handler"), err.message);
-                    warningLog(err.stack);
+                    warningLog("ERR in method interceptor", err.message);
                 }
-                const callMethodResponse = { statusCode: StatusCodes.BadInternalError };
-                callback?.(err as Error, callMethodResponse);
+                callback?.(err as Error, { statusCode: StatusCodes.BadInternalError });
+                return;
             }
-        };
+            if (status !== StatusCodes.Good) {
+                callback?.(null, {
+                    statusCode: status,
+                    outputArguments: [],
+                    inputArgumentResults: coercedInputArguments?.map(() => status) || [],
+                    inputArgumentDiagnosticInfos
+                });
+                return;
+            }
+        }
+        this._executeCallBoundMethod(context, coercedInputArguments, inputArgumentDiagnosticInfos, callback);
+    }
 
-        runInterceptorsAndExecute().catch((err) => {
+    /** invokes the bound method function and normalizes its result before answering */
+    private _executeCallBoundMethod(
+        context: ISessionContext,
+        coercedInputArguments: Variant[],
+        inputArgumentDiagnosticInfos: DiagnosticInfo[],
+        callback: CallbackT<CallMethodResultOptions>
+    ): void {
+        try {
+            this._asyncExecutionFunction?.call(
+                this as UAMethodImpl,
+                coercedInputArguments,
+                context,
+                (err: Error | null, callMethodResult?: CallMethodResultOptions) => {
+                    if (err) {
+                        /* c8 ignore start */
+                        if (doDebug) {
+                            debugLog(err.message);
+                            debugLog(err);
+                        }
+                        /* c8 ignore stop */
+                    }
+                    callMethodResult = this._executeNormalizeResult(
+                        callMethodResult,
+                        coercedInputArguments,
+                        inputArgumentDiagnosticInfos
+                    );
+
+                    // ── afterCall event ──
+                    try {
+                        (this as UAMethod).emit("afterCall", context, coercedInputArguments, callMethodResult);
+                    } catch (afterCallErr) {
+                        if (afterCallErr instanceof Error) {
+                            warningLog("ERR in afterCall listener", afterCallErr.message);
+                        }
+                    }
+                    callback?.(err, callMethodResult);
+                }
+            );
+        } catch (err) {
             if (err instanceof Error) {
-                warningLog(chalk.red("ERR in method interceptor"), err.message);
+                warningLog("ERR in method  handler", err.message);
+                warningLog(err.stack);
             }
-            const callMethodResponse = { statusCode: StatusCodes.BadInternalError };
-            callback?.(err as Error, callMethodResponse);
-        });
-        return undefined;
+            callback?.(err as Error, { statusCode: StatusCodes.BadInternalError });
+        }
+    }
+
+    /** fills the result fields the method left unset: status, output args, per-input-argument results and diagnostics */
+    private _executeNormalizeResult(
+        callMethodResult: CallMethodResultOptions | undefined,
+        coercedInputArguments: Variant[],
+        inputArgumentDiagnosticInfos: DiagnosticInfo[]
+    ): CallMethodResultOptions {
+        callMethodResult = callMethodResult || {};
+        callMethodResult.statusCode = callMethodResult.statusCode || StatusCodes.Good;
+        callMethodResult.outputArguments = callMethodResult.outputArguments || [];
+        callMethodResult.inputArgumentResults =
+            callMethodResult.inputArgumentResults?.length === coercedInputArguments?.length
+                ? callMethodResult.inputArgumentResults
+                : coercedInputArguments?.map(() => StatusCodes.Good);
+        callMethodResult.inputArgumentDiagnosticInfos =
+            callMethodResult.inputArgumentDiagnosticInfos || inputArgumentDiagnosticInfos;
+        return callMethodResult;
     }
 
     public clone(options: CloneOptions, optionalFilter?: CloneFilter, extraInfo?: CloneExtraInfo): UAMethod {

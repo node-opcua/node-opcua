@@ -1,4 +1,3 @@
-import chalk from "chalk";
 import type { IAddressSpace, UADataType } from "node-opcua-address-space-base";
 import { assert } from "node-opcua-assert";
 import { DataType } from "node-opcua-basic-types";
@@ -134,14 +133,14 @@ export function validateDataTypeCorrectness(
     if (doDebug) {
         if (dest_isSubTypeOf_variant) {
             /* c8 ignore next*/
-            debugLog(chalk.green(" ---------- Type match !!! "), " on ", context?.toString());
+            debugLog(" ---------- Type match !!! ", " on ", context?.toString());
         } else {
             /* c8 ignore next*/
-            debugLog(chalk.red(" ---------- Type mismatch "), " on ", context?.toString());
+            debugLog(" ---------- Type mismatch ", " on ", context?.toString());
         }
-        debugLog(chalk.cyan(" Variable data Type is    = "), destUADataType.browseName.toString());
-        debugLog(chalk.cyan(" which matches basic Type = "), builtInUADataType.browseName.toString());
-        debugLog(chalk.yellow("        Actual   dataType = "), variantUADataType.browseName.toString());
+        debugLog(" Variable data Type is    = ", destUADataType.browseName.toString());
+        debugLog(" which matches basic Type = ", builtInUADataType.browseName.toString());
+        debugLog("        Actual   dataType = ", variantUADataType.browseName.toString());
     }
     /* c8 ignore stop */
 

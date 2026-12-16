@@ -1,4 +1,3 @@
-import chalk from "chalk";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import { nodesets } from "node-opcua-nodesets";
 import should from "should";
@@ -126,7 +125,7 @@ describe("Testing Boiler System", () => {
 
         const callMethodResponse = await haltMethod.execute(null, [], context);
         if (doDebug) {
-            console.log(chalk.bgWhite.cyan(" Halt has been called"), callMethodResponse.statusCode?.toString());
+            console.log(" Halt has been called", callMethodResponse.statusCode?.toString());
         }
         haltMethod.getExecutableFlag(context).should.eql(false);
         resetMethod.getExecutableFlag(context).should.eql(true);
@@ -135,7 +134,7 @@ describe("Testing Boiler System", () => {
 
         const callMethodResponse1 = await resetMethod.execute(null, [], context);
         if (doDebug) {
-            console.log(chalk.bgWhite.cyan(" resetMethod has been called"), callMethodResponse1.statusCode?.toString());
+            console.log(" resetMethod has been called", callMethodResponse1.statusCode?.toString());
         }
         haltMethod.getExecutableFlag(context).should.eql(true);
         resetMethod.getExecutableFlag(context).should.eql(false);
@@ -145,7 +144,7 @@ describe("Testing Boiler System", () => {
         const callMethodResponse2 = await startMethod.execute(null, [], context);
 
         if (doDebug) {
-            console.log(chalk.bgWhite.cyan(" startMethod has been called"), callMethodResponse2.statusCode?.toString());
+            console.log(" startMethod has been called", callMethodResponse2.statusCode?.toString());
         }
         haltMethod.getExecutableFlag(context).should.eql(true);
         resetMethod.getExecutableFlag(context).should.eql(true);
@@ -155,7 +154,7 @@ describe("Testing Boiler System", () => {
         const callMethodResponse3 = await suspendMethod.execute(null, [], context);
 
         if (doDebug) {
-            console.log(chalk.bgWhite.cyan("suspendMethod has been called"), callMethodResponse3.statusCode?.toString());
+            console.log("suspendMethod has been called", callMethodResponse3.statusCode?.toString());
         }
         haltMethod.getExecutableFlag(context).should.eql(true);
         resetMethod.getExecutableFlag(context).should.eql(true);

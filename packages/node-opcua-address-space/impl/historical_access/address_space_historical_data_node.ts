@@ -2,8 +2,6 @@
  * @module node-opcua-address-space
  */
 
-import chalk from "chalk";
-import DequeueCtor from "dequeue";
 import type {
     ContinuationData,
     IAddressSpace,
@@ -36,21 +34,8 @@ import { UAVariableImpl } from "../ua_variable_impl.js";
 
 const warningLog = make_warningLog("address_space_historical_data_node");
 
-interface DequeueItem<T> {
-    data: T | null;
-    next: DequeueItem<T>;
-    prev: DequeueItem<T>;
-}
-// The local interface is the type; the imported binding is only the constructor. They
-// need distinct names now: `const Dequeue = require(...)` declared a value that could
-// coexist with a same-named interface, but an import declares both a value and a type.
-interface Dequeue<T> {
-    push(value: T): void;
-    shift(): T | undefined;
-    first(): T | undefined;
-    length: number;
-    head: DequeueItem<T>;
-}
+// The online history is a plain time-ordered array of DataValues, oldest first: appended at
+// the tail on push, trimmed from the head when it grows past maxOnlineValues.
 
 /* interface Historian  */
 // {
@@ -89,34 +74,30 @@ function inInTimeRange2(historyReadDetails: ReadRawModifiedDetails, dataValue: D
     );
 }
 
-function _findNearestBefore(q: Dequeue<DataValue>, timeMs: number): DataValue | null {
+function _findNearestBefore(timeline: DataValue[], timeMs: number): DataValue | null {
     let result: DataValue | null = null;
-    let c = q.head.next;
-    while (c.data) {
-        const ts = (c.data.sourceTimestamp || minDate).getTime();
+    for (const dataValue of timeline) {
+        const ts = (dataValue.sourceTimestamp || minDate).getTime();
         if (ts >= timeMs) {
             break;
         }
-        result = c.data;
-        c = c.next;
+        result = dataValue;
     }
     return result;
 }
 
-function _findNearestAfter(q: Dequeue<DataValue>, timeMs: number): DataValue | null {
-    let c = q.head.next;
-    while (c.data) {
-        const ts = (c.data.sourceTimestamp || minDate).getTime();
+function _findNearestAfter(timeline: DataValue[], timeMs: number): DataValue | null {
+    for (const dataValue of timeline) {
+        const ts = (dataValue.sourceTimestamp || minDate).getTime();
         if (ts > timeMs) {
-            return c.data;
+            return dataValue;
         }
-        c = c.next;
     }
     return null;
 }
 
-function filter_dequeue(
-    q: Dequeue<DataValue>,
+function filterTimeline(
+    timeline: DataValue[],
     historyReadRawModifiedDetails: ReadRawModifiedDetails,
     onlyThisNumber: number,
     isReversed: boolean
@@ -126,27 +107,14 @@ function filter_dequeue(
         ? inInTimeRange2.bind(null, historyReadRawModifiedDetails)
         : inInTimeRange.bind(null, historyReadRawModifiedDetails);
 
-    if (isReversed) {
-        let c = q.head.prev;
-        while (c.data) {
-            if (predicate(c.data)) {
-                r.push(c.data);
-            }
-            c = c.prev;
-            if (onlyThisNumber && r.length === onlyThisNumber) {
-                return r;
-            }
+    const count = timeline.length;
+    for (let n = 0; n < count; n++) {
+        const dataValue = isReversed ? timeline[count - 1 - n] : timeline[n];
+        if (predicate(dataValue)) {
+            r.push(dataValue);
         }
-    } else {
-        let c = q.head.next;
-        while (c.data) {
-            if (predicate(c.data)) {
-                r.push(c.data);
-            }
-            c = c.next;
-            if (onlyThisNumber && r.length === onlyThisNumber) {
-                return r;
-            }
+        if (onlyThisNumber && r.length === onlyThisNumber) {
+            return r;
         }
     }
     return r;
@@ -154,13 +122,13 @@ function filter_dequeue(
 
 export class VariableHistorian implements IVariableHistorian {
     public readonly node: UAVariable;
-    private readonly _timeline: Dequeue<DataValue>;
+    private readonly _timeline: DataValue[];
     private readonly _maxOnlineValues: number;
     private lastDate: Date;
     private lastDatePicoSeconds: number;
 
     constructor(node: UAVariable, options: IVariableHistorianOptions) {
-        this._timeline = new DequeueCtor(); // is is ordered here ??????
+        this._timeline = [];
         this._maxOnlineValues = options.maxOnlineValues || 1000;
         this.lastDate = new Date(1600, 0, 1, 0, 0, 0);
         this.lastDatePicoSeconds = 0;
@@ -178,8 +146,10 @@ export class VariableHistorian implements IVariableHistorian {
         if (sourceTime.getTime() <= this.lastDate.getTime()) {
             if (!(sourceTime.getTime() === this.lastDate.getTime() && sourcePicoSeconds > this.lastDatePicoSeconds)) {
                 warningLog(
-                    chalk.red("Warning date not increasing "),
-                    chalk.cyan("\n node: ", this.node.browseName.toString(), this.node.nodeId.toString()),
+                    "Warning date not increasing ",
+                    "\n node: ",
+                    this.node.browseName.toString(),
+                    this.node.nodeId.toString(),
                     "\n new value       = ",
                     newDataValue.toString(),
                     "\n last known date = ",
@@ -200,13 +170,11 @@ export class VariableHistorian implements IVariableHistorian {
         // we keep only a limited amount in main memory
         if (this._timeline.length > this._maxOnlineValues) {
             assert(typeof this._maxOnlineValues === "number" && this._maxOnlineValues > 0);
-            while (this._timeline.length > this._maxOnlineValues) {
-                this._timeline.shift();
-            }
+            this._timeline.splice(0, this._timeline.length - this._maxOnlineValues);
         }
 
         if (this._timeline.length >= this._maxOnlineValues || this._timeline.length === 1) {
-            const first = this._timeline.first();
+            const first = this._timeline[0];
             (this.node as UAVariableImpl)._update_startOfOnlineArchive(first?.sourceTimestamp || minDate);
             // we update the node startOnlineDate
         }
@@ -221,7 +189,7 @@ export class VariableHistorian implements IVariableHistorian {
     ): void {
         assert(typeof callback === "function");
 
-        let dataValues = filter_dequeue(this._timeline, historyReadRawModifiedDetails, maxNumberToExtract, isReversed);
+        let dataValues = filterTimeline(this._timeline, historyReadRawModifiedDetails, maxNumberToExtract, isReversed);
 
         if (reverseDataValue) {
             dataValues = dataValues.reverse();
@@ -627,111 +595,129 @@ function _historyReadRaw(
     }
     /* c8 ignore stop */
 
+    // a continuation point from a previous call resumes where it stopped
     if (continuationData.continuationPoint) {
         const cnt = session.continuationPointManager.getNextHistoryReadRaw(
             historyReadRawModifiedDetails.numValuesPerNode,
             continuationData
         );
-        const { statusCode, values, continuationPoint } = cnt;
-        const result2 = new HistoryReadResult({
-            continuationPoint,
-            historyData: new HistoryData({ dataValues: values }),
-            statusCode
-        });
-        callback(null, result2);
+        callback(
+            null,
+            new HistoryReadResult({
+                continuationPoint: cnt.continuationPoint,
+                historyData: new HistoryData({ dataValues: cnt.values }),
+                statusCode: cnt.statusCode
+            })
+        );
         return;
     }
 
-    // todo add special treatment for when startTime > endTime
-    // ( in this case series must be return in reverse order )
-
-    let maxNumberToExtract = 0;
-    let isReversed = false;
-    let reverseDataValue = false;
-    if (isMinDate(historyReadRawModifiedDetails.endTime)) {
-        // end time is not specified
-        maxNumberToExtract = historyReadRawModifiedDetails.numValuesPerNode;
-        if (isMinDate(historyReadRawModifiedDetails.startTime)) {
-            // end start and start time are not specified, this is invalid
-            const result = new HistoryReadResult({
-                statusCode: StatusCodes.BadHistoryOperationUnsupported // should be an error
-            });
-            callback(null, result);
-            return;
-        }
-    } else if (isMinDate(historyReadRawModifiedDetails.startTime)) {
-        // start time is not specified
-        // end time is specified
-        maxNumberToExtract = historyReadRawModifiedDetails.numValuesPerNode;
-        isReversed = true;
-        reverseDataValue = false;
-
-        if (historyReadRawModifiedDetails.numValuesPerNode === 0) {
-            // when start time is not specified
-            // and end time is specified
-            // numValuesPerNode shall be greater than 0
-            const result = new HistoryReadResult({
-                statusCode: StatusCodes.BadHistoryOperationUnsupported // should be an error
-            });
-            callback(null, result);
-            return;
-        }
-    } else {
-        // start time is specified
-        // end time is specified
-        if ((historyReadRawModifiedDetails.endTime?.getTime() || 0) < (historyReadRawModifiedDetails.startTime?.getTime() || 0)) {
-            reverseDataValue = true;
-            const tmp = historyReadRawModifiedDetails.endTime;
-            historyReadRawModifiedDetails.endTime = historyReadRawModifiedDetails.startTime;
-            historyReadRawModifiedDetails.startTime = tmp;
-        }
+    const direction = computeRawReadDirection(historyReadRawModifiedDetails);
+    if (typeof direction === "object" && "statusCode" in direction) {
+        // invalid time domain request (see computeRawReadDirection)
+        callback(null, new HistoryReadResult({ statusCode: direction.statusCode }));
+        return;
     }
-
-    /*
-    const maxHistoryContinuationPoints = this.engine.serverCapabilities.maxHistoryContinuationPoints;
-    if (session.continuationPointManager.hasReachedMaximum(maxHistoryContinuationPoints)) {
-        return new HistoryReadResult({ statusCode: StatusCodes.BadNoContinuationPoints });
-    }
-    */
 
     (this as UAVariableImpl)._historyReadRawAsync(
         historyReadRawModifiedDetails,
-        maxNumberToExtract,
-        isReversed,
-        reverseDataValue,
+        direction.maxNumberToExtract,
+        direction.isReversed,
+        direction.reverseDataValue,
         (err: Error | null, dataValues?: DataValue[]) => {
             if (err || !dataValues) {
                 return callback(err);
             }
-
-            // Bounding Values (6.4.3.2 / 6.5.3.2): only meaningful when the request has both
-            // ends of a time domain to bound. See _addBoundingValues for why the single-sided
-            // requests (only startTime, or only endTime) are left unbounded.
-            if (
-                historyReadRawModifiedDetails.returnBounds &&
-                !isMinDate(historyReadRawModifiedDetails.startTime) &&
-                !isMinDate(historyReadRawModifiedDetails.endTime)
-            ) {
-                dataValues = _addBoundingValues(
-                    this as UAVariableImpl,
-                    historyReadRawModifiedDetails,
-                    dataValues,
-                    reverseDataValue
-                );
-            }
-
-            const cnt = session.continuationPointManager.registerHistoryReadRaw(
-                historyReadRawModifiedDetails.numValuesPerNode,
+            historyReadRawFinalize.call(
+                this as UAVariableImpl,
+                session,
+                historyReadRawModifiedDetails,
                 dataValues,
-                continuationData
+                direction.reverseDataValue,
+                continuationData,
+                callback
             );
-            const result = new HistoryReadResult({
-                continuationPoint: cnt.continuationPoint,
-                historyData: new HistoryData({ dataValues: cnt.values }),
-                statusCode: cnt.statusCode
-            });
-            callback(null, result);
         }
+    );
+}
+
+/**
+ * works out how many values to extract and in which order, from the time domain of the request.
+ * Answers a StatusCode instead when the request is invalid (no startTime, or endTime with
+ * numValuesPerNode = 0).
+ */
+function computeRawReadDirection(historyReadRawModifiedDetails: ReadRawModifiedDetails):
+    | {
+          maxNumberToExtract: number;
+          isReversed: boolean;
+          reverseDataValue: boolean;
+      }
+    | { statusCode: StatusCode } {
+    const { startTime, endTime, numValuesPerNode } = historyReadRawModifiedDetails;
+    // todo add special treatment for when startTime > endTime
+    // ( in this case series must be return in reverse order )
+
+    if (isMinDate(endTime)) {
+        // end time is not specified
+        if (isMinDate(startTime)) {
+            // end start and start time are not specified, this is invalid
+            return { statusCode: StatusCodes.BadHistoryOperationUnsupported }; // should be an error
+        }
+        return { maxNumberToExtract: numValuesPerNode, isReversed: false, reverseDataValue: false };
+    }
+    if (isMinDate(startTime)) {
+        // start time is not specified, end time is specified
+        if (numValuesPerNode === 0) {
+            // when start time is not specified and end time is specified,
+            // numValuesPerNode shall be greater than 0
+            return { statusCode: StatusCodes.BadHistoryOperationUnsupported }; // should be an error
+        }
+        return { maxNumberToExtract: numValuesPerNode, isReversed: true, reverseDataValue: false };
+    }
+    // start time and end time are both specified
+    let reverseDataValue = false;
+    if ((endTime?.getTime() || 0) < (startTime?.getTime() || 0)) {
+        reverseDataValue = true;
+        const tmp = historyReadRawModifiedDetails.endTime;
+        historyReadRawModifiedDetails.endTime = historyReadRawModifiedDetails.startTime;
+        historyReadRawModifiedDetails.startTime = tmp;
+    }
+    return { maxNumberToExtract: 0, isReversed: false, reverseDataValue };
+}
+
+/** adds the bounding values when the request asks for them, then registers the continuation point and answers */
+function historyReadRawFinalize(
+    this: UAVariableImpl,
+    session: NonNullable<ISessionContext["session"]>,
+    historyReadRawModifiedDetails: ReadRawModifiedDetails,
+    dataValues: DataValue[],
+    reverseDataValue: boolean,
+    continuationData: ContinuationData,
+    callback: CallbackT<HistoryReadResult>
+): void {
+    // Bounding Values (6.4.3.2 / 6.5.3.2): only meaningful when the request has both
+    // ends of a time domain to bound. See _addBoundingValues for why the single-sided
+    // requests (only startTime, or only endTime) are left unbounded.
+    if (
+        historyReadRawModifiedDetails.returnBounds &&
+        !isMinDate(historyReadRawModifiedDetails.startTime) &&
+        !isMinDate(historyReadRawModifiedDetails.endTime)
+    ) {
+        dataValues = _addBoundingValues(this, historyReadRawModifiedDetails, dataValues, reverseDataValue);
+    }
+
+    const cnt = session.continuationPointManager.registerHistoryReadRaw(
+        historyReadRawModifiedDetails.numValuesPerNode,
+        dataValues,
+        continuationData
+    );
+    callback(
+        null,
+        new HistoryReadResult({
+            continuationPoint: cnt.continuationPoint,
+            historyData: new HistoryData({ dataValues: cnt.values }),
+            statusCode: cnt.statusCode
+        })
     );
 }
 
