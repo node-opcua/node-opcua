@@ -1152,6 +1152,18 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
         this._readGeneration++;
     }
 
+    /**
+     * @internal the user of the session changed (ActivateSession with a new identity while the Session was
+     * already active): the data changes this item holds, and any read still on its way, were obtained for the
+     * previous user and must not be delivered to the new one - a node the new user may not read would leak its
+     * value otherwise. Dropped exactly as when the item changes channel (forgetValues); the initial value is
+     * resent right after (resendInitialValue), read with the new identity, so a restricted node answers
+     * BadUserAccessDenied at once instead of on the next sampling tick.
+     */
+    public userChanged(): void {
+        this.forgetValues();
+    }
+
     private getSessionContext(): ISessionContext | null {
         const session = this._getSession();
         if (!session) {

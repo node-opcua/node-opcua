@@ -1455,6 +1455,17 @@ export class Subscription extends EventEmitter {
         }
     }
 
+    /**
+     * the user of the session that owns this subscription changed (ActivateSession with a new identity):
+     * the values its items hold were read for the previous user and are dropped, then resent with the
+     * new identity (see ServerSession.resendMonitoredItemInitialValues)
+     */
+    public userChanged(): void {
+        for (const monitoredItem of this.monitoredItems.values()) {
+            monitoredItem.userChanged();
+        }
+    }
+
     /** the notifications another thread took (takePendingNotifications), to publish as if collected here */
     public requeueNotifications(notifications: { monitoredItemId: number; notification: QueueItem }[]): void {
         for (const { monitoredItemId, notification } of notifications) this._addNotificationMessage(notification, monitoredItemId);
