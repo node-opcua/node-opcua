@@ -101,6 +101,12 @@ const BAD_RESOURCE_UNAVAILABLE = 0x80040000;
 export const CLAIM_PATIENCE_MS = 500;
 
 /**
+ * how long a read of a value whose heap slot a taken-over claim left empty waits for the holder to write
+ * the value again, before it reads no value (the claim belonged to a thread that ended mid-write)
+ */
+const EMPTY_SLOT_WAIT_MS = 50;
+
+/**
  * claim value `i` of a shared version column for a write: from an even version to the next odd one,
  * waiting while another thread holds it. A claim still held after `patience` ms is taken over (the
  * version moves by two, so that the release of the former holder fails). Returns the version claimed (odd).
@@ -447,6 +453,7 @@ export class ValueStore {
         let value: unknown;
         let bytes: Uint8Array | null;
         let stored: StoredValue;
+        let emptySince = 0;
         for (;;) {
             const before = version ? this.#writtenVersion(i) : 0;
             kind = this.#kind[i] as ValueKind;
@@ -460,7 +467,7 @@ export class ValueStore {
                     break;
                 case ValueKind.Object:
                     value = withObject ? this.#objects.get(i) : undefined;
-                    if (withObject && value === undefined && this.#heap && this.#heap.length(i) > 0) bytes = this.#heap.copy(i);
+                    if (withObject && value === undefined && this.#heap) bytes = this.#heap.copyIfLive(i);
                     break;
                 default:
                     value = undefined;
@@ -475,7 +482,17 @@ export class ValueStore {
                 serverTimestamp: this.#serverTimestamp[i],
                 serverPicoseconds: this.#serverPicoseconds[i]
             };
-            if (!version || Atomics.load(version, i) === before) break;
+            if (!version || Atomics.load(version, i) === before) {
+                // a claim taken over while its holder was descheduled leaves the heap slot empty until
+                // that holder writes the value again: wait briefly for the rewrite rather than read no
+                // value (a holder that ended mid-write never rewrites, and the wait then ends)
+                if (version && withObject && kind === ValueKind.Object && value === undefined && bytes === null) {
+                    if (emptySince === 0) emptySince = Date.now();
+                    if (Date.now() - emptySince < EMPTY_SLOT_WAIT_MS) continue;
+                }
+                break;
+            }
+            emptySince = 0;
         }
         // a value kept as bytes only: decoded from the copy, an array must not alias the heap
         if (bytes) stored.value = decodeVariant(new BinaryStream(Buffer.from(bytes)));
@@ -488,7 +505,7 @@ export class ValueStore {
         if (!heap) return null;
         for (;;) {
             const before = this.#writtenVersion(i);
-            const bytes = heap.length(i) > 0 ? heap.copy(i) : null;
+            const bytes = heap.copyIfLive(i);
             if (Atomics.load(this.#version, i) === before) return bytes;
         }
     }
@@ -512,6 +529,9 @@ export class ValueStore {
                 since = Date.now();
             } else if (Date.now() - since > CLAIM_PATIENCE_MS && Atomics.compareExchange(version, i, held, held + 2) === held) {
                 this.#statusCode[i] = BAD_RESOURCE_UNAVAILABLE;
+                // as in #settleWriters: a taken-over holder may be mid-write, its slot is released
+                // so no torn bytes are ever read or copied
+                this.#heap?.release(i);
                 Atomics.add(version, i, 1);
             }
         }
@@ -557,6 +577,10 @@ export class ValueStore {
             while ((held & 1) !== 0) {
                 if (Date.now() > deadline && Atomics.compareExchange(version, i, held, held + 2) === held) {
                     this.#statusCode[i] = BAD_RESOURCE_UNAVAILABLE;
+                    // the holder may be descheduled mid-write: its slot can hold torn bytes, so it is
+                    // released (garbage) instead of copied by the next compaction - and a reader that
+                    // sees the released version sees no bytes, not torn ones
+                    this.#heap?.release(i);
                     this.#end(i);
                     released++;
                     break;
