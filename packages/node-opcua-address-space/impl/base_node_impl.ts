@@ -1661,10 +1661,6 @@ export function normalizeReferenceTypeId(addressSpace: IAddressSpace, referenceT
     assert(nodeId);
     return nodeId;
 }
-/**
- * @deprecated use {@link normalizeReferenceTypeId} instead.
- */
-export const normalize_referenceTypeId = normalizeReferenceTypeId;
 
 export const resolveReferenceNode = ReferenceImpl.resolveReferenceNode;
 export const resolveReferenceType = ReferenceImpl.resolveReferenceType;

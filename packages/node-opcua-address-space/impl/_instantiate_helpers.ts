@@ -168,10 +168,6 @@ export function initializePropertiesAndComponents<
 
     reconstructSharedHierarchicalReferences(extraInfo);
 }
-/**
- * @deprecated use {@link initializePropertiesAndComponents} instead.
- */
-export const initialize_properties_and_components = initializePropertiesAndComponents;
 
 function instantiateInterfaceChildren<B extends UAObject | UAVariable | UAMethod>(
     nodeType: UAObjectType | UAVariableType,

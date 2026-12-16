@@ -32,8 +32,8 @@ import type { ISetStateOptions } from "../../api/interfaces/i_set_state_options.
 import { registerNodePromoter } from "../../api/loader/register_node_promoter.js";
 import { _getBasicDataTypeFromDataTypeNodeId } from "../get_basic_datatype.js";
 import { UAVariableImpl } from "../ua_variable_impl.js";
-import { installDataItemOptionalProperties } from "./add_dataItem_stuff.js";
 import { promoteDiscreteNode } from "./discrete_helpers.js";
+import { installDataItemOptionalProperties } from "./install_dataItem_optional_properties.js";
 
 function convertToArray<T>(array: ArrayLike<T> | T[]): T[] {
     if (Array.isArray(array)) return array;

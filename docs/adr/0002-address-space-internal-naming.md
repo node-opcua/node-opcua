@@ -15,9 +15,14 @@ camelCase ones, and large classes mixing several responsibilities.
 
 - **Identifiers are camelCase.** Module-level functions, local functions, variables.
   The snake_case stragglers were renamed (`apply_condition_refresh` ->
-  `applyConditionRefresh`, ...). The few snake_case names on the export surface
-  (`add_dataItem_stuff`, `encode_ArgumentList`, `decode_ArgumentList`) stay: renaming
-  them is a breaking change for consumers that import the `@internal` block.
+  `applyConditionRefresh`, ...). File names stay snake_case and follow the identifier
+  (`add_dataItem_stuff.ts` -> `install_dataItem_optional_properties.ts`).
+  - Names on the *public* surface keep a `@deprecated` alias under the old name
+    (`encode_ArgumentList` -> `encodeArgumentList` + deprecated `encode_ArgumentList`).
+  - Names on the `@internal` block (removed at 3.0) are renamed outright with no
+    alias: `add_dataItem_stuff` -> `installDataItemOptionalProperties`, and the file
+    with it. Verified first that no package in the monorepo and no sample imports
+    them.
 - **File names stay snake_case** (`ua_variable_impl.ts`, ...). That is the dominant
   convention across the monorepo; do not rename files to match identifier casing.
 - **A `_`-prefixed method on an `*Impl` class is internal-by-convention.** Keep it for

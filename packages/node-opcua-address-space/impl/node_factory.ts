@@ -66,7 +66,7 @@ import type { UATransitionEx } from "../api/interfaces/state_machine/ua_transiti
 import type { AddAnalogDataItemOptions, AddDataItemOptions } from "../api/namespace_data_access.js";
 import type { UATwoStateVariableEx } from "../api/ua_two_state_variable_ex.js";
 import { BaseNodeImpl } from "./base_node_impl.js";
-import { installDataItemOptionalProperties } from "./data_access/add_dataItem_stuff.js";
+import { installDataItemOptionalProperties } from "./data_access/install_dataItem_optional_properties.js";
 import { _addMultiStateDiscrete } from "./data_access/ua_multistate_discrete_impl.js";
 import { _addMultiStateValueDiscrete } from "./data_access/ua_multistate_value_discrete_impl.js";
 import { _addTwoStateDiscrete } from "./data_access/ua_two_state_discrete_impl.js";

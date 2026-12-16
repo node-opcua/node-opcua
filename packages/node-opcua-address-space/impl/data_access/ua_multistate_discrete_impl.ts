@@ -20,8 +20,8 @@ import type { AddMultiStateDiscreteOptions } from "../../api/address_space_ts.js
 import type { ISetStateOptions } from "../../api/interfaces/i_set_state_options.js";
 import { registerNodePromoter } from "../../api/loader/register_node_promoter.js";
 import { UAVariableImpl, UAVariableImplT } from "../ua_variable_impl.js";
-import { installDataItemOptionalProperties } from "./add_dataItem_stuff.js";
 import { promoteDiscreteNode } from "./discrete_helpers.js";
+import { installDataItemOptionalProperties } from "./install_dataItem_optional_properties.js";
 
 export type { UAMultiStateDiscrete } from "node-opcua-nodeset-ua";
 
