@@ -914,9 +914,6 @@ function _cloneInterface(
     }
     const interfaces = _extractInterfaces2(typeDefinitionNode, extraInfo);
     if (interfaces.length === 0) {
-        /* c8 ignore start */
-        doTrace && false && traceLog(extraInfo.pad(), "No interface for ", node.browseName.toString(), node.nodeId.toString());
-        /* c8 ignore stop */
         return;
     }
 

@@ -22,7 +22,6 @@ import { BrowseDirection, NodeClass, QualifiedName, type QualifiedNameLike } fro
 import { NodeId, sameNodeId } from "node-opcua-nodeid";
 import type { ReferenceDescription } from "node-opcua-service-browse";
 import type { RelativePathElement } from "node-opcua-types";
-import { dumpReferenceDescriptions, dumpReferences } from "../api/helpers/dump_tools.js";
 import {
     _asObject,
     _filter_by_context,
@@ -33,8 +32,6 @@ import {
     _is_valid_BrowseDirection,
     _select_by_browse_name,
     BaseNodeImpl,
-    debugLog,
-    doDebug,
     errorLog,
     HasComponentReferenceType,
     HasEventSourceReferenceType,
@@ -190,7 +187,7 @@ export function findReferences(
         return _cache._ref.get(hash) || [];
     }
     /* c8 ignore start */
-    if (doDebug && !this.addressSpace.findReferenceType(referenceTypeNode.nodeId)) {
+    if (!this.addressSpace.findReferenceType(referenceTypeNode.nodeId)) {
         throw new Error(`expecting valid reference name ${referenceType}`);
     }
     /* c8 ignore stop */
@@ -526,8 +523,6 @@ export function browseNode(
 ): ReferenceDescription[] {
     assert(Number.isFinite(browseDescription.nodeClassMask));
 
-    const do_debug = false;
-
     const _private = BaseNode_getPrivate(this);
 
     const addressSpace = this.addressSpace;
@@ -540,14 +535,6 @@ export function browseNode(
 
     // get all possible references
     let references = this.allReferences();
-
-    /* c8 ignore start */
-    if (do_debug) {
-        /* c8 ignore next */
-        doDebug && debugLog("all references :", this.nodeId.toString(), this.browseName.toString());
-        dumpReferences(addressSpace, [..._private._referenceIdx.values()]);
-    }
-    /* c8 ignore stop */
 
     // filter out references not matching referenceType
     references = _filter_by_referenceType.call(this, browseDescription, references, referenceTypeId);
@@ -562,12 +549,6 @@ export function browseNode(
         references = _filter_by_context(this, references, context);
     }
     const referenceDescriptions = _constructReferenceDescription(addressSpace, references, browseDescription.resultMask);
-
-    /* c8 ignore start */
-    if (do_debug) {
-        dumpReferenceDescriptions(this.addressSpace, referenceDescriptions);
-    }
-    /* c8 ignore stop */
 
     return referenceDescriptions;
 }
