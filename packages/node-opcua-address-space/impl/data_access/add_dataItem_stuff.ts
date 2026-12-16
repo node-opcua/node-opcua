@@ -35,12 +35,12 @@ const definition_Description =
     "Definition  is a vendor - specific," + " human readable string that specifies how the value of this  DataItem  is calculated.";
 const valuePrecision_Description = "";
 
-interface add_dataItem_stuffOptions {
+interface installDataItemOptionalPropertiesOptions {
     definition?: string;
     valuePrecision?: number;
     modellingRule?: ModellingRuleType;
 }
-export function addDataItemStuff(variable: UAVariable, options: add_dataItem_stuffOptions): void {
+export function installDataItemOptionalProperties(variable: UAVariable, options: installDataItemOptionalPropertiesOptions): void {
     const addressSpace = variable.addressSpace;
     const namespace = addressSpace.getNamespace(variable.nodeId.namespace);
 
@@ -73,6 +73,6 @@ export function addDataItemStuff(variable: UAVariable, options: add_dataItem_stu
     }
 }
 /**
- * @deprecated use {@link addDataItemStuff} instead.
+ * @deprecated use {@link installDataItemOptionalProperties} instead.
  */
-export const add_dataItem_stuff = addDataItemStuff;
+export const add_dataItem_stuff = installDataItemOptionalProperties;
