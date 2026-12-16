@@ -1230,6 +1230,20 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
     }
 
     /**
+     * The Session was re-activated with a different user (ActivateSession while already active): every value
+     * its monitored items hold was read for the previous user and must not be delivered to the new one.
+     * The queued and in-flight values are dropped here; resendMonitoredItemInitialValues, called right after,
+     * then reads the current values again with the new identity - a node the new user may not read answers
+     * BadUserAccessDenied at once.
+     */
+    public invalidateValuesReadForPreviousUser(): void {
+        if (!this.publishEngine) return;
+        for (const subscription of this.publishEngine.subscriptions) {
+            subscription.userChanged();
+        }
+    }
+
+    /**
      *
      * @private
      */

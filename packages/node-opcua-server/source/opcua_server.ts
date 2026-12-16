@@ -3754,6 +3754,9 @@ export abstract class OPCUAServerCore<
                             if (session.status === "active") {
                                 moveSessionToChannel(session, channel);
                             }
+                            // kept to tell a mere re-activation on another channel (same user) from a
+                            // user change below
+                            const previousUserIdentityToken = session.userIdentityToken;
                             session.userIdentityToken = request.userIdentityToken as UserIdentityToken;
 
                             // OPC 10000-4 v1.05.07 §5.7.3 ActivateSession: a null/empty
@@ -3796,6 +3799,16 @@ export abstract class OPCUAServerCore<
                                     userIdentityTokenPasswordRemoved(session.userIdentityToken)
                                 );
 
+                                if (
+                                    previousUserIdentityToken &&
+                                    !sameIdentityToken(previousUserIdentityToken, session.userIdentityToken)
+                                ) {
+                                    // the user changed: the values the monitored items hold were read for the
+                                    // previous user and must not reach the new one - drop them, then resend
+                                    // the current values with the new identity (a restricted node answers
+                                    // BadUserAccessDenied at once)
+                                    session.invalidateValuesReadForPreviousUser();
+                                }
                                 session.resendMonitoredItemInitialValues();
                             };
                             const pending = [
