@@ -4,7 +4,8 @@ import { coerceQualifiedName, NodeClass } from "node-opcua-data-model";
 import type { DataValue } from "node-opcua-data-value";
 import { coerceClock, getCurrentClock, type PreciseClock } from "node-opcua-date-time";
 import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
-import { ExtensionObject } from "node-opcua-extension-object";
+import { ExtensionObject, OpaqueStructure } from "node-opcua-extension-object";
+import type { IStructuredTypeSchema } from "node-opcua-factory";
 import { NodeId, NodeIdType } from "node-opcua-nodeid";
 import type { NumericRange } from "node-opcua-numeric-range";
 import { StatusCodes } from "node-opcua-status-code";
@@ -931,4 +932,202 @@ export function propagateTouchValueDownwardArray(uaVariable: UAVariableImpl, now
             propagateTouchValueDownward(uaElement, now, cache);
         }
     }
+}
+
+export function checkExtensionObjectIsCorrect(this: UAVariableImpl, extObj: ExtensionObject | ExtensionObject[] | null): boolean {
+    if (!extObj) {
+        return true;
+    }
+    const addressSpace = this.addressSpace;
+    if (!addressSpace) {
+        return true;
+    }
+    const dataType = addressSpace.findDataType(this.dataType);
+    if (!dataType) {
+        // may be we are in the process of loading a xml file and the corresponding dataType
+        // has not yet been loaded !
+        return true;
+    }
+    if (dataType.nodeId.namespace === 0 && dataType.nodeId.value === DataType.ExtensionObject) {
+        return true;
+    }
+    // A variable declared with a dataType that is not a Structure admits any extension
+    // object - BaseDataType is the usual case (AutoID's LastScanData, or any variable that
+    // holds whatever its source produces) - so there is no constructor to compare the value
+    // with. Asking getExtensionObjectConstructor for one used to fail an assert with no
+    // message, which turned a legitimate write from a method into a failed call.
+    const structureDataType = addressSpace.findDataType("Structure");
+    if (structureDataType && !dataType.isSubtypeOf(structureDataType)) {
+        return true;
+    }
+    const Constructor = addressSpace.getExtensionObjectConstructor(this.dataType);
+
+    if (this.valueRank === -1) {
+        /** Scalar */
+        if (Array.isArray(extObj)) {
+            return false;
+        }
+        return checkExtensionObjectIsCorrectScalar.call(this, extObj);
+    } else if (this.valueRank >= 1) {
+        /** array */
+        if (!Array.isArray(extObj)) {
+            // let's coerce this scalar into an 1-element array if it is a valid extension object
+            if (checkExtensionObjectIsCorrectScalar.call(this, extObj)) {
+                warningLog(
+                    `warning: checkExtensionObjectIsCorrect : expecting a array but got a scalar (value rank of '${this.browseName.toString()}' is 1)\nautomatic conversion from scalar to array with 1 element is taking place.`
+                );
+                extObj = [extObj];
+            } else {
+                return false;
+            }
+        }
+        return checkExtensionObjectIsCorrectArray.call(this, extObj);
+    } else if (this.valueRank === 0) {
+        // Scalar or Array
+        const isCorrectScalar = !Array.isArray(extObj) && checkExtensionObjectIsCorrectScalar.call(this, extObj);
+        const isCorrectArray = Array.isArray(extObj) && checkExtensionObjectIsCorrectArray.call(this, extObj as ExtensionObject[]);
+        return isCorrectArray || isCorrectScalar;
+    } else {
+        throw new Error(
+            `checkExtensionObjectIsCorrect: Not Implemented case, please contact sterfive : this.valueRank =${this.valueRank}`
+        );
+    }
+    function checkExtensionObjectIsCorrectScalar(this: UAVariableImpl, extObj: ExtensionObject | null): boolean {
+        /* c8 ignore start */
+        if (!extObj?.constructor) {
+            errorLog(extObj);
+            throw new Error("expecting an valid extension object");
+        }
+        /* c8 ignore stop */
+
+        if (extObj.constructor.name === Constructor.name) {
+            return true;
+        }
+
+        if (extObj instanceof OpaqueStructure) {
+            throw new Error("An opaque structure is not expected here");
+        }
+        // let's verify that the constructor is a sub-class of Constructor
+        let current: IStructuredTypeSchema | null = extObj.schema;
+        while (current) {
+            if (current.name === Constructor.name) {
+                return true;
+            }
+            current = current.getBaseSchema();
+        }
+        return false;
+    }
+
+    function checkExtensionObjectIsCorrectArray(this: UAVariableImpl, extObjArray: ExtensionObject[]): boolean {
+        /* c8 ignore start */
+        for (const extObj of extObjArray) {
+            if (!extObj?.constructor) {
+                errorLog(extObj);
+                throw new Error("expecting an valid extension object");
+            }
+        }
+        /* c8 ignore stop */
+        try {
+            for (const e of extObjArray) {
+                if (!e) {
+                    continue;
+                }
+                if (e.constructor.name !== Constructor.name) {
+                    /* c8 ignore next */
+                    doDebug && debugLog("extObj.constructor.name ", e.constructor.name, "expected", Constructor.name);
+                    return false;
+                }
+            }
+            return true;
+        } catch (err) {
+            errorLog(err);
+            return false;
+        }
+    }
+}
+
+/**
+ * @private
+ * install UAVariable to exposed th
+ *
+ * precondition:
+ */
+export function installExtensionObjectVariables(this: UAVariableImpl): void {
+    _installExtensionObjectBindingOnProperties(this, { createMissingProp: true });
+}
+
+/**
+
+     * @return {ExtensionObject}
+     */
+export function bindExtensionObjectScalar(
+    this: UAVariableImpl,
+    optionalExtensionObject?: ExtensionObject,
+    options?: BindExtensionObjectOptions
+): ExtensionObject | null {
+    assert(this.valueRank === -1, "expecting an Scalar variable here");
+    return _bindExtensionObject(this, optionalExtensionObject, options) as ExtensionObject;
+}
+
+export function bindExtensionObjectArray(
+    this: UAVariableImpl,
+    optionalExtensionObject?: ExtensionObject[],
+    options?: BindExtensionObjectOptions
+): ExtensionObject[] | null {
+    assert(this.valueRank >= 1, "expecting an Array or a Matrix variable here");
+    return _bindExtensionObjectArrayOrMatrix(this, optionalExtensionObject, options);
+}
+
+export function bindExtensionObject(
+    this: UAVariableImpl,
+    optionalExtensionObject?: ExtensionObject | ExtensionObject[],
+    options?: BindExtensionObjectOptions
+): ExtensionObject | ExtensionObject[] | null {
+    // coerce to ExtensionObject[] when this.valueRank === 1
+    if (
+        optionalExtensionObject &&
+        this.valueRank === 1 &&
+        !Array.isArray(optionalExtensionObject) &&
+        optionalExtensionObject instanceof ExtensionObject
+    ) {
+        warningLog("bindExtensionObject: coerce to ExtensionObject[] when valueRank === 1 and value is a scalar extension object");
+        optionalExtensionObject = [optionalExtensionObject];
+    }
+
+    if (optionalExtensionObject) {
+        if (Array.isArray(optionalExtensionObject)) {
+            assert(this.valueRank >= 1, "bindExtensionObject: expecting an Array of Matrix variable here");
+            return _bindExtensionObjectArrayOrMatrix(this, optionalExtensionObject, options);
+        } else {
+            if (this.valueRank !== -1 && this.valueRank !== 0) {
+                throw new Error(`bindExtensionObject: expecting an Scalar variable here but got value rank ${this.valueRank}`);
+            }
+            return _bindExtensionObject(this, optionalExtensionObject, options) as ExtensionObject;
+        }
+    }
+    assert(optionalExtensionObject === undefined || optionalExtensionObject === null);
+    if (this.valueRank === -1) {
+        return _bindExtensionObject(this, undefined, options) as ExtensionObject;
+    } else if (this.valueRank === 1) {
+        return _bindExtensionObjectArrayOrMatrix(this, undefined, options);
+    } else if (this.valueRank > 1) {
+        return _bindExtensionObjectArrayOrMatrix(this, undefined, options);
+    }
+    //  unsupported case ...
+    return null;
+}
+
+export function updateExtensionObjectPartial(
+    this: UAVariableImpl,
+    partialExtensionObject?: Record<string, unknown>
+): ExtensionObject {
+    setExtensionObjectPartialValue(this, partialExtensionObject);
+    return this.$extensionObject as ExtensionObject;
+}
+
+export function incrementExtensionObjectPartial(this: UAVariableImpl, path: string | string[]): void {
+    const extensionObject = this.readValue().value.value as ExtensionObject;
+    const partialData = extractPartialData(path, extensionObject);
+    incrementElement(path, partialData);
+    setExtensionObjectPartialValue(this, partialData);
 }

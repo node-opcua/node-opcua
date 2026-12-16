@@ -1,7 +1,6 @@
 /**
  * @module node-opcua-address-space
  */
-import chalk from "chalk";
 import type { AddReferenceOpts, BaseNode, IAddressSpace, UAReference, UAReferenceType } from "node-opcua-address-space-base";
 import { assert } from "node-opcua-assert";
 import { ReferenceTypeIds } from "node-opcua-constants";
@@ -125,7 +124,7 @@ export function resolveReferenceType(addressSpace: MinimalistAddressSpace, refer
     const _reference = reference as ReferenceImpl;
     if (!_reference._referenceType) {
         if (!_reference.referenceType) {
-            errorLog(chalk.red("ERROR MISSING reference"), reference);
+            errorLog("ERROR MISSING reference", reference);
         }
         _reference._referenceType = addressSpace.findReferenceType(reference.referenceType) as UAReferenceType;
     }

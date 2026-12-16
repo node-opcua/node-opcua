@@ -3,7 +3,6 @@
  */
 
 import { types } from "node:util";
-import chalk from "chalk";
 import type { BaseNode, IAddressSpace, INamespace } from "node-opcua-address-space-base";
 import { assert } from "node-opcua-assert";
 import { checkDebugFlag, make_debugLog, make_errorLog } from "node-opcua-debug";
@@ -186,11 +185,7 @@ export class NodeSetLoader {
             }
             /* c8 ignore stop */
         }
-        doDebug &&
-            debugLog(
-                chalk.bgGreenBright("Performing post loading tasks -------------------------------------------") +
-                    chalk.green("DONE")
-            );
+        doDebug && debugLog("Performing post loading tasks -------------------------------------------" + "DONE");
 
         /**
          * run every queued post-loading task.
@@ -224,20 +219,19 @@ export class NodeSetLoader {
         async function finalSteps(): Promise<void> {
             /// ----------------------------------------------------------------------------------------
             // perform post task
-            doDebug && debugLog(chalk.bgGreenBright("Performing post loading tasks -------------------------------------------"));
+            doDebug && debugLog("Performing post loading tasks -------------------------------------------");
             await performPostLoadingTasks("post tasks", queues.postTasks);
 
-            doDebug &&
-                debugLog(chalk.bgGreenBright("Performing post loading task: Initializing Simple Variables ---------------------"));
+            doDebug && debugLog("Performing post loading task: Initializing Simple Variables ---------------------");
             await performPostLoadingTasks("initializing simple variables", queues.postTasks0_InitializeVariable);
 
-            doDebug && debugLog(chalk.bgGreenBright("Performing DataType extraction -------------------------------------------"));
+            doDebug && debugLog("Performing DataType extraction -------------------------------------------");
             assert(!addressSpace1.suspendBackReference);
             await ensureDatatypeExtracted(addressSpace1);
             const dataTypeManager = addressSpace1.getDataTypeManager();
 
             /// ----------------------------------------------------------------------------------------
-            doDebug && debugLog(chalk.bgGreenBright("DataType extraction done ") + chalk.green("DONE"));
+            doDebug && debugLog("DataType extraction done " + "DONE");
 
             for (const { name: _name, dataTypeNodeId } of queues.pendingSimpleTypeToRegister) {
                 if (dataTypeNodeId.namespace === 0) {
@@ -247,24 +241,23 @@ export class NodeSetLoader {
             }
             queues.pendingSimpleTypeToRegister.splice(0);
 
-            doDebug && debugLog(chalk.bgGreenBright("Performing post loading task: Decoding Pojo String (parsing XML objects) -"));
+            doDebug && debugLog("Performing post loading task: Decoding Pojo String (parsing XML objects) -");
             await performPostLoadingTasks("decoding XML extension objects", queues.postTasks0_DecodePojoString);
 
-            doDebug &&
-                debugLog(chalk.bgGreenBright("Performing post loading task: Initializing Complex Variables ---------------------"));
+            doDebug && debugLog("Performing post loading task: Initializing Complex Variables ---------------------");
             await performPostLoadingTasks("initializing complex variables", queues.postTasks1_InitializeVariable);
 
-            doDebug && debugLog(chalk.bgGreenBright("Performing post loading tasks: (assigning Extension Object to Variables) -"));
+            doDebug && debugLog("Performing post loading tasks: (assigning Extension Object to Variables) -");
             await performPostLoadingTasks(
                 "assigning extension objects to variables",
                 queues.postTasks2_AssignedExtensionObjectToDataValue
             );
 
-            doDebug && debugLog(chalk.bgGreenBright("Narrowing instance DataTypes to their declaration ---------------------"));
+            doDebug && debugLog("Narrowing instance DataTypes to their declaration ---------------------");
             // after the values are in: a value that would not fit the declared type keeps the variable as it is
             narrowInstanceDataTypes(addressSpace1);
 
-            doDebug && debugLog(chalk.bgGreenBright("Performing post variable initialization ---------------------"));
+            doDebug && debugLog("Performing post variable initialization ---------------------");
             // awaited: a promoter that throws must reject generateAddressSpace, not surface later
             // as an unhandled rejection once the caller believes the address space is complete
             await promoteObjectsAndVariables(addressSpace1);

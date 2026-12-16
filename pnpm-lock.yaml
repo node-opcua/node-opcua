@@ -532,12 +532,6 @@ importers:
       '@types/semver':
         specifier: 7.8.0
         version: 7.8.0
-      chalk:
-        specifier: 6.0.1
-        version: 6.0.1
-      dequeue:
-        specifier: ^1.0.5
-        version: 1.0.5
       node-opcua-address-space-base:
         specifier: 2.196.0
         version: link:../node-opcua-address-space-base

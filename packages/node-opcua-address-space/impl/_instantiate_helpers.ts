@@ -1,7 +1,6 @@
 /**
  * @module node-opcua-address-space
  */
-import chalk from "chalk";
 import {
     CloneHelper,
     reconstructFunctionalGroupType,
@@ -71,7 +70,8 @@ function _initialize_properties_and_components<B extends UAObject | UAVariable |
 
     doTrace &&
         traceLog(
-            chalk.cyan(extraInfo.pad(), "cloning relevant member of typeDefinition class"),
+            extraInfo.pad(),
+            "cloning relevant member of typeDefinition class",
             `${typeDefinitionNode.browseName.toString()}\n optionals${JSON.stringify(optionalsMap)}`
         );
 
@@ -84,16 +84,14 @@ function _initialize_properties_and_components<B extends UAObject | UAVariable |
 
     doTrace &&
         traceLog(
-            chalk.cyan(
-                extraInfo.pad(),
-                "now apply recursion on baseTypeDefinition  to get properties and components from base class"
-            ),
+            extraInfo.pad(),
+            "now apply recursion on baseTypeDefinition  to get properties and components from base class",
             baseTypeDefinition ? baseTypeDefinition.browseName.toString() : "undefined"
         );
 
     /* c8 ignore start */
     if (!baseTypeDefinition) {
-        throw new Error(chalk.red("Cannot find object with nodeId ") + baseTypeDefinitionNodeId);
+        throw new Error(`Cannot find object with nodeId ${baseTypeDefinitionNodeId}`);
     }
     /* c8 ignore stop */
     extraInfo.level++;
@@ -193,11 +191,7 @@ function instantiate_interface_children<B extends UAObject | UAVariable | UAMeth
         if (!topMostTypeBaseInterface) {
             throw new Error("cannot find BaseInterfaceType");
         }
-        doTrace &&
-            traceLog(
-                chalk.cyan(extraInfo.pad(), "instantiating optionals from interface"),
-                `${interfaceType.browseName.toString()}`
-            );
+        doTrace && traceLog(extraInfo.pad(), "instantiating optionals from interface", `${interfaceType.browseName.toString()}`);
         _initialize_properties_and_components(
             instance,
             topMostTypeBaseInterface,

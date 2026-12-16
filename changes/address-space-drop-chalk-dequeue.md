@@ -1,0 +1,2 @@
+**behaviour change** address-space: drop the `chalk` and `dequeue` runtime dependencies. Log, dump and `util.inspect` output of address-space nodes is now plain text without ANSI colors; the historian timeline uses a plain array. Internal refactor only: browse/read logic, node factories and extension-object binding moved out of the `*Impl` classes into companion modules (`browse_node.ts`, `node_factory.ts`, `condition_factory.ts`, `ua_variable_impl_ext_obj.ts`); no public signature changed.
+(#1999)

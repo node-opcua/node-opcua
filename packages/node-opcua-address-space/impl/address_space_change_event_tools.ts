@@ -1,7 +1,6 @@
 /**
  * @module node-opcua-address-space
  */
-import chalk from "chalk";
 import type { BaseNode, UAObject, UAReference, UAVariable } from "node-opcua-address-space-base";
 import { BrowseDirection, NodeClass } from "node-opcua-data-model";
 import { Enum } from "node-opcua-enum";
@@ -85,7 +84,7 @@ try {
                 return "";
             }
             const node = addressSpace.findNode(nodeId);
-            return `"${nodeId.toString()}"${chalk.yellow(` /* ${node ? node.browseName.toString() : "???"} */`)}`;
+            return `"${nodeId.toString()}"${` /* ${node ? node.browseName.toString() : "???"} */`}`;
         }
 
         let str = `{ verb:${verbFlags.get(this.verb)?.key},`;

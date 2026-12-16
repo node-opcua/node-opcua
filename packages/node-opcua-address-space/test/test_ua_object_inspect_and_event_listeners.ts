@@ -1,15 +1,15 @@
 import type { EventEmitter } from "node:events";
 import { inspect } from "node:util";
-import chalk from "chalk";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import should from "should";
 import type { AddressSpace } from "../dist/api/index.js";
 import { getMiniAddressSpace } from "../testHelpers.js";
 
-// The two halves of one server crash (certification run 11718, CTT "A and C Refresh"
+// Regression guard for a server crash (certification run 11718, CTT "A and C Refresh"
 // Err_004): the eleventh event MonitoredItem on the Server object made Node emit its
-// MaxListenersExceededWarning, whose text inspects the emitter without colours, and that
-// inspection threw a TypeError out of `node.on("event", ...)` and out of the server process.
+// MaxListenersExceededWarning, whose text inspects the emitter, and a faulty colour
+// shim in the inspect hook threw a TypeError out of `node.on("event", ...)` and out of the
+// server process. The hooks now build plain strings, so inspection can never throw.
 describe("UAObject: inspect() and event listeners", () => {
     let addressSpace: AddressSpace;
     before(async () => {
@@ -19,11 +19,7 @@ describe("UAObject: inspect() and event listeners", () => {
         addressSpace.dispose();
     });
 
-    it("inspect(object, { colors: false }) works after chalk has been used for real", () => {
-        // chalk 4 turns each style into a non-configurable own property on first use; a
-        // Proxy over chalk that returned something else for it threw from then on
-        chalk.cyan("x");
-        chalk.green("x");
+    it("inspect(object, { colors: false }) works", () => {
         const server = addressSpace.rootFolder.objects.server;
         const text = inspect(server, { colors: false });
         should(text).containEql("UAObject");
@@ -33,8 +29,7 @@ describe("UAObject: inspect() and event listeners", () => {
         should(inspect(server, { colors: false, depth: 0 })).eql("UAObject<Server ns=0;i=2253>");
     });
 
-    it("inspect(variable, { colors: false }) works after chalk has been used for real", () => {
-        chalk.cyan("x");
+    it("inspect(variable, { colors: false }) works", () => {
         const serverStatus = addressSpace.rootFolder.objects.server.getChildByName("ServerStatus")!;
         const text = inspect(serverStatus, { colors: false });
         should(text).containEql("UAVariable");

@@ -1,7 +1,6 @@
 /**
  * @module node-opcua-address-space
  */
-import chalk from "chalk";
 import type { BaseNode, UAMethod, UAObject, UAObjectType, UAProperty, UAVariable } from "node-opcua-address-space-base";
 import { assert } from "node-opcua-assert";
 import type { UInt32 } from "node-opcua-basic-types";
@@ -366,7 +365,6 @@ export class UAStateMachineImplBase extends UAObjectImpl implements UAStateMachi
             this.currentState.setValueFromSource({ dataType: DataType.LocalizedText, value: null }, StatusCodes.BadStateNotActive);
             return;
         }
-
         if (typeof toStateNode === "string") {
             const state = this.getStateByName(toStateNode);
             /* c8 ignore start */
@@ -388,244 +386,229 @@ export class UAStateMachineImplBase extends UAObjectImpl implements UAStateMachi
             },
             StatusCodes.Good
         );
-
         this.currentStateNode = toStateNode;
 
-        const applyCurrentStateOptionalProps = () => {
-            const uaId = this.currentState.getPropertyByName("Id") as UAVariable;
-            if (uaId) {
-                uaId.setValueFromSource({
-                    dataType: DataType.NodeId,
-                    value: this.currentStateNode ? this.currentStateNode.nodeId : NodeId.nullNodeId
-                });
-            }
-
-            const uaName = this.currentState.getPropertyByName("Name") as UAVariable;
-            if (uaName) {
-                uaName.setValueFromSource({
-                    dataType: DataType.QualifiedName,
-                    value: this.currentStateNode ? this.currentStateNode.browseName : coerceQualifiedName("")
-                });
-            }
-
-            const uaNumber = this.currentState.getPropertyByName("Number") as UAVariable;
-            if (uaNumber) {
-                if (!this.currentStateNode) {
-                    const _n = uaNumber.setValueFromSource({
-                        dataType: DataType.UInt32,
-                        value: 0 // may be wrong !
-                    });
-                } else {
-                    const _n = uaNumber.setValueFromSource({
-                        dataType: DataType.UInt32,
-                        value: this.currentStateNode.stateNumber.readValue().value.value
-                    });
-                }
-            }
-
-            const uaEffectiveDisplayName = this.currentState.getPropertyByName("EffectiveDisplayName") as UAVariable;
-            if (uaEffectiveDisplayName) {
-                uaEffectiveDisplayName.setValueFromSource({
-                    dataType: DataType.LocalizedText,
-                    value: coerceLocalizedText(
-                        this.currentStateNode ? this.currentStateNode.displayName[0] || this.currentStateNode.browseName.name : ""
-                    )
-                });
-            }
-        };
-        applyCurrentStateOptionalProps();
+        this._setCurrentStateOptionalProps();
 
         const transitionTime = new Date();
-        const applyTransitionOptionalPropsPhase1 = () => {
-            //                                                  +-----------------------------+
-            //             +--------------------------------|>|>| MainStateMachineType        |
-            //             |                                    +-----------------------------+
-            //             |                                                 |
-            //             |                                                 |    +--------+
-            // +------------------+                                          +--->| State1 |
-            // | MainStateMachine |                                          |    +--------+
-            // +------------------+                                          |
-            //       |                                                       |    +--------+
-            //       |       +----------------+                              +--->| State2 |   --- HasSubStateMachine --+
-            //       +---||->| SubStateMachine|                              |    +--------+                            |
-            //               +----------------+                              |                                          |
-            //                      |                                        |    +-----------------+                   |
-            //                                                               +--->| SubStateMachine |<------------------+
-            //                                                                    +-----------------+
-            //
-            // * `this` is potentially a subState machine
-            // *  get mainState = parent of `this`
-            // *  is mainState.typeDefinition is not StateMachineType -> exit
-            // *  find subMachine in mainState.typeDefinition (or any subtype of it) that has the same browse name as this.browseName
-            const ms = this.findReferencesExAsObject("Aggregates", BrowseDirection.Inverse)[0] as
-                | UAStateMachineEx
-                | undefined
-                | null;
-            if (!ms) return;
-            if (ms.nodeClass !== NodeClass.Object) return;
-            const stateMachineType = this.addressSpace.findObjectType("StateMachineType");
-            if (!stateMachineType) throw new Error("cannot find StateMachineType");
-
-            if (!ms.typeDefinitionObj.isSubtypeOf(stateMachineType)) return;
-
-            const find = (node: UAObjectType, browseName: QualifiedName): UAObject | UAVariable | null => {
-                const r = node
-                    .getAggregates()
-                    .filter((x) => x.browseName.name === browseName.name && x.namespaceIndex === browseName.namespaceIndex);
-                if (r.length === 0) {
-                    // look in subType
-                    const subType = node.subtypeOfObj;
-                    if (subType) {
-                        return find(subType, browseName);
-                    }
-                    return null;
-                } else {
-                    const retVal = r[0];
-
-                    /* c8 ignore start */
-                    if (retVal.nodeClass !== NodeClass.Variable && retVal.nodeClass !== NodeClass.Object) {
-                        throw new Error("find: expecting only object and variable here");
-                    }
-                    /* c8 ignore stop */
-                    return retVal as UAObject | UAVariable;
-                }
-            };
-            const stateMachineInType = find(ms.typeDefinitionObj, this.browseName);
-            if (!stateMachineInType) return;
-            const mainState = stateMachineInType.findReferencesAsObject("HasSubStateMachine", false)[0] as UAVariable;
-
-            if (mainState) {
-                if (!ms.currentStateNode || !sameNodeId(mainState.nodeId, ms.currentStateNode.nodeId)) {
-                    return;
-                }
-
-                // also update uaLastTransition.EffectiveTransitionTime
-                const uaLastTransitionMain = ms.getComponentByName("LastTransition") as UAVariable;
-                if (uaLastTransitionMain) {
-                    const uaEffectiveTransitionTimeMain = uaLastTransitionMain.getPropertyByName(
-                        "EffectiveTransitionTime"
-                    ) as UAVariable;
-                    if (uaEffectiveTransitionTimeMain) {
-                        uaEffectiveTransitionTimeMain.setValueFromSource({
-                            dataType: DataType.DateTime,
-                            value: transitionTime
-                        });
-                    }
-                }
-            }
-        };
-        applyTransitionOptionalPropsPhase1();
+        this._propagateEffectiveTransitionTimeToMain(transitionTime);
 
         const transitionNode = this.findTransitionNode(fromStateNode, toStateNode, predicate) as UATransitionImpl;
         if (transitionNode) {
-            const applyLastTransitionOptionalProps = () => {
-                const uaLastTransition = this.getComponentByName("LastTransition") as UAVariable;
-                if (uaLastTransition) {
-                    uaLastTransition.setValueFromSource(
-                        {
-                            dataType: DataType.LocalizedText,
-                            value: transitionNode.displayName[0] || transitionNode.browseName.name || ""
-                        },
-                        StatusCodes.Good,
-                        transitionTime
-                    );
+            this._applyLastTransitionProps(transitionNode, transitionTime);
+            this._raiseTransitionEvent(transitionNode, fromStateNode, toStateNode);
+        } else if (fromStateNode && fromStateNode !== toStateNode) {
+            /* c8 ignore start */
+            if (doDebug) {
+                const f = fromStateNode.browseName.toString();
+                const t = toStateNode.browseName.toString();
+                warningLog("Warning", ` cannot raise event :  transition ${f} to ${t} is missing`);
+            }
+            /* c8 ignore stop */
+        }
 
-                    const uaId = uaLastTransition.getPropertyByName("Id") as UAVariable;
-                    if (uaId) {
-                        uaId.setValueFromSource({
-                            dataType: DataType.NodeId,
-                            value: transitionNode.nodeId
-                        });
-                    }
+        this._refreshMethodExecutableFlags();
+    }
 
-                    const uaLastTransitionTime = uaLastTransition.getPropertyByName("TransitionTime") as UAVariable;
-                    if (uaLastTransitionTime) {
-                        uaLastTransitionTime.setValueFromSource({
-                            dataType: DataType.DateTime,
-                            value: transitionTime
-                        });
-                    }
-                    /**
-                     * EffectiveTransitionTime specifies the time when the current state or one of its sub-states was entered.
-                     * If, for example, a StateA is active and – while active – switches several times between its sub-states
-                     * SubA and SubB, then the TransitionTime stays at the point in time where StateA became active whereas the *
-                     * EffectiveTransitionTime changes with each change of a sub-state.
-                     */
-                    const uaEffectiveTransitionTime = uaLastTransition.getPropertyByName("EffectiveTransitionTime") as UAVariable;
-                    if (uaEffectiveTransitionTime) {
-                        uaEffectiveTransitionTime.setValueFromSource({
-                            dataType: DataType.DateTime,
-                            value: transitionTime
-                        });
-                    }
-                    //
-                    const uaName = uaLastTransition.getPropertyByName("Name") as UAVariable;
-                    if (uaName) {
-                        uaName.setValueFromSource({
-                            dataType: DataType.QualifiedName,
-                            value: transitionNode.browseName
-                        });
-                    }
-                    const uaNumber = uaLastTransition.getPropertyByName("Number") as UAVariable;
-                    if (uaNumber) {
-                        uaNumber.setValueFromSource({
-                            dataType: DataType.UInt32,
-                            value: transitionNode.transitionNumber.readValue().value.value
-                        });
-                    }
-                }
-            };
-            applyLastTransitionOptionalProps();
-            // The inherited Property SourceNode shall be filled with the NodeId of the StateMachine instance where the
-            // Transition occurs. If the Transition occurs in a SubStateMachine, then the NodeId of the SubStateMachine
-            // has to be used. If the Transition occurs between a StateMachine and a SubStateMachine, then the NodeId of
-            // the StateMachine has to be used, independent of the direction of the Transition.
-            // Transition identifies the Transition that triggered the Event.
-            // FromState identifies the State before the Transition.
-            // ToState identifies the State after the Transition.
-            this.raiseEvent("TransitionEventType", {
-                // Base EventType
-                // xx nodeId:      this.nodeId,
-                // TransitionEventType
-                // TransitionVariableType
-                transition: {
-                    dataType: "LocalizedText",
-                    value: (transitionNode as BaseNode).displayName[0]
-                },
-
-                "transition.id": transitionNode.transitionNumber.readValue().value,
-
-                fromState: {
-                    dataType: "LocalizedText",
-                    value: fromStateNode ? fromStateNode.displayName[0] : ""
-                }, // StateVariableType
-
-                "fromState.id": fromStateNode
-                    ? fromStateNode.stateNumber.readValue().value
-                    : {
-                          dataType: "Null"
-                      },
-
-                toState: {
-                    dataType: "LocalizedText",
-                    value: toStateNode.displayName[0]
-                }, // StateVariableType
-
-                "toState.id": toStateNode.stateNumber.readValue().value
+    /** fills the optional CurrentState properties (Id, Name, Number, EffectiveDisplayName) from the current state node */
+    private _setCurrentStateOptionalProps(): void {
+        const node = this.currentStateNode;
+        const uaId = this.currentState.getPropertyByName("Id") as UAVariable;
+        if (uaId) {
+            uaId.setValueFromSource({
+                dataType: DataType.NodeId,
+                value: node ? node.nodeId : NodeId.nullNodeId
             });
-        } else {
-            if (fromStateNode && fromStateNode !== toStateNode) {
-                /* c8 ignore start */
-                if (doDebug) {
-                    const f = fromStateNode.browseName.toString();
-                    const t = toStateNode.browseName.toString();
-                    warningLog(chalk.red("Warning"), ` cannot raise event :  transition ${f} to ${t} is missing`);
-                }
-                /* c8 ignore stop */
+        }
+
+        const uaName = this.currentState.getPropertyByName("Name") as UAVariable;
+        if (uaName) {
+            uaName.setValueFromSource({
+                dataType: DataType.QualifiedName,
+                value: node ? node.browseName : coerceQualifiedName("")
+            });
+        }
+
+        const uaNumber = this.currentState.getPropertyByName("Number") as UAVariable;
+        if (uaNumber) {
+            if (!node) {
+                uaNumber.setValueFromSource({
+                    dataType: DataType.UInt32,
+                    value: 0 // may be wrong !
+                });
+            } else {
+                uaNumber.setValueFromSource({
+                    dataType: DataType.UInt32,
+                    value: node.stateNumber.readValue().value.value
+                });
             }
         }
 
-        // also update executable flags on methods
+        const uaEffectiveDisplayName = this.currentState.getPropertyByName("EffectiveDisplayName") as UAVariable;
+        if (uaEffectiveDisplayName) {
+            uaEffectiveDisplayName.setValueFromSource({
+                dataType: DataType.LocalizedText,
+                value: coerceLocalizedText(node ? node.displayName[0] || node.browseName.name : "")
+            });
+        }
+    }
+
+    /**
+     * propagates the transition time to the EffectiveTransitionTime of the main state machine when
+     * `this` is a sub state machine whose main state is still active
+     *
+     *                                                  +-----------------------------+
+     *             +--------------------------------|>|>| MainStateMachineType        |
+     *             |                                    +-----------------------------+
+     *             |                                                 |
+     *             |                                                 |    +--------+
+     *             +------------------+                            +--->| State1 |
+     *             | MainStateMachine |                                          |    +--------+
+     *             +------------------+                                          |
+     *       |                                                       |    +--------+
+     *       |       +----------------+                              +--->| State2 |   --- HasSubStateMachine --+
+     *       +---||->| SubStateMachine|                              |    +--------+                            |
+     *               +----------------+                              |                                          |
+     *                      |                                        |    +-----------------+                   |
+     *                                                               +--->| SubStateMachine |<------------------+
+     *                                                                    +-----------------+
+     */
+    private _propagateEffectiveTransitionTimeToMain(transitionTime: Date): void {
+        const ms = this.findReferencesExAsObject("Aggregates", BrowseDirection.Inverse)[0] as UAStateMachineEx | undefined | null;
+        if (!ms) return;
+        if (ms.nodeClass !== NodeClass.Object) return;
+        const stateMachineType = this.addressSpace.findObjectType("StateMachineType");
+        if (!stateMachineType) throw new Error("cannot find StateMachineType");
+
+        if (!ms.typeDefinitionObj.isSubtypeOf(stateMachineType)) return;
+
+        const stateMachineInType = findStateMachineInType(ms.typeDefinitionObj, this.browseName);
+        if (!stateMachineInType) return;
+        const mainState = stateMachineInType.findReferencesAsObject("HasSubStateMachine", false)[0] as UAVariable;
+
+        if (mainState) {
+            if (!ms.currentStateNode || !sameNodeId(mainState.nodeId, ms.currentStateNode.nodeId)) {
+                return;
+            }
+
+            // also update uaLastTransition.EffectiveTransitionTime
+            const uaLastTransitionMain = ms.getComponentByName("LastTransition") as UAVariable;
+            if (uaLastTransitionMain) {
+                const uaEffectiveTransitionTimeMain = uaLastTransitionMain.getPropertyByName(
+                    "EffectiveTransitionTime"
+                ) as UAVariable;
+                if (uaEffectiveTransitionTimeMain) {
+                    uaEffectiveTransitionTimeMain.setValueFromSource({
+                        dataType: DataType.DateTime,
+                        value: transitionTime
+                    });
+                }
+            }
+        }
+    }
+
+    /** fills the LastTransition variable and its optional properties from the transition taken */
+    private _applyLastTransitionProps(transitionNode: UATransitionImpl, transitionTime: Date): void {
+        const uaLastTransition = this.getComponentByName("LastTransition") as UAVariable;
+        if (!uaLastTransition) {
+            return;
+        }
+        uaLastTransition.setValueFromSource(
+            {
+                dataType: DataType.LocalizedText,
+                value: transitionNode.displayName[0] || transitionNode.browseName.name || ""
+            },
+            StatusCodes.Good,
+            transitionTime
+        );
+
+        const uaId = uaLastTransition.getPropertyByName("Id") as UAVariable;
+        if (uaId) {
+            uaId.setValueFromSource({
+                dataType: DataType.NodeId,
+                value: transitionNode.nodeId
+            });
+        }
+
+        const uaLastTransitionTime = uaLastTransition.getPropertyByName("TransitionTime") as UAVariable;
+        if (uaLastTransitionTime) {
+            uaLastTransitionTime.setValueFromSource({
+                dataType: DataType.DateTime,
+                value: transitionTime
+            });
+        }
+        /**
+         * EffectiveTransitionTime specifies the time when the current state or one of its sub-states was entered.
+         * If, for example, a StateA is active and – while active – switches several times between its sub-states
+         * SubA and SubB, then the TransitionTime stays at the point in time where StateA became active whereas the *
+         * EffectiveTransitionTime changes with each change of a sub-state.
+         */
+        const uaEffectiveTransitionTime = uaLastTransition.getPropertyByName("EffectiveTransitionTime") as UAVariable;
+        if (uaEffectiveTransitionTime) {
+            uaEffectiveTransitionTime.setValueFromSource({
+                dataType: DataType.DateTime,
+                value: transitionTime
+            });
+        }
+        //
+        const uaName = uaLastTransition.getPropertyByName("Name") as UAVariable;
+        if (uaName) {
+            uaName.setValueFromSource({
+                dataType: DataType.QualifiedName,
+                value: transitionNode.browseName
+            });
+        }
+        const uaNumber = uaLastTransition.getPropertyByName("Number") as UAVariable;
+        if (uaNumber) {
+            uaNumber.setValueFromSource({
+                dataType: DataType.UInt32,
+                value: transitionNode.transitionNumber.readValue().value.value
+            });
+        }
+    }
+
+    /**
+     * raises the TransitionEventType event.
+     * The inherited Property SourceNode is filled with the NodeId of the StateMachine instance where the
+     * Transition occurs; if the Transition occurs in a SubStateMachine, the NodeId of the SubStateMachine
+     * is used; if it occurs between a StateMachine and a SubStateMachine, the NodeId of the StateMachine
+     * is used, independent of the direction of the Transition.
+     */
+    private _raiseTransitionEvent(transitionNode: UATransitionImpl, fromStateNode: UAState | null, toStateNode: UAState): void {
+        this.raiseEvent("TransitionEventType", {
+            // Base EventType
+            // xx nodeId:      this.nodeId,
+            // TransitionEventType
+            // TransitionVariableType
+            transition: {
+                dataType: "LocalizedText",
+                value: (transitionNode as BaseNode).displayName[0]
+            },
+
+            "transition.id": transitionNode.transitionNumber.readValue().value,
+
+            fromState: {
+                dataType: "LocalizedText",
+                value: fromStateNode ? fromStateNode.displayName[0] : ""
+            }, // StateVariableType
+
+            "fromState.id": fromStateNode
+                ? fromStateNode.stateNumber.readValue().value
+                : {
+                      dataType: "Null"
+                  },
+
+            toState: {
+                dataType: "LocalizedText",
+                value: toStateNode.displayName[0]
+            }, // StateVariableType
+
+            "toState.id": toStateNode.stateNumber.readValue().value
+        });
+    }
+
+    /** re-evaluates the Executable attribute of every method of the state machine after a state change */
+    private _refreshMethodExecutableFlags(): void {
         for (const method of this.getMethods()) {
             (method as unknown as { _notifyAttributeChange(attributeId: AttributeIds): void })._notifyAttributeChange(
                 AttributeIds.Executable
@@ -732,4 +715,26 @@ export function promoteToStateMachineType(node: UAObject): UAStateMachineTypeHel
     const _node = node as unknown as UAStateMachineTypeImpl;
     _node._post_initialize();
     return _node;
+}
+
+/** finds the state machine member of a state machine type (or a subtype) matching browseName */
+function findStateMachineInType(node: UAObjectType, browseName: QualifiedName): UAObject | UAVariable | null {
+    const r = node
+        .getAggregates()
+        .filter((x) => x.browseName.name === browseName.name && x.namespaceIndex === browseName.namespaceIndex);
+    if (r.length === 0) {
+        // look in subType
+        const subType = node.subtypeOfObj;
+        if (subType) {
+            return findStateMachineInType(subType, browseName);
+        }
+        return null;
+    }
+    const retVal = r[0];
+    /* c8 ignore start */
+    if (retVal.nodeClass !== NodeClass.Variable && retVal.nodeClass !== NodeClass.Object) {
+        throw new Error("findStateMachineInType: expecting only object and variable here");
+    }
+    /* c8 ignore stop */
+    return retVal as UAObject | UAVariable;
 }

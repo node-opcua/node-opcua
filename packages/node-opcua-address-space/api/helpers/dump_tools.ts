@@ -1,7 +1,6 @@
 /**
  * @module node-opcua-address-space
  */
-import chalk from "chalk";
 import type { BaseNode, IAddressSpace, UAReference, UAReferenceType as UAReferenceTypePublic } from "node-opcua-address-space-base";
 import { assert } from "node-opcua-assert";
 import { BrowseDirection } from "node-opcua-data-model";
@@ -33,7 +32,7 @@ function nodeIdInfo(addressSpace: IAddressSpace, nodeId: NodeId): string {
 export function dumpReferenceDescription(addressSpace: IAddressSpace, referenceDescription: ReferenceDescription): void {
     assert(referenceDescription.referenceTypeId); // must be known;
 
-    console.log(chalk.red("referenceDescription"));
+    console.log("referenceDescription");
     console.log("    referenceTypeId : ", referenceTypeToString(addressSpace, referenceDescription.referenceTypeId));
     console.log("    isForward       : ", referenceDescription.isForward ? "true" : "false");
     console.log("    nodeId          : ", nodeIdInfo(addressSpace, referenceDescription.nodeId));
@@ -56,13 +55,13 @@ export function dumpBrowseDescription(node: BaseNode, _browseDescription: Browse
     console.log(" Browse Node :");
 
     if (browseDescription.nodeId) {
-        console.log(" nodeId : ", chalk.cyan(browseDescription.nodeId.toString()));
+        console.log(" nodeId : ", browseDescription.nodeId.toString());
     }
 
-    console.log(" nodeId : ", chalk.cyan(node.browseName.toString()), "(", node.nodeId.toString(), ")");
+    console.log(" nodeId : ", node.browseName.toString(), "(", node.nodeId.toString(), ")");
     console.log("   referenceTypeId :", referenceTypeToString(addressSpace, browseDescription.referenceTypeId));
 
-    console.log("   browseDirection :", chalk.cyan(BrowseDirection[browseDescription.browseDirection]));
+    console.log("   browseDirection :", BrowseDirection[browseDescription.browseDirection]);
     console.log("   includeSubType  :", browseDescription.includeSubtypes ? "true" : "false");
     console.log("   nodeClassMask   :", browseDescription.nodeClassMask);
     console.log("   resultMask      :", browseDescription.resultMask);
