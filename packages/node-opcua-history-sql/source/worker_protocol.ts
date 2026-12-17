@@ -15,7 +15,15 @@ import { decodeDataValueFromBytes, encodeDataValueToBytes } from "./codec.js";
 
 export interface WorkerRequest {
     id: number;
-    op: "insert" | "insertBatch" | "queryRaw" | "findBoundBefore" | "findBoundAfter" | "startOfArchive" | "dispose";
+    op:
+        | "insert"
+        | "insertBatch"
+        | "queryRaw"
+        | "findBoundBefore"
+        | "findBoundAfter"
+        | "startOfArchive"
+        | "oldestStoredTimestamp"
+        | "dispose";
     nodeId?: string;
     value?: Uint8Array;
     values?: Uint8Array[];
@@ -74,6 +82,9 @@ export function serveHistoryStoreInWorker(store: HistoryStore): void {
                 }
                 case "startOfArchive":
                     post({ date: (await store.startOfArchive!(coerceNodeId(req.nodeId!))) ?? null });
+                    break;
+                case "oldestStoredTimestamp":
+                    post({ date: (await store.oldestStoredTimestamp!()) ?? null });
                     break;
                 case "dispose":
                     await store.dispose?.();

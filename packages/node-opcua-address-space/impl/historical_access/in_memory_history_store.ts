@@ -37,6 +37,9 @@ export interface InMemoryHistoryStoreOptions {
  */
 export class InMemoryHistoryStore implements HistoryStore {
     private readonly _timelines = new Map<string, DataValue[]>();
+    /** earliest sourceTimestamp (ms) per variable; timelines are in insertion order (backfill
+     *  may append older values), so the head is NOT reliably the oldest */
+    private readonly _minTs = new Map<string, number>();
     private readonly _maxValuesPerNode: number;
 
     /**
@@ -62,10 +65,31 @@ export class InMemoryHistoryStore implements HistoryStore {
      * @see HistoryWriter.insert
      */
     public async insert(nodeId: NodeId, value: DataValue): Promise<void> {
+        const key = nodeId.toString();
         const timeline = this._timeline(nodeId);
         timeline.push(value);
+        const ts = value.sourceTimestamp?.getTime();
+        if (ts !== undefined) {
+            const min = this._minTs.get(key);
+            if (min === undefined || ts < min) {
+                this._minTs.set(key, ts);
+            }
+        }
         if (this._maxValuesPerNode > 0 && timeline.length > this._maxValuesPerNode) {
             timeline.splice(0, timeline.length - this._maxValuesPerNode);
+            // the trim may have dropped the oldest: recompute this variable's min
+            let min: number | undefined;
+            for (const dv of timeline) {
+                const t = dv.sourceTimestamp?.getTime();
+                if (t !== undefined && (min === undefined || t < min)) {
+                    min = t;
+                }
+            }
+            if (min === undefined) {
+                this._minTs.delete(key);
+            } else {
+                this._minTs.set(key, min);
+            }
         }
     }
 
@@ -108,12 +132,24 @@ export class InMemoryHistoryStore implements HistoryStore {
 
     /** @inheritdoc */
     public async startOfArchive(nodeId: NodeId): Promise<Date | null> {
-        const timeline = this._timelines.get(nodeId.toString()) ?? [];
-        return timeline.length > 0 ? (timeline[0].sourceTimestamp ?? null) : null;
+        const min = this._minTs.get(nodeId.toString());
+        return min === undefined ? null : new Date(min);
+    }
+
+    /** @inheritdoc */
+    public async oldestStoredTimestamp(): Promise<Date | null> {
+        let min: number | undefined;
+        for (const t of this._minTs.values()) {
+            if (min === undefined || t < min) {
+                min = t;
+            }
+        }
+        return min === undefined ? null : new Date(min);
     }
 
     /** clears every timeline */
     public async dispose(): Promise<void> {
         this._timelines.clear();
+        this._minTs.clear();
     }
 }

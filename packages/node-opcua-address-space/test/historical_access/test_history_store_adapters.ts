@@ -167,7 +167,24 @@ describe("InMemoryHistoryStore (HistoryStore adapter)", () => {
         await insertRange(store, nodeId, 3);
         // When startOfArchive is queried
         // Then it is the timestamp of the first stored value
-        (await store.startOfArchive!(nodeId))!.should.eql(date_add(base, { seconds: 0 }));
+        (await store.startOfArchive!(nodeId))!.getTime().should.eql(date_add(base, { seconds: 0 }).getTime());
+    });
+
+    it("exposes oldestStoredTimestamp as the earliest timestamp across all variables", async () => {
+        // Given an empty store
+        should(await store.oldestStoredTimestamp!()).eql(null);
+        // And values for two variables, the oldest being on the second variable
+        await insertRange(store, nodeId, 3); // t+0 .. t+2
+        const other = coerceNodeId("ns=2;s=Other");
+        await store.insert(other, makeDataValue(9, -10)); // t-10
+        // When the server-wide oldest timestamp is queried
+        // Then it is the earliest across both variables
+        (await store.oldestStoredTimestamp!())!.getTime().should.eql(date_add(base, { seconds: -10 }).getTime());
+        // And when an older value is backfilled into an existing timeline (insertion order
+        // is NOT sorted), the per-node startOfArchive and the global min follow it
+        await store.insert(nodeId, makeDataValue(8, -20)); // t-20
+        (await store.startOfArchive!(nodeId))!.getTime().should.eql(date_add(base, { seconds: -20 }).getTime());
+        (await store.oldestStoredTimestamp!())!.getTime().should.eql(date_add(base, { seconds: -20 }).getTime());
     });
 
     it("keeps timelines isolated per nodeId", async () => {
@@ -222,6 +239,24 @@ describe("BufferedHistoryStore (write-behind decorator over a HistoryStore)", ()
     });
     afterEach(async () => {
         await buffered.dispose();
+    });
+
+    it("exposes oldestStoredTimestamp across backing store and buffered window", async () => {
+        // Given one old value in the backing store and a newer one still in the buffer
+        await backing.insert(nodeId, makeDataValue(0, -5));
+        await buffered.insert(nodeId, makeDataValue(1, 0));
+        // When the server-wide oldest timestamp is queried
+        // Then it comes from the backing store (the buffer holds nothing older)
+        (await buffered.oldestStoredTimestamp!())!.getTime().should.eql(date_add(base, { seconds: -5 }).getTime());
+        // And when the buffer holds the older value
+        await backing.dispose();
+        const backing2 = new InMemoryHistoryStore();
+        const buffered2 = new BufferedHistoryStore({ store: backing2, maxBufferedValues: 3, flushIntervalMs: 0 });
+        await buffered2.insert(nodeId, makeDataValue(1, -20));
+        await backing2.insert(nodeId, makeDataValue(0, 0));
+        // Then the buffered (not yet flushed) older value wins
+        (await buffered2.oldestStoredTimestamp!())!.getTime().should.eql(date_add(base, { seconds: -20 }).getTime());
+        await buffered2.dispose();
     });
 
     it("serves unflushed writes before the flush (read-your-writes)", async () => {

@@ -31,6 +31,7 @@ import {
     WellKnownRoles
 } from "node-opcua-address-space";
 import { generateAddressSpace, generateCompactAddressSpace } from "node-opcua-address-space/nodeJS.js";
+import { getHistoryStore, type HistoryStore, installHistoryStore } from "node-opcua-address-space-base";
 import { assert } from "node-opcua-assert";
 import { BinaryStream } from "node-opcua-binary-stream";
 import type { CreateSubscriptionRequestLike } from "node-opcua-client";
@@ -116,9 +117,29 @@ function upperCaseFirst(str: string) {
 
 async function shutdownAndDisposeAddressSpace(this: ServerEngine) {
     if (this.addressSpace) {
+        // uninstall and dispose the history store(s) installed at initialize, if any
+        // (the compact space may share the same store object: dispose it once)
+        const stores = new Set<HistoryStore>();
+        for (const space of [this.addressSpace, this.compactAddressSpace]) {
+            if (!space) {
+                continue;
+            }
+            const store = getHistoryStore(space);
+            if (store) {
+                stores.add(store);
+                installHistoryStore(space, undefined);
+            }
+        }
         await this.addressSpace.shutdown();
         this.addressSpace.dispose();
         this.addressSpace = null;
+        for (const store of stores) {
+            try {
+                await store.dispose?.();
+            } catch (err) {
+                warningLog("history store dispose failed during shutdown", err);
+            }
+        }
     }
 }
 
@@ -360,6 +381,59 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
     public addressSpaceAccessor: IAddressSpaceAccessor | null = null;
 
     #unresolvedPermissionPolicy: UnresolvedPermissionPolicy;
+
+    /** cached HAConfiguration StartOfArchive, fed by the installed history store (see #refreshHaStartOfArchive) */
+    #haStartOfArchive: Date | null = null;
+    #haStartOfArchiveRefresh: Promise<void> | null = null;
+    #haStartOfArchiveLastRefresh = 0;
+
+    /**
+     * the cached HAConfiguration StartOfArchive: the earliest timestamp in the installed
+     * history store (OPCUAServerOptions.historyStore), or null when no store is installed or
+     * nothing is stored yet. Bound to the HAConfiguration StartOfArchive / StartOfOnlineArchive
+     * variables when the loaded nodeset defines them (i=11503 / i=11504).
+     */
+    public get haStartOfArchive(): Date | null {
+        // reading the value also kicks a (throttled) refresh from the store
+        this.#refreshHaStartOfArchiveThrottled();
+        return this.#haStartOfArchive;
+    }
+
+    /**
+     * refresh the cached HAConfiguration StartOfArchive from the installed history store.
+     * The value only moves backwards (older data may be backfilled), so a stale read is safe;
+     * refreshes are throttled and never reject.
+     */
+    #refreshHaStartOfArchiveThrottled(): void {
+        const now = Date.now();
+        if (this.#haStartOfArchiveRefresh || now - this.#haStartOfArchiveLastRefresh < 1_000) {
+            return;
+        }
+        this.#haStartOfArchiveLastRefresh = now;
+        this.#haStartOfArchiveRefresh = this.#refreshHaStartOfArchive().finally(() => {
+            this.#haStartOfArchiveRefresh = null;
+        });
+    }
+
+    async #refreshHaStartOfArchive(): Promise<void> {
+        const addressSpace = this.addressSpace;
+        if (!addressSpace) {
+            return;
+        }
+        const store =
+            getHistoryStore(addressSpace) ?? (this.compactAddressSpace ? getHistoryStore(this.compactAddressSpace) : undefined);
+        if (!store?.oldestStoredTimestamp) {
+            return;
+        }
+        try {
+            const oldest = await store.oldestStoredTimestamp();
+            if (oldest && (!this.#haStartOfArchive || oldest.getTime() < this.#haStartOfArchive.getTime())) {
+                this.#haStartOfArchive = oldest;
+            }
+        } catch (err) {
+            warningLog("failed to refresh HAConfiguration StartOfArchive from the history store", err);
+        }
+    }
 
     /**
      * how a remote Session's permission is resolved when no RolePermissions apply. The classic
@@ -885,6 +959,9 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
         doDebug && debugLog("Loading ", nodesetNames, "...");
 
         this.addressSpace = AddressSpace.create();
+        if (options.historyStore) {
+            installHistoryStore(this.addressSpace, options.historyStore);
+        }
         installHistoricalRawDataFacetHook(this.addressSpace, this.serverCapabilities.serverProfileArray);
 
         this.addressSpaceAccessor = new AddressSpaceAccessor(this.addressSpace);
@@ -902,6 +979,9 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
                 ...compactOptions,
                 unresolvedPermissionPolicy: this.#unresolvedPermissionPolicy
             });
+            if (options.historyStore) {
+                installHistoryStore(this.compactAddressSpace, options.historyStore);
+            }
         }
 
         if (!options.skipOwnNamespace) {
@@ -1473,6 +1553,22 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
                     bindServerConfigurationBasic();
 
                     bindHistoryServerCapabilities();
+
+                    // HAConfiguration StartOfArchive / StartOfOnlineArchive, fed by the history
+                    // store when one is installed (OPCUAServerOptions.historyStore)
+                    if (options.historyStore) {
+                        const startOfArchiveGetter = () => {
+                            this.#refreshHaStartOfArchiveThrottled();
+                            return this.#haStartOfArchive ?? new Date(0);
+                        };
+                        bindStandardScalar(VariableIds.HAConfiguration_StartOfArchive, DataType.DateTime, startOfArchiveGetter);
+                        bindStandardScalar(
+                            VariableIds.HAConfiguration_StartOfOnlineArchive,
+                            DataType.DateTime,
+                            startOfArchiveGetter
+                        );
+                        this.#refreshHaStartOfArchiveThrottled();
+                    }
 
                     const bindExtraStuff = () => {
                         // mainly for compliance
