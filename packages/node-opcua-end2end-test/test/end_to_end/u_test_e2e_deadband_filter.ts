@@ -198,14 +198,19 @@ export function t(test: UmbrellaTestContext) {
                 componentOf: addressSpace.rootFolder.objects.server,
                 dataType: "Double",
                 engineeringUnitsRange: { low: -100, high: 200 },
-                nodeId: "s=SomeAnalogDataItem2"
+                nodeId: "s=SomeAnalogDataItem2",
+                // the deadband tests write a caller-supplied StatusCode and SourceTimestamp (OPC 10000-3)
+                accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
+                userAccessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite"
             });
             nodeId.should.eql(n.nodeId.toString());
             const n2 = namespace.addVariable({
                 browseName: "SomeBoolean",
                 componentOf: addressSpace.rootFolder.objects.server,
                 dataType: "Boolean",
-                nodeId: "s=SomeBoolean"
+                nodeId: "s=SomeBoolean",
+                accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
+                userAccessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite"
             });
             nodeIdBool.should.eql(n2.nodeId.toString());
         });

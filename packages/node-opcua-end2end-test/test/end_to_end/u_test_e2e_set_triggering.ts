@@ -178,7 +178,10 @@ export function t(test: UmbrellaTestContext) {
                 componentOf: addressSpace.rootFolder.objects.server,
                 dataType: "Double",
                 engineeringUnitsRange: { low: -100, high: 200 },
-                nodeId: "s=ValueTriggering"
+                nodeId: "s=ValueTriggering",
+                // incrementValue writes the read-back DataValue, SourceTimestamp included (OPC 10000-3)
+                accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
+                userAccessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite"
             });
             valueTriggeringNodeId.should.eql(n.nodeId.toString());
 
@@ -186,7 +189,9 @@ export function t(test: UmbrellaTestContext) {
                 browseName: "LinkedValue1",
                 componentOf: addressSpace.rootFolder.objects.server,
                 dataType: "Double",
-                nodeId: "s=LinkedValue1"
+                nodeId: "s=LinkedValue1",
+                accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
+                userAccessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite"
             });
             linkedValue1NodeId.should.eql(n2.nodeId.toString());
 
@@ -194,7 +199,9 @@ export function t(test: UmbrellaTestContext) {
                 browseName: "LinkedValue2",
                 componentOf: addressSpace.rootFolder.objects.server,
                 dataType: "Double",
-                nodeId: "s=LinkedValue2"
+                nodeId: "s=LinkedValue2",
+                accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
+                userAccessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite"
             });
             linkedValue2NodeId.should.eql(n3.nodeId.toString());
         });

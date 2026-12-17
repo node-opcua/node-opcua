@@ -3,11 +3,14 @@ import {
     AttributeIds,
     DataType,
     DataValue,
+    makeAccessLevelFlag,
     OPCUAClient,
+    type OPCUAServer,
     ReadRequest,
     StatusCodes,
     sameDataValue,
-    TimestampsToReturn
+    TimestampsToReturn,
+    type UAVariable
 } from "node-opcua";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import should from "should";
@@ -15,6 +18,7 @@ import { perform_operation_on_client_session } from "../../test_helpers/perform_
 
 interface TestHarness {
     endpointUrl: string;
+    server?: OPCUAServer;
 }
 
 interface SessionWithTransaction {
@@ -25,6 +29,13 @@ export function t(test: TestHarness) {
     describe("JHJ1 end-to-end testing of read and write operation on a Variable", () => {
         let client: OPCUAClient;
         let endpointUrl: string;
+
+        before(() => {
+            // the write cycles below set a caller-supplied SourceTimestamp (OPC 10000-3)
+            const node = test.server!.engine.addressSpace!.findNode("ns=2;s=Static_Scalar_Float") as UAVariable;
+            node.accessLevel = makeAccessLevelFlag("CurrentRead | CurrentWrite | StatusWrite | TimestampWrite");
+            node.userAccessLevel = makeAccessLevelFlag("CurrentRead | CurrentWrite | StatusWrite | TimestampWrite");
+        });
 
         beforeEach(() => {
             client = OPCUAClient.create({});

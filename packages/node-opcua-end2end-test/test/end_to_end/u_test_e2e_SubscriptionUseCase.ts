@@ -29,6 +29,7 @@ import {
     type MonitoredItemModifyResult,
     MonitoringMode,
     type MonitoringParametersOptions,
+    makeAccessLevelFlag,
     makeNodeId,
     type NodeId,
     type NodeIdLike,
@@ -965,6 +966,10 @@ export function t(test: { endpointUrl: string; server: OPCUAServer }) {
         });
 
         it("AZA2-K1 should not report notification if a monitored value & status are written but did not change", async () => {
+            // the writeValue helper sends a caller-supplied SourceTimestamp (OPC 10000-3)
+            const staticNode = test.server!.engine.addressSpace!.findNode("ns=2;s=Static_Scalar_Int32") as UAVariable;
+            staticNode.accessLevel = makeAccessLevelFlag("CurrentRead | CurrentWrite | StatusWrite | TimestampWrite");
+            staticNode.userAccessLevel = makeAccessLevelFlag("CurrentRead | CurrentWrite | StatusWrite | TimestampWrite");
             const subscriptionParameters = {
                 requestedPublishingInterval: 100,
                 requestedLifetimeCount: 6000,
@@ -1477,6 +1482,9 @@ export function t(test: { endpointUrl: string; server: OPCUAServer }) {
                 browseName: "SomeDouble",
                 nodeId: nodeIdVariant,
                 dataType: "Double",
+                // the writeValue helper sends a caller-supplied SourceTimestamp (OPC 10000-3)
+                accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
+                userAccessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
                 value: {
                     dataType: DataType.Double,
                     value: 0.0

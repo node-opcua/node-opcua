@@ -69,6 +69,9 @@ describe("Testing bug #635", () => {
             dataType: "String",
             nodeId: "ns=1;s=MyVariable1",
             minimumSamplingInterval: 100,
+            // the test writes a caller-supplied StatusCode and SourceTimestamp (OPC 10000-3)
+            accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
+            userAccessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
             value: {
                 timestamped_get: (callback: CallbackT<DataValue>) => {
                     setTimeout(() => {
@@ -92,6 +95,9 @@ describe("Testing bug #635", () => {
             dataType: "UInt32",
             nodeId: "ns=1;s=MyVariable2",
             minimumSamplingInterval: 100,
+            // the test writes a caller-supplied StatusCode and SourceTimestamp (OPC 10000-3)
+            accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
+            userAccessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
             value: {
                 timestamped_get: () => {
                     const myDataValue = new DataValue({
