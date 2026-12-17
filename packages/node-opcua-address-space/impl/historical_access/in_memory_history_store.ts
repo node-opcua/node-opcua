@@ -8,8 +8,8 @@
  * @see HistoryStore
  */
 import type { HistoryPage, HistoryStore, RawHistoryQuery } from "node-opcua-address-space-base";
+import { applyCursor, encodeCursor, filterRange, findBoundAfterIn, findBoundBeforeIn } from "node-opcua-address-space-base";
 import type { DataValue } from "node-opcua-data-value";
-import { isMinDate } from "node-opcua-date-time";
 import type { NodeId } from "node-opcua-nodeid";
 
 /** options of {@link InMemoryHistoryStore} */
@@ -19,62 +19,6 @@ export interface InMemoryHistoryStoreOptions {
      * 0 (the default) keeps everything.
      */
     maxValuesPerNode?: number;
-}
-
-/**
- * ascending comparison of two DataValues by (sourceTimestamp, sourcePicoseconds).
- * @internal
- */
-export function compareDataValuesAsc(a: DataValue, b: DataValue): number {
-    const ta = a.sourceTimestamp?.getTime() ?? 0;
-    const tb = b.sourceTimestamp?.getTime() ?? 0;
-    if (ta !== tb) {
-        return ta - tb;
-    }
-    return (a.sourcePicoseconds ?? 0) - (b.sourcePicoseconds ?? 0);
-}
-
-/**
- * the cursor of a value: its (sourceTimestamp, sourcePicoseconds) pair, keyset-pagination style.
- * @internal
- */
-export function encodeCursor(dataValue: DataValue): string {
-    return `${dataValue.sourceTimestamp?.getTime() ?? 0}_${dataValue.sourcePicoseconds ?? 0}`;
-}
-
-/**
- * decode a cursor produced by {@link encodeCursor}.
- * @internal
- */
-export function decodeCursor(cursor: string): { ts: number; pico: number } {
-    const [ts, pico] = cursor.split("_");
-    return { ts: Number(ts), pico: Number(pico) };
-}
-
-/**
- * keep only the values inside the inclusive [startTime, endTime] domain (minDate = unbounded).
- * @internal
- */
-export function filterRange(values: DataValue[], startTime: Date, endTime: Date): DataValue[] {
-    const startMs = !startTime || isMinDate(startTime) ? Number.NEGATIVE_INFINITY : startTime.getTime();
-    const endMs = !endTime || isMinDate(endTime) ? Number.POSITIVE_INFINITY : endTime.getTime();
-    return values.filter((dv) => {
-        const ts = dv.sourceTimestamp?.getTime() ?? 0;
-        return ts >= startMs && ts <= endMs;
-    });
-}
-
-/**
- * keep only the values strictly after `cursor` in the query direction.
- * @internal
- */
-export function applyCursor(values: DataValue[], order: "asc" | "desc", cursor: string): DataValue[] {
-    const { ts, pico } = decodeCursor(cursor);
-    return values.filter((dv) => {
-        const t = dv.sourceTimestamp?.getTime() ?? 0;
-        const p = dv.sourcePicoseconds ?? 0;
-        return order === "asc" ? t > ts || (t === ts && p > pico) : t < ts || (t === ts && p < pico);
-    });
 }
 
 /**
@@ -154,28 +98,12 @@ export class InMemoryHistoryStore implements HistoryStore {
 
     /** @inheritdoc */
     public async findBoundBefore(nodeId: NodeId, date: Date): Promise<DataValue | null> {
-        const timeline = this._timelines.get(nodeId.toString()) ?? [];
-        const timeMs = date.getTime();
-        let result: DataValue | null = null;
-        for (const dataValue of timeline) {
-            if ((dataValue.sourceTimestamp?.getTime() ?? 0) >= timeMs) {
-                break;
-            }
-            result = dataValue;
-        }
-        return result;
+        return findBoundBeforeIn(this._timelines.get(nodeId.toString()) ?? [], date);
     }
 
     /** @inheritdoc */
     public async findBoundAfter(nodeId: NodeId, date: Date): Promise<DataValue | null> {
-        const timeline = this._timelines.get(nodeId.toString()) ?? [];
-        const timeMs = date.getTime();
-        for (const dataValue of timeline) {
-            if ((dataValue.sourceTimestamp?.getTime() ?? 0) > timeMs) {
-                return dataValue;
-            }
-        }
-        return null;
+        return findBoundAfterIn(this._timelines.get(nodeId.toString()) ?? [], date);
     }
 
     /** @inheritdoc */

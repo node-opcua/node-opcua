@@ -7,9 +7,16 @@
  * backing store in batches.
  */
 import type { HistoryPage, HistoryStore, RawHistoryQuery } from "node-opcua-address-space-base";
+import {
+    applyCursor,
+    compareDataValuesAsc,
+    encodeCursor,
+    filterRange,
+    findBoundAfterIn,
+    findBoundBeforeIn
+} from "node-opcua-address-space-base";
 import type { DataValue } from "node-opcua-data-value";
 import type { NodeId } from "node-opcua-nodeid";
-import { applyCursor, compareDataValuesAsc, encodeCursor, filterRange } from "./in_memory_history_store.js";
 
 /** options of {@link BufferedHistoryStore} */
 export interface BufferedHistoryStoreOptions {
@@ -168,14 +175,7 @@ export class BufferedHistoryStore implements HistoryStore {
             }
         }
         const window = this._window.get(nodeId.toString()) ?? [];
-        const timeMs = date.getTime();
-        let local: DataValue | null = null;
-        for (const dataValue of window) {
-            if ((dataValue.sourceTimestamp?.getTime() ?? 0) >= timeMs) {
-                break;
-            }
-            local = dataValue;
-        }
+        const local = findBoundBeforeIn(window, date);
         if (local) {
             candidates.push(local);
         }
@@ -198,12 +198,9 @@ export class BufferedHistoryStore implements HistoryStore {
             }
         }
         const window = this._window.get(nodeId.toString()) ?? [];
-        const timeMs = date.getTime();
-        for (const dataValue of window) {
-            if ((dataValue.sourceTimestamp?.getTime() ?? 0) > timeMs) {
-                candidates.push(dataValue);
-                break;
-            }
+        const local = findBoundAfterIn(window, date);
+        if (local) {
+            candidates.push(local);
         }
         if (candidates.length === 0) {
             return null;
