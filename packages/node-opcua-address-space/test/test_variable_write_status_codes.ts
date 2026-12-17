@@ -129,4 +129,87 @@ describe("testing the StatusCode returned when a Variable write is rejected", ()
         // turned on without an HA Configuration.
         statusCode.should.eql(StatusCodes.BadNotWritable);
     });
+    it("should reject a Value write that sets a non-Good StatusCode when AccessLevel withholds StatusWrite (OPC 10000-3)", async () => {
+        const namespace = addressSpace.getOwnNamespace();
+        const variable = namespace.addVariable({
+            browseName: "StatusRestricted",
+            dataType: DataType.Double,
+            organizedBy: addressSpace.rootFolder.objects,
+            accessLevel: "CurrentRead | CurrentWrite",
+            userAccessLevel: "CurrentRead | CurrentWrite",
+            value: { dataType: DataType.Double, value: 0 }
+        }) as UAVariable;
+
+        // the value itself is writable; the StatusCode of the value is not
+        const plain = await variable.writeValue(context, new DataValue({ value: { dataType: DataType.Double, value: 1 } }));
+        plain.should.eql(StatusCodes.Good);
+        const withStatus = await variable.writeValue(
+            context,
+            new DataValue({ value: { dataType: DataType.Double, value: 42 }, statusCode: StatusCodes.BadOutOfService })
+        );
+        withStatus.should.eql(StatusCodes.BadWriteNotSupported);
+    });
+
+    it("should reject a Value write that sets a SourceTimestamp when AccessLevel withholds TimestampWrite (OPC 10000-3)", async () => {
+        const namespace = addressSpace.getOwnNamespace();
+        const variable = namespace.addVariable({
+            browseName: "TimestampRestricted",
+            dataType: DataType.Double,
+            organizedBy: addressSpace.rootFolder.objects,
+            accessLevel: "CurrentRead | CurrentWrite",
+            userAccessLevel: "CurrentRead | CurrentWrite",
+            value: { dataType: DataType.Double, value: 0 }
+        }) as UAVariable;
+
+        const withTimestamp = await variable.writeValue(
+            context,
+            new DataValue({
+                value: { dataType: DataType.Double, value: 42 },
+                sourceTimestamp: new Date("2099-01-01T00:00:00Z")
+            })
+        );
+        withTimestamp.should.eql(StatusCodes.BadWriteNotSupported);
+    });
+
+    it("should reject a Value write that sets a non-Good StatusCode when UserAccessLevel withholds StatusWrite", async () => {
+        const namespace = addressSpace.getOwnNamespace();
+        const variable = namespace.addVariable({
+            browseName: "UserStatusRestricted",
+            dataType: DataType.Double,
+            organizedBy: addressSpace.rootFolder.objects,
+            accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
+            userAccessLevel: "CurrentRead | CurrentWrite",
+            value: { dataType: DataType.Double, value: 0 }
+        }) as UAVariable;
+
+        const withStatus = await variable.writeValue(
+            context,
+            new DataValue({ value: { dataType: DataType.Double, value: 42 }, statusCode: StatusCodes.BadOutOfService })
+        );
+        // AccessLevel allows the metadata write in general; it is this user's UserAccessLevel
+        // that forbids it, which is an access decision, not "writing is unsupported".
+        withStatus.should.eql(StatusCodes.BadUserAccessDenied);
+    });
+
+    it("should accept a Value write that sets StatusCode and SourceTimestamp when both access levels grant the bits", async () => {
+        const namespace = addressSpace.getOwnNamespace();
+        const variable = namespace.addVariable({
+            browseName: "MetadataWritable",
+            dataType: DataType.Double,
+            organizedBy: addressSpace.rootFolder.objects,
+            accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
+            userAccessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
+            value: { dataType: DataType.Double, value: 0 }
+        }) as UAVariable;
+
+        const statusCode = await variable.writeValue(
+            context,
+            new DataValue({
+                value: { dataType: DataType.Double, value: 42 },
+                statusCode: StatusCodes.BadOutOfService,
+                sourceTimestamp: new Date("2099-01-01T00:00:00Z")
+            })
+        );
+        statusCode.should.eql(StatusCodes.Good);
+    });
 });

@@ -209,6 +209,11 @@ export function subtest_two_state_discrete_type(mainTest: { addressSpace: Addres
 
             // external write
             const clock = getCurrentClock();
+            myObject.myState.accessLevel =
+                AccessLevelFlag.CurrentRead |
+                AccessLevelFlag.CurrentWrite |
+                AccessLevelFlag.StatusWrite |
+                AccessLevelFlag.TimestampWrite;
             await myObject.myState.writeValue(
                 SessionContext.defaultContext,
                 new DataValue({

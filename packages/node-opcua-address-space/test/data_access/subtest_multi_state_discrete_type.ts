@@ -1,3 +1,4 @@
+import { AccessLevelFlag } from "node-opcua-data-model";
 import { DataValue, DataValueT } from "node-opcua-data-value";
 import { getCurrentClock } from "node-opcua-date-time";
 import { type CallbackT, type StatusCode, StatusCodes } from "node-opcua-status-code";
@@ -111,6 +112,11 @@ export function subtest_multi_state_discrete_type(mainTest: { addressSpace: Addr
 
             // external write
             const clock = getCurrentClock();
+            multiStateDiscreteVariable.accessLevel =
+                AccessLevelFlag.CurrentRead |
+                AccessLevelFlag.CurrentWrite |
+                AccessLevelFlag.StatusWrite |
+                AccessLevelFlag.TimestampWrite;
             await multiStateDiscreteVariable.writeValue(
                 SessionContext.defaultContext,
                 new DataValue({

@@ -936,11 +936,24 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
         context = context || SessionContext.defaultContext;
         assert(context instanceof SessionContext);
 
+        // OPC 10000-3: the StatusCode of the value is writable only when AccessLevel and
+        // UserAccessLevel carry the StatusWrite bit (0x20), its SourceTimestamp only when they
+        // carry the TimestampWrite bit (0x40). Read what the caller sent before
+        // _writeValueParseArgs stamps the current time into a missing SourceTimestamp.
+        const callerStatusCode = dataValue.statusCode;
+        const callerSourceTimestamp = dataValue.sourceTimestamp;
+
         const { indexRange, callback } = this._writeValueParseArgs(context, dataValue, args);
 
         const denied = this._writeValueCheckAccess(context);
         if (denied) {
             callback?.(null, denied);
+            return;
+        }
+
+        const metadataDenied = this._writeValueCheckMetadataAccess(context, callerStatusCode, callerSourceTimestamp);
+        if (metadataDenied) {
+            callback?.(null, metadataDenied);
             return;
         }
 
@@ -1035,6 +1048,34 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
             return StatusCodes.BadUserAccessDenied;
         }
         return null;
+    }
+
+    /** OPC 10000-3: a non-Good StatusCode needs the StatusWrite bit, a SourceTimestamp needs the
+     *  TimestampWrite bit — in AccessLevel (else BadWriteNotSupported) and in UserAccessLevel
+     *  (else BadUserAccessDenied). Takes the values the caller sent, before the server stamps
+     *  the current time into a missing SourceTimestamp, so the server's own timestamp is never
+     *  mistaken for client input. */
+    private _writeValueCheckMetadataAccess(
+        context: ISessionContext,
+        callerStatusCode: DataValue["statusCode"],
+        callerSourceTimestamp: DataValue["sourceTimestamp"]
+    ): StatusCode | null {
+        const checkBit = (bit: AccessLevelFlag, callerSupplied: boolean): StatusCode | null => {
+            if (!callerSupplied) {
+                return null;
+            }
+            if ((this.accessLevel & bit) !== bit) {
+                return StatusCodes.BadWriteNotSupported;
+            }
+            if (!this.checkPermissionAndAccessLevelPrivate(context, PermissionType.Write, bit)) {
+                return StatusCodes.BadUserAccessDenied;
+            }
+            return null;
+        };
+        return (
+            checkBit(AccessLevelFlag.StatusWrite, !!callerStatusCode && callerStatusCode.isNotGood()) ??
+            checkBit(AccessLevelFlag.TimestampWrite, callerSourceTimestamp != null)
+        );
     }
 
     /** variant compatibility against the node dataType, then the InstrumentRange/EngineeringUnits status adjustment */

@@ -48,7 +48,8 @@ describe("historization and status code Bad #1119", function () {
                   browseName: `MyHistoricalSetPintVar${counter++}`,
                   organizedBy: resolveNodeId("ObjectsFolder"),
                   dataType: DataType.Double,
-                  userAccessLevel: "CurrentRead | CurrentWrite",
+                  accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
+                  userAccessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
                   minimumSamplingInterval: 100,
                   instrumentRange,
                   engineeringUnitsRange: instrumentRange,
@@ -59,7 +60,8 @@ describe("historization and status code Bad #1119", function () {
                   browseName: `MyHistoricalSetPintVar${counter++}`,
                   organizedBy: resolveNodeId("ObjectsFolder"),
                   dataType: DataType.Double,
-                  userAccessLevel: "CurrentRead | CurrentWrite",
+                  accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
+                  userAccessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
                   minimumSamplingInterval: 100,
                   value: valueBinding
               });

@@ -14,6 +14,8 @@ import { generateAddressSpace } from "../nodeJS.js";
 
 async function simulateExternalWriteEx(node: BaseNode, value: ExtensionObject, sourceTimestamp: DateTime) {
     const addressSpace = node.addressSpace;
+    // the helpers write a caller-supplied timestamp: the node must advertise the metadata bits (OPC 10000-3)
+    (node as UAVariable).accessLevel = makeAccessLevelFlag("CurrentRead | CurrentWrite | StatusWrite | TimestampWrite");
     const session = new PseudoSession(addressSpace);
     const statusCode1 = await session.write({
         nodeId: node.nodeId,
@@ -38,6 +40,8 @@ async function simulateExternalWriteEx(node: BaseNode, value: ExtensionObject, s
 
 async function simulateExternalWrite(node: BaseNode, value: number, sourceTimestamp: DateTime) {
     const addressSpace = node.addressSpace;
+    // the helpers write a caller-supplied timestamp: the node must advertise the metadata bits (OPC 10000-3)
+    (node as UAVariable).accessLevel = makeAccessLevelFlag("CurrentRead | CurrentWrite | StatusWrite | TimestampWrite");
     const session = new PseudoSession(addressSpace);
     const statusCode1 = await session.write({
         nodeId: node.nodeId,
