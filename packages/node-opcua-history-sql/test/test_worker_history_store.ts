@@ -57,10 +57,10 @@ describe("WorkerHistoryStore (HistoryStore in a worker thread)", () => {
         p3.hasMore.should.eql(false);
         // And bounds / startOfArchive cross the boundary too
         const before = await store.findBoundBefore!(nodeId, new Date(base.getTime() + 5000));
-        before!.value.value!.should.eql(4);
+        should(before?.value.value).eql(4);
         const after = await store.findBoundAfter!(nodeId, new Date(base.getTime() + 5000));
-        after!.value.value!.should.eql(6);
-        (await store.startOfArchive!(nodeId))!.should.eql(base);
+        should(after?.value.value).eql(6);
+        should(await store.startOfArchive!(nodeId)).eql(base);
     });
 
     it("batches inserts in the worker", async () => {

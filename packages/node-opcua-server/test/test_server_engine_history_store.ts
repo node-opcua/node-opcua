@@ -114,7 +114,7 @@ describe("ServerEngine with the historyStore option", () => {
         // Then the result is Good and carries the stored values
         results[0].statusCode.should.eql(StatusCodes.Good);
         const dataValues = (results[0] as HistoryReadResult).historyData as HistoryData;
-        dataValues.dataValues!.map((d) => d.value.value).should.eql([0, 1, 2, 3, 4]);
+        should(dataValues.dataValues?.map((d) => d.value.value)).eql([0, 1, 2, 3, 4]);
     });
 
     it("exposes the store's oldest timestamp as the HA StartOfArchive", async () => {
@@ -130,7 +130,7 @@ describe("ServerEngine with the historyStore option", () => {
         }
         // Then the engine reports the earliest timestamp in the store
         should.exist(value);
-        value!.getTime().should.eql(base.getTime());
+        should(value?.getTime()).eql(base.getTime());
     });
 
     it("disposes the store at shutdown", async () => {
