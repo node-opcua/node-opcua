@@ -97,6 +97,41 @@ export {
     type IHistoryReadTarget,
     VariableHistorian
 } from "../impl/historical_access/address_space_historical_data_node.js";
+/**
+ * Write-behind decorator over a HistoryStore: fast inserts, background batched flush.
+ * Put a database-backed adapter behind it so bursts of value changes do not hit the
+ * database row by row.
+ *
+ * @example
+ * ```ts
+ * installHistoryStore(addressSpace, new BufferedHistoryStore({ store: mySqlAdapter }));
+ * ```
+ */
+export { BufferedHistoryStore, type BufferedHistoryStoreOptions } from "../impl/historical_access/buffered_history_store.js";
+/**
+ * Install the history store (outbound port) an address space uses for its historizing
+ * variables, or retrieve the installed one. See {@link HistoryStore}.
+ *
+ * @example
+ * ```ts
+ * installHistoryStore(addressSpace, new InMemoryHistoryStore());
+ * addressSpace.installHistoricalDataNode(variable); // reads/writes through the store
+ * ```
+ */
+export { getHistoryStore, installHistoryStore } from "../impl/historical_access/history_store_holder.js";
+/**
+ * The default in-memory HistoryStore adapter: one timeline per variable, kept in memory.
+ *
+ * @example
+ * ```ts
+ * installHistoryStore(addressSpace, new InMemoryHistoryStore());
+ * ```
+ */
+export {
+    compareDataValuesAsc,
+    InMemoryHistoryStore,
+    type InMemoryHistoryStoreOptions
+} from "../impl/historical_access/in_memory_history_store.js";
 export {
     installReadProcessedDetails,
     type ReadProcessedDetailsFunc

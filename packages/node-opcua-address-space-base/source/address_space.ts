@@ -243,6 +243,24 @@ export interface IAddressSpace {
     extractRootViews(node: UAObject | UAVariable): UAView[];
 
     // -------------- Historizing support
+    /**
+     * turn a Variable into a HistoricalDataNode: set `historizing`, add the HistoryRead
+     * access level, attach an HA Configuration object, and start collecting values.
+     *
+     * By default values are kept in the legacy in-memory historian (`varHistorian`).
+     * Pass `options.store` to read and write the history through a HistoryStore port
+     * instead, or install one address-space-wide with `installHistoryStore`.
+     *
+     * @param variableNode the variable to make historizing
+     * @param options `maxOnlineValues` for the in-memory historian, a custom `historian`,
+     *        or a `store` (HistoryStore port)
+     *
+     * @example
+     * ```ts
+     * installHistoryStore(addressSpace, new InMemoryHistoryStore());
+     * addressSpace.installHistoricalDataNode(variable); // history through the store
+     * ```
+     */
     installHistoricalDataNode(variableNode: UAVariable, options?: IHistoricalDataNodeOptions): void;
 
     // -------------- Shutdown helpers
