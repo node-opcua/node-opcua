@@ -1,0 +1,69 @@
+name: History SQL (docker)
+
+# SQL-backed HistoryStore adapters: the default suite (SQLite via node:sqlite, worker
+# thread, dialect checks) runs in the main CI. This workflow additionally runs the
+# docker-gated integration tests of node-opcua-history-sql against real Postgres and
+# TimescaleDB containers (test_history_sql_docker.ts, enabled by HISTORY_SQL_DOCKER=1).
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  history-sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+      timescaledb:
+        image: timescale/timescaledb:latest-pg16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      HISTORY_SQL_DOCKER: "1"
+      HISTORY_SQL_PG_URL: postgres://postgres:postgres@localhost:5432/postgres
+      HISTORY_SQL_TSDB_URL: postgres://postgres:postgres@localhost:5433/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm run build:all
+      # the docker-gated tests import `pg` at runtime only when HISTORY_SQL_DOCKER=1;
+      # install it here without touching the committed package.json / lockfile
+      - name: Install pg driver for the docker-gated tests
+        run: cd packages/node-opcua-history-sql && npm install --no-save --no-package-lock pg@^8
+      - name: Run node-opcua-history-sql tests (sqlite + worker + docker postgres/timescaledb)
+        run: pnpm --filter node-opcua-history-sql test
