@@ -6,6 +6,7 @@ import type { StatusCode } from "node-opcua-status-code";
 import type { MessageSecurityMode, PermissionType, ReferenceDescription, RequestHeader, UserIdentityToken } from "node-opcua-types";
 import type { BaseNode } from "./base_node.js";
 import type { ContinuationPoint } from "./continuation_point.js";
+import type { RawHistoryQuery } from "./history_store.js";
 import type { UAObject } from "./ua_object.js";
 import type { UAObjectType } from "./ua_object_type.js";
 
@@ -40,6 +41,18 @@ export interface ContinuationData {
     continuationPoint?: ContinuationPoint | null;
     releaseContinuationPoints?: boolean;
 }
+/**
+ * a cursor-based history-read continuation entry: instead of keeping the remaining
+ * values in memory, the session remembers where the last page stopped, and the next
+ * call resumes the same query after that cursor in the store.
+ */
+export interface HistoryReadCursorEntry {
+    nodeId: NodeId;
+    query: RawHistoryQuery;
+    /** resume strictly after this cursor; undefined when the read is exhausted */
+    cursor?: string;
+}
+
 export interface IContinuationPointManager {
     //
     registerHistoryReadRaw(
@@ -48,6 +61,23 @@ export interface IContinuationPointManager {
         continuationData: ContinuationData
     ): IContinuationPointInfo<DataValue>;
     getNextHistoryReadRaw(numValues: number, continuationData: ContinuationData): IContinuationPointInfo<DataValue>;
+    /**
+     * cursor variant of registerHistoryReadRaw, for stores that page with an opaque
+     * cursor: the values go to the client, the entry is kept under the continuation
+     * point. Optional: managers without it keep the values-based behavior.
+     */
+    registerHistoryReadRawCursor?(
+        values: DataValue[],
+        entry: HistoryReadCursorEntry,
+        continuationData: ContinuationData
+    ): IContinuationPointInfo<DataValue>;
+    /** the cursor entry behind a continuation point; statusCode is BadContinuationPointInvalid when unknown, Good (entry undefined) when released */
+    getNextHistoryReadRawCursor?(continuationData: ContinuationData): {
+        entry: HistoryReadCursorEntry | undefined;
+        statusCode: StatusCode;
+    };
+    /** advance (or, with undefined cursor, drop) the cursor entry of a continuation point */
+    updateHistoryReadRawCursor?(continuationData: ContinuationData, cursor: string | undefined): void;
     //
     registerReferences(
         maxElements: number,

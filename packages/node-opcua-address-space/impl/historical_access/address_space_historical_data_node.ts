@@ -4,11 +4,14 @@
 
 import type {
     ContinuationData,
+    ContinuationPoint,
+    HistoryReadCursorEntry,
     HistoryStore,
     IAddressSpace,
     ISessionContext,
     IVariableHistorian,
     IVariableHistorianOptions,
+    RawHistoryQuery,
     UAVariable
 } from "node-opcua-address-space-base";
 import { getHistoryStore } from "node-opcua-address-space-base";
@@ -619,6 +622,21 @@ function _historyReadRaw(
     }
     /* c8 ignore stop */
 
+    // a history store pages with cursors: the remaining values stay in the store,
+    // the session only keeps the cursor (see historyReadRawViaStore)
+    const store = (this as UAVariableImpl).historyStore;
+    if (store) {
+        historyReadRawViaStore.call(
+            this as UAVariableImpl,
+            session,
+            store,
+            historyReadRawModifiedDetails,
+            continuationData,
+            callback
+        );
+        return;
+    }
+
     // a continuation point from a previous call resumes where it stopped
     if (continuationData.continuationPoint) {
         const cnt = session.continuationPointManager.getNextHistoryReadRaw(
@@ -663,6 +681,104 @@ function _historyReadRaw(
             );
         }
     );
+}
+
+/**
+ * Raw read through a history store, paged by cursor: each call asks the store for at most
+ * numValuesPerNode values and, when more remain, registers a cursor continuation point
+ * (the remaining values stay in the store instead of being held in the session).
+ *
+ * Cursor pagination is used only for the plain forward case: both time bounds set,
+ * numValuesPerNode > 0, no returnBounds, not reversed. The other shapes keep the legacy
+ * behavior (fetch the range, slice in the continuation point manager), so both paths
+ * answer identically.
+ */
+function historyReadRawViaStore(
+    this: UAVariableImpl,
+    session: NonNullable<ISessionContext["session"]>,
+    store: HistoryStore,
+    details: ReadRawModifiedDetails,
+    continuationData: ContinuationData,
+    callback: CallbackT<HistoryReadResult>
+): void {
+    const cpm = session.continuationPointManager;
+    const send = (values: DataValue[], continuationPoint: ContinuationPoint | undefined, statusCode: StatusCode) => {
+        callback(
+            null,
+            new HistoryReadResult({
+                continuationPoint,
+                historyData: new HistoryData({ dataValues: values }),
+                statusCode
+            })
+        );
+    };
+    const emptyStatus = () => (details.numValuesPerNode >= 1 ? StatusCodes.GoodNoData : StatusCodes.Good);
+
+    // resume a paged read from its cursor
+    if (continuationData.continuationPoint && cpm.getNextHistoryReadRawCursor) {
+        const res = cpm.getNextHistoryReadRawCursor(continuationData);
+        if (!res.entry) {
+            // released (Good) or unknown (BadContinuationPointInvalid)
+            send([], undefined, res.statusCode);
+            return;
+        }
+        const entry = res.entry;
+        store
+            .queryRaw(entry.nodeId, entry.query, entry.cursor)
+            .then((page) => {
+                const nextCursor = page.hasMore && page.cursor ? page.cursor : undefined;
+                cpm.updateHistoryReadRawCursor!(continuationData, nextCursor);
+                send(
+                    page.values,
+                    nextCursor ? (continuationData.continuationPoint ?? undefined) : undefined,
+                    page.values.length ? StatusCodes.Good : emptyStatus()
+                );
+            })
+            .catch((err: Error) => callback(err));
+        return;
+    }
+
+    const direction = computeRawReadDirection(details);
+    if (typeof direction === "object" && "statusCode" in direction) {
+        callback(null, new HistoryReadResult({ statusCode: direction.statusCode }));
+        return;
+    }
+
+    const bothBounds = !isMinDate(details.startTime) && !isMinDate(details.endTime);
+    const canCursor =
+        bothBounds &&
+        !details.returnBounds &&
+        !direction.reverseDataValue &&
+        details.numValuesPerNode > 0 &&
+        !!cpm.registerHistoryReadRawCursor;
+
+    const query: RawHistoryQuery = {
+        startTime: details.startTime || minDate,
+        endTime: details.endTime || minDate,
+        limit: canCursor ? details.numValuesPerNode : direction.maxNumberToExtract,
+        order: direction.isReversed ? "desc" : "asc",
+        isReadModified: details.isReadModified
+    };
+
+    store
+        .queryRaw(this.nodeId, query)
+        .then(async (page) => {
+            let values = page.values;
+            if (direction.reverseDataValue) {
+                values = values.slice().reverse();
+            }
+            if (details.returnBounds && bothBounds) {
+                values = await _addBoundingValues(this, details, values, direction.reverseDataValue, boundFindersFor(this));
+            }
+            if (canCursor && page.hasMore && page.cursor) {
+                const entry: HistoryReadCursorEntry = { nodeId: this.nodeId, query, cursor: page.cursor };
+                const reg = cpm.registerHistoryReadRawCursor!(values, entry, continuationData);
+                send(reg.values ?? [], reg.continuationPoint, reg.statusCode);
+                return;
+            }
+            send(values, undefined, values.length ? StatusCodes.Good : emptyStatus());
+        })
+        .catch((err: Error) => callback(err));
 }
 
 /**
@@ -848,6 +964,31 @@ function _historyRead(
         });
         return callback(null, result);
     } else if (historyReadDetails instanceof ReadProcessedDetails) {
+        // aggregate push-down: when the history store computes this aggregate natively
+        // (e.g. time_bucket on TimescaleDB), delegate instead of reading raw values
+        const store = this.historyStore;
+        const agg = historyReadDetails.aggregateType?.[0];
+        if (
+            store?.queryProcessed &&
+            agg &&
+            store.supportedAggregates?.(this.nodeId)?.some((id) => id.toString() === agg.toString())
+        ) {
+            const cursor = continuationData.continuationPoint?.toString("utf-8");
+            store
+                .queryProcessed(this.nodeId, historyReadDetails, cursor)
+                .then((page) => {
+                    callback(
+                        null,
+                        new HistoryReadResult({
+                            continuationPoint: page.cursor ? Buffer.from(page.cursor, "utf-8") : undefined,
+                            historyData: new HistoryData({ dataValues: page.values }),
+                            statusCode: StatusCodes.Good
+                        })
+                    );
+                })
+                .catch((err: Error) => callback(err));
+            return;
+        }
         const addressSpace = this.addressSpace as AddressSpacePrivate;
         if (!addressSpace._readProcessedDetails) {
             const result = new HistoryReadResult({

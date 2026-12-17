@@ -3,8 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import { BufferedHistoryStore } from "node-opcua-address-space";
 import type { RawHistoryQuery } from "node-opcua-address-space-base";
+import { AggregateFunction } from "node-opcua-constants";
 import { DataValue } from "node-opcua-data-value";
-import { coerceNodeId, type NodeId } from "node-opcua-nodeid";
+import { coerceNodeId as cn, coerceNodeId, type NodeId } from "node-opcua-nodeid";
+import { ReadProcessedDetails } from "node-opcua-service-history";
 import { StatusCodes } from "node-opcua-status-code";
 import { DataType } from "node-opcua-variant";
 import should from "should";
@@ -418,6 +420,51 @@ describe("TimescaleHistoryStore (hypertable dialect, fake client)", () => {
         insert.values[1].should.be.instanceOf(Date);
         const select = queries.find((q) => q.text.includes("SELECT payload"))!;
         select.values.some((v) => v instanceof Date).should.eql(true);
+        await store.dispose();
+    });
+});
+
+describe("TimescaleHistoryStore aggregate push-down (dialect, fake client)", () => {
+    it("stores a numeric_value column and aggregates with time_bucket", async () => {
+        // Given a fake pg client recording queries; a Timescale store
+        const queries: { text: string; values: any[] }[] = [];
+        const client = {
+            query: async (text: string, values: any[] = []) => {
+                queries.push({ text, values });
+                if (text.includes("time_bucket")) {
+                    return { rows: [{ bucket: new Date(base.getTime()), v: "21.5" }] };
+                }
+                return { rows: [] };
+            }
+        };
+        const store = new TimescaleHistoryStore(client);
+        const nodeId = coerceNodeId("ns=2;s=TsAgg");
+        // When a numeric value is inserted
+        await store.insert(nodeId, makeDataValue(21.5, 0));
+        // Then the INSERT carries the numeric_value column with the number
+        const insert = queries.find((q) => q.text.startsWith("INSERT"))!;
+        insert.text.should.containEql("numeric_value");
+        insert.values.should.containEql(21.5);
+        // And supportedAggregates lists the standard numeric aggregates
+        const aggs = store.supportedAggregates!(nodeId).map((n) => n.toString());
+        aggs.should.containEql(`ns=0;i=${AggregateFunction.Average}`);
+        // When a processed read asks for Average over 10-minute buckets
+        const details = new ReadProcessedDetails({
+            startTime: base,
+            endTime: new Date(base.getTime() + 3_600_000),
+            processingInterval: 600_000,
+            aggregateType: [cn(`ns=0;i=${AggregateFunction.Average}`)]
+        });
+        const page = await store.queryProcessed!(nodeId, details);
+        // Then the SQL uses time_bucket with the interval and origin, and avg() over numeric_value
+        const select = queries.find((q) => q.text.includes("time_bucket"))!;
+        select.text.should.containEql("time_bucket");
+        select.text.should.containEql("avg(numeric_value)");
+        select.values.should.containEql(600_000); // interval ms
+        select.values.some((v) => v instanceof Date).should.eql(true); // origin / bounds as Dates
+        // And the row came back as a HistorianCalculated DataValue
+        page.values.length.should.eql(1);
+        page.values[0].value.value!.should.eql(21.5);
         await store.dispose();
     });
 });

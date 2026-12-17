@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import type { HistoryStore, RawHistoryQuery } from "node-opcua-address-space-base";
+import { AggregateFunction } from "node-opcua-constants";
 import { DataValue } from "node-opcua-data-value";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import { coerceNodeId, type NodeId } from "node-opcua-nodeid";
 import { nodesets } from "node-opcua-nodesets";
-import { type HistoryData, ReadRawModifiedDetails } from "node-opcua-service-history";
+import { type HistoryData, ReadProcessedDetails, ReadRawModifiedDetails } from "node-opcua-service-history";
 import { StatusCodes } from "node-opcua-status-code";
 import { DataType } from "node-opcua-variant";
 import should from "should";
@@ -308,8 +309,13 @@ describe("HistoryStore wiring: HistoryRead served through the port", () => {
         addressSpace.dispose();
     });
 
-    async function readRaw(node: any, details: ReadRawModifiedDetails, continuationPoint: ContinuationPoint | null) {
-        return await node.historyRead(context, details, null, null, { continuationPoint });
+    async function readRaw(
+        node: any,
+        details: ReadRawModifiedDetails,
+        continuationPoint: ContinuationPoint | null,
+        releaseContinuationPoints = false
+    ) {
+        return await node.historyRead(context, details, null, null, { continuationPoint, releaseContinuationPoints });
     }
 
     it("registers a store per address space with installHistoryStore", () => {
@@ -505,5 +511,210 @@ describe("BufferedHistoryStore resilience", () => {
         // Then dispose completes without rejecting (the loss is logged, not thrown)
         await buffered.dispose();
         insertCalls.should.eql(2); // dispose retried the flush once
+    });
+
+    it("bounds the pending queue at maxPendingValues, dropping the oldest under a flood", async () => {
+        // Given a backing store that always fails and a buffer capped at 3 pending values
+        const failing = {
+            insert: async () => {
+                throw new Error("db down");
+            },
+            queryRaw: async () => ({ values: [], hasMore: false })
+        };
+        const buffered = new BufferedHistoryStore({
+            store: failing as unknown as HistoryStore,
+            flushIntervalMs: 0,
+            maxPendingValues: 3
+        });
+        // When 5 values arrive while the backing is down
+        const nodeId2 = coerceNodeId("ns=2;s=FloodPending");
+        for (let i = 0; i < 5; i++) {
+            await buffered.insert(nodeId2, makeDataValue(i, i));
+        }
+        // Then only the 3 most recent are kept pending (the 2 oldest are dropped and logged)
+        buffered.pendingValueCount.should.eql(3);
+        await buffered.dispose();
+    });
+});
+
+describe("HistoryStore cursor pagination (streaming, memory-efficient)", () => {
+    const context2 = new SessionContext({
+        session: {
+            continuationPointManager: new ContinuationPointManager(),
+            getSessionId: () => coerceNodeId(1)
+        }
+    });
+    let addressSpace2: AddressSpace;
+    before(async () => {
+        addressSpace2 = AddressSpace.create();
+        addressSpace2.registerNamespace("MyPrivateNamespace");
+        await generateAddressSpace(addressSpace2, [nodesets.standard]);
+    });
+    after(() => {
+        addressSpace2.dispose();
+    });
+
+    async function readRaw(
+        node: any,
+        details: ReadRawModifiedDetails,
+        continuationPoint: ContinuationPoint | null,
+        release = false
+    ) {
+        return await node.historyRead(context2, details, null, null, { continuationPoint, releaseContinuationPoints: release });
+    }
+
+    it("pages a large range through the store with limit=numValuesPerNode, never limit=0", async () => {
+        // Given a store holding 50,000 values, spied to record the requested limits
+        const store = new InMemoryHistoryStore();
+        const limits: number[] = [];
+        const spy: HistoryStore = {
+            insert: (n, v) => store.insert(n, v),
+            queryRaw: (n, q, c) => {
+                limits.push(q.limit);
+                return store.queryRaw(n, q, c);
+            },
+            findBoundBefore: (n, d) => store.findBoundBefore!(n, d),
+            findBoundAfter: (n, d) => store.findBoundAfter!(n, d)
+        };
+        const ns = addressSpace2.getOwnNamespace();
+        const nodeId = coerceNodeId(`ns=${ns.index};s=BigVar`);
+        for (let i = 0; i < 50_000; i++) {
+            await store.insert(nodeId, makeDataValue(i, i));
+        }
+        const node = ns.addVariable({ browseName: "BigVar", nodeId, dataType: "Double" });
+        addressSpace2.installHistoricalDataNode(node, { store: spy });
+        // When the whole range is read 1000 values at a time, following the continuation points
+        const details = new ReadRawModifiedDetails({
+            startTime: date_add(base, { seconds: -10 }),
+            endTime: date_add(base, { seconds: 60_000 }),
+            isReadModified: false,
+            numValuesPerNode: 1000
+        });
+        let count = 0;
+        let cp: ContinuationPoint | null = null;
+        do {
+            const r = await readRaw(node, details, cp);
+            count += ((r.historyData as HistoryData).dataValues ?? []).length;
+            cp = (r.continuationPoint as ContinuationPoint | null) ?? null;
+        } while (cp);
+        // Then all 50,000 values arrived, and every store call asked for a page of 1000,
+        // never limit=0 (which would have materialized the whole range in the server)
+        count.should.eql(50_000);
+        limits.length.should.eql(50);
+        limits.every((l) => l === 1000).should.eql(true);
+    });
+
+    it("answers BadContinuationPointInvalid for an unknown continuation point on the store path", async () => {
+        // Given a store-backed variable
+        const store = new InMemoryHistoryStore();
+        const node = addressSpace2.getOwnNamespace().addVariable({ browseName: "VarBadCP", dataType: "Double" });
+        addressSpace2.installHistoricalDataNode(node, { store });
+        const details = new ReadRawModifiedDetails({
+            startTime: date_add(base, { seconds: -10 }),
+            endTime: date_add(base, { seconds: 10 }),
+            isReadModified: false,
+            numValuesPerNode: 2
+        });
+        // When a read resumes from a continuation point the server never issued
+        const r = await readRaw(node, details, Buffer.from("bogus"));
+        // Then it is rejected
+        r.statusCode.should.eql(StatusCodes.BadContinuationPointInvalid);
+    });
+
+    it("releases a cursor continuation point on releaseContinuationPoints", async () => {
+        // Given a store-backed variable with 5 values
+        const store = new InMemoryHistoryStore();
+        const ns = addressSpace2.getOwnNamespace();
+        const nodeId = coerceNodeId(`ns=${ns.index};s=RelVar`);
+        for (let i = 0; i < 5; i++) {
+            await store.insert(nodeId, makeDataValue(i, i));
+        }
+        const node = ns.addVariable({ browseName: "RelVar", nodeId, dataType: "Double" });
+        addressSpace2.installHistoricalDataNode(node, { store });
+        const details = new ReadRawModifiedDetails({
+            startTime: date_add(base, { seconds: -10 }),
+            endTime: date_add(base, { seconds: 10 }),
+            isReadModified: false,
+            numValuesPerNode: 2
+        });
+        // When a first page is read, then the continuation point is released
+        const r1 = await readRaw(node, details, null);
+        should(r1.continuationPoint).not.eql(null);
+        const r2 = await readRaw(node, details, r1.continuationPoint, true);
+        // Then the release answers Good with no data
+        r2.statusCode.should.eql(StatusCodes.Good);
+        ((r2.historyData as HistoryData).dataValues ?? []).length.should.eql(0);
+        // And the released point is now invalid
+        const r3 = await readRaw(node, details, r1.continuationPoint);
+        r3.statusCode.should.eql(StatusCodes.BadContinuationPointInvalid);
+    });
+});
+
+describe("ReadProcessedDetails push-down to the store (aggregates)", () => {
+    const context3 = new SessionContext({
+        session: {
+            continuationPointManager: new ContinuationPointManager(),
+            getSessionId: () => coerceNodeId(1)
+        }
+    });
+    let addressSpace3: AddressSpace;
+    before(async () => {
+        addressSpace3 = AddressSpace.create();
+        addressSpace3.registerNamespace("MyPrivateNamespace");
+        await generateAddressSpace(addressSpace3, [nodesets.standard]);
+    });
+    after(() => {
+        addressSpace3.dispose();
+    });
+
+    const avgNodeId = coerceNodeId(`ns=0;i=${AggregateFunction.Average}`);
+
+    it("delegates ReadProcessedDetails to the store when it supports the aggregate", async () => {
+        // Given a store that computes Average natively, and a variable using it
+        const calls: string[] = [];
+        const canned = [makeDataValue(42, 0), makeDataValue(43, 60)];
+        const store = {
+            insert: async () => {},
+            queryRaw: async () => ({ values: [], hasMore: false }),
+            supportedAggregates: () => [avgNodeId],
+            queryProcessed: async (_n: unknown, d: ReadProcessedDetails) => {
+                calls.push(`avg:${d.processingInterval}`);
+                return { values: canned, hasMore: false };
+            }
+        } as unknown as HistoryStore;
+        const node = addressSpace3.getOwnNamespace().addVariable({ browseName: "VarAgg", dataType: "Double" });
+        addressSpace3.installHistoricalDataNode(node, { store });
+        // When a processed read asks for Average over one hour buckets
+        const details = new ReadProcessedDetails({
+            startTime: date_add(base, { seconds: -10 }),
+            endTime: date_add(base, { seconds: 3600 }),
+            processingInterval: 3600_000,
+            aggregateType: [avgNodeId]
+        });
+        const result = await node.historyRead(context3, details, null, null, { continuationPoint: null });
+        // Then the store computed it (not the in-memory fallback), values come back
+        calls.should.eql(["avg:3600000"]);
+        result.statusCode.should.eql(StatusCodes.Good);
+        ((result.historyData as HistoryData).dataValues ?? []).map((d) => d.value.value).should.eql([42, 43]);
+    });
+
+    it("falls back when the store does not support the aggregate", async () => {
+        // Given a store without push-down
+        const store = {
+            insert: async () => {},
+            queryRaw: async () => ({ values: [], hasMore: false })
+        } as unknown as HistoryStore;
+        const node = addressSpace3.getOwnNamespace().addVariable({ browseName: "VarAggFallback", dataType: "Double" });
+        addressSpace3.installHistoricalDataNode(node, { store });
+        // When a processed read asks for Average
+        const details = new ReadProcessedDetails({
+            startTime: date_add(base, { seconds: -10 }),
+            endTime: date_add(base, { seconds: 3600 }),
+            processingInterval: 3600_000,
+            aggregateType: [avgNodeId]
+        });
+        const result = await node.historyRead(context3, details, null, null, { continuationPoint: null });
+        // Then no push-down happened and the in-memory hook answers (unsupported here)
+        result.statusCode.should.eql(StatusCodes.BadHistoryOperationUnsupported);
     });
 });
