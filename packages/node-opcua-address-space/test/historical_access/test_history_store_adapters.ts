@@ -473,3 +473,37 @@ describe("HistoryStore wiring: HistoryRead served through the port", () => {
         dataValues[0].value.value!.should.eql(42);
     });
 });
+
+describe("BufferedHistoryStore resilience", () => {
+    const nodeId = coerceNodeId("ns=2;s=FailingBacking");
+
+    it("reports flush failures and keeps pending values; dispose never rejects", async () => {
+        // Given a backing store that always fails on insert, and a buffer in front of it
+        let insertCalls = 0;
+        const failing = {
+            insert: async () => {
+                insertCalls++;
+                throw new Error("db down");
+            },
+            queryRaw: async () => ({ values: [], hasMore: false })
+        };
+        const buffered = new BufferedHistoryStore({ store: failing as unknown as HistoryStore, flushIntervalMs: 0 });
+        await buffered.insert(nodeId, makeDataValue(1, 0));
+        // When a flush is attempted
+        let flushError: Error | null = null;
+        try {
+            await buffered.flush();
+        } catch (err) {
+            flushError = err as Error;
+        }
+        // Then the failure is reported to the caller
+        should(flushError).not.eql(null);
+        flushError!.message.should.eql("db down");
+        // And the pending value is still there: a later flush can retry it
+        insertCalls.should.eql(1);
+        // When the buffer is disposed while the backing is still down
+        // Then dispose completes without rejecting (the loss is logged, not thrown)
+        await buffered.dispose();
+        insertCalls.should.eql(2); // dispose retried the flush once
+    });
+});

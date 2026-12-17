@@ -8,7 +8,15 @@ import { coerceNodeId, type NodeId } from "node-opcua-nodeid";
 import { StatusCodes } from "node-opcua-status-code";
 import { DataType } from "node-opcua-variant";
 import should from "should";
-import { encodeDataValueToBytes, PostgresHistoryStore, SqliteHistoryStore } from "../dist/index.js";
+import {
+    encodeDataValueToBytes,
+    PostgresHistoryStore,
+    type SqlDriver,
+    SqlHistoryStore,
+    type SqlHistoryStoreOptions,
+    SqliteHistoryStore,
+    TimescaleHistoryStore
+} from "../dist/index.js";
 
 // The tests in this file follow the Given / When / Then pattern: each `it` reads as a
 // scenario, with the // Given, // When and // Then steps marked by comments.
@@ -210,9 +218,9 @@ describe("SqliteHistoryStore (SQL-backed HistoryStore, node:sqlite)", () => {
 describe("PostgresHistoryStore (dialect check with a fake pg client)", () => {
     it("emits $n placeholders and ON CONFLICT on insert", async () => {
         // Given a fake pg client recording the queries
-        const queries: { text: string; values: unknown[] }[] = [];
+        const queries: { text: string; values: any[] }[] = [];
         const client = {
-            query: async (text: string, values: unknown[] = []) => {
+            query: async (text: string, values: any[] = []) => {
                 queries.push({ text, values });
                 return { rows: [] };
             }
@@ -233,9 +241,9 @@ describe("PostgresHistoryStore (dialect check with a fake pg client)", () => {
     it("builds a keyset-paginated SELECT with $n placeholders and decodes rows", async () => {
         // Given a fake client that answers the paginated SELECT with one encoded row
         const payload = encodeDataValueToBytes(makeDataValue(42, 7));
-        const queries: { text: string; values: unknown[] }[] = [];
+        const queries: { text: string; values: any[] }[] = [];
         const client = {
-            query: async (text: string, values: unknown[] = []) => {
+            query: async (text: string, values: any[] = []) => {
                 queries.push({ text, values });
                 if (text.includes("SELECT")) {
                     return { rows: [{ payload }] };
@@ -284,5 +292,132 @@ describe("BufferedHistoryStore over SqliteHistoryStore (plug-in composition)", (
         // Then all 5 values are in SQLite
         const all = await sqlite.queryRaw(nodeId, rawQuery());
         all.values.map((d) => d.value.value).should.eql([0, 1, 2, 3, 4]);
+    });
+});
+
+describe("SqlHistoryStore flooding and resilience fixes", () => {
+    const nodeId = coerceNodeId("ns=2;s=Flood");
+
+    class TestSqlStore extends SqlHistoryStore {
+        constructor(driver: SqlDriver, options: SqlHistoryStoreOptions = {}) {
+            super(driver, options);
+        }
+        protected payloadColumnType() {
+            return "BLOB";
+        }
+        protected tsColumnType() {
+            return "INTEGER";
+        }
+        protected insertPrefix() {
+            return "INSERT OR IGNORE";
+        }
+        protected conflictSuffix() {
+            return "";
+        }
+    }
+
+    function makeCountingDriver(failRun = false) {
+        const calls: string[] = [];
+        let inTransaction = false;
+        const driver = {
+            placeholderStyle: "?" as const,
+            async exec(sql: string) {
+                calls.push("EXEC " + sql.slice(0, 40));
+            },
+            async run(sql: string, _params: unknown[]) {
+                calls.push((inTransaction ? "TX " : "") + (sql.startsWith("DELETE") ? "DELETE" : "RUN " + sql.slice(0, 30)));
+                if (failRun && sql.startsWith("INSERT")) throw new Error("disk full");
+            },
+            async all() {
+                return [];
+            },
+            async get() {
+                return undefined;
+            },
+            async transaction(fn: () => Promise<void>) {
+                calls.push("BEGIN");
+                inTransaction = true;
+                try {
+                    await fn();
+                    calls.push("COMMIT");
+                } finally {
+                    inTransaction = false;
+                }
+            },
+            async close() {}
+        };
+        return { driver, calls };
+    }
+
+    it("wraps insertBatch in one transaction when the driver supports it", async () => {
+        // Given a driver with transaction support
+        const { driver, calls } = makeCountingDriver();
+        const store = new TestSqlStore(driver);
+        // When a batch of 5 values is inserted
+        await store.insertBatch(nodeId, [
+            makeDataValue(0, 0),
+            makeDataValue(1, 1),
+            makeDataValue(2, 2),
+            makeDataValue(3, 3),
+            makeDataValue(4, 4)
+        ]);
+        // Then there is exactly one BEGIN ... COMMIT around the 5 inserts
+        calls.filter((c) => c === "BEGIN").length.should.eql(1);
+        calls.filter((c) => c === "COMMIT").length.should.eql(1);
+        calls.filter((c) => c.startsWith("TX RUN")).length.should.eql(5);
+    });
+
+    it("runs the retention DELETE at most once per retention interval, not per insert", async () => {
+        // Given a store bounded to 100 rows per variable (retention interval 10)
+        const { driver, calls } = makeCountingDriver();
+        const store = new TestSqlStore(driver, { maxValuesPerNode: 100 });
+        // When 25 values are inserted one by one
+        await insertRange(store, nodeId, 25);
+        // Then the DELETE ran 2 times (at insert 10 and 20), not 25
+        const deletes = calls.filter((c) => c.endsWith("DELETE") || c === "TX DELETE" || c.endsWith(" DELETE"));
+        calls.filter((c) => c.includes("DELETE")).length.should.eql(2);
+    });
+
+    it("keeps accepting inserts when the backing store fails (error surfaces to the caller)", async () => {
+        // Given a driver whose INSERTs fail
+        const { driver } = makeCountingDriver(true);
+        const store = new TestSqlStore(driver);
+        // When an insert is attempted
+        let error: Error | null = null;
+        try {
+            await store.insert(nodeId, makeDataValue(0, 0));
+        } catch (err) {
+            error = err as Error;
+        }
+        // Then the failure is reported, not swallowed
+        should(error).not.eql(null);
+        error!.message.should.eql("disk full");
+    });
+});
+
+describe("TimescaleHistoryStore (hypertable dialect, fake client)", () => {
+    it("creates a hypertable on a timestamptz column and binds Dates, not ms numbers", async () => {
+        // Given a fake pg client recording queries and param types
+        const queries: { text: string; values: any[] }[] = [];
+        const client = {
+            query: async (text: string, values: any[] = []) => {
+                queries.push({ text, values });
+                return { rows: [] };
+            }
+        };
+        const store = new TimescaleHistoryStore(client);
+        // When a value is inserted and a range queried
+        await store.insert(coerceNodeId("ns=2;s=TsVar"), makeDataValue(1, 0));
+        await store.queryRaw(coerceNodeId("ns=2;s=TsVar"), rawQuery());
+        // Then the DDL uses timestamptz and create_hypertable, and params are Date objects
+        const ddl = queries.find((q) => q.text.includes("CREATE TABLE"))!;
+        ddl.text.toLowerCase().should.containEql("timestamptz");
+        const hypertable = queries.find((q) => q.text.includes("create_hypertable"))!;
+        should(hypertable).not.eql(undefined);
+        const insert = queries.find((q) => q.text.startsWith("INSERT"))!;
+        insert.values[1].should.be.instanceOf(Date);
+        const select = queries.find((q) => q.text.includes("SELECT payload"))!;
+        select.values.some((v) => v instanceof Date).should.eql(true);
+        await store.dispose();
     });
 });

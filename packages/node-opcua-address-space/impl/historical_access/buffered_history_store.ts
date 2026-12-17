@@ -16,6 +16,7 @@ import {
     findBoundBeforeIn
 } from "node-opcua-address-space-base";
 import type { DataValue } from "node-opcua-data-value";
+import { make_warningLog } from "node-opcua-debug";
 import type { NodeId } from "node-opcua-nodeid";
 
 /** options of {@link BufferedHistoryStore} */
@@ -38,6 +39,8 @@ interface Pending {
     nodeId: NodeId;
     values: DataValue[];
 }
+
+const warningLog = make_warningLog("BufferedHistoryStore");
 
 /**
  * A HistoryStore that buffers writes in memory and flushes them asynchronously to a
@@ -81,8 +84,9 @@ export class BufferedHistoryStore implements HistoryStore {
         const flushIntervalMs = options.flushIntervalMs ?? 1000;
         if (flushIntervalMs > 0) {
             this._timer = setInterval(() => {
-                this.flush().catch(() => {
-                    /* flush errors surface on the next explicit flush; the timer keeps going */
+                this.flush().catch((err: Error) => {
+                    // pending values are kept and retried on the next tick; log instead of staying silent
+                    warningLog("flush failed, pending values kept for the next flush:", err.message);
                 });
             }, flushIntervalMs);
             this._timer.unref?.();
@@ -254,7 +258,12 @@ export class BufferedHistoryStore implements HistoryStore {
             clearInterval(this._timer);
             this._timer = undefined;
         }
-        await this.flush();
+        try {
+            await this.flush();
+        } catch (err) {
+            // never reject on dispose: log the loss instead
+            warningLog("final flush failed, pending values are lost:", (err as Error).message);
+        }
         this._window.clear();
         this._pending.clear();
     }
