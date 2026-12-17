@@ -71,7 +71,7 @@ describe("SqliteHistoryStore (SQL-backed HistoryStore, node:sqlite)", () => {
         should(page.cursor).eql(undefined);
         page.values.map((d) => d.value.value).should.eql([0, 1, 2, 3, 4]);
         // And the values are real DataValues (value, timestamp, status survive the round-trip)
-        page.values[2].sourceTimestamp!.should.eql(new Date(base.getTime() + 2000));
+        should(page.values[2].sourceTimestamp).eql(new Date(base.getTime() + 2000));
         page.values[2].statusCode.should.eql(StatusCodes.Good);
     });
 
@@ -140,9 +140,9 @@ describe("SqliteHistoryStore (SQL-backed HistoryStore, node:sqlite)", () => {
         const p1 = await store.queryRaw(nodeId, q);
         const p2 = await store.queryRaw(nodeId, q, p1.cursor);
         // Then the cursor moves past both
-        p1.values[0]!.value.value!.should.eql(1);
+        should(p1.values[0]?.value.value).eql(1);
         p1.hasMore.should.eql(true);
-        p2.values[0]!.value.value!.should.eql(2);
+        should(p2.values[0]?.value.value).eql(2);
         p2.hasMore.should.eql(false);
     });
 
@@ -154,9 +154,9 @@ describe("SqliteHistoryStore (SQL-backed HistoryStore, node:sqlite)", () => {
         const after = await store.findBoundAfter!(nodeId, new Date(base.getTime() + 2000));
         // Then they are the values at t+1 and t+3
         should(before).not.eql(null);
-        before!.value.value!.should.eql(1);
+        should(before?.value.value).eql(1);
         should(after).not.eql(null);
-        after!.value.value!.should.eql(3);
+        should(after?.value.value).eql(3);
         // And outside the stored range there is none
         should(await store.findBoundBefore!(nodeId, base)).eql(null);
         should(await store.findBoundAfter!(nodeId, new Date(base.getTime() + 4000))).eql(null);
@@ -168,7 +168,7 @@ describe("SqliteHistoryStore (SQL-backed HistoryStore, node:sqlite)", () => {
         await insertRange(store, nodeId, 3);
         // When startOfArchive is queried
         // Then it is the first stored timestamp
-        (await store.startOfArchive!(nodeId))!.should.eql(new Date(base.getTime()));
+        should(await store.startOfArchive!(nodeId)).eql(new Date(base.getTime()));
     });
 
     it("exposes oldestStoredTimestamp as the earliest timestamp across all variables", async () => {
@@ -180,7 +180,7 @@ describe("SqliteHistoryStore (SQL-backed HistoryStore, node:sqlite)", () => {
         await store.insert(other, makeDataValue(9, -10)); // t-10
         // When the server-wide oldest timestamp is queried (a single MIN over the table)
         // Then it is the earliest across both variables
-        (await store.oldestStoredTimestamp!())!.should.eql(new Date(base.getTime() - 10_000));
+        should(await store.oldestStoredTimestamp!()).eql(new Date(base.getTime() - 10_000));
     });
 
     it("keeps rows isolated per nodeId", async () => {
@@ -405,7 +405,7 @@ describe("SqlHistoryStore flooding and resilience fixes", () => {
         }
         // Then the failure is reported, not swallowed
         should(error).not.eql(null);
-        error!.message.should.eql("disk full");
+        should(error?.message).eql("disk full");
     });
 });
 
@@ -476,7 +476,7 @@ describe("TimescaleHistoryStore aggregate push-down (dialect, fake client)", () 
         select.values.some((v) => v instanceof Date).should.eql(true); // origin / bounds as Dates
         // And the row came back as a HistorianCalculated DataValue
         page.values.length.should.eql(1);
-        page.values[0].value.value!.should.eql(21.5);
+        should(page.values[0].value.value).eql(21.5);
         await store.dispose();
     });
 });

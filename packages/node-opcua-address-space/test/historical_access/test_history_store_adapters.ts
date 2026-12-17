@@ -139,9 +139,9 @@ describe("InMemoryHistoryStore (HistoryStore adapter)", () => {
         const p1 = await store.queryRaw(nodeId, q);
         const p2 = await store.queryRaw(nodeId, q, p1.cursor);
         // Then the cursor moves past both, thanks to the picoseconds part
-        p1.values[0]!.value.value!.should.eql(1);
+        should(p1.values[0]?.value.value).eql(1);
         p1.hasMore.should.eql(true);
-        p2.values[0]!.value.value!.should.eql(2);
+        should(p2.values[0]?.value.value).eql(2);
         p2.hasMore.should.eql(false);
     });
 
@@ -153,9 +153,9 @@ describe("InMemoryHistoryStore (HistoryStore adapter)", () => {
         const after = await store.findBoundAfter!(nodeId, date_add(base, { seconds: 2 }));
         // Then they are the values at t+1 and t+3 (strictly before / after)
         should(before).not.eql(null);
-        before!.value.value!.should.eql(1);
+        should(before?.value.value).eql(1);
         should(after).not.eql(null);
-        after!.value.value!.should.eql(3);
+        should(after?.value.value).eql(3);
         // And outside the stored range there is no bound
         should(await store.findBoundBefore!(nodeId, base)).eql(null);
         should(await store.findBoundAfter!(nodeId, date_add(base, { seconds: 4 }))).eql(null);
@@ -167,7 +167,7 @@ describe("InMemoryHistoryStore (HistoryStore adapter)", () => {
         await insertRange(store, nodeId, 3);
         // When startOfArchive is queried
         // Then it is the timestamp of the first stored value
-        (await store.startOfArchive!(nodeId))!.getTime().should.eql(date_add(base, { seconds: 0 }).getTime());
+        should((await store.startOfArchive!(nodeId))?.getTime()).eql(date_add(base, { seconds: 0 }).getTime());
     });
 
     it("exposes oldestStoredTimestamp as the earliest timestamp across all variables", async () => {
@@ -179,12 +179,12 @@ describe("InMemoryHistoryStore (HistoryStore adapter)", () => {
         await store.insert(other, makeDataValue(9, -10)); // t-10
         // When the server-wide oldest timestamp is queried
         // Then it is the earliest across both variables
-        (await store.oldestStoredTimestamp!())!.getTime().should.eql(date_add(base, { seconds: -10 }).getTime());
+        should((await store.oldestStoredTimestamp!())?.getTime()).eql(date_add(base, { seconds: -10 }).getTime());
         // And when an older value is backfilled into an existing timeline (insertion order
         // is NOT sorted), the per-node startOfArchive and the global min follow it
         await store.insert(nodeId, makeDataValue(8, -20)); // t-20
-        (await store.startOfArchive!(nodeId))!.getTime().should.eql(date_add(base, { seconds: -20 }).getTime());
-        (await store.oldestStoredTimestamp!())!.getTime().should.eql(date_add(base, { seconds: -20 }).getTime());
+        should((await store.startOfArchive!(nodeId))?.getTime()).eql(date_add(base, { seconds: -20 }).getTime());
+        should((await store.oldestStoredTimestamp!())?.getTime()).eql(date_add(base, { seconds: -20 }).getTime());
     });
 
     it("keeps timelines isolated per nodeId", async () => {
@@ -247,7 +247,7 @@ describe("BufferedHistoryStore (write-behind decorator over a HistoryStore)", ()
         await buffered.insert(nodeId, makeDataValue(1, 0));
         // When the server-wide oldest timestamp is queried
         // Then it comes from the backing store (the buffer holds nothing older)
-        (await buffered.oldestStoredTimestamp!())!.getTime().should.eql(date_add(base, { seconds: -5 }).getTime());
+        should((await buffered.oldestStoredTimestamp!())?.getTime()).eql(date_add(base, { seconds: -5 }).getTime());
         // And when the buffer holds the older value
         await backing.dispose();
         const backing2 = new InMemoryHistoryStore();
@@ -255,7 +255,7 @@ describe("BufferedHistoryStore (write-behind decorator over a HistoryStore)", ()
         await buffered2.insert(nodeId, makeDataValue(1, -20));
         await backing2.insert(nodeId, makeDataValue(0, 0));
         // Then the buffered (not yet flushed) older value wins
-        (await buffered2.oldestStoredTimestamp!())!.getTime().should.eql(date_add(base, { seconds: -20 }).getTime());
+        should((await buffered2.oldestStoredTimestamp!())?.getTime()).eql(date_add(base, { seconds: -20 }).getTime());
         await buffered2.dispose();
     });
 
@@ -310,8 +310,8 @@ describe("BufferedHistoryStore (write-behind decorator over a HistoryStore)", ()
         const before = await buffered.findBoundBefore!(nodeId, date_add(base, { seconds: 2 }));
         const after = await buffered.findBoundAfter!(nodeId, date_add(base, { seconds: 2 }));
         // Then they come from the backing store and the buffer respectively
-        before!.value.value!.should.eql(0);
-        after!.value.value!.should.eql(10);
+        should(before?.value.value).eql(0);
+        should(after?.value.value).eql(10);
     });
 
     it("flushes pending values on dispose", async () => {
@@ -415,11 +415,11 @@ describe("HistoryStore wiring: HistoryRead served through the port", () => {
         const r2 = await readRaw(node, details, r1.continuationPoint);
         const r3 = await readRaw(node, details, r2.continuationPoint);
         // Then the values arrive in pages of 2, and the last page has no continuation point
-        (r1.historyData as HistoryData).dataValues!.map((d) => d.value.value).should.eql([0, 1]);
+        should((r1.historyData as HistoryData).dataValues?.map((d) => d.value.value)).eql([0, 1]);
         should(r1.continuationPoint).not.eql(null);
-        (r2.historyData as HistoryData).dataValues!.map((d) => d.value.value).should.eql([2, 3]);
+        should((r2.historyData as HistoryData).dataValues?.map((d) => d.value.value)).eql([2, 3]);
         should(r2.continuationPoint).not.eql(null);
-        (r3.historyData as HistoryData).dataValues!.map((d) => d.value.value).should.eql([4]);
+        should((r3.historyData as HistoryData).dataValues?.map((d) => d.value.value)).eql([4]);
         should(r3.continuationPoint).eql(null);
         await store.dispose();
     });
@@ -448,11 +448,11 @@ describe("HistoryStore wiring: HistoryRead served through the port", () => {
         result.statusCode.should.eql(StatusCodes.Good);
         const dataValues = (result.historyData as HistoryData).dataValues!;
         dataValues.length.should.eql(3);
-        dataValues[0].sourceTimestamp!.should.eql(date_add(base, { seconds: 2 }));
-        dataValues[0].value.value!.should.eql(5);
-        dataValues[1].sourceTimestamp!.should.eql(date_add(base, { seconds: 4 }));
-        dataValues[1].value.value!.should.eql(10);
-        dataValues[2].sourceTimestamp!.should.eql(date_add(base, { seconds: 6 }));
+        should(dataValues[0].sourceTimestamp).eql(date_add(base, { seconds: 2 }));
+        should(dataValues[0].value.value).eql(5);
+        should(dataValues[1].sourceTimestamp).eql(date_add(base, { seconds: 4 }));
+        should(dataValues[1].value.value).eql(10);
+        should(dataValues[2].sourceTimestamp).eql(date_add(base, { seconds: 6 }));
         dataValues[2].statusCode.should.eql(StatusCodes.BadBoundNotFound);
         await store.dispose();
     });
@@ -482,7 +482,7 @@ describe("HistoryStore wiring: HistoryRead served through the port", () => {
             });
             const result = await readRaw(node, details, null);
             // Then the values are read through the installed store
-            (result.historyData as HistoryData).dataValues!.map((d) => d.value.value).should.eql([0, 10, 20]);
+            should((result.historyData as HistoryData).dataValues?.map((d) => d.value.value)).eql([0, 10, 20]);
         } finally {
             installHistoryStore(addressSpace, undefined);
             await store.dispose();
@@ -511,7 +511,7 @@ describe("HistoryStore wiring: HistoryRead served through the port", () => {
         // Then the legacy path answers with the value
         const dataValues = (result.historyData as HistoryData).dataValues!;
         dataValues.length.should.eql(1);
-        dataValues[0].value.value!.should.eql(42);
+        should(dataValues[0].value.value).eql(42);
     });
 });
 
@@ -539,7 +539,7 @@ describe("BufferedHistoryStore resilience", () => {
         }
         // Then the failure is reported to the caller
         should(flushError).not.eql(null);
-        flushError!.message.should.eql("db down");
+        should(flushError?.message).eql("db down");
         // And the pending value is still there: a later flush can retry it
         insertCalls.should.eql(1);
         // When the buffer is disposed while the backing is still down

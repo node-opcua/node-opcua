@@ -83,9 +83,10 @@ async function makeClient(url: string): Promise<any> {
         store = new PostgresHistoryStore(client, { tableName: table });
     });
     after(async () => {
-        await store.dispose();
-        await client.query(`DROP TABLE IF EXISTS ${table}`);
-        await client.end();
+        // drop the table BEFORE dispose: dispose closes the client (the store owns it now)
+        await client.query(`DROP TABLE IF EXISTS ${table}`).catch(() => {});
+        await store.dispose().catch(() => {});
+        await client.end().catch(() => {});
     });
 
     it("round-trips values through a real Postgres", async () => {
@@ -96,7 +97,7 @@ async function makeClient(url: string): Promise<any> {
         // Then all 5 come back oldest first, values and timestamps intact
         page.hasMore.should.eql(false);
         page.values.map((d) => d.value.value).should.eql([0, 1, 2, 3, 4]);
-        page.values[2].sourceTimestamp!.getTime().should.eql(base.getTime() + 2000);
+        should(page.values[2].sourceTimestamp?.getTime()).eql(base.getTime() + 2000);
         page.values[2].statusCode.should.eql(StatusCodes.Good);
     });
 
@@ -123,14 +124,14 @@ async function makeClient(url: string): Promise<any> {
         const start = await store.startOfArchive!(nodeId);
         const oldest = await store.oldestStoredTimestamp!();
         // Then they are the values at t+2 / t+2 and the earliest timestamps
-        before!.value.value!.should.eql(2);
-        after!.value.value!.should.eql(2);
-        start!.getTime().should.eql(base.getTime());
-        oldest!.getTime().should.eql(base.getTime());
+        should(before?.value.value).eql(2);
+        should(after?.value.value).eql(2);
+        should(start?.getTime()).eql(base.getTime());
+        should(oldest?.getTime()).eql(base.getTime());
         // And a second variable backfilled older moves the server-wide oldest
         const other = coerceNodeId("ns=2;s=DockerPgOther");
         await store.insert(other, makeDataValue(9, -60));
-        (await store.oldestStoredTimestamp!())!.getTime().should.eql(base.getTime() - 60_000);
+        should((await store.oldestStoredTimestamp!())?.getTime()).eql(base.getTime() - 60_000);
     });
 });
 
@@ -148,9 +149,10 @@ async function makeClient(url: string): Promise<any> {
         store = new TimescaleHistoryStore(client, { tableName: table });
     });
     after(async () => {
-        await store.dispose();
-        await client.query(`DROP TABLE IF EXISTS ${table}`);
-        await client.end();
+        // drop the table BEFORE dispose: dispose closes the client (the store owns it now)
+        await client.query(`DROP TABLE IF EXISTS ${table}`).catch(() => {});
+        await store.dispose().catch(() => {});
+        await client.end().catch(() => {});
     });
 
     it("creates a hypertable and round-trips values", async () => {
@@ -184,7 +186,7 @@ async function makeClient(url: string): Promise<any> {
         const page = await store.queryProcessed!(aggNode, details);
         // Then the first bucket averages 10, 20, 30 into 20
         page.values.length.should.be.greaterThan(0);
-        page.values[0].value.value!.should.eql(20);
+        should(page.values[0].value.value).eql(20);
         // And supportedAggregates advertises Average for the variable
         const aggs = store.supportedAggregates!(aggNode).map((n) => n.toString());
         aggs.should.containEql(`ns=0;i=${AggregateFunction.Average}`);

@@ -28,9 +28,7 @@
         "node-opcua-variant": "2.195.0"
     },
     "devDependencies": {
-        "node-opcua-address-space": "2.196.0",
-        "node-opcua-status-code": "2.190.0",
-        "node-opcua-variant": "2.195.0"
+        "node-opcua-address-space": "2.196.0"
     },
     "author": "Etienne Rossignon",
     "license": "MIT",

@@ -244,7 +244,8 @@ export abstract class SqlHistoryStore implements HistoryStore {
     /** @inheritdoc */
     public async oldestStoredTimestamp(): Promise<Date | null> {
         await this.ensureInitialized();
-        const row = await this.driver.get<{ minTs: unknown }>(`SELECT MIN(ts) AS minTs FROM ${this._table}`, []);
+        // NB: the alias is quoted — Postgres folds unquoted identifiers to lower case
+        const row = await this.driver.get<{ minTs: unknown }>(`SELECT MIN(ts) AS "minTs" FROM ${this._table}`, []);
         if (!row || row.minTs === null || row.minTs === undefined) {
             return null;
         }
