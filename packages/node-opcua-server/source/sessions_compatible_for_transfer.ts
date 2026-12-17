@@ -1,5 +1,5 @@
 import { assert } from "node-opcua-assert";
-import { makeSHA1Thumbprint } from "node-opcua-crypto";
+import { exploreCertificate, makeSHA1Thumbprint } from "node-opcua-crypto";
 import { MessageSecurityMode } from "node-opcua-secure-channel";
 import { AnonymousIdentityToken, type UserIdentityToken, UserNameIdentityToken, X509IdentityToken } from "node-opcua-types";
 import type { ServerSession } from "./server_session.js";
@@ -68,13 +68,31 @@ function classifyUserIdentity(
 /**
  * Extract the (non-secret) transfer-relevant identity from a Session.
  */
+/**
+ * The ApplicationUri of the client, read from the SAN of the client certificate of the channel the
+ * session operates on (the channel's, or the one it had in the thread it comes from). The
+ * clientDescription.applicationUri of CreateSession is caller-supplied and is not used here.
+ */
+function channelApplicationUri(session: ServerSession): string | null {
+    const cert = (session.channelSecurity ?? session.channel)?.clientCertificate;
+    if (!cert || cert.length === 0) {
+        return null;
+    }
+    try {
+        const info = exploreCertificate(cert);
+        return info.tbsCertificate.extensions?.subjectAltName?.uniformResourceIdentifier?.[0] ?? null;
+    } catch {
+        return null;
+    }
+}
+
 export function getTransferSessionIdentity(session: ServerSession): ITransferSessionIdentity {
     const { kind, userName, certificateThumbprint } = classifyUserIdentity(session.userIdentityToken);
     return {
         kind,
         userName,
         certificateThumbprint,
-        applicationUri: session.clientDescription ? session.clientDescription.applicationUri : undefined,
+        applicationUri: channelApplicationUri(session) ?? undefined,
         // the channel's, or the one it had in the thread it comes from (front threads)
         securityMode: (session.channelSecurity ?? session.channel)?.securityMode
     };

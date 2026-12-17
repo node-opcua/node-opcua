@@ -829,7 +829,7 @@ function validate_applicationUri(channel: ServerSecureChannelLayer, request: Cre
         return true; // assume correct
     }
     if (!clientCertificate || clientCertificate.length === 0) {
-        return true; // can't check
+        return false; // no certificate: the applicationUri cannot be bound to one
     }
     const e = exploreCertificate(clientCertificate);
     const uniformResourceIdentifier = e.tbsCertificate.extensions?.subjectAltName?.uniformResourceIdentifier ?? null;
@@ -860,7 +860,7 @@ function sameLeafCertificate(a: Certificate, b: Certificate): boolean {
 /**
  * OPC 10000-4 v1.05.07 CreateSession: the Certificates of OpenSecureChannel and of CreateSession
  * shall be the same. They are not provided and not verified if the security policy is None.
- * An empty certificate in the request is not compared here.
+ * An empty certificate in the request is refused (fail closed).
  */
 function validate_clientCertificate_is_the_one_of_the_channel(
     channel: ServerSecureChannelLayer,
@@ -872,7 +872,7 @@ function validate_clientCertificate_is_the_one_of_the_channel(
     const requestCertificate = request.clientCertificate;
     const channelCertificate = channel.clientCertificate;
     if (!requestCertificate || requestCertificate.length === 0 || !channelCertificate || channelCertificate.length === 0) {
-        return true; // nothing to compare
+        return false; // an empty certificate carries no identity to compare
     }
     return sameLeafCertificate(requestCertificate, channelCertificate);
 }
@@ -3308,6 +3308,14 @@ export abstract class OPCUAServerCore<
             errorLog(chalk.red("SERVER with secure connection: Nonce has already been used"), request.clientNonce?.toString("hex"));
 
             return rejectConnection(this, StatusCodes.BadNonceInvalid);
+        }
+        // OPC 10000-4: on a secured channel the request shall carry the certificate of the
+        // SecureChannel; an empty certificate carries no identity and is refused
+        if (
+            channel.securityMode !== MessageSecurityMode.None &&
+            (!request.clientCertificate || request.clientCertificate.length === 0)
+        ) {
+            return rejectConnection(this, StatusCodes.BadCertificateInvalid);
         }
         // check application spoofing
         // check if applicationUri in createSessionRequest matches applicationUri in client Certificate
