@@ -6,6 +6,7 @@ import type {
     BindVariableOptions,
     CloneFilter,
     CloneOptions,
+    HistoryStore,
     ISessionContext,
     IVariableHistorian,
     ListenerSignature,
@@ -230,6 +231,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
 
     declare public $historicalDataConfiguration?: UAHistoricalDataConfiguration;
     declare public varHistorian?: IVariableHistorian;
+    declare public historyStore?: HistoryStore;
 
     /**
      * @internal @private

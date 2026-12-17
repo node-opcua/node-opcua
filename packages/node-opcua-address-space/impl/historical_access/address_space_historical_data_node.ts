@@ -8,6 +8,7 @@ import type {
     ISessionContext,
     IVariableHistorian,
     IVariableHistorianOptions,
+    RawHistoryQuery,
     UAVariable
 } from "node-opcua-address-space-base";
 import { assert } from "node-opcua-assert";
@@ -31,6 +32,7 @@ import { DataType } from "node-opcua-variant";
 import type { AddressSpacePrivate } from "../address_space_private.js";
 import { historizerFactoryHolder } from "../historizer_factory.js";
 import { UAVariableImpl } from "../ua_variable_impl.js";
+import { getHistoryStore } from "./history_store_holder.js";
 
 const warningLog = make_warningLog("address_space_historical_data_node");
 
@@ -135,10 +137,12 @@ export class VariableHistorian implements IVariableHistorian {
         this.node = node;
     }
 
-    /* public */
-    public async push(newDataValue: DataValue): Promise<void> {
-        this._timeline.push(newDataValue);
-
+    /**
+     * enforce the domain rule that source timestamps arrive in increasing order: a value
+     * that does not gets its picoseconds artificially incremented. Shared by the in-memory
+     * path and the history-store path, so the rule stays in the core, before the port.
+     */
+    public ensureMonotonic(newDataValue: DataValue): void {
         const sourceTime = newDataValue.sourceTimestamp || new Date();
         const sourcePicoSeconds = newDataValue.sourcePicoseconds || 0;
 
@@ -166,6 +170,12 @@ export class VariableHistorian implements IVariableHistorian {
 
         this.lastDate = sourceTime;
         this.lastDatePicoSeconds = newDataValue.sourcePicoseconds || 0;
+    }
+
+    /* public */
+    public async push(newDataValue: DataValue): Promise<void> {
+        this._timeline.push(newDataValue);
+        this.ensureMonotonic(newDataValue);
 
         // we keep only a limited amount in main memory
         if (this._timeline.length > this._maxOnlineValues) {
@@ -265,7 +275,8 @@ UAVariableImpl.prototype._update_startOfOnlineArchive = _update_startOfOnlineArc
 UAVariableImpl.prototype._update_startOfArchive = _update_startOfArchive;
 
 function _historyPush(this: UAVariableImpl, newDataValue: DataValue) {
-    if (!this.varHistorian) {
+    const store = this.historyStore;
+    if (!store && !this.varHistorian) {
         throw new Error("this variable has no HistoricalDataConfiguration");
     }
     assert(Object.hasOwn(this, "historizing"), "expecting a historizing attribute on node");
@@ -273,7 +284,15 @@ function _historyPush(this: UAVariableImpl, newDataValue: DataValue) {
         return; //
     }
     assert(this.historizing === true);
-    this.varHistorian.push(newDataValue);
+    if (store) {
+        // the monotonic-timestamp rule is domain logic: it stays in the core, before the port
+        this.varHistorian?.ensureMonotonic?.(newDataValue);
+        store.insert(this.nodeId, newDataValue).catch((err: Error) => {
+            warningLog("history store insert failed for", this.nodeId.toString(), err.message);
+        });
+        return;
+    }
+    void this.varHistorian!.push(newDataValue);
 }
 
 function _historyReadModify(
@@ -351,6 +370,29 @@ function _historyReadRawAsync(
     callback: CallbackT<DataValue[]>
 ) {
     assert(typeof callback === "function");
+    const store = this.historyStore;
+    if (store) {
+        // the core has already normalized the time domain (swap when endTime < startTime,
+        // minDate = unbounded): the port only scans [startTime, endTime] in `order`, limited.
+        const query: RawHistoryQuery = {
+            startTime: historyReadRawModifiedDetails.startTime || minDate,
+            endTime: historyReadRawModifiedDetails.endTime || minDate,
+            limit: maxNumberToExtract,
+            order: isReversed ? "desc" : "asc",
+            isReadModified: historyReadRawModifiedDetails.isReadModified
+        };
+        store
+            .queryRaw(this.nodeId, query)
+            .then((page) => {
+                let values = page.values;
+                if (reverseDataValue) {
+                    values = values.slice().reverse();
+                }
+                callback(null, values);
+            })
+            .catch((err: Error) => callback(err));
+        return;
+    }
     if (!this.varHistorian) {
         return callback(new Error("this variable has no HistoricalDataConfiguration"));
     }
@@ -423,25 +465,27 @@ function _computeBoundingValue(
  * `reverseDataValue` is set); this function restores chronological order to reason about
  * "first" and "last", then re-applies the same order on the way out.
  */
-function _addBoundingValues(
+async function _addBoundingValues(
     node: UAVariableImpl,
     details: ReadRawModifiedDetails,
     dataValues: DataValue[],
-    reverseDataValue: boolean
-): DataValue[] {
-    const historian = node.varHistorian;
+    reverseDataValue: boolean,
+    findBeforeParam: ((date: Date) => Promise<DataValue | null>) | null,
+    findAfterParam: ((date: Date) => Promise<DataValue | null>) | null
+): Promise<DataValue[]> {
     const startTime = details.startTime as Date;
     const endTime = details.endTime as Date;
 
-    const findBefore = (date: Date): DataValue | null => (historian?.findBoundBefore ? historian.findBoundBefore(date) : null);
-    const findAfter = (date: Date): DataValue | null => (historian?.findBoundAfter ? historian.findBoundAfter(date) : null);
+    // the bound finders come from the history store when there is one, else from the legacy historian
+    const findBefore = findBeforeParam ?? (async () => null);
+    const findAfter = findAfterParam ?? (async () => null);
     const boundNotSupported = (boundaryTime: Date): DataValue =>
         new DataValue({
             sourceTimestamp: boundaryTime,
             statusCode: StatusCodes.BadBoundNotSupported,
             value: { dataType: DataType.Null }
         });
-    const supportsBounds = !!(historian?.findBoundBefore && historian.findBoundAfter);
+    const supportsBounds = !!(findBeforeParam && findAfterParam);
 
     const ascending = reverseDataValue ? dataValues.slice().reverse() : dataValues.slice();
 
@@ -450,7 +494,7 @@ function _addBoundingValues(
         // part of dataValues, so there is at most one bound to add.
         if (ascending.length === 0) {
             const bound = supportsBounds
-                ? _computeBoundingValue(node, findBefore(startTime), findAfter(startTime), startTime)
+                ? _computeBoundingValue(node, await findBefore(startTime), await findAfter(startTime), startTime)
                 : boundNotSupported(startTime);
             ascending.push(bound);
         }
@@ -464,8 +508,8 @@ function _addBoundingValues(
         const bound = supportsBounds
             ? _computeBoundingValue(
                   node,
-                  findBefore(startTime),
-                  ascending.length > 0 ? ascending[0] : findAfter(startTime),
+                  await findBefore(startTime),
+                  ascending.length > 0 ? ascending[0] : await findAfter(startTime),
                   startTime
               )
             : boundNotSupported(startTime);
@@ -479,8 +523,8 @@ function _addBoundingValues(
         const bound = supportsBounds
             ? _computeBoundingValue(
                   node,
-                  ascending.length > 0 ? ascending[ascending.length - 1] : findBefore(endTime),
-                  findAfter(endTime),
+                  ascending.length > 0 ? ascending[ascending.length - 1] : await findBefore(endTime),
+                  await findAfter(endTime),
                   endTime
               )
             : boundNotSupported(endTime);
@@ -695,6 +739,22 @@ function historyReadRawFinalize(
     continuationData: ContinuationData,
     callback: CallbackT<HistoryReadResult>
 ): void {
+    const send = (values: DataValue[]) => {
+        const cnt = session.continuationPointManager.registerHistoryReadRaw(
+            historyReadRawModifiedDetails.numValuesPerNode,
+            values,
+            continuationData
+        );
+        callback(
+            null,
+            new HistoryReadResult({
+                continuationPoint: cnt.continuationPoint,
+                historyData: new HistoryData({ dataValues: cnt.values }),
+                statusCode: cnt.statusCode
+            })
+        );
+    };
+
     // Bounding Values (6.4.3.2 / 6.5.3.2): only meaningful when the request has both
     // ends of a time domain to bound. See _addBoundingValues for why the single-sided
     // requests (only startTime, or only endTime) are left unbounded.
@@ -703,22 +763,25 @@ function historyReadRawFinalize(
         !isMinDate(historyReadRawModifiedDetails.startTime) &&
         !isMinDate(historyReadRawModifiedDetails.endTime)
     ) {
-        dataValues = _addBoundingValues(this, historyReadRawModifiedDetails, dataValues, reverseDataValue);
+        const store = this.historyStore;
+        const historian = this.varHistorian;
+        // the bound finders come from the history store when there is one, else from the legacy historian
+        const findBefore = store?.findBoundBefore
+            ? (date: Date) => store.findBoundBefore!(this.nodeId, date)
+            : historian?.findBoundBefore
+              ? async (date: Date) => historian.findBoundBefore!(date)
+              : null;
+        const findAfter = store?.findBoundAfter
+            ? (date: Date) => store.findBoundAfter!(this.nodeId, date)
+            : historian?.findBoundAfter
+              ? async (date: Date) => historian.findBoundAfter!(date)
+              : null;
+        _addBoundingValues(this, historyReadRawModifiedDetails, dataValues, reverseDataValue, findBefore, findAfter)
+            .then(send)
+            .catch((err: Error) => callback(err));
+        return;
     }
-
-    const cnt = session.continuationPointManager.registerHistoryReadRaw(
-        historyReadRawModifiedDetails.numValuesPerNode,
-        dataValues,
-        continuationData
-    );
-    callback(
-        null,
-        new HistoryReadResult({
-            continuationPoint: cnt.continuationPoint,
-            historyData: new HistoryData({ dataValues: cnt.values }),
-            statusCode: cnt.statusCode
-        })
-    );
+    send(dataValues);
 }
 
 function _historyReadRawModify(
@@ -899,6 +962,13 @@ export function AddressSpace_installHistoricalDataNode(
     const historianOptions: IVariableHistorianOptions = options || Object.create(null);
 
     const addressSpace = node.addressSpace;
+
+    // when a history store (outbound port) is installed, this variable reads and writes its
+    // history through it instead of the default in-memory historian
+    const store = historianOptions.store ?? getHistoryStore(addressSpace);
+    if (store) {
+        node.historyStore = store;
+    }
 
     // install specific history behavior
     node._historyRead = _historyRead;

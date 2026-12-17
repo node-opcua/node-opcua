@@ -27,6 +27,7 @@ import type { BaseNode, BaseNodeEvents, IPropertyAndComponentHolder, ListenerSig
 import type { BindVariableOptions } from "./bind_variable.js";
 //
 import type { CloneExtraInfo, CloneFilter, CloneOptions } from "./clone_options.js";
+import type { HistoryStore } from "./history_store.js";
 import type { IApplicationVariable } from "./i_application_variable.js";
 import type { ContinuationData, ISessionContext } from "./session_context.js";
 import type { UADataType } from "./ua_data_type.js";
@@ -40,6 +41,17 @@ export interface IVariableHistorian {
      * @param newDataValue
      */
     push(newDataValue: DataValue): Promise<void>;
+
+    /**
+     * enforce the domain rule that source timestamps arrive in increasing order (a value
+     * that does not gets its picoseconds artificially incremented). The core calls it before
+     * handing a value to a history store, so the rule stays in the core, before the port.
+     * Optional: a custom historian that does not implement it keeps its own behavior.
+     *
+     * @param newDataValue the value about to be stored; its `sourcePicoseconds` may be
+     *        incremented in place to keep the ordering
+     */
+    ensureMonotonic?(newDataValue: DataValue): void;
 
     /**
      * Extract a series of dataValue from the History database for this value
@@ -88,7 +100,25 @@ export interface IVariableHistorian {
 export interface IVariableHistorianOptions {
     maxOnlineValues?: number;
     historian?: IVariableHistorian;
+    /**
+     * a history store (port) to read and write the history of this variable, instead of
+     * the default in-memory historian. When omitted, the store installed on the address
+     * space with `installHistoryStore` is used, if any.
+     *
+     * @example
+     * ```ts
+     * addressSpace.installHistoricalDataNode(variable, { store: new InMemoryHistoryStore() });
+     * ```
+     *
+     * @see HistoryStore
+     */
+    store?: HistoryStore;
 }
+/**
+ * options of `AddressSpace.installHistoricalDataNode`: either the in-memory historian
+ * options (`maxOnlineValues`, `historian`, `store`) or a custom `historian` directly.
+ * @see IVariableHistorianOptions.store
+ */
 export type IHistoricalDataNodeOptions = IVariableHistorianOptions | { historian: IVariableHistorian };
 
 export interface VariableAttributes {
@@ -248,6 +278,17 @@ export interface UAVariable<T extends UAVariableEvents & ListenerSignature<T> = 
      * Default value is **false**.
      */
     historizing: boolean;
+
+    /**
+     * the history store (outbound port) this variable reads and writes its history through,
+     * when one is installed. When undefined, the legacy `varHistorian` in-memory path is used.
+     *
+     * A store is installed either address-space-wide, with `installHistoryStore`, or per
+     * variable, with the `store` option of `installHistoricalDataNode`.
+     *
+     * @see HistoryStore
+     */
+    historyStore?: HistoryStore;
 
     /**
      * returns true if the `accessLevel` flag allows the variable to be readable in the specified context.
