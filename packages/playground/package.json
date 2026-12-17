@@ -15,6 +15,7 @@
         "node-opcua": "2.196.0",
         "node-opcua-client": "2.196.0",
         "node-opcua-debug": "2.190.0",
+        "node-opcua-history-sql": "2.196.0",
         "node-opcua-modeler": "2.196.0",
         "node-opcua-nodeset-di": "2.196.0",
         "node-opcua-server-configuration": "2.196.0",

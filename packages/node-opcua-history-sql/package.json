@@ -1,0 +1,53 @@
+{
+    "name": "node-opcua-history-sql",
+    "type": "module",
+    "version": "2.196.0",
+    "description": "pure nodejs OPCUA SDK - module history-sql: SQL-backed HistoryStore adapters (SQLite via node:sqlite, PostgreSQL) for historizing variables",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "engines": {
+        "node": ">=22.13.0"
+    },
+    "scripts": {
+        "build": "tsc -b",
+        "test": "mocha",
+        "test:check": "tsc --noEmit -p test/tsconfig.json",
+        "lint": "biome check --no-errors-on-unmatched .",
+        "format": "biome check --write --no-errors-on-unmatched .",
+        "clean": "npx rimraf -g node_modules dist *.tsbuildinfo"
+    },
+    "dependencies": {
+        "node-opcua-address-space-base": "2.196.0",
+        "node-opcua-binary-stream": "2.190.0",
+        "node-opcua-data-value": "2.195.0",
+        "node-opcua-date-time": "2.193.0",
+        "node-opcua-nodeid": "2.190.0"
+    },
+    "devDependencies": {
+        "node-opcua-address-space": "2.196.0",
+        "node-opcua-status-code": "2.190.0",
+        "node-opcua-variant": "2.195.0"
+    },
+    "author": "Etienne Rossignon",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git://github.com/node-opcua/node-opcua.git"
+    },
+    "keywords": [
+        "OPCUA",
+        "opcua",
+        "m2m",
+        "iot",
+        "opc ua",
+        "internet of things",
+        "history",
+        "sqlite",
+        "postgres"
+    ],
+    "homepage": "http://node-opcua.github.io/",
+    "files": [
+        "dist",
+        "source"
+    ]
+}
