@@ -51,6 +51,9 @@ const port = parseInt(argv.port) || 26555;
             browseName: "Counter",
             nodeId: "ns=1;s=MyCounter",
             dataType: "Int32",
+            // the tests write a caller-supplied SourceTimestamp to this variable (OPC 10000-3)
+            accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
+            userAccessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
             value: new Variant({ dataType: DataType.Int32, value })
         });
         const timerId = setInterval(() => {
