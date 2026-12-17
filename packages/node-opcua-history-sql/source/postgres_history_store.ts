@@ -37,6 +37,32 @@ class PgDriver implements SqlDriver {
         const result = await this.client.query(sql, params);
         return result.rows[0] as T | undefined;
     }
+    async transaction(fn: () => Promise<void>): Promise<void> {
+        // a Pool lends one client for the whole transaction; a bare Client runs it directly
+        const pool = this.client as { connect?: () => Promise<PgClientLike & { release?: () => void }> };
+        if (pool.connect) {
+            const client = await pool.connect();
+            try {
+                await client.query("BEGIN");
+                await fn();
+                await client.query("COMMIT");
+            } catch (err) {
+                await client.query("ROLLBACK");
+                throw err;
+            } finally {
+                client.release?.();
+            }
+        } else {
+            await this.client.query("BEGIN");
+            try {
+                await fn();
+                await this.client.query("COMMIT");
+            } catch (err) {
+                await this.client.query("ROLLBACK");
+                throw err;
+            }
+        }
+    }
     async close(): Promise<void> {
         const end = (this.client as { end?: () => Promise<void> }).end;
         if (end) {

@@ -16,6 +16,12 @@ export interface SqlDriver {
     run(sql: string, params: unknown[]): Promise<void>;
     all<T = Record<string, unknown>>(sql: string, params: unknown[]): Promise<T[]>;
     get<T = Record<string, unknown>>(sql: string, params: unknown[]): Promise<T | undefined>;
+    /**
+     * run `fn` inside a transaction (BEGIN ... COMMIT, ROLLBACK on error), when the
+     * driver supports it. Used to flush batches atomically. When absent, the store
+     * falls back to sequential statements.
+     */
+    transaction?(fn: () => Promise<void>): Promise<void>;
     close(): Promise<void>;
 }
 

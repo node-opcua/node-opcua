@@ -35,6 +35,16 @@ class SqliteDriver implements SqlDriver {
     async get<T = Record<string, unknown>>(sql: string, params: unknown[]): Promise<T | undefined> {
         return this.db.prepare(sql).get(...(params as never[])) as T | undefined;
     }
+    async transaction(fn: () => Promise<void>): Promise<void> {
+        this.db.exec("BEGIN");
+        try {
+            await fn();
+            this.db.exec("COMMIT");
+        } catch (err) {
+            this.db.exec("ROLLBACK");
+            throw err;
+        }
+    }
     async close(): Promise<void> {
         this.db.close();
     }

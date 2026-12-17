@@ -33,8 +33,9 @@ export interface SqlHistoryStoreOptions {
  */
 export abstract class SqlHistoryStore implements HistoryStore {
     protected readonly driver: SqlDriver;
-    private readonly _table: string;
+    protected readonly _table: string;
     private readonly _maxValuesPerNode: number;
+    private readonly _retentionCount = new Map<string, number>();
     private _initialized = false;
 
     constructor(driver: SqlDriver, options: SqlHistoryStoreOptions = {}) {
@@ -55,6 +56,25 @@ export abstract class SqlHistoryStore implements HistoryStore {
     /** what follows the VALUES clause: "" on SQLite, "ON CONFLICT ... DO NOTHING" on PostgreSQL */
     protected abstract conflictSuffix(): string;
 
+    /**
+     * how a timestamp (ms since epoch) is bound as a SQL parameter: a number on SQLite,
+     * a Date on PostgreSQL/TimescaleDB (timestamptz). Default: the ms number.
+     */
+    protected tsParam(ms: number): unknown {
+        return ms;
+    }
+
+    /** how a timestamp read from the ts column is converted back to ms. Default: Number(v) (pg BIGINT comes back as a string) */
+    protected tsFromRow(v: unknown): number {
+        if (v instanceof Date) {
+            return v.getTime();
+        }
+        return Number(v);
+    }
+
+    /** extra DDL after the table is created (a TimescaleDB adapter makes the table a hypertable here) */
+    protected async afterCreateTable(): Promise<void> {}
+
     private async ensureInitialized(): Promise<void> {
         if (this._initialized) {
             return;
@@ -68,29 +88,49 @@ export abstract class SqlHistoryStore implements HistoryStore {
                 "PRIMARY KEY (node_id, ts, pico))"
         );
         await this.driver.exec(`CREATE INDEX IF NOT EXISTS idx_${this._table}_node_ts ON ${this._table} (node_id, ts, pico)`);
+        await this.afterCreateTable();
         this._initialized = true;
     }
 
     public async insert(nodeId: NodeId, value: DataValue): Promise<void> {
         await this.ensureInitialized();
         const p = (i: number) => placeholder(this.driver, i);
+        const tsMs = value.sourceTimestamp?.getTime() ?? 0;
         await this.driver.run(
             `${this.insertPrefix()} INTO ${this._table} (node_id, ts, pico, payload) VALUES (${p(1)}, ${p(2)}, ${p(3)}, ${p(4)}) ${this.conflictSuffix()}`,
-            [nodeId.toString(), value.sourceTimestamp?.getTime() ?? 0, value.sourcePicoseconds ?? 0, encodeDataValueToBytes(value)]
+            [nodeId.toString(), this.tsParam(tsMs), value.sourcePicoseconds ?? 0, encodeDataValueToBytes(value)]
         );
         if (this._maxValuesPerNode > 0) {
-            // keep only the N most recent rows of this variable
-            await this.driver.run(
-                `DELETE FROM ${this._table} WHERE node_id = ${p(1)} AND (ts, pico) NOT IN ` +
-                    `(SELECT ts, pico FROM ${this._table} WHERE node_id = ${p(2)} ORDER BY ts DESC, pico DESC LIMIT ${p(3)})`,
-                [nodeId.toString(), nodeId.toString(), this._maxValuesPerNode]
-            );
+            // keep only the N most recent rows of this variable. The DELETE is throttled:
+            // running it on every insert would hurt under a flood of values.
+            const key = nodeId.toString();
+            const sinceLast = (this._retentionCount.get(key) ?? 0) + 1;
+            const interval = Math.max(1, Math.floor(this._maxValuesPerNode / 10));
+            if (sinceLast >= interval) {
+                this._retentionCount.set(key, 0);
+                await this.driver.run(
+                    `DELETE FROM ${this._table} WHERE node_id = ${p(1)} AND (ts, pico) NOT IN ` +
+                        `(SELECT ts, pico FROM ${this._table} WHERE node_id = ${p(2)} ORDER BY ts DESC, pico DESC LIMIT ${p(3)})`,
+                    [key, key, this._maxValuesPerNode]
+                );
+            } else {
+                this._retentionCount.set(key, sinceLast);
+            }
         }
     }
 
     public async insertBatch(nodeId: NodeId, values: DataValue[]): Promise<void> {
-        for (const value of values) {
-            await this.insert(nodeId, value);
+        if (this.driver.transaction) {
+            // one transaction per batch: atomic, and far fewer fsyncs under a flood
+            await this.driver.transaction(async () => {
+                for (const value of values) {
+                    await this.insert(nodeId, value);
+                }
+            });
+        } else {
+            for (const value of values) {
+                await this.insert(nodeId, value);
+            }
         }
     }
 
@@ -104,12 +144,12 @@ export abstract class SqlHistoryStore implements HistoryStore {
         if (query.startTime && !isMinDate(query.startTime)) {
             i++;
             conds.push(`ts >= ${p(i)}`);
-            params.push(query.startTime.getTime());
+            params.push(this.tsParam(query.startTime.getTime()));
         }
         if (query.endTime && !isMinDate(query.endTime)) {
             i++;
             conds.push(`ts <= ${p(i)}`);
-            params.push(query.endTime.getTime());
+            params.push(this.tsParam(query.endTime.getTime()));
         }
         if (cursor) {
             const { ts, pico } = decodeCursor(cursor);
@@ -124,7 +164,7 @@ export abstract class SqlHistoryStore implements HistoryStore {
             } else {
                 conds.push(`(ts < ${tsP} OR (ts = ${tsP2} AND pico < ${picoP}))`);
             }
-            params.push(ts, ts, pico);
+            params.push(this.tsParam(ts), this.tsParam(ts), pico);
         }
         const dir = query.order === "asc" ? "ASC" : "DESC";
         let sql = `SELECT payload FROM ${this._table} WHERE ${conds.join(" AND ")} ORDER BY ts ${dir}, pico ${dir}`;
@@ -150,7 +190,7 @@ export abstract class SqlHistoryStore implements HistoryStore {
         const p = (i: number) => placeholder(this.driver, i);
         const row = await this.driver.get<{ payload: Uint8Array }>(
             `SELECT payload FROM ${this._table} WHERE node_id = ${p(1)} AND ts < ${p(2)} ORDER BY ts DESC, pico DESC LIMIT 1`,
-            [nodeId.toString(), date.getTime()]
+            [nodeId.toString(), this.tsParam(date.getTime())]
         );
         return row ? decodeDataValueFromBytes(row.payload) : null;
     }
@@ -160,7 +200,7 @@ export abstract class SqlHistoryStore implements HistoryStore {
         const p = (i: number) => placeholder(this.driver, i);
         const row = await this.driver.get<{ payload: Uint8Array }>(
             `SELECT payload FROM ${this._table} WHERE node_id = ${p(1)} AND ts > ${p(2)} ORDER BY ts ASC, pico ASC LIMIT 1`,
-            [nodeId.toString(), date.getTime()]
+            [nodeId.toString(), this.tsParam(date.getTime())]
         );
         return row ? decodeDataValueFromBytes(row.payload) : null;
     }
@@ -172,8 +212,7 @@ export abstract class SqlHistoryStore implements HistoryStore {
             `SELECT ts FROM ${this._table} WHERE node_id = ${p(1)} ORDER BY ts ASC, pico ASC LIMIT 1`,
             [nodeId.toString()]
         );
-        // PostgreSQL returns BIGINT as a string
-        return row ? new Date(Number(row.ts)) : null;
+        return row ? new Date(this.tsFromRow(row.ts)) : null;
     }
 
     public async dispose(): Promise<void> {
