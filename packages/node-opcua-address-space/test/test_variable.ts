@@ -197,6 +197,7 @@ describe("Address Space : add Variable :  testing various variations for specify
             browseName: "SomeVariable7",
             dataType: "Double",
             organizedBy: rootFolder,
+            accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
             typeDefinition: makeNodeId(68)
         });
         nodeVar.typeDefinition.should.be.instanceOf(NodeId);
@@ -620,6 +621,7 @@ describe("testing Variable#bindVariable", () => {
             browseName: "SomeVariableQ1",
             dataType: "Double",
             organizedBy: rootFolder,
+            accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
             typeDefinition: makeNodeId(68)
         });
 
@@ -691,6 +693,7 @@ describe("testing Variable#bindVariable", () => {
                 browseName: "SomeVariableQ1",
                 dataType: "Double",
                 organizedBy: rootFolder,
+                accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
                 typeDefinition: makeNodeId(68),
                 minimumSamplingInterval: 100, // minimumSamplingInterval needed when using a getter
                 value: value_options
@@ -807,12 +810,12 @@ describe("testing Variable#writeValue Array", () => {
         rootFolder = addressSpace.findNode("RootFolder")! as UARootFolder;
 
         variable = addressSpace.getOwnNamespace().addVariable({
-            accessLevel: "CurrentRead | CurrentWrite",
+            accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
             arrayDimensions: [1, 2, 3],
             browseName: "some variable",
             dataType: "Double",
             minimumSamplingInterval: 100,
-            userAccessLevel: "CurrentRead | CurrentWrite",
+            userAccessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
 
             value: new Variant({
                 arrayType: VariantArrayType.Array,

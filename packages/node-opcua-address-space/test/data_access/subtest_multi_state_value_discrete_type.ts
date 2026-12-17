@@ -179,6 +179,11 @@ export function subtest_multi_state_value_discrete_type(mainTest: { addressSpace
 
             // external write
             const clock = getCurrentClock();
+            multiStateDiscreteValueVariable.accessLevel =
+                AccessLevelFlag.CurrentRead |
+                AccessLevelFlag.CurrentWrite |
+                AccessLevelFlag.StatusWrite |
+                AccessLevelFlag.TimestampWrite;
             await multiStateDiscreteValueVariable.writeValue(
                 SessionContext.defaultContext,
                 new DataValue({
@@ -339,6 +344,11 @@ export function subtest_multi_state_value_discrete_type(mainTest: { addressSpace
                 value: new Variant({ dataType: DataType.UInt32, value: greenValue }) // OK
             });
 
+            obj.color.accessLevel =
+                AccessLevelFlag.CurrentRead |
+                AccessLevelFlag.CurrentWrite |
+                AccessLevelFlag.StatusWrite |
+                AccessLevelFlag.TimestampWrite;
             const statusCode = await obj.color.writeValue(context, dataValue);
             statusCode.should.eql(StatusCodes.Good);
 

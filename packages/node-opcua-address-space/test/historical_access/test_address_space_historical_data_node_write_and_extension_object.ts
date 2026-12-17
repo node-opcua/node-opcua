@@ -79,7 +79,7 @@ describe("Testing Historical Data Node - write path and ExtensionObject", () => 
             browseName: "ScalarWriteValue",
             componentOf: addressSpace.rootFolder.objects.server.vendorServerInfo,
             dataType: "Double",
-            accessLevel: "CurrentRead | CurrentWrite"
+            accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite"
         });
         addressSpace.installHistoricalDataNode(node);
 
@@ -136,7 +136,7 @@ describe("Testing Historical Data Node - write path and ExtensionObject", () => 
             browseName: "ExtObjWriteValue",
             componentOf: addressSpace.rootFolder.objects.server.vendorServerInfo,
             dataType: rangeDataType,
-            accessLevel: "CurrentRead | CurrentWrite"
+            accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite"
         });
         addressSpace.installHistoricalDataNode(node);
 
