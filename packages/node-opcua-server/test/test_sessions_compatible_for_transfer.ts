@@ -1,3 +1,8 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { OPCUACertificateManager } from "node-opcua-certificate-manager";
+import { type Certificate, readCertificate } from "node-opcua-crypto";
 import { MessageSecurityMode } from "node-opcua-secure-channel";
 import {
     AnonymousIdentityToken,
@@ -15,31 +20,56 @@ import {
     sessionsCompatibleForTransfer
 } from "../source/sessions_compatible_for_transfer.js";
 
-// The destination argument is read for its user identity token, its clientDescription.applicationUri
-// and its channel.securityMode, so a minimal stand-in providing those is enough.
+// The destination argument is read for its user identity token, the client certificate of its
+// channel (the transfer ApplicationUri is derived from that certificate) and the channel
+// securityMode, so a minimal stand-in providing those is enough.
 function fakeSession(
     userIdentityToken?: UserIdentityToken,
-    applicationUri?: string,
-    securityMode?: MessageSecurityMode
+    options?: { certificate?: Certificate; claimedApplicationUri?: string; securityMode?: MessageSecurityMode }
 ): ServerSession {
+    const { certificate, claimedApplicationUri, securityMode } = options ?? {};
     return {
         userIdentityToken,
-        clientDescription: applicationUri !== undefined ? { applicationUri } : undefined,
-        channel: securityMode !== undefined ? { securityMode } : undefined
+        // caller-supplied, must NOT drive the transfer identity
+        clientDescription: claimedApplicationUri !== undefined ? { applicationUri: claimedApplicationUri } : undefined,
+        channel:
+            securityMode !== undefined || certificate !== undefined
+                ? { securityMode, clientCertificate: certificate ?? null }
+                : undefined
     } as unknown as ServerSession;
 }
 // build a source identity snapshot the same way the server does (via getTransferSessionIdentity)
 function identity(
     userIdentityToken?: UserIdentityToken,
-    applicationUri?: string,
-    securityMode?: MessageSecurityMode
+    options?: { certificate?: Certificate; claimedApplicationUri?: string; securityMode?: MessageSecurityMode }
 ): ITransferSessionIdentity {
-    return getTransferSessionIdentity(fakeSession(userIdentityToken, applicationUri, securityMode));
+    return getTransferSessionIdentity(fakeSession(userIdentityToken, options));
+}
+
+async function makeCertificate(applicationUri: string): Promise<Certificate> {
+    const rootFolder = fs.mkdtempSync(path.join(os.tmpdir(), "sct-cert-"));
+    const cm = new OPCUACertificateManager({ rootFolder, automaticallyAcceptUnknownCertificate: true });
+    await cm.initialize();
+    await cm.createSelfSignedCertificate({ applicationUri, subject: "/CN=sct", dns: ["localhost"], validity: 30 });
+    const cert = readCertificate(path.join(rootFolder, "own", "certs", "self_signed_certificate.pem"));
+    await cm.dispose();
+    return cert;
 }
 
 // OPC UA Part 4 §5.13.7: a Subscription may only be transferred to a Session that operates on
 // behalf of the same user as the Session that owns the Subscription.
 describe("sessionsCompatibleForTransfer (OPC UA Part 4 §5.13.7)", () => {
+    let certA: Certificate;
+    let certB: Certificate;
+    let certVictim: Certificate;
+    let certAttacker: Certificate;
+    before(async () => {
+        certA = await makeCertificate("urn:app:client");
+        certB = await makeCertificate("urn:app:other");
+        certVictim = await makeCertificate("urn:app:victim");
+        certAttacker = await makeCertificate("urn:app:attacker");
+    });
+
     it("SCT-01 - refuses the transfer when the owning identity is unknown (fail closed)", () => {
         should(sessionsCompatibleForTransfer(undefined, fakeSession(new UserNameIdentityToken({ userName: "user1" })))).eql(false);
         should(sessionsCompatibleForTransfer(undefined, fakeSession(undefined))).eql(false);
@@ -122,41 +152,85 @@ describe("sessionsCompatibleForTransfer (OPC UA Part 4 §5.13.7)", () => {
     it("SCT-12 - refuses anonymous -> username", () => {
         should(
             sessionsCompatibleForTransfer(
-                identity(new AnonymousIdentityToken({}), "urn:app", MessageSecurityMode.SignAndEncrypt),
-                fakeSession(new UserNameIdentityToken({ userName: "user1" }), "urn:app", MessageSecurityMode.SignAndEncrypt)
+                identity(new AnonymousIdentityToken({}), { certificate: certA, securityMode: MessageSecurityMode.SignAndEncrypt }),
+                fakeSession(new UserNameIdentityToken({ userName: "user1" }), {
+                    certificate: certA,
+                    securityMode: MessageSecurityMode.SignAndEncrypt
+                })
             )
         ).eql(false);
     });
 
-    it("SCT-13 - allows anonymous -> anonymous with same ApplicationUri over a signed channel", () => {
+    it("SCT-13 - allows anonymous -> anonymous with the same channel certificate over a signed channel", () => {
         should(
             sessionsCompatibleForTransfer(
-                identity(new AnonymousIdentityToken({}), "urn:app:client", MessageSecurityMode.Sign),
-                fakeSession(new AnonymousIdentityToken({}), "urn:app:client", MessageSecurityMode.Sign)
+                identity(new AnonymousIdentityToken({}), { certificate: certA, securityMode: MessageSecurityMode.Sign }),
+                fakeSession(new AnonymousIdentityToken({}), { certificate: certA, securityMode: MessageSecurityMode.Sign })
             )
         ).eql(true);
         should(
             sessionsCompatibleForTransfer(
-                identity(new AnonymousIdentityToken({}), "urn:app:client", MessageSecurityMode.SignAndEncrypt),
-                fakeSession(new AnonymousIdentityToken({}), "urn:app:client", MessageSecurityMode.SignAndEncrypt)
+                identity(new AnonymousIdentityToken({}), { certificate: certA, securityMode: MessageSecurityMode.SignAndEncrypt }),
+                fakeSession(new AnonymousIdentityToken({}), {
+                    certificate: certA,
+                    securityMode: MessageSecurityMode.SignAndEncrypt
+                })
             )
         ).eql(true);
     });
 
-    it("SCT-14 - refuses anonymous -> anonymous with a different ApplicationUri (even over a signed channel)", () => {
+    it("SCT-14 - refuses anonymous -> anonymous with a different channel certificate (even over a signed channel)", () => {
         should(
             sessionsCompatibleForTransfer(
-                identity(new AnonymousIdentityToken({}), "urn:app:victim", MessageSecurityMode.SignAndEncrypt),
-                fakeSession(new AnonymousIdentityToken({}), "urn:app:attacker", MessageSecurityMode.SignAndEncrypt)
+                identity(new AnonymousIdentityToken({}), {
+                    certificate: certVictim,
+                    securityMode: MessageSecurityMode.SignAndEncrypt
+                }),
+                fakeSession(new AnonymousIdentityToken({}), {
+                    certificate: certAttacker,
+                    securityMode: MessageSecurityMode.SignAndEncrypt
+                })
             )
         ).eql(false);
     });
 
-    it("SCT-15 - refuses anonymous -> anonymous when the ApplicationUri is missing", () => {
+    it("SCT-14b - ignores the caller-supplied clientDescription.applicationUri (spoofed URI does not match)", () => {
+        // the attacker session claims the victim URI in clientDescription but its channel
+        // certificate is its own: the transfer must be refused
         should(
             sessionsCompatibleForTransfer(
-                identity(new AnonymousIdentityToken({}), undefined, MessageSecurityMode.SignAndEncrypt),
-                fakeSession(new AnonymousIdentityToken({}), undefined, MessageSecurityMode.SignAndEncrypt)
+                identity(new AnonymousIdentityToken({}), {
+                    certificate: certVictim,
+                    securityMode: MessageSecurityMode.SignAndEncrypt
+                }),
+                fakeSession(new AnonymousIdentityToken({}), {
+                    certificate: certAttacker,
+                    claimedApplicationUri: "urn:app:victim",
+                    securityMode: MessageSecurityMode.SignAndEncrypt
+                })
+            )
+        ).eql(false);
+        // sanity: the same claimed URI with the victim certificate still matches
+        should(
+            sessionsCompatibleForTransfer(
+                identity(new AnonymousIdentityToken({}), {
+                    certificate: certVictim,
+                    securityMode: MessageSecurityMode.SignAndEncrypt
+                }),
+                fakeSession(new AnonymousIdentityToken({}), {
+                    certificate: certVictim,
+                    claimedApplicationUri: "urn:app:victim",
+                    securityMode: MessageSecurityMode.SignAndEncrypt
+                })
+            )
+        ).eql(true);
+    });
+
+    it("SCT-15 - refuses anonymous -> anonymous when the channel has no certificate", () => {
+        should(
+            sessionsCompatibleForTransfer(
+                identity(new AnonymousIdentityToken({}), { securityMode: MessageSecurityMode.SignAndEncrypt }),
+                fakeSession(new AnonymousIdentityToken({}), { securityMode: MessageSecurityMode.SignAndEncrypt })
             )
         ).eql(false);
     });
@@ -164,15 +238,15 @@ describe("sessionsCompatibleForTransfer (OPC UA Part 4 §5.13.7)", () => {
     it("SCT-16 - refuses anonymous -> anonymous over an unsecured channel by default", () => {
         should(
             sessionsCompatibleForTransfer(
-                identity(new AnonymousIdentityToken({}), "urn:app", MessageSecurityMode.None),
-                fakeSession(new AnonymousIdentityToken({}), "urn:app", MessageSecurityMode.None)
+                identity(new AnonymousIdentityToken({}), { certificate: certA, securityMode: MessageSecurityMode.None }),
+                fakeSession(new AnonymousIdentityToken({}), { certificate: certA, securityMode: MessageSecurityMode.None })
             )
         ).eql(false);
         // also refused if only one side is secured
         should(
             sessionsCompatibleForTransfer(
-                identity(new AnonymousIdentityToken({}), "urn:app", MessageSecurityMode.SignAndEncrypt),
-                fakeSession(new AnonymousIdentityToken({}), "urn:app", MessageSecurityMode.None)
+                identity(new AnonymousIdentityToken({}), { certificate: certA, securityMode: MessageSecurityMode.SignAndEncrypt }),
+                fakeSession(new AnonymousIdentityToken({}), { certificate: certA, securityMode: MessageSecurityMode.None })
             )
         ).eql(false);
     });
@@ -180,8 +254,8 @@ describe("sessionsCompatibleForTransfer (OPC UA Part 4 §5.13.7)", () => {
     it("SCT-17 - allows anonymous over an unsecured channel only when explicitly relaxed", () => {
         should(
             sessionsCompatibleForTransfer(
-                identity(new AnonymousIdentityToken({}), "urn:app", MessageSecurityMode.None),
-                fakeSession(new AnonymousIdentityToken({}), "urn:other", MessageSecurityMode.None),
+                identity(new AnonymousIdentityToken({}), { certificate: certA, securityMode: MessageSecurityMode.None }),
+                fakeSession(new AnonymousIdentityToken({}), { certificate: certB, securityMode: MessageSecurityMode.None }),
                 { allowAnonymousTransferOnUnsecuredChannel: true }
             )
         ).eql(true);

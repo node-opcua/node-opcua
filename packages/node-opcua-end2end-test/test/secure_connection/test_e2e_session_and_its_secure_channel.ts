@@ -151,6 +151,21 @@ describe("a session and the SecureChannel it is created and activated on (OPC 10
             }
         });
 
+        it("CreateSession with an empty certificate on a secured channel is refused", async () => {
+            const client = makeClient(MessageSecurityMode.SignAndEncrypt, SecurityPolicy.Basic256Sha256);
+            await client.connect(endpointUrl);
+            try {
+                const err = await createSessionWith(client, endpointUrl, other.applicationUri, Buffer.alloc(0)).then(
+                    () => null,
+                    (e: Error) => e
+                );
+                should(err).be.instanceOf(Error);
+                should((err as Error).message).match(/BadCertificateInvalid/);
+            } finally {
+                await client.disconnect();
+            }
+        });
+
         it("CreateSession on a channel with SecurityMode None does not compare the certificates", async () => {
             const client = makeClient(MessageSecurityMode.None, SecurityPolicy.None);
             await client.connect(endpointUrl);
