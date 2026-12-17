@@ -33,7 +33,7 @@ import { DataType } from "node-opcua-variant";
 import type { AddressSpacePrivate } from "../address_space_private.js";
 import { historizerFactoryHolder } from "../historizer_factory.js";
 import { UAVariableImpl } from "../ua_variable_impl.js";
-import { boundFindersFor, pushToHistoryStore, readRawFromHistoryStore } from "./history_store_bridge.js";
+import { type BoundFinders, boundFindersFor, pushToHistoryStore, readRawFromHistoryStore } from "./history_store_bridge.js";
 
 const warningLog = make_warningLog("address_space_historical_data_node");
 
@@ -288,7 +288,11 @@ function _historyPush(this: UAVariableImpl, newDataValue: DataValue) {
         pushToHistoryStore(this, newDataValue);
         return;
     }
-    void this.varHistorian!.push(newDataValue);
+    const historian = this.varHistorian;
+    if (!historian) {
+        throw new Error("this variable has no HistoricalDataConfiguration");
+    }
+    void historian.push(newDataValue);
 }
 
 function _historyReadModify(
@@ -447,22 +451,21 @@ async function _addBoundingValues(
     details: ReadRawModifiedDetails,
     dataValues: DataValue[],
     reverseDataValue: boolean,
-    findBeforeParam: ((date: Date) => Promise<DataValue | null>) | null,
-    findAfterParam: ((date: Date) => Promise<DataValue | null>) | null
+    finders: BoundFinders | null
 ): Promise<DataValue[]> {
     const startTime = details.startTime as Date;
     const endTime = details.endTime as Date;
 
     // the bound finders come from the history store when there is one, else from the legacy historian
-    const findBefore = findBeforeParam ?? (async () => null);
-    const findAfter = findAfterParam ?? (async () => null);
+    const findBefore = finders?.findBefore ?? (async () => null);
+    const findAfter = finders?.findAfter ?? (async () => null);
     const boundNotSupported = (boundaryTime: Date): DataValue =>
         new DataValue({
             sourceTimestamp: boundaryTime,
             statusCode: StatusCodes.BadBoundNotSupported,
             value: { dataType: DataType.Null }
         });
-    const supportsBounds = !!(findBeforeParam && findAfterParam);
+    const supportsBounds = !!finders;
 
     const ascending = reverseDataValue ? dataValues.slice().reverse() : dataValues.slice();
 
@@ -741,15 +744,7 @@ function historyReadRawFinalize(
         !isMinDate(historyReadRawModifiedDetails.endTime)
     ) {
         // the bound finders come from the history store when there is one, else from the legacy historian
-        const finders = boundFindersFor(this);
-        _addBoundingValues(
-            this,
-            historyReadRawModifiedDetails,
-            dataValues,
-            reverseDataValue,
-            finders?.findBefore ?? null,
-            finders?.findAfter ?? null
-        )
+        _addBoundingValues(this, historyReadRawModifiedDetails, dataValues, reverseDataValue, boundFindersFor(this))
             .then(send)
             .catch((err: Error) => callback(err));
         return;
