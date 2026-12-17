@@ -87,7 +87,8 @@ export abstract class SqlHistoryStore implements HistoryStore {
 
     protected ensureInitialized(): Promise<void> {
         // memoized: concurrent first inserts/queryRaw must not run the DDL twice
-        return (this._initPromise ??= this.doInitialize());
+        this._initPromise ??= this.doInitialize();
+        return this._initPromise;
     }
 
     private async doInitialize(): Promise<void> {
