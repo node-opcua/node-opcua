@@ -58,7 +58,11 @@ export interface RawHistoryQuery {
     limit: number;
     /** scan direction within the range */
     order: HistoryReadOrder;
-    /** true when modified values are requested instead of raw values */
+    /**
+     * true when modified values are requested instead of raw values. The core currently
+     * routes modified reads elsewhere (they are unsupported), so adapters see `false` today;
+     * a direct caller passing `true` gets whatever the adapter does with it.
+     */
     isReadModified: boolean;
 }
 

@@ -36,7 +36,7 @@ export abstract class SqlHistoryStore implements HistoryStore {
     protected readonly _table: string;
     private readonly _maxValuesPerNode: number;
     private readonly _retentionCount = new Map<string, number>();
-    private _initialized = false;
+    private _initPromise?: Promise<void>;
 
     constructor(driver: SqlDriver, options: SqlHistoryStoreOptions = {}) {
         this.driver = driver;
@@ -75,10 +75,14 @@ export abstract class SqlHistoryStore implements HistoryStore {
     /** extra DDL after the table is created (a TimescaleDB adapter makes the table a hypertable here) */
     protected async afterCreateTable(): Promise<void> {}
 
-    private async ensureInitialized(): Promise<void> {
-        if (this._initialized) {
-            return;
-        }
+    private ensureInitialized(): Promise<void> {
+        // memoized: concurrent first inserts/queryRaw must not run the DDL twice
+        return (this._initPromise ??= this.doInitialize());
+    }
+
+    private async doInitialize(): Promise<void> {
+        // tableName is interpolated below: it is a developer-supplied constructor option,
+        // never user input
         await this.driver.exec(
             `CREATE TABLE IF NOT EXISTS ${this._table} (` +
                 "node_id TEXT NOT NULL, " +
@@ -89,7 +93,6 @@ export abstract class SqlHistoryStore implements HistoryStore {
         );
         await this.driver.exec(`CREATE INDEX IF NOT EXISTS idx_${this._table}_node_ts ON ${this._table} (node_id, ts, pico)`);
         await this.afterCreateTable();
-        this._initialized = true;
     }
 
     public async insert(nodeId: NodeId, value: DataValue): Promise<void> {
@@ -217,5 +220,7 @@ export abstract class SqlHistoryStore implements HistoryStore {
 
     public async dispose(): Promise<void> {
         await this.driver.close();
+        // allow reopening after dispose: the next call re-runs the DDL
+        this._initPromise = undefined;
     }
 }
