@@ -6,7 +6,7 @@
  * The accessor routes every NodeId of these namespaces here; the rest goes to the node objects.
  */
 import type { CompactAddressSpace, ContinuationData, ISessionContext } from "node-opcua-address-space";
-import { CompactAddressSpaceServices, historyReadThrough } from "node-opcua-address-space";
+import { CompactAddressSpaceServices, getHistoryStore, historyReadThrough } from "node-opcua-address-space";
 import type { DataValue, TimestampsToReturn } from "node-opcua-data-value";
 import { getCurrentClock } from "node-opcua-date-time";
 import { type NodeId, type NodeIdLike, resolveNodeId } from "node-opcua-nodeid";
@@ -125,7 +125,8 @@ export class LocalCompactBackend implements ICompactBackend {
             return new HistoryReadResult({ statusCode: StatusCodes.BadNodeIdUnknown });
         }
         const historian = space.historians.get(index);
-        if (!historian) {
+        const store = getHistoryStore(space);
+        if (!historian && !store) {
             // not historized: what a node object without history answers
             return new HistoryReadResult({ statusCode: StatusCodes.BadNotReadable });
         }
@@ -135,6 +136,7 @@ export class LocalCompactBackend implements ICompactBackend {
                 nodeId: view.nodeId,
                 browseName: view.browseName,
                 varHistorian: historian,
+                historyStore: store,
                 canUserReadHistory: (c) => space.permissions.historyReadStatus(c, index) === StatusCodes.Good.value
             },
             context,

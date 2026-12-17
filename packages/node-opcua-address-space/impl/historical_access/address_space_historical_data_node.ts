@@ -4,12 +4,14 @@
 
 import type {
     ContinuationData,
+    HistoryStore,
     IAddressSpace,
     ISessionContext,
     IVariableHistorian,
     IVariableHistorianOptions,
     UAVariable
 } from "node-opcua-address-space-base";
+import { getHistoryStore } from "node-opcua-address-space-base";
 import { assert } from "node-opcua-assert";
 import { AccessLevelFlag, NodeClass, type QualifiedName, type QualifiedNameLike } from "node-opcua-data-model";
 import { DataValue } from "node-opcua-data-value";
@@ -32,7 +34,6 @@ import type { AddressSpacePrivate } from "../address_space_private.js";
 import { historizerFactoryHolder } from "../historizer_factory.js";
 import { UAVariableImpl } from "../ua_variable_impl.js";
 import { boundFindersFor, pushToHistoryStore, readRawFromHistoryStore } from "./history_store_bridge.js";
-import { getHistoryStore } from "./history_store_holder.js";
 
 const warningLog = make_warningLog("address_space_historical_data_node");
 
@@ -1076,7 +1077,10 @@ export function AddressSpace_installHistoricalDataNode(
 export interface IHistoryReadTarget {
     nodeId: NodeId;
     browseName: QualifiedName;
-    varHistorian: IVariableHistorian;
+    /** the in-memory historian, when no `historyStore` is used */
+    varHistorian?: IVariableHistorian;
+    /** when set, HistoryRead goes through this store instead of `varHistorian` */
+    historyStore?: HistoryStore;
     canUserReadHistory(context: ISessionContext): boolean;
 }
 
@@ -1098,6 +1102,7 @@ export function historyReadThrough(
         nodeId: target.nodeId,
         browseName: target.browseName,
         varHistorian: target.varHistorian,
+        historyStore: target.historyStore,
         historizing: true,
         canUserReadHistory: (c: ISessionContext) => target.canUserReadHistory(c),
         addressSpace: undefined,
