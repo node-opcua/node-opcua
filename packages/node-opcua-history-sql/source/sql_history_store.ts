@@ -75,7 +75,17 @@ export abstract class SqlHistoryStore implements HistoryStore {
     /** extra DDL after the table is created (a TimescaleDB adapter makes the table a hypertable here) */
     protected async afterCreateTable(): Promise<void> {}
 
-    private ensureInitialized(): Promise<void> {
+    /** extra columns (a TimescaleDB adapter adds a numeric_value column for aggregate push-down) */
+    protected extraColumns(): { name: string; type: string }[] {
+        return [];
+    }
+
+    /** values for the extra columns, aligned with extraColumns() */
+    protected extraInsertValues(_value: DataValue): unknown[] {
+        return [];
+    }
+
+    protected ensureInitialized(): Promise<void> {
         // memoized: concurrent first inserts/queryRaw must not run the DDL twice
         return (this._initPromise ??= this.doInitialize());
     }
@@ -83,12 +93,15 @@ export abstract class SqlHistoryStore implements HistoryStore {
     private async doInitialize(): Promise<void> {
         // tableName is interpolated below: it is a developer-supplied constructor option,
         // never user input
+        const extra = this.extraColumns();
         await this.driver.exec(
             `CREATE TABLE IF NOT EXISTS ${this._table} (` +
                 "node_id TEXT NOT NULL, " +
                 `ts ${this.tsColumnType()} NOT NULL, ` + // sourceTimestamp in ms
                 "pico INTEGER NOT NULL DEFAULT 0, " + // sourcePicoseconds
                 `payload ${this.payloadColumnType()} NOT NULL, ` +
+                extra.map((c) => `${c.name} ${c.type}`).join(", ") +
+                (extra.length ? ", " : "") +
                 "PRIMARY KEY (node_id, ts, pico))"
         );
         await this.driver.exec(`CREATE INDEX IF NOT EXISTS idx_${this._table}_node_ts ON ${this._table} (node_id, ts, pico)`);
@@ -99,9 +112,18 @@ export abstract class SqlHistoryStore implements HistoryStore {
         await this.ensureInitialized();
         const p = (i: number) => placeholder(this.driver, i);
         const tsMs = value.sourceTimestamp?.getTime() ?? 0;
+        const extraCols = this.extraColumns();
+        const colNames = ["node_id", "ts", "pico", "payload", ...extraCols.map((c) => c.name)];
+        const placeholders = colNames.map((_, i) => p(i + 1)).join(", ");
         await this.driver.run(
-            `${this.insertPrefix()} INTO ${this._table} (node_id, ts, pico, payload) VALUES (${p(1)}, ${p(2)}, ${p(3)}, ${p(4)}) ${this.conflictSuffix()}`,
-            [nodeId.toString(), this.tsParam(tsMs), value.sourcePicoseconds ?? 0, encodeDataValueToBytes(value)]
+            `${this.insertPrefix()} INTO ${this._table} (${colNames.join(", ")}) VALUES (${placeholders}) ${this.conflictSuffix()}`,
+            [
+                nodeId.toString(),
+                this.tsParam(tsMs),
+                value.sourcePicoseconds ?? 0,
+                encodeDataValueToBytes(value),
+                ...this.extraInsertValues(value)
+            ]
         );
         if (this._maxValuesPerNode > 0) {
             // keep only the N most recent rows of this variable. The DELETE is throttled:

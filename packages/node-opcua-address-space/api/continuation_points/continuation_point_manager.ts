@@ -5,12 +5,13 @@
 import type {
     ContinuationData,
     ContinuationPoint,
+    HistoryReadCursorEntry,
     IContinuationPointInfo,
     IContinuationPointManager
 } from "node-opcua-address-space-base";
 import type { DataValue } from "node-opcua-data-value";
 import { make_warningLog } from "node-opcua-debug";
-import { StatusCodes } from "node-opcua-status-code";
+import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 import type { ReferenceDescription } from "node-opcua-types";
 
 const _warningLog = make_warningLog("continuation_point_manager");
@@ -26,6 +27,8 @@ function makeKey() {
 interface Data {
     maxElements: number;
     values: ReferenceDescription[] | DataValue[];
+    /** set for cursor-based history reads: the remaining values stay in the store */
+    cursorEntry?: HistoryReadCursorEntry;
 }
 /**
  * from https://reference.opcfoundation.org/v104/Core/docs/Part4/7.6/
@@ -115,6 +118,62 @@ export class ContinuationPointManager implements IContinuationPointManager {
     }
     public getNextHistoryReadRaw(numValues: number, continuationData: ContinuationData): IContinuationPointInfo<DataValue> {
         return this._getNext(numValues, continuationData);
+    }
+
+    public registerHistoryReadRawCursor(
+        values: DataValue[],
+        entry: HistoryReadCursorEntry,
+        continuationData: ContinuationData
+    ): IContinuationPointInfo<DataValue> {
+        if (continuationData.releaseContinuationPoints && !continuationData.continuationPoint) {
+            return {
+                continuationPoint: undefined,
+                values: [],
+                statusCode: StatusCodes.BadContinuationPointInvalid
+            };
+        }
+        const key = makeKey();
+        this._map.set(key.toString("utf-8"), { maxElements: 0, values: [], cursorEntry: entry });
+        return {
+            continuationPoint: key,
+            values,
+            statusCode: values.length === 0 ? StatusCodes.GoodNoData : StatusCodes.Good
+        };
+    }
+
+    public getNextHistoryReadRawCursor(continuationData: ContinuationData): {
+        entry: HistoryReadCursorEntry | undefined;
+        statusCode: StatusCode;
+    } {
+        if (!continuationData.continuationPoint) {
+            return { entry: undefined, statusCode: StatusCodes.BadContinuationPointInvalid };
+        }
+        const keyHash = continuationData.continuationPoint.toString("utf-8");
+        const data = this._map.get(keyHash);
+        if (!data || !data.cursorEntry) {
+            return { entry: undefined, statusCode: StatusCodes.BadContinuationPointInvalid };
+        }
+        if (continuationData.releaseContinuationPoints) {
+            this._map.delete(keyHash);
+            return { entry: undefined, statusCode: StatusCodes.Good };
+        }
+        return { entry: data.cursorEntry, statusCode: StatusCodes.Good };
+    }
+
+    public updateHistoryReadRawCursor(continuationData: ContinuationData, cursor: string | undefined): void {
+        if (!continuationData.continuationPoint) {
+            return;
+        }
+        const keyHash = continuationData.continuationPoint.toString("utf-8");
+        const data = this._map.get(keyHash);
+        if (data?.cursorEntry) {
+            if (cursor) {
+                data.cursorEntry = { ...data.cursorEntry, cursor };
+            } else {
+                // exhausted: no more pages
+                this._map.delete(keyHash);
+            }
+        }
     }
 
     registerReferences(

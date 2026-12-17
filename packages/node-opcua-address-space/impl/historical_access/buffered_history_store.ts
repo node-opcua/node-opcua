@@ -33,6 +33,13 @@ export interface BufferedHistoryStoreOptions {
      * 0 disables the timer: only explicit `flush()` and `dispose()` flush. Default 1000.
      */
     flushIntervalMs?: number;
+    /**
+     * maximum number of unflushed values kept per variable. When the backing store stays
+     * down and the queue grows past this, the OLDEST pending values are dropped (and
+     * logged): under a flood, losing the oldest history beats growing memory without
+     * bound. 0 (the default) keeps everything.
+     */
+    maxPendingValues?: number;
 }
 
 interface Pending {
@@ -69,6 +76,7 @@ const warningLog = make_warningLog("BufferedHistoryStore");
 export class BufferedHistoryStore implements HistoryStore {
     private readonly _store: HistoryStore;
     private readonly _maxBufferedValues: number;
+    private readonly _maxPendingValues: number;
     private readonly _window = new Map<string, DataValue[]>();
     private readonly _pending = new Map<string, Pending>();
     private _timer?: ReturnType<typeof setInterval>;
@@ -81,6 +89,7 @@ export class BufferedHistoryStore implements HistoryStore {
     constructor(options: BufferedHistoryStoreOptions) {
         this._store = options.store;
         this._maxBufferedValues = options.maxBufferedValues ?? 1000;
+        this._maxPendingValues = options.maxPendingValues ?? 0;
         const flushIntervalMs = options.flushIntervalMs ?? 1000;
         if (flushIntervalMs > 0) {
             this._timer = setInterval(() => {
@@ -98,6 +107,15 @@ export class BufferedHistoryStore implements HistoryStore {
         return this._store;
     }
 
+    /** total number of values waiting for a flush across all variables */
+    public get pendingValueCount(): number {
+        let n = 0;
+        for (const pending of this._pending.values()) {
+            n += pending.values.length;
+        }
+        return n;
+    }
+
     /**
      * buffers a value: appended to the variable's pending queue and read window.
      * Returns immediately; the backing store is updated by the next flush.
@@ -111,6 +129,13 @@ export class BufferedHistoryStore implements HistoryStore {
             this._pending.set(key, pending);
         }
         pending.values.push(value);
+        if (this._maxPendingValues > 0 && pending.values.length > this._maxPendingValues) {
+            const dropped = pending.values.splice(0, pending.values.length - this._maxPendingValues);
+            warningLog(
+                `pending queue full (${this._maxPendingValues}): dropped ${dropped.length} oldest value(s) for`,
+                nodeId.toString()
+            );
+        }
 
         let window = this._window.get(key);
         if (!window) {

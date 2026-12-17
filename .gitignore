@@ -99,3 +99,9 @@ commit_message.txt
 # Everything else under it is local to one machine.
 .claude/*
 !.claude/skills/
+
+# SQLite database files produced by the playground samples and tests
+*.db
+*.db-shm
+*.db-wal
+*.db-journal

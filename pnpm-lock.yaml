@@ -2056,6 +2056,9 @@ importers:
       node-opcua-binary-stream:
         specifier: 2.190.0
         version: link:../node-opcua-binary-stream
+      node-opcua-constants:
+        specifier: 2.185.0
+        version: link:../node-opcua-constants
       node-opcua-data-value:
         specifier: 2.195.0
         version: link:../node-opcua-data-value
@@ -2065,16 +2068,19 @@ importers:
       node-opcua-nodeid:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
-    devDependencies:
-      node-opcua-address-space:
-        specifier: 2.196.0
-        version: link:../node-opcua-address-space
+      node-opcua-service-history:
+        specifier: 2.195.0
+        version: link:../node-opcua-service-history
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-variant:
         specifier: 2.195.0
         version: link:../node-opcua-variant
+    devDependencies:
+      node-opcua-address-space:
+        specifier: 2.196.0
+        version: link:../node-opcua-address-space
 
   packages/node-opcua-hostname: {}
 
