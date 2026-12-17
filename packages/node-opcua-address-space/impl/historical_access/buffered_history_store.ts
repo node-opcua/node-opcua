@@ -247,11 +247,35 @@ export class BufferedHistoryStore implements HistoryStore {
             result = await this._store.startOfArchive(nodeId);
         }
         const window = this._window.get(nodeId.toString()) ?? [];
-        const windowStart = window.length > 0 ? (window[0].sourceTimestamp ?? null) : null;
+        // the window is in insertion order (backfill may append older values): scan it
+        let windowStart: Date | null = null;
+        for (const dv of window) {
+            const t = dv.sourceTimestamp;
+            if (t && (!windowStart || t.getTime() < windowStart.getTime())) {
+                windowStart = t;
+            }
+        }
         if (result && windowStart) {
             return result.getTime() <= windowStart.getTime() ? result : windowStart;
         }
         return result ?? windowStart;
+    }
+
+    /**
+     * the earliest stored timestamp across the backing store and every buffered window.
+     * @see HistoryReader.oldestStoredTimestamp
+     */
+    public async oldestStoredTimestamp(): Promise<Date | null> {
+        let min: Date | null = this._store.oldestStoredTimestamp ? await this._store.oldestStoredTimestamp() : null;
+        for (const window of this._window.values()) {
+            for (const dv of window) {
+                const t = dv.sourceTimestamp;
+                if (t && (!min || t.getTime() < min.getTime())) {
+                    min = t;
+                }
+            }
+        }
+        return min;
     }
 
     /**

@@ -171,6 +171,18 @@ describe("SqliteHistoryStore (SQL-backed HistoryStore, node:sqlite)", () => {
         (await store.startOfArchive!(nodeId))!.should.eql(new Date(base.getTime()));
     });
 
+    it("exposes oldestStoredTimestamp as the earliest timestamp across all variables", async () => {
+        // Given an empty store
+        should(await store.oldestStoredTimestamp!()).eql(null);
+        // And values for two variables, the oldest on the second
+        await insertRange(store, nodeId, 3); // t+0 .. t+2
+        const other = coerceNodeId("ns=2;s=Other");
+        await store.insert(other, makeDataValue(9, -10)); // t-10
+        // When the server-wide oldest timestamp is queried (a single MIN over the table)
+        // Then it is the earliest across both variables
+        (await store.oldestStoredTimestamp!())!.should.eql(new Date(base.getTime() - 10_000));
+    });
+
     it("keeps rows isolated per nodeId", async () => {
         // Given values for one variable only
         const other = coerceNodeId("ns=2;s=Other");

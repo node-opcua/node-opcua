@@ -36,7 +36,7 @@ import {
     type UAView,
     type UnresolvedPermissionPolicy
 } from "node-opcua-address-space";
-import type { MethodResult } from "node-opcua-address-space-base";
+import type { HistoryStore, MethodResult } from "node-opcua-address-space-base";
 import type { StoreAddressSpaceOptions } from "node-opcua-address-space-store";
 import { assert } from "node-opcua-assert";
 import type { ByteString, UAString } from "node-opcua-basic-types";
@@ -1562,6 +1562,27 @@ export interface OPCUAServerOptions extends OPCUABaseServerOptions, OPCUAServerE
      *
      */
     serverCapabilities?: ServerCapabilitiesOptions;
+    /**
+     * the history store (outbound port) historizing variables write to and read from,
+     * installed on the address space at initialize and disposed at shutdown.
+     *
+     * Use it to back HistoryRead with something else than the default in-memory store,
+     * for example a SQLite database or a time-series database:
+     *
+     * ```ts
+     * import { SqliteHistoryStore } from "node-opcua-history-sql";
+     * const server = new OPCUAServer({
+     *     historyStore: new SqliteHistoryStore({ filename: "history.db" })
+     * });
+     * ```
+     *
+     * Variables historized with `installHistoricalDataNode` then read and write through
+     * this store instead of keeping their timeline in memory. Leave undefined to keep
+     * the in-memory behaviour (or install later with `installHistoryStore`).
+     *
+     * @see HistoryStore, installHistoryStore
+     */
+    historyStore?: HistoryStore;
     /**
      * if server shall raise AuditingEvent
      * @default true

@@ -240,6 +240,16 @@ export abstract class SqlHistoryStore implements HistoryStore {
         return row ? new Date(this.tsFromRow(row.ts)) : null;
     }
 
+    /** @inheritdoc */
+    public async oldestStoredTimestamp(): Promise<Date | null> {
+        await this.ensureInitialized();
+        const row = await this.driver.get<{ minTs: unknown }>(`SELECT MIN(ts) AS minTs FROM ${this._table}`, []);
+        if (!row || row.minTs === null || row.minTs === undefined) {
+            return null;
+        }
+        return new Date(this.tsFromRow(row.minTs));
+    }
+
     public async dispose(): Promise<void> {
         await this.driver.close();
         // allow reopening after dispose: the next call re-runs the DDL

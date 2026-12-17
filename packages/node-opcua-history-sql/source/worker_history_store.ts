@@ -103,6 +103,11 @@ export class WorkerHistoryStore implements HistoryStore {
         return res.date ?? null;
     }
 
+    public async oldestStoredTimestamp(): Promise<Date | null> {
+        const res = await this.call("oldestStoredTimestamp", {});
+        return res.date ?? null;
+    }
+
     public async dispose(): Promise<void> {
         try {
             await this.call("dispose", {});

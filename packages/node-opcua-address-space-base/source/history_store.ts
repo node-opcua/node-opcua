@@ -136,6 +136,16 @@ export interface HistoryReader {
      */
     startOfArchive?(nodeId: NodeId): Promise<Date | null>;
     /**
+     * the earliest sourceTimestamp stored across ALL historized variables, for the
+     * server-wide HAConfiguration StartOfArchive / StartOfOnlineArchive variables.
+     * Optional: adapters that cannot compute it cheaply (a single indexed MIN is
+     * cheap on SQL stores) may omit it, and the server leaves those variables at
+     * their nodeset default.
+     *
+     * @returns the earliest stored sourceTimestamp, or null when nothing is stored yet
+     */
+    oldestStoredTimestamp?(): Promise<Date | null>;
+    /**
      * Optional push-down of ReadProcessedDetails (aggregates). When present and
      * `supportedAggregates` lists the requested aggregate, the core delegates the
      * aggregate computation to the adapter (for example time_bucket on a time-series
