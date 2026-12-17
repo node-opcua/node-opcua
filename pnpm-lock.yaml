@@ -2048,6 +2048,34 @@ importers:
 
   packages/node-opcua-guid: {}
 
+  packages/node-opcua-history-sql:
+    dependencies:
+      node-opcua-address-space-base:
+        specifier: 2.196.0
+        version: link:../node-opcua-address-space-base
+      node-opcua-binary-stream:
+        specifier: 2.190.0
+        version: link:../node-opcua-binary-stream
+      node-opcua-data-value:
+        specifier: 2.195.0
+        version: link:../node-opcua-data-value
+      node-opcua-date-time:
+        specifier: 2.193.0
+        version: link:../node-opcua-date-time
+      node-opcua-nodeid:
+        specifier: 2.190.0
+        version: link:../node-opcua-nodeid
+    devDependencies:
+      node-opcua-address-space:
+        specifier: 2.196.0
+        version: link:../node-opcua-address-space
+      node-opcua-status-code:
+        specifier: 2.190.0
+        version: link:../node-opcua-status-code
+      node-opcua-variant:
+        specifier: 2.195.0
+        version: link:../node-opcua-variant
+
   packages/node-opcua-hostname: {}
 
   packages/node-opcua-json:
@@ -4784,6 +4812,9 @@ importers:
       node-opcua-debug:
         specifier: 2.190.0
         version: link:../node-opcua-debug
+      node-opcua-history-sql:
+        specifier: 2.196.0
+        version: link:../node-opcua-history-sql
       node-opcua-modeler:
         specifier: 2.196.0
         version: link:../node-opcua-modeler
