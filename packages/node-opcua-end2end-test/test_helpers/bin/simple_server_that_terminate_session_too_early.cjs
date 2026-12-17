@@ -60,7 +60,10 @@ const port = parseInt(argv.port) || 26555;
             componentOf: obj,
             browseName: "MyCounter",
             nodeId: "s=MyCounter",
-            dataType: DataType.Int32
+            dataType: DataType.Int32,
+            // the tests write a caller-supplied SourceTimestamp to this variable (OPC 10000-3)
+            accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
+            userAccessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite"
         });
 
         const simulateNetworkOutage = namespace.addMethod(obj, {
