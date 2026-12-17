@@ -73,7 +73,11 @@ async function main(): Promise<void> {
 
     // When a client issues a raw HistoryRead over the last minute
     const client = OPCUAClient.create({ requestedSessionTimeout: 60000 });
-    await client.connect(server.endpoints[0].endpointDescriptions()[0].endpointUrl);
+    const endpointUrl = server.endpoints[0].endpointDescriptions()[0].endpointUrl;
+    if (!endpointUrl) {
+        throw new Error("no endpoint url");
+    }
+    await client.connect(endpointUrl);
     const session = await client.createSession();
     const endTime = new Date();
     const startTime = new Date(endTime.getTime() - 60_000);
@@ -86,8 +90,7 @@ async function main(): Promise<void> {
         }),
         nodesToRead: [
             {
-                nodeId: temperatureNodeId,
-                // continuationPoint: null
+                nodeId: temperatureNodeId
             }
         ],
         releaseContinuationPoints: false,
@@ -95,7 +98,10 @@ async function main(): Promise<void> {
     });
     const response = await session.historyRead(request);
     // Then the values come back from the SQLite store
-    const result = response.results?[0];
+    const result = response.results?.[0];
+    if (!result) {
+        throw new Error("HistoryRead returned no result");
+    }
     const dataValues = (result.historyData as HistoryData | null)?.dataValues ?? [];
     console.log(
         `HistoryRead status=${result.statusCode.toString()}, ${dataValues.length} values, e.g.`,
