@@ -50,7 +50,13 @@ async function makeCertificate(applicationUri: string): Promise<Certificate> {
     const rootFolder = fs.mkdtempSync(path.join(os.tmpdir(), "sct-cert-"));
     const cm = new OPCUACertificateManager({ rootFolder, automaticallyAcceptUnknownCertificate: true });
     await cm.initialize();
-    await cm.createSelfSignedCertificate({ applicationUri, subject: "/CN=sct", dns: ["localhost"], validity: 30 });
+    await cm.createSelfSignedCertificate({
+        applicationUri,
+        subject: "/CN=sct",
+        dns: ["localhost"],
+        startDate: new Date(),
+        validity: 30
+    });
     const cert = readCertificate(path.join(rootFolder, "own", "certs", "self_signed_certificate.pem"));
     await cm.dispose();
     return cert;
