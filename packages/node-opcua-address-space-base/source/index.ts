@@ -7,6 +7,7 @@ export * from "./clone_options.js";
 export * from "./continuation_point.js";
 export * from "./event_notifier_flags.js";
 export * from "./history_store.js";
+export * from "./history_store_holder.js";
 export * from "./history_store_utils.js";
 export * from "./i_application_variable.js";
 export * from "./i_event_data.js";

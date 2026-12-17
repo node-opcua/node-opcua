@@ -3,6 +3,18 @@
  */
 
 export * from "node-opcua-address-space-base";
+/**
+ * Install the history store (outbound port) an address space uses for its historizing
+ * variables, or retrieve the installed one. See {@link HistoryStore}.
+ * Re-exported from `node-opcua-address-space-base`, next to the port.
+ *
+ * @example
+ * ```ts
+ * installHistoryStore(addressSpace, new InMemoryHistoryStore());
+ * addressSpace.installHistoricalDataNode(variable); // reads/writes through the store
+ * ```
+ */
+export { getHistoryStore, installHistoryStore } from "node-opcua-address-space-base";
 export * from "node-opcua-nodeset-ua";
 // ---------------------------------------------------------------------------------------
 // Implementation, exported only so that it keeps being exported.
@@ -108,17 +120,6 @@ export {
  * ```
  */
 export { BufferedHistoryStore, type BufferedHistoryStoreOptions } from "../impl/historical_access/buffered_history_store.js";
-/**
- * Install the history store (outbound port) an address space uses for its historizing
- * variables, or retrieve the installed one. See {@link HistoryStore}.
- *
- * @example
- * ```ts
- * installHistoryStore(addressSpace, new InMemoryHistoryStore());
- * addressSpace.installHistoricalDataNode(variable); // reads/writes through the store
- * ```
- */
-export { getHistoryStore, installHistoryStore } from "../impl/historical_access/history_store_holder.js";
 /**
  * The default in-memory HistoryStore adapter: one timeline per variable, kept in memory.
  * The cursor/range helpers an adapter shares with the core (`encodeCursor`, `filterRange`,

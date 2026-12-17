@@ -6,7 +6,12 @@
  */
 
 import type { EventEmitter } from "node:events";
-import { type IApplicationVariable, type ISessionContext, projectToBasicDataType } from "node-opcua-address-space-base";
+import {
+    getHistoryStore,
+    type IApplicationVariable,
+    type ISessionContext,
+    projectToBasicDataType
+} from "node-opcua-address-space-base";
 import { AttributeIds, isValidDataEncoding, type QualifiedNameLike } from "node-opcua-data-model";
 import { DataValue, extractRange } from "node-opcua-data-value";
 import { getCurrentClockMilliseconds, type PreciseClock } from "node-opcua-date-time";
@@ -363,10 +368,17 @@ export class StoreVariableView extends StoreNodeView implements IApplicationVari
         if (this.hasListeners()) {
             this.emit("value_changed", changed(), version);
         }
-        // a historized Variable: the value goes to its historian, as on the node objects
-        const historian = this.space.historians.get(this.index);
-        if (historian) {
-            historian.push(changed()).catch(() => undefined);
+        // a historized Variable: the value goes to its history store when one is installed
+        // on the address space, else to its in-memory historian, as on the node objects
+        const store = getHistoryStore(this.space);
+        if (store) {
+            const view = this.space.viewOf(this.index);
+            store.insert(view.nodeId, changed()).catch(() => undefined);
+        } else {
+            const historian = this.space.historians.get(this.index);
+            if (historian) {
+                historian.push(changed()).catch(() => undefined);
+            }
         }
     }
 

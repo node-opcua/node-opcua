@@ -30,7 +30,10 @@ export interface BoundFinders {
  * the port is called.
  */
 export function pushToHistoryStore(node: UAVariableImpl, newDataValue: DataValue): void {
-    const store = node.historyStore!;
+    const store = node.historyStore;
+    if (!store) {
+        throw new Error("pushToHistoryStore: no history store installed on " + node.nodeId.toString());
+    }
     node.varHistorian?.ensureMonotonic?.(newDataValue);
     store.insert(node.nodeId, newDataValue).catch((err: Error) => {
         warningLog("history store insert failed for", node.nodeId.toString(), err.message);
@@ -57,7 +60,13 @@ export function readRawFromHistoryStore(
         order: isReversed ? "desc" : "asc",
         isReadModified: historyReadRawModifiedDetails.isReadModified
     };
-    node.historyStore!.queryRaw(node.nodeId, query)
+    const store = node.historyStore;
+    if (!store) {
+        callback(new Error("readRawFromHistoryStore: no history store installed on " + node.nodeId.toString()));
+        return;
+    }
+    store
+        .queryRaw(node.nodeId, query)
         .then((page) => {
             let values = page.values;
             if (reverseDataValue) {
@@ -75,17 +84,21 @@ export function readRawFromHistoryStore(
  */
 export function boundFindersFor(node: UAVariableImpl): BoundFinders | null {
     const store = node.historyStore;
-    if (store?.findBoundBefore && store?.findBoundAfter) {
+    if (store && store.findBoundBefore && store.findBoundAfter) {
+        const findBoundBefore = store.findBoundBefore.bind(store);
+        const findBoundAfter = store.findBoundAfter.bind(store);
         return {
-            findBefore: (date: Date) => store.findBoundBefore!(node.nodeId, date),
-            findAfter: (date: Date) => store.findBoundAfter!(node.nodeId, date)
+            findBefore: (date: Date) => findBoundBefore(node.nodeId, date),
+            findAfter: (date: Date) => findBoundAfter(node.nodeId, date)
         };
     }
     const historian = node.varHistorian;
-    if (historian?.findBoundBefore && historian?.findBoundAfter) {
+    if (historian && historian.findBoundBefore && historian.findBoundAfter) {
+        const findBoundBefore = historian.findBoundBefore.bind(historian);
+        const findBoundAfter = historian.findBoundAfter.bind(historian);
         return {
-            findBefore: async (date: Date) => historian.findBoundBefore!(date),
-            findAfter: async (date: Date) => historian.findBoundAfter!(date)
+            findBefore: async (date: Date) => findBoundBefore(date),
+            findAfter: async (date: Date) => findBoundAfter(date)
         };
     }
     return null;
