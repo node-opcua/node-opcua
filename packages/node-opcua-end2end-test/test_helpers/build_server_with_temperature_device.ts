@@ -172,6 +172,9 @@ export async function _build_server_with_temperature_device(
         browseName: "SetPointTemperature",
         nodeId: setPointTemperatureId,
         dataType: "Double",
+        // the write-use-case tests write a caller-supplied StatusCode and SourceTimestamp (OPC 10000-3)
+        accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
+        userAccessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
         minimumSamplingInterval: 100, // need to specify the minimum sampling interval when using getter
         value: {
             get: () => new Variant({ dataType: DataType.Double, value: server.set_point_temperature }),
@@ -225,6 +228,9 @@ export async function _build_server_with_temperature_device(
         browseName: "AsynchronousVariable",
         nodeId: asyncWriteNodeId,
         dataType: "Double",
+        // the write-use-case tests write a caller-supplied StatusCode and SourceTimestamp (OPC 10000-3)
+        accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
+        userAccessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
         minimumSamplingInterval: 100,
         value: {
             // asynchronous read
@@ -262,6 +268,9 @@ export async function _build_server_with_temperature_device(
         browseName: "AsynchronousFullVariable",
         nodeId: asyncWriteFullNodeId,
         dataType: "Double",
+        // the write-use-case tests write a caller-supplied StatusCode and SourceTimestamp (OPC 10000-3)
+        accessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
+        userAccessLevel: "CurrentRead | CurrentWrite | StatusWrite | TimestampWrite",
         minimumSamplingInterval: 100,
         value: {
             // asynchronous read
