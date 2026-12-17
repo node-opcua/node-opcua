@@ -121,17 +121,16 @@ export { BufferedHistoryStore, type BufferedHistoryStoreOptions } from "../impl/
 export { getHistoryStore, installHistoryStore } from "../impl/historical_access/history_store_holder.js";
 /**
  * The default in-memory HistoryStore adapter: one timeline per variable, kept in memory.
+ * The cursor/range helpers an adapter shares with the core (`encodeCursor`, `filterRange`,
+ * `applyCursor`, `compareDataValuesAsc`, `findBoundBeforeIn`, ...) are exported by
+ * `node-opcua-address-space-base` next to the port.
  *
  * @example
  * ```ts
  * installHistoryStore(addressSpace, new InMemoryHistoryStore());
  * ```
  */
-export {
-    compareDataValuesAsc,
-    InMemoryHistoryStore,
-    type InMemoryHistoryStoreOptions
-} from "../impl/historical_access/in_memory_history_store.js";
+export { InMemoryHistoryStore, type InMemoryHistoryStoreOptions } from "../impl/historical_access/in_memory_history_store.js";
 export {
     installReadProcessedDetails,
     type ReadProcessedDetailsFunc

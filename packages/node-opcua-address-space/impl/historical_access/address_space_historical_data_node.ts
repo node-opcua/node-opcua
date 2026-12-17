@@ -8,7 +8,6 @@ import type {
     ISessionContext,
     IVariableHistorian,
     IVariableHistorianOptions,
-    RawHistoryQuery,
     UAVariable
 } from "node-opcua-address-space-base";
 import { assert } from "node-opcua-assert";
@@ -32,6 +31,7 @@ import { DataType } from "node-opcua-variant";
 import type { AddressSpacePrivate } from "../address_space_private.js";
 import { historizerFactoryHolder } from "../historizer_factory.js";
 import { UAVariableImpl } from "../ua_variable_impl.js";
+import { boundFindersFor, pushToHistoryStore, readRawFromHistoryStore } from "./history_store_bridge.js";
 import { getHistoryStore } from "./history_store_holder.js";
 
 const warningLog = make_warningLog("address_space_historical_data_node");
@@ -275,8 +275,7 @@ UAVariableImpl.prototype._update_startOfOnlineArchive = _update_startOfOnlineArc
 UAVariableImpl.prototype._update_startOfArchive = _update_startOfArchive;
 
 function _historyPush(this: UAVariableImpl, newDataValue: DataValue) {
-    const store = this.historyStore;
-    if (!store && !this.varHistorian) {
+    if (!this.historyStore && !this.varHistorian) {
         throw new Error("this variable has no HistoricalDataConfiguration");
     }
     assert(Object.hasOwn(this, "historizing"), "expecting a historizing attribute on node");
@@ -284,12 +283,8 @@ function _historyPush(this: UAVariableImpl, newDataValue: DataValue) {
         return; //
     }
     assert(this.historizing === true);
-    if (store) {
-        // the monotonic-timestamp rule is domain logic: it stays in the core, before the port
-        this.varHistorian?.ensureMonotonic?.(newDataValue);
-        store.insert(this.nodeId, newDataValue).catch((err: Error) => {
-            warningLog("history store insert failed for", this.nodeId.toString(), err.message);
-        });
+    if (this.historyStore) {
+        pushToHistoryStore(this, newDataValue);
         return;
     }
     void this.varHistorian!.push(newDataValue);
@@ -370,27 +365,8 @@ function _historyReadRawAsync(
     callback: CallbackT<DataValue[]>
 ) {
     assert(typeof callback === "function");
-    const store = this.historyStore;
-    if (store) {
-        // the core has already normalized the time domain (swap when endTime < startTime,
-        // minDate = unbounded): the port only scans [startTime, endTime] in `order`, limited.
-        const query: RawHistoryQuery = {
-            startTime: historyReadRawModifiedDetails.startTime || minDate,
-            endTime: historyReadRawModifiedDetails.endTime || minDate,
-            limit: maxNumberToExtract,
-            order: isReversed ? "desc" : "asc",
-            isReadModified: historyReadRawModifiedDetails.isReadModified
-        };
-        store
-            .queryRaw(this.nodeId, query)
-            .then((page) => {
-                let values = page.values;
-                if (reverseDataValue) {
-                    values = values.slice().reverse();
-                }
-                callback(null, values);
-            })
-            .catch((err: Error) => callback(err));
+    if (this.historyStore) {
+        readRawFromHistoryStore(this, historyReadRawModifiedDetails, maxNumberToExtract, isReversed, reverseDataValue, callback);
         return;
     }
     if (!this.varHistorian) {
@@ -763,20 +739,16 @@ function historyReadRawFinalize(
         !isMinDate(historyReadRawModifiedDetails.startTime) &&
         !isMinDate(historyReadRawModifiedDetails.endTime)
     ) {
-        const store = this.historyStore;
-        const historian = this.varHistorian;
         // the bound finders come from the history store when there is one, else from the legacy historian
-        const findBefore = store?.findBoundBefore
-            ? (date: Date) => store.findBoundBefore!(this.nodeId, date)
-            : historian?.findBoundBefore
-              ? async (date: Date) => historian.findBoundBefore!(date)
-              : null;
-        const findAfter = store?.findBoundAfter
-            ? (date: Date) => store.findBoundAfter!(this.nodeId, date)
-            : historian?.findBoundAfter
-              ? async (date: Date) => historian.findBoundAfter!(date)
-              : null;
-        _addBoundingValues(this, historyReadRawModifiedDetails, dataValues, reverseDataValue, findBefore, findAfter)
+        const finders = boundFindersFor(this);
+        _addBoundingValues(
+            this,
+            historyReadRawModifiedDetails,
+            dataValues,
+            reverseDataValue,
+            finders?.findBefore ?? null,
+            finders?.findAfter ?? null
+        )
             .then(send)
             .catch((err: Error) => callback(err));
         return;
