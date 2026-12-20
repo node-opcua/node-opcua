@@ -30,10 +30,10 @@
         "env-paths": "4.0.0",
         "node-opcua-assert": "2.190.0",
         "node-opcua-common": "2.195.0",
-        "node-opcua-crypto": "6.8.0",
+        "node-opcua-crypto": "6.8.1",
         "node-opcua-debug": "2.190.0",
         "node-opcua-object-registry": "2.190.0",
-        "node-opcua-pki": "7.4.1",
+        "node-opcua-pki": "7.4.2",
         "node-opcua-status-code": "2.190.0",
         "thenify-ex": "4.4.0"
     },

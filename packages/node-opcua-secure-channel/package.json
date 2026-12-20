@@ -23,7 +23,7 @@
         "node-opcua-binary-stream": "2.190.0",
         "node-opcua-chunkmanager": "2.195.0",
         "node-opcua-common": "2.195.0",
-        "node-opcua-crypto": "6.8.0",
+        "node-opcua-crypto": "6.8.1",
         "node-opcua-debug": "2.190.0",
         "node-opcua-factory": "2.195.0",
         "node-opcua-nodeid": "2.190.0",
