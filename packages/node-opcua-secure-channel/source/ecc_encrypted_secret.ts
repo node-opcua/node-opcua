@@ -16,8 +16,6 @@ import { createCipheriv, createDecipheriv, timingSafeEqual } from "node:crypto";
 import {
     type Certificate,
     deriveEccKeyData,
-    EphemeralEcKey,
-    type EphemeralKeyCurve,
     type IEcKeyOperations,
     type IKeyOperations,
     makeEccKeyDerivationSalt,
@@ -28,6 +26,7 @@ import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 import { AdditionalParametersType, EphemeralKeyType } from "node-opcua-types";
 import { DataType, Variant } from "node-opcua-variant";
 import { type AeadAlgorithm, aeadOpen, aeadSeal, aeadTagLength, isAeadAlgorithm } from "./aead_chunk.js";
+import type { KeyEstablishment } from "./key_establishment.js";
 import {
     type CryptoFactory,
     ecdsaSignatureLengthOfCertificate,
@@ -48,14 +47,14 @@ const secretLabel = "opcua-secret";
 
 /** The factory of a policy with a key agreement, or an error that says what is missing. */
 function cryptoFactoryWithKeyAgreement(securityPolicy: SecurityPolicy): CryptoFactory & {
-    ephemeralKeyCurve: string;
+    keyEstablishment: KeyEstablishment;
     keyDerivationHash: NonNullable<CryptoFactory["keyDerivationHash"]>;
 } {
     const cryptoFactory = getCryptoFactory(securityPolicy);
     if (
         !cryptoFactory ||
         getAsymmetricKeyType(cryptoFactory) !== "ec" ||
-        !cryptoFactory.ephemeralKeyCurve ||
+        !cryptoFactory.keyEstablishment ||
         !cryptoFactory.keyDerivationHash
     ) {
         throw new Error(`the security policy ${securityPolicy} has no key agreement to protect a secret`);
@@ -71,7 +70,7 @@ function cryptoFactoryWithKeyAgreement(securityPolicy: SecurityPolicy): CryptoFa
  */
 export function usesEccEncryptedSecret(securityPolicy: SecurityPolicy): boolean {
     const cryptoFactory = getCryptoFactory(securityPolicy);
-    return !!cryptoFactory && getAsymmetricKeyType(cryptoFactory) === "ec" && !!cryptoFactory.ephemeralKeyCurve;
+    return !!cryptoFactory && getAsymmetricKeyType(cryptoFactory) === "ec" && !!cryptoFactory.keyEstablishment;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -80,8 +79,11 @@ export function usesEccEncryptedSecret(securityPolicy: SecurityPolicy): boolean 
 
 /** An ephemeral key and what its owner sends: its public key, signed with its application certificate. */
 export interface SignedEphemeralKey {
-    /** the key pair: it stays with its owner */
-    ephemeralKey: EphemeralEcKey;
+    /**
+     * It stays with its owner: it gives the shared secret from the public key of the sender of
+     * the secret.
+     */
+    finish: (senderPublicKey: Buffer) => Buffer;
     publicKey: Buffer;
     signature: Buffer;
 }
@@ -98,9 +100,9 @@ export async function makeSignedEphemeralKey(
     signingKey: PrivateKey | IKeyOperations | IEcKeyOperations
 ): Promise<SignedEphemeralKey> {
     const cryptoFactory = cryptoFactoryWithKeyAgreement(securityPolicy);
-    const ephemeralKey = new EphemeralEcKey(cryptoFactory.ephemeralKeyCurve as EphemeralKeyCurve);
-    const signature = await signWithKeyOnCurve(cryptoFactory, ephemeralKey.publicKey, signingKey);
-    return { ephemeralKey, publicKey: ephemeralKey.publicKey, signature };
+    const { nonce, finish } = cryptoFactory.keyEstablishment.initiate();
+    const signature = await signWithKeyOnCurve(cryptoFactory, nonce, signingKey);
+    return { finish, publicKey: nonce, signature };
 }
 
 /**
@@ -205,8 +207,8 @@ export interface MakeEccEncryptedSecretOptions {
      * signing certificate: a client that sends a user identity token on its SecureChannel.
      */
     signingCertificateChain?: Buffer | null;
-    /** for a test with a known answer: the ephemeral key of the sender */
-    senderEphemeralKey?: EphemeralEcKey;
+    /** for a test with a known answer: the key establishment of the sender, in place of the one of the policy */
+    senderKeyEstablishment?: KeyEstablishment;
     /** for a test with a known answer */
     signingTime?: Date;
 }
@@ -223,13 +225,14 @@ export async function makeEccEncryptedSecret(options: MakeEccEncryptedSecretOpti
     const blockSize = paddingBlockSize(cryptoFactory);
     const tagLength = authenticationTagLength(cryptoFactory);
 
-    const senderKey = options.senderEphemeralKey ?? new EphemeralEcKey(cryptoFactory.ephemeralKeyCurve as EphemeralKeyCurve);
     // throws when the key of the receiver is not a point of the curve
-    const sharedSecret = senderKey.computeSharedSecret(options.receiverPublicKey);
+    const { nonce: senderPublicKey, secret: sharedSecret } = (
+        options.senderKeyEstablishment ?? cryptoFactory.keyEstablishment
+    ).respond(options.receiverPublicKey);
     const { encryptingKey, initializationVector } = deriveSecretKeys(
         cryptoFactory,
         sharedSecret,
-        senderKey.publicKey,
+        senderPublicKey,
         options.receiverPublicKey
     );
     let payload: Buffer | undefined;
@@ -249,7 +252,7 @@ export async function makeEccEncryptedSecret(options: MakeEccEncryptedSecretOpti
         const signingTime = Buffer.allocUnsafe(8);
         signingTime.writeBigInt64LE(BigInt((options.signingTime ?? new Date()).getTime()) * 10000n + ticksAtUnixEpoch, 0);
 
-        const keyData = Buffer.concat([byteString(senderKey.publicKey), byteString(options.receiverPublicKey)]);
+        const keyData = Buffer.concat([byteString(senderPublicKey), byteString(options.receiverPublicKey)]);
         const signatureLength = await ecdsaSignatureLengthOfKey(cryptoFactory, options.signingKey);
         const policyHeader = Buffer.concat([
             byteString(Buffer.from(options.securityPolicy, "utf-8")),
@@ -300,8 +303,10 @@ export async function makeEccEncryptedSecret(options: MakeEccEncryptedSecretOpti
 export interface ReadEccEncryptedSecretOptions {
     /** the SecurityPolicy of the user token policy */
     securityPolicy: SecurityPolicy;
-    /** the ephemeral key that this receiver gave to the sender */
-    receiverEphemeralKey: EphemeralEcKey;
+    /** the public key that this receiver gave to the sender */
+    receiverPublicKey: Buffer;
+    /** the function that {@link makeSignedEphemeralKey} returned with that public key */
+    finish: (senderPublicKey: Buffer) => Buffer;
     /** the certificate of the sender that this receiver knows: the client certificate of the SecureChannel */
     senderCertificate: Certificate;
     /** the last nonce that this receiver gave */
@@ -430,14 +435,14 @@ export function readEccEncryptedSecret(
     if (!cryptoFactory.asymmetricVerify(signedData, signature, options.senderCertificate)) {
         return invalid("the signature of the secret is wrong");
     }
-    const ownPublicKey = options.receiverEphemeralKey.publicKey;
+    const ownPublicKey = options.receiverPublicKey;
     if (receiverPublicKey.length !== ownPublicKey.length || !timingSafeEqual(receiverPublicKey, ownPublicKey)) {
         return invalid("the secret is not for the ephemeral key of this receiver");
     }
 
     let sharedSecret: Buffer;
     try {
-        sharedSecret = options.receiverEphemeralKey.computeSharedSecret(senderPublicKey);
+        sharedSecret = options.finish(senderPublicKey);
     } catch {
         return invalid("the public key of the sender is not a point of the curve");
     }

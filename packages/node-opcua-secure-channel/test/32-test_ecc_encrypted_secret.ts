@@ -61,7 +61,8 @@ describe("the EccEncryptedSecret of a user identity token (ECC_nistP256)", funct
         });
         const readOptions = {
             securityPolicy: policy,
-            receiverEphemeralKey: serverKey.ephemeralKey,
+            receiverPublicKey: serverKey.publicKey,
+            finish: serverKey.finish,
             senderCertificate: client.certificate,
             expectedNonce: serverNonce
         };
@@ -80,7 +81,8 @@ describe("the EccEncryptedSecret of a user identity token (ECC_nistP256)", funct
             });
             const result = readEccEncryptedSecret(encryptedSecret, {
                 securityPolicy: policy,
-                receiverEphemeralKey: serverKey.ephemeralKey,
+                receiverPublicKey: serverKey.publicKey,
+                finish: serverKey.finish,
                 senderCertificate: client.certificate,
                 expectedNonce: serverNonce
             });
@@ -181,7 +183,9 @@ describe("the EccEncryptedSecret of a user identity token (ECC_nistP256)", funct
         should(refusal({ senderCertificate: other.certificate }).reason).match(/signature of the secret is wrong/);
         should(refusal({ senderCertificate: rsa.certificate }).statusCode.isGood()).eql(false);
         // made for an ephemeral key that the receiver replaced
-        should(refusal({ receiverEphemeralKey: otherKey.ephemeralKey }).reason).match(/not for the ephemeral key/);
+        should(refusal({ receiverPublicKey: otherKey.publicKey, finish: otherKey.finish }).reason).match(
+            /not for the ephemeral key/
+        );
         // made with an earlier nonce
         should(refusal({ expectedNonce: Buffer.alloc(32, 8) }).reason).match(/last nonce/);
         // read for another policy
@@ -205,7 +209,8 @@ describe("the EccEncryptedSecret of a user identity token (ECC_nistP256)", funct
         const read = (encryptedSecret: Buffer) =>
             readEccEncryptedSecret(encryptedSecret, {
                 securityPolicy: policy,
-                receiverEphemeralKey: serverKey.ephemeralKey,
+                receiverPublicKey: serverKey.publicKey,
+                finish: serverKey.finish,
                 senderCertificate: client.certificate,
                 expectedNonce: serverNonce
             });
@@ -266,7 +271,8 @@ describe("the EccEncryptedSecret of a user identity token (ECC_nistP256_AesGcm)"
         });
         const readOptions = {
             securityPolicy: aeadPolicy,
-            receiverEphemeralKey: serverKey.ephemeralKey,
+            receiverPublicKey: serverKey.publicKey,
+            finish: serverKey.finish,
             senderCertificate: client.certificate,
             expectedNonce: serverNonce
         };
@@ -293,7 +299,8 @@ describe("the EccEncryptedSecret of a user identity token (ECC_nistP256_AesGcm)"
             });
             const result = readEccEncryptedSecret(encryptedSecret, {
                 securityPolicy: aeadPolicy,
-                receiverEphemeralKey: serverKey.ephemeralKey,
+                receiverPublicKey: serverKey.publicKey,
+                finish: serverKey.finish,
                 senderCertificate: client.certificate,
                 expectedNonce: serverNonce
             });

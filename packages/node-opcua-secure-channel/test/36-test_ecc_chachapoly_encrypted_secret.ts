@@ -62,7 +62,8 @@ describe("the EccEncryptedSecret of a user identity token (ECC_nistP256_ChaChaPo
         });
         const readOptions = {
             securityPolicy,
-            receiverEphemeralKey: serverKey.ephemeralKey,
+            receiverPublicKey: serverKey.publicKey,
+            finish: serverKey.finish,
             senderCertificate: client.certificate,
             expectedNonce: serverNonce
         };
@@ -89,7 +90,8 @@ describe("the EccEncryptedSecret of a user identity token (ECC_nistP256_ChaChaPo
             });
             const result = readEccEncryptedSecret(encryptedSecret, {
                 securityPolicy: aeadPolicy,
-                receiverEphemeralKey: serverKey.ephemeralKey,
+                receiverPublicKey: serverKey.publicKey,
+                finish: serverKey.finish,
                 senderCertificate: client.certificate,
                 expectedNonce: serverNonce
             });
@@ -241,7 +243,8 @@ describe("the EccEncryptedSecret of a user identity token (ECC_nistP256_ChaChaPo
         should(
             readEccEncryptedSecret(encryptedSecret, {
                 ...readOptions,
-                receiverEphemeralKey: otherKey.ephemeralKey
+                receiverPublicKey: otherKey.publicKey,
+                finish: otherKey.finish
             }).statusCode.isGood()
         ).eql(false);
     });

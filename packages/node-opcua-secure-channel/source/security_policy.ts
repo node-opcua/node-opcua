@@ -581,20 +581,12 @@ export interface CryptoFactory {
      */
     legacySequenceNumbers?: boolean;
     /**
-     * The curve of the ephemeral key of each side, with its OpenSSL name, for
-     * a policy whose channel keys come from a key agreement: the nonce is
-     * then the public key of that ephemeral key, and the keys come from ECDH
-     * and HKDF (OPC 10000-6, 6.8.1). A factory that does not give it derives
-     * the keys from the two nonces.
-     */
-    ephemeralKeyCurve?: string;
-    /**
      * How the two sides of a channel make their nonces and the shared secret, for a policy whose
      * channel keys come from a key agreement. A factory that does not give it derives the keys from
      * the two nonces.
      */
     keyEstablishment?: KeyEstablishment;
-    /** The hash of the HKDF of a policy that gives {@link CryptoFactory.ephemeralKeyCurve}. */
+    /** The hash of the HKDF of a policy that gives {@link CryptoFactory.keyEstablishment}. */
     keyDerivationHash?: "SHA-256" | "SHA-384";
     /**
      * true when the chunks of the channel are sealed in one step: the encryption and the signature
@@ -936,7 +928,6 @@ const _ECC_nistP256: CryptoFactory = {
     // the nonce is the public key of an ephemeral key on the curve: x then y
     secureChannelNonceLength: 64,
     legacySequenceNumbers: false,
-    ephemeralKeyCurve: "prime256v1",
     keyEstablishment: ecdh("prime256v1"),
     keyDerivationHash: "SHA-256",
     // an application certificate is on the curve of the policy

@@ -3116,7 +3116,8 @@ export abstract class OPCUAServerCore<
             try {
                 result = readEccEncryptedSecret(initialPassword, {
                     securityPolicy,
-                    receiverEphemeralKey: key.ephemeralKey,
+                    receiverPublicKey: key.publicKey,
+                    finish: key.finish,
                     senderCertificate: clientCertificate,
                     expectedNonce: serverNonce
                 });
@@ -3905,7 +3906,7 @@ export abstract class OPCUAServerCore<
         }
         try {
             const key = await makeSignedEphemeralKey(channel.securityPolicy, channel.getIdentityKeyOperations());
-            session.userTokenEphemeralKey = { securityPolicy, ephemeralKey: key.ephemeralKey, used: false };
+            session.userTokenEphemeralKey = { securityPolicy, publicKey: key.publicKey, finish: key.finish, used: false };
             return makeEcdhKeyHeader(key);
         } catch (err) {
             warningLog("the ephemeral key for the user identity token could not be made:", (err as Error).message);
@@ -3935,7 +3936,7 @@ export abstract class OPCUAServerCore<
         }
         return makeSignedEphemeralKey(channel.securityPolicy, channel.getIdentityKeyOperations()).then(
             (key) => {
-                session.userTokenEphemeralKey = { securityPolicy, ephemeralKey: key.ephemeralKey, used: false };
+                session.userTokenEphemeralKey = { securityPolicy, publicKey: key.publicKey, finish: key.finish, used: false };
                 response.responseHeader.additionalHeader = makeEcdhKeyHeader(key);
             },
             (err: Error) => {

@@ -87,7 +87,7 @@ describe("the policy ECC_nistP256_ChaChaPoly in the table of policies", () => {
         should(cryptoFactory.asymmetricEncryption).eql(false);
         should(cryptoFactory.secureChannelNonceLength).eql(64);
         should(cryptoFactory.certificateCurves).eql(["prime256v1"]);
-        should(cryptoFactory.ephemeralKeyCurve).eql("prime256v1");
+        should(cryptoFactory.keyEstablishment?.name).eql("ecdh-prime256v1");
         should(cryptoFactory.keyDerivationHash).eql("SHA-256");
         should(cryptoFactory.certificateThumbprintHash).eql("sha256");
         should(cryptoFactory.asymmetricSignatureAlgorithm).eql("http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256");
