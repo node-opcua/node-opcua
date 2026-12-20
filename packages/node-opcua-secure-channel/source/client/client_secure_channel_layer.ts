@@ -11,7 +11,7 @@ import { assert } from "node-opcua-assert";
 import { BinaryStream } from "node-opcua-binary-stream";
 import { readMessageHeader, verify_message_chunk } from "node-opcua-chunkmanager";
 import { getKeyOperationsFromProvider, getPartialCertificateChain } from "node-opcua-common";
-import { type EcKeyMetadata, type EphemeralEcKey, type IEcKeyOperations, isEcKeyOperations } from "node-opcua-crypto";
+import { type EcKeyMetadata, type IEcKeyOperations, isEcKeyOperations } from "node-opcua-crypto";
 import {
     type Certificate,
     combine_der,
@@ -54,7 +54,7 @@ import {
     checkOpenSecureChannelAnswerHeader,
     computeSecureChannelKeys,
     ecKeyOperationsOfProvider,
-    makeSecureChannelNonce,
+    makeClientSecureChannelNonce,
     type SecureChannelKeys
 } from "../key_agreement.js";
 import { toCryptoKeyObject } from "../key_object.js";
@@ -1476,12 +1476,13 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
     }
 
     /**
-     * The nonce of an OpenSecureChannel request, and the ephemeral key that goes with it for a
-     * policy with a key agreement. The caller keeps the two together until the answer comes.
+     * The nonce of an OpenSecureChannel request, and the function that gives the shared secret from
+     * the nonce of the answer, for a policy with a key agreement. The caller keeps the two together
+     * until the answer comes.
      */
-    #_build_client_nonce(): { nonce: undefined | Buffer; ephemeralKey: EphemeralEcKey | null } {
+    #_build_client_nonce(): { nonce: undefined | Buffer; finish: ((serverNonce: Buffer) => Buffer) | null } {
         if (this.securityMode === MessageSecurityMode.None) {
-            return { nonce: undefined, ephemeralKey: null };
+            return { nonce: undefined, finish: null };
         }
         // create a client Nonce if secure mode is requested
         // Release 1.02 page 23 OPC Unified Architecture, Part 4 Table 7 – OpenSecureChannel Service Parameters
@@ -1492,11 +1493,11 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         /* c8 ignore start */
         if (!cryptoFactory) {
             // this securityPolicy may not be support yet ... let's return null
-            return { nonce: undefined, ephemeralKey: null };
+            return { nonce: undefined, finish: null };
         }
         /* c8 ignore stop */
-        // random bytes, or the public key of a new ephemeral key
-        return makeSecureChannelNonce(cryptoFactory);
+        // random bytes, or the nonce of the key establishment
+        return makeClientSecureChannelNonce(cryptoFactory);
     }
 
     /**
@@ -1537,7 +1538,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         const msgType = "OPN";
         const requestType = isInitial ? SecurityTokenRequestType.Issue : SecurityTokenRequestType.Renew;
 
-        const { nonce: clientNonce, ephemeralKey } = this.#_build_client_nonce();
+        const { nonce: clientNonce, finish } = this.#_build_client_nonce();
         this.#_isOpened = !isInitial;
         // OpenSecureChannel
         const msg = new OpenSecureChannelRequest({
@@ -1618,12 +1619,6 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                     /* c8 ignore stop */
                     // This parameter shall have a length equal to key size used for the symmetric
                     // encryption algorithm that is identified by the securityPolicyUri.
-                    /* c8 ignore start */
-                    if (openSecureChannelResponse.serverNonce.length !== clientNonce?.length) {
-                        warningLog(" client : server nonce is invalid  (invalid length)!");
-                        return callback(new Error(" Invalid server nonce length"));
-                    }
-                    /* c8 ignore stop */
                     if (!this.#messageBuilder?.securityPolicy) {
                         return callback(new Error(" Invalid security policy"));
                     }
@@ -1634,12 +1629,18 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                         return callback(new Error(" Invalid security policy"));
                     }
                     /* c8 ignore stop */
+                    /* c8 ignore start */
+                    const expectedNonceLength = cryptoFactory.keyEstablishment?.responderNonceLength ?? clientNonce?.length;
+                    if (openSecureChannelResponse.serverNonce.length !== expectedNonceLength) {
+                        warningLog(" client : server nonce is invalid  (invalid length)!");
+                        return callback(new Error(" Invalid server nonce length"));
+                    }
+                    /* c8 ignore stop */
                     try {
                         derivedKeys = computeSecureChannelKeys(
                             cryptoFactory,
                             this.securityMode,
-                            ephemeralKey,
-                            serverNonce as Buffer,
+                            finish ? finish(serverNonce as Buffer) : null,
                             serverNonce as Buffer,
                             clientNonce as Buffer,
                             isInitial ? null : this.#currentIkm

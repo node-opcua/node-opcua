@@ -31,7 +31,7 @@ import {
     usesLegacySequenceNumbers,
     usesSecureChannelEnhancements
 } from "../source/index.js";
-import { computeSecureChannelKeys, makeSecureChannelNonce } from "../source/key_agreement.js";
+import { computeSecureChannelKeys, makeClientSecureChannelNonce } from "../source/key_agreement.js";
 import type { ChunkMessageParameters } from "../source/message_chunker.js";
 import { chunkWithChunker } from "./helpers/chunk_reference.js";
 
@@ -58,16 +58,14 @@ function deriveWithFixedKeys(
     const onClient = computeSecureChannelKeys(
         factory(securityPolicy),
         mode,
-        client,
-        server.publicKey,
+        client.computeSharedSecret(server.publicKey),
         server.publicKey,
         client.publicKey
     );
     const onServer = computeSecureChannelKeys(
         factory(securityPolicy),
         mode,
-        server,
-        client.publicKey,
+        server.computeSharedSecret(client.publicKey),
         server.publicKey,
         client.publicKey
     );
@@ -118,7 +116,7 @@ describe("the policy ECC_nistP256_ChaChaPoly in the table of policies", () => {
     it("CCP-P3 has no asymmetric encryption, and its nonce is the public key of an ephemeral key of 64 bytes", () => {
         const cryptoFactory = factory();
         should(() => cryptoFactory.asymmetricEncrypt(Buffer.alloc(16), Buffer.alloc(0) as never)).throw(/ECC_nistP256_ChaChaPoly/);
-        const { nonce } = makeSecureChannelNonce(cryptoFactory);
+        const { nonce } = makeClientSecureChannelNonce(cryptoFactory);
         should(nonce.length).eql(64);
     });
 });

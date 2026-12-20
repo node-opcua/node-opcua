@@ -44,7 +44,8 @@ import {
 import {
     checkOpenSecureChannelAnswerHeader,
     computeSecureChannelKeys,
-    makeSecureChannelNonce,
+    makeClientSecureChannelNonce,
+    makeServerSecureChannelNonce,
     usesKeyAgreement
 } from "../source/key_agreement.js";
 import type { ChunkMessageParameters } from "../source/message_chunker.js";
@@ -422,42 +423,35 @@ describe("the nonce and the keys of a channel", () => {
         const cryptoFactory = getCryptoFactory(SecurityPolicy.Basic256Sha256) as CryptoFactory;
         should(usesKeyAgreement(cryptoFactory)).eql(false);
 
-        const client = makeSecureChannelNonce(cryptoFactory);
-        const server = makeSecureChannelNonce(cryptoFactory);
-        should(client.ephemeralKey).eql(null);
+        const client = makeClientSecureChannelNonce(cryptoFactory);
+        const server = makeServerSecureChannelNonce(cryptoFactory, client.nonce);
+        should(client.finish).eql(null);
+        should(server.secret).eql(null);
         should(client.nonce.length).eql(32);
         should(client.nonce.equals(server.nonce)).eql(false);
 
         const mode = MessageSecurityMode.SignAndEncrypt;
-        const keys = computeSecureChannelKeys(cryptoFactory, mode, null, server.nonce, server.nonce, client.nonce);
+        const keys = computeSecureChannelKeys(cryptoFactory, mode, null, server.nonce, client.nonce);
         should(keys).eql(computeDerivedKeys(cryptoFactory, server.nonce, client.nonce));
     });
 
     it("ECC-K2 the two sides of ECC_nistP256 get the same keys, from two ephemeral keys", () => {
         const cryptoFactory = factory();
         should(usesKeyAgreement(cryptoFactory)).eql(true);
-        const client = makeSecureChannelNonce(cryptoFactory);
-        const server = makeSecureChannelNonce(cryptoFactory);
+        const client = makeClientSecureChannelNonce(cryptoFactory);
+        const server = makeServerSecureChannelNonce(cryptoFactory, client.nonce);
         should(client.nonce.length).eql(64);
-        should(client.nonce.equals(client.ephemeralKey?.publicKey as Buffer)).eql(true);
+        should(server.nonce.length).eql(64);
 
         const mode = MessageSecurityMode.SignAndEncrypt;
         const onClient = computeSecureChannelKeys(
             cryptoFactory,
             mode,
-            client.ephemeralKey,
-            server.nonce,
-            server.nonce,
-            client.nonce
-        );
-        const onServer = computeSecureChannelKeys(
-            cryptoFactory,
-            mode,
-            server.ephemeralKey,
-            client.nonce,
+            (client.finish as (n: Buffer) => Buffer)(server.nonce),
             server.nonce,
             client.nonce
         );
+        const onServer = computeSecureChannelKeys(cryptoFactory, mode, server.secret, server.nonce, client.nonce);
 
         should(onClient).eql(onServer);
         // AES-128-CBC and HMAC-SHA256: a signing key of 32 bytes, an encrypting key and a vector of 16
@@ -470,10 +464,10 @@ describe("the nonce and the keys of a channel", () => {
 
     it("ECC-K3 with the mode Sign, only the signing key is derived, and it is another key", () => {
         const cryptoFactory = factory();
-        const client = makeSecureChannelNonce(cryptoFactory);
-        const server = makeSecureChannelNonce(cryptoFactory);
+        const client = makeClientSecureChannelNonce(cryptoFactory);
+        const server = makeServerSecureChannelNonce(cryptoFactory, client.nonce);
         const derive = (mode: MessageSecurityMode) =>
-            computeSecureChannelKeys(cryptoFactory, mode, client.ephemeralKey, server.nonce, server.nonce, client.nonce);
+            computeSecureChannelKeys(cryptoFactory, mode, server.secret, server.nonce, client.nonce);
 
         const signOnly = derive(MessageSecurityMode.Sign);
         should(signOnly.derivedClientKeys?.signingKey.length).eql(32);
@@ -487,14 +481,15 @@ describe("the nonce and the keys of a channel", () => {
 
     it("ECC-K4 a nonce of the peer that is not a public key of the curve is refused", () => {
         const cryptoFactory = factory();
-        const { ephemeralKey, nonce } = makeSecureChannelNonce(cryptoFactory);
+        const { finish, nonce } = makeClientSecureChannelNonce(cryptoFactory);
         const mode = MessageSecurityMode.SignAndEncrypt;
 
         for (const peerNonce of [Buffer.alloc(64, 1), Buffer.alloc(32, 1), Buffer.alloc(64)]) {
-            should(() => computeSecureChannelKeys(cryptoFactory, mode, ephemeralKey, peerNonce, peerNonce, nonce)).throw();
+            should(() => makeServerSecureChannelNonce(cryptoFactory, peerNonce)).throw();
+            should(() => (finish as (n: Buffer) => Buffer)(peerNonce)).throw();
         }
-        // and a policy with a key agreement needs the ephemeral key
-        should(() => computeSecureChannelKeys(cryptoFactory, mode, null, nonce, nonce, nonce)).throw(/has no ephemeral key/);
+        // and a policy with a key agreement needs the shared secret
+        should(() => computeSecureChannelKeys(cryptoFactory, mode, null, nonce, nonce)).throw(/has no shared secret/);
     });
 });
 
@@ -696,7 +691,7 @@ describe("a server whose key is on the curve, and a later OpenSecureChannel requ
                     clientProtocolVersion: 0,
                     requestType: type,
                     securityMode: MessageSecurityMode.SignAndEncrypt,
-                    clientNonce: makeSecureChannelNonce(factory()).nonce,
+                    clientNonce: makeClientSecureChannelNonce(factory()).nonce,
                     requestedLifetime: 600000
                 })
             );

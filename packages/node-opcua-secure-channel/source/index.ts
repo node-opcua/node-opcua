@@ -9,6 +9,7 @@ export * from "./common.js";
 export * from "./ecc_encrypted_secret.js";
 export * from "./encoded_message_body.js";
 export * from "./encoded_nodes_to_write.js";
+export * from "./key_establishment.js";
 export * from "./key_object.js";
 export * from "./message_builder.js";
 export * from "./message_header_to_string.js";

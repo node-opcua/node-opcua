@@ -44,7 +44,7 @@ import {
     usesSecureChannelEnhancements,
     verifyChannelBoundData
 } from "../source/index.js";
-import { computeSecureChannelKeys, makeSecureChannelNonce } from "../source/key_agreement.js";
+import { computeSecureChannelKeys, makeClientSecureChannelNonce } from "../source/key_agreement.js";
 import type { ChunkMessageParameters } from "../source/message_chunker.js";
 import { SecureChunkWriter } from "../source/secure_chunk_writer.js";
 import { SequenceNumberGenerator } from "../source/sequence_number_generator.js";
@@ -79,8 +79,7 @@ function deriveWithFixedKeys(
     const onClient = computeSecureChannelKeys(
         factory(securityPolicy),
         mode,
-        client,
-        server.publicKey,
+        client.computeSharedSecret(server.publicKey),
         server.publicKey,
         client.publicKey,
         previousIkm
@@ -88,8 +87,7 @@ function deriveWithFixedKeys(
     const onServer = computeSecureChannelKeys(
         factory(securityPolicy),
         mode,
-        server,
-        client.publicKey,
+        server.computeSharedSecret(client.publicKey),
         server.publicKey,
         client.publicKey,
         previousIkm
@@ -952,8 +950,7 @@ describe("the signatures of a session bound to the channel", () => {
 
 describe("the nonce of a channel with ECC_nistP256_AesGcm", () => {
     it("AEAD-N1 is the public key of an ephemeral key of 64 bytes, as for ECC_nistP256", () => {
-        const { nonce, ephemeralKey } = makeSecureChannelNonce(factory());
+        const { nonce } = makeClientSecureChannelNonce(factory());
         should(nonce.length).eql(64);
-        should(ephemeralKey?.publicKey).eql(nonce);
     });
 });

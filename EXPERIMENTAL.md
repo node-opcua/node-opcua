@@ -62,6 +62,8 @@ Its API documentation carries the `unstable` tag.
 | The service that `installPubSubKeyService` returns, to add a SecurityGroup | use `PubSubKeyService` |
 | The options of `installPubSubKeyService` | use `PubSubKeyServiceOptions` |
 | The options of one SecurityGroup | use `SecurityGroupOptions` |
+| How the two sides of a SecureChannel make their nonces and their shared secret | implement the `KeyEstablishment` interface, and give it as `keyEstablishment` of a `CryptoFactory` |
+| The key establishment of an ECDH key agreement on a curve | call `ecdh` |
 
 ## How to find these from the code
 
