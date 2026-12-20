@@ -14,8 +14,6 @@ import {
     computeEccDerivedKeys,
     type DerivedKeys,
     type EccDerivedKeys,
-    EphemeralEcKey,
-    type EphemeralKeyCurve,
     type IEcKeyOperations,
     makeSHA1Thumbprint,
     split_der
@@ -42,7 +40,7 @@ export interface SecureChannelKeys extends DerivedKeys1 {
 
 /** true when the keys of a channel of this policy come from a key agreement, and not from the two nonces. */
 export function usesKeyAgreement(cryptoFactory: CryptoFactory): boolean {
-    return !!cryptoFactory.ephemeralKeyCurve;
+    return !!cryptoFactory.keyEstablishment;
 }
 
 /**
@@ -55,23 +53,47 @@ export function ecKeyOperationsOfProvider(provider: ICertificateKeyPairProvider)
 }
 
 /**
- * The nonce of an OpenSecureChannel message. For a policy with a key agreement it is the public
- * key of a new ephemeral key, which the caller keeps until the nonce of the peer comes.
+ * The nonce of an OpenSecureChannel request, made by the client (the side that speaks first).
+ *
+ * For a policy with a key agreement, `finish` gives the shared secret when the client has the nonce
+ * of the server: it throws when that nonce is not valid. For another policy the nonce is random
+ * bytes and `finish` is null.
  */
-export function makeSecureChannelNonce(cryptoFactory: CryptoFactory): { nonce: Buffer; ephemeralKey: EphemeralEcKey | null } {
-    if (!usesKeyAgreement(cryptoFactory)) {
-        return { nonce: randomBytes(getSecureChannelNonceLength(cryptoFactory) || 0), ephemeralKey: null };
+export function makeClientSecureChannelNonce(cryptoFactory: CryptoFactory): {
+    nonce: Buffer;
+    finish: ((serverNonce: Buffer) => Buffer) | null;
+} {
+    const keyEstablishment = cryptoFactory.keyEstablishment;
+    if (!keyEstablishment) {
+        return { nonce: randomBytes(getSecureChannelNonceLength(cryptoFactory) || 0), finish: null };
     }
-    const ephemeralKey = new EphemeralEcKey(cryptoFactory.ephemeralKeyCurve as EphemeralKeyCurve);
-    return { nonce: ephemeralKey.publicKey, ephemeralKey };
+    return keyEstablishment.initiate();
+}
+
+/**
+ * The nonce of an OpenSecureChannel response, made by the server (the side that answers) from the
+ * nonce of the client, with the shared secret.
+ *
+ * For a policy with a key agreement it throws when `clientNonce` is not valid. For another policy
+ * the nonce is random bytes and `secret` is null.
+ */
+export function makeServerSecureChannelNonce(
+    cryptoFactory: CryptoFactory,
+    clientNonce: Buffer
+): { nonce: Buffer; secret: Buffer | null } {
+    const keyEstablishment = cryptoFactory.keyEstablishment;
+    if (!keyEstablishment) {
+        return { nonce: randomBytes(getSecureChannelNonceLength(cryptoFactory) || 0), secret: null };
+    }
+    return keyEstablishment.respond(clientNonce);
 }
 
 /**
  * The keys of a channel, on the client or on the server.
  *
- * `ephemeralKey` is the one that {@link makeSecureChannelNonce} gave to this side and `peerNonce`
- * is the nonce of the other side. For a policy with a key agreement it throws when `peerNonce`
- * is not a point of the curve.
+ * `sharedSecret` is the secret that the key establishment gave to this side: `finish` of
+ * {@link makeClientSecureChannelNonce} on the client, `secret` of {@link makeServerSecureChannelNonce}
+ * on the server. It is null for a policy without a key agreement.
  *
  * With the security mode Sign, a policy with a key agreement derives the signing key only
  * (OPC 10000-6, 6.8.1), except a policy of authenticated encryption, which needs its encrypting
@@ -83,8 +105,7 @@ export function makeSecureChannelNonce(cryptoFactory: CryptoFactory): { nonce: B
 export function computeSecureChannelKeys(
     cryptoFactory: CryptoFactory,
     securityMode: MessageSecurityMode,
-    ephemeralKey: EphemeralEcKey | null,
-    peerNonce: Buffer,
+    sharedSecret: Buffer | null,
     serverNonce: Buffer,
     clientNonce: Buffer,
     previousIkm: Buffer | null = null
@@ -93,19 +114,19 @@ export function computeSecureChannelKeys(
         return computeDerivedKeys(cryptoFactory, serverNonce, clientNonce);
     }
     const hash = cryptoFactory.keyDerivationHash;
-    if (!ephemeralKey || !hash) {
-        throw new Error(`Internal Error: the key agreement of the policy ${cryptoFactory.securityPolicy} has no ephemeral key`);
+    if (!sharedSecret || !hash) {
+        throw new Error(`Internal Error: the key agreement of the policy ${cryptoFactory.securityPolicy} has no shared secret`);
     }
-    let sharedSecret = ephemeralKey.computeSharedSecret(peerNonce);
+    let inputKeyMaterial = sharedSecret;
     if (previousIkm && usesSecureChannelEnhancements(cryptoFactory)) {
-        if (previousIkm.length !== sharedSecret.length) {
+        if (previousIkm.length !== inputKeyMaterial.length) {
             throw new Error("Internal Error: the previous input key material has not the length of the new shared secret");
         }
-        sharedSecret = xor(sharedSecret, previousIkm);
+        inputKeyMaterial = xor(inputKeyMaterial, previousIkm);
     }
     const signOnly = securityMode === MessageSecurityMode.Sign && !usesAuthenticatedEncryption(cryptoFactory);
     const { clientKeys, serverKeys } = computeEccDerivedKeys({
-        sharedSecret,
+        sharedSecret: inputKeyMaterial,
         clientNonce,
         serverNonce,
         hash,
@@ -129,7 +150,7 @@ export function computeSecureChannelKeys(
         algorithm: null,
         derivedClientKeys: toDerivedKeys(clientKeys),
         derivedServerKeys: toDerivedKeys(serverKeys),
-        ikm: sharedSecret
+        ikm: inputKeyMaterial
     };
 }
 

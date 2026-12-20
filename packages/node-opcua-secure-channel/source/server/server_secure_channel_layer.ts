@@ -8,7 +8,7 @@ import type { Socket } from "node:net";
 import chalk from "chalk";
 import { assert } from "node-opcua-assert";
 import { getPartialCertificateChain, type ICertificateStore } from "node-opcua-common";
-import { type EcKeyMetadata, type EphemeralEcKey, type IEcKeyOperations, isEcKeyOperations } from "node-opcua-crypto";
+import { type EcKeyMetadata, type IEcKeyOperations, isEcKeyOperations } from "node-opcua-crypto";
 import {
     type Certificate,
     combine_der,
@@ -45,7 +45,7 @@ import {
 import { get_clock_tick, randomBytes } from "node-opcua-utils";
 import type { ApplicationIdentity } from "../application_identity.js";
 import { getThumbprint, type Request, type Response } from "../common.js";
-import { computeSecureChannelKeys, makeSecureChannelNonce, type SecureChannelKeys } from "../key_agreement.js";
+import { computeSecureChannelKeys, makeServerSecureChannelNonce, type SecureChannelKeys } from "../key_agreement.js";
 import { toCryptoKeyObject } from "../key_object.js";
 import { MessageBuilder, type ObjectFactory, type OpenSecureChannelKeyChoice } from "../message_builder.js";
 import { type ChunkMessageParameters, MessageChunker } from "../message_chunker.js";
@@ -720,8 +720,8 @@ export class ServerSecureChannelLayer extends EventEmitter {
     #boundEcKeyOperations: IEcKeyOperations | null = null;
     /** the identity for the policy of this channel, when the parent gives one for each policy */
     #boundIdentity: ApplicationIdentity | null = null;
-    /** the ephemeral key whose public half is the nonce of the response in progress */
-    #ephemeralKey: EphemeralEcKey | null = null;
+    /** the shared secret of the response in progress: made with the server nonce, used for the keys */
+    #sharedSecret: Buffer | null = null;
     /** the input key material of the keys of the current token, for a policy with SecureChannelEnhancements */
     #currentIkm: Buffer | null = null;
     /** the signature of the first OpenSecureChannel response, kept for the life of the channel */
@@ -1860,12 +1860,14 @@ export class ServerSecureChannelLayer extends EventEmitter {
                 warningLog(chalk.red("warning client Nonce is missing"));
                 return StatusCodes.BadNonceInvalid;
             }
-            if (clientNonce.length !== getSecureChannelNonceLength(cryptoFactory)) {
+            const expectedNonceLength =
+                cryptoFactory.keyEstablishment?.initiatorNonceLength ?? getSecureChannelNonceLength(cryptoFactory);
+            if (clientNonce.length !== expectedNonceLength) {
                 warningLog(
                     chalk.red("warning client Nonce length doesn't match server nonce length"),
                     clientNonce.length,
                     " !== ",
-                    getSecureChannelNonceLength(cryptoFactory)
+                    expectedNonceLength
                 );
                 // what can we do
                 // - just ignore it ?
@@ -1890,7 +1892,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
         }
         return StatusCodes.Good;
     }
-    #_make_serverNonce(): Nonce | null {
+    #_make_serverNonce(clientNonce: Nonce): Nonce | null {
         if (this.securityMode !== MessageSecurityMode.None && this.#messageBuilder) {
             const cryptoFactory = getCryptoFactory(this.#messageBuilder.securityPolicy);
             // serverNonce: A random number that shall not be used in any other request. A new
@@ -1900,9 +1902,10 @@ export class ServerSecureChannelLayer extends EventEmitter {
             if (!cryptoFactory) {
                 return randomBytes(0);
             }
-            // random bytes, or the public key of a new ephemeral key that is used for the keys just after
-            const { nonce, ephemeralKey } = makeSecureChannelNonce(cryptoFactory);
-            this.#ephemeralKey = ephemeralKey;
+            // random bytes, or the nonce of the key establishment, made from the nonce of the client.
+            // The shared secret is kept for the keys, just after. It throws when the nonce of the client is not valid.
+            const { nonce, secret } = makeServerSecureChannelNonce(cryptoFactory, clientNonce);
+            this.#sharedSecret = secret;
             return nonce;
         }
         return null;
@@ -1920,13 +1923,12 @@ export class ServerSecureChannelLayer extends EventEmitter {
                 throw new Error("Internal Error");
             }
             /* c8 ignore stop */
-            const ephemeralKey = this.#ephemeralKey;
-            this.#ephemeralKey = null;
+            const sharedSecret = this.#sharedSecret;
+            this.#sharedSecret = null;
             return computeSecureChannelKeys(
                 cryptoFactory,
                 this.securityMode,
-                ephemeralKey,
-                clientNonce,
+                sharedSecret,
                 serverNonce,
                 clientNonce,
                 isRenewal ? this.#currentIkm : null
@@ -1988,9 +1990,10 @@ export class ServerSecureChannelLayer extends EventEmitter {
                     return this.#_on_OpenSecureChannelRequestError(StatusCodes.BadCertificateInvalid, description, messageRequest);
                 }
 
-                const serverNonce = this.#_make_serverNonce();
+                let serverNonce: Nonce | null;
                 let derivedKeys: SecureChannelKeys | null;
                 try {
+                    serverNonce = this.#_make_serverNonce(request.clientNonce);
                     derivedKeys = this.#_make_derivedKeys(
                         serverNonce,
                         request.clientNonce,

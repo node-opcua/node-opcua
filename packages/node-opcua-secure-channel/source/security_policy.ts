@@ -56,6 +56,7 @@ import { isAuthenticatedEncryptionKeys, makeSealChunkFunc, type SealChunkFunc } 
 export type { SealChunkFunc };
 
 import { MessageSecurityMode, SignatureData } from "node-opcua-service-secure-channel";
+import { ecdh, type KeyEstablishment } from "./key_establishment.js";
 
 const warningLog = make_warningLog("SecurityPolicy");
 const errorLog = make_errorLog("SecurityPolicy");
@@ -587,6 +588,12 @@ export interface CryptoFactory {
      * the keys from the two nonces.
      */
     ephemeralKeyCurve?: string;
+    /**
+     * How the two sides of a channel make their nonces and the shared secret, for a policy whose
+     * channel keys come from a key agreement. A factory that does not give it derives the keys from
+     * the two nonces.
+     */
+    keyEstablishment?: KeyEstablishment;
     /** The hash of the HKDF of a policy that gives {@link CryptoFactory.ephemeralKeyCurve}. */
     keyDerivationHash?: "SHA-256" | "SHA-384";
     /**
@@ -930,6 +937,7 @@ const _ECC_nistP256: CryptoFactory = {
     secureChannelNonceLength: 64,
     legacySequenceNumbers: false,
     ephemeralKeyCurve: "prime256v1",
+    keyEstablishment: ecdh("prime256v1"),
     keyDerivationHash: "SHA-256",
     // an application certificate is on the curve of the policy
     certificateCurves: ["prime256v1"],
