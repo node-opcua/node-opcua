@@ -33,7 +33,7 @@
         "node-opcua-assert": "2.190.0",
         "node-opcua-client": "2.196.0",
         "node-opcua-common": "2.195.0",
-        "node-opcua-crypto": "6.8.0",
+        "node-opcua-crypto": "6.8.1",
         "node-opcua-debug": "2.190.0",
         "node-opcua-status-code": "2.190.0",
         "node-opcua-transport": "2.196.0"

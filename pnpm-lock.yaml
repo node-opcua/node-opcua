@@ -259,11 +259,11 @@ importers:
         specifier: ^1.0.0
         version: 1.0.0
       node-opcua-crypto:
-        specifier: 6.8.0
-        version: 6.8.0
+        specifier: 6.8.1
+        version: 6.8.1
       node-opcua-pki:
-        specifier: 7.4.1
-        version: 7.4.1
+        specifier: 7.4.2
+        version: 7.4.2
       rimraf:
         specifier: ^6.1.4
         version: 6.1.4
@@ -416,8 +416,8 @@ importers:
         specifier: 2.185.0
         version: link:../node-opcua-constants
       node-opcua-crypto:
-        specifier: 6.8.0
-        version: 6.8.0
+        specifier: 6.8.1
+        version: 6.8.1
       node-opcua-data-access:
         specifier: 2.195.0
         version: link:../node-opcua-data-access
@@ -557,8 +557,8 @@ importers:
         specifier: 2.185.0
         version: link:../node-opcua-constants
       node-opcua-crypto:
-        specifier: 6.8.0
-        version: 6.8.0
+        specifier: 6.8.1
+        version: 6.8.1
       node-opcua-data-access:
         specifier: 2.195.0
         version: link:../node-opcua-data-access
@@ -678,8 +678,8 @@ importers:
         specifier: 2.185.0
         version: link:../node-opcua-constants
       node-opcua-crypto:
-        specifier: 6.8.0
-        version: 6.8.0
+        specifier: 6.8.1
+        version: 6.8.1
       node-opcua-data-model:
         specifier: 2.195.0
         version: link:../node-opcua-data-model
@@ -1116,8 +1116,8 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-common
       node-opcua-crypto:
-        specifier: 6.8.0
-        version: 6.8.0
+        specifier: 6.8.1
+        version: 6.8.1
       node-opcua-debug:
         specifier: 2.190.0
         version: link:../node-opcua-debug
@@ -1125,8 +1125,8 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-object-registry
       node-opcua-pki:
-        specifier: 7.4.1
-        version: 7.4.1
+        specifier: 7.4.2
+        version: 7.4.2
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
@@ -1202,8 +1202,8 @@ importers:
         specifier: 2.185.0
         version: link:../node-opcua-constants
       node-opcua-crypto:
-        specifier: 6.8.0
-        version: 6.8.0
+        specifier: 6.8.1
+        version: 6.8.1
       node-opcua-data-model:
         specifier: 2.195.0
         version: link:../node-opcua-data-model
@@ -1232,8 +1232,8 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-object-registry
       node-opcua-pki:
-        specifier: 7.4.1
-        version: 7.4.1
+        specifier: 7.4.2
+        version: 7.4.2
       node-opcua-pseudo-session:
         specifier: 2.196.0
         version: link:../node-opcua-pseudo-session
@@ -1341,8 +1341,8 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-common
       node-opcua-crypto:
-        specifier: 6.8.0
-        version: 6.8.0
+        specifier: 6.8.1
+        version: 6.8.1
       node-opcua-debug:
         specifier: 2.190.0
         version: link:../node-opcua-debug
@@ -1538,8 +1538,8 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-assert
       node-opcua-crypto:
-        specifier: 6.8.0
-        version: 6.8.0
+        specifier: 6.8.1
+        version: 6.8.1
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
@@ -1783,8 +1783,8 @@ importers:
         specifier: 2.185.0
         version: link:../node-opcua-constants
       node-opcua-crypto:
-        specifier: 6.8.0
-        version: 6.8.0
+        specifier: 6.8.1
+        version: 6.8.1
       node-opcua-debug:
         specifier: 2.190.0
         version: link:../node-opcua-debug
@@ -1816,8 +1816,8 @@ importers:
         specifier: 2.196.0
         version: link:../node-opcua-nodeset-machinery-result
       node-opcua-pki:
-        specifier: 7.4.1
-        version: 7.4.1
+        specifier: 7.4.2
+        version: 7.4.2
       node-opcua-server:
         specifier: 2.196.0
         version: link:../node-opcua-server
@@ -3431,8 +3431,8 @@ importers:
         specifier: 2.185.0
         version: link:../node-opcua-constants
       node-opcua-crypto:
-        specifier: 6.8.0
-        version: 6.8.0
+        specifier: 6.8.1
+        version: 6.8.1
       node-opcua-data-model:
         specifier: 2.195.0
         version: link:../node-opcua-data-model
@@ -3553,8 +3553,8 @@ importers:
         specifier: 2.185.0
         version: link:../node-opcua-constants
       node-opcua-crypto:
-        specifier: 6.8.0
-        version: 6.8.0
+        specifier: 6.8.1
+        version: 6.8.1
       node-opcua-nodeid:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
@@ -3723,14 +3723,14 @@ importers:
         specifier: 2.196.0
         version: link:../node-opcua-client-proxy
       node-opcua-crypto:
-        specifier: 6.8.0
-        version: 6.8.0
+        specifier: 6.8.1
+        version: 6.8.1
       node-opcua-packet-analyzer:
         specifier: 2.195.0
         version: link:../node-opcua-packet-analyzer
       node-opcua-pki:
-        specifier: 7.4.1
-        version: 7.4.1
+        specifier: 7.4.2
+        version: 7.4.2
       node-opcua-server-configuration:
         specifier: 2.196.0
         version: link:../node-opcua-server-configuration
@@ -3814,8 +3814,8 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-common
       node-opcua-crypto:
-        specifier: 6.8.0
-        version: 6.8.0
+        specifier: 6.8.1
+        version: 6.8.1
       node-opcua-debug:
         specifier: 2.190.0
         version: link:../node-opcua-debug
@@ -3903,8 +3903,8 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-certificate-manager
       node-opcua-crypto:
-        specifier: 6.8.0
-        version: 6.8.0
+        specifier: 6.8.1
+        version: 6.8.1
       node-opcua-debug:
         specifier: 2.190.0
         version: link:../node-opcua-debug
@@ -3984,8 +3984,8 @@ importers:
         specifier: 2.185.0
         version: link:../node-opcua-constants
       node-opcua-crypto:
-        specifier: 6.8.0
-        version: 6.8.0
+        specifier: 6.8.1
+        version: 6.8.1
       node-opcua-data-model:
         specifier: 2.195.0
         version: link:../node-opcua-data-model
@@ -4020,8 +4020,8 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-object-registry
       node-opcua-pki:
-        specifier: 7.4.1
-        version: 7.4.1
+        specifier: 7.4.2
+        version: 7.4.2
       node-opcua-secure-channel:
         specifier: 2.196.0
         version: link:../node-opcua-secure-channel
@@ -4147,8 +4147,8 @@ importers:
         specifier: 2.185.0
         version: link:../node-opcua-constants
       node-opcua-crypto:
-        specifier: 6.8.0
-        version: 6.8.0
+        specifier: 6.8.1
+        version: 6.8.1
       node-opcua-data-model:
         specifier: 2.195.0
         version: link:../node-opcua-data-model
@@ -4165,8 +4165,8 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-pki:
-        specifier: 7.4.1
-        version: 7.4.1
+        specifier: 7.4.2
+        version: 7.4.2
       node-opcua-pseudo-session:
         specifier: 2.196.0
         version: link:../node-opcua-pseudo-session
@@ -4232,8 +4232,8 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-common
       node-opcua-crypto:
-        specifier: 6.8.0
-        version: 6.8.0
+        specifier: 6.8.1
+        version: 6.8.1
       node-opcua-debug:
         specifier: 2.190.0
         version: link:../node-opcua-debug
@@ -4263,8 +4263,8 @@ importers:
         version: 4.4.0
     devDependencies:
       node-opcua-pki:
-        specifier: 7.4.1
-        version: 7.4.1
+        specifier: 7.4.2
+        version: 7.4.2
 
   packages/node-opcua-service-browse:
     dependencies:
@@ -6539,16 +6539,16 @@ packages:
     resolution: {integrity: sha512-Z3lTE9pLaJF47NyMhd4ww1yFTAP8YhYI8SleJiHzM46Fgpm5cnNzSl9XfzFNqbaz+VlJrIj3fXQ4DeN1Rjm6cw==}
     engines: {node: '>=18'}
 
-  node-opcua-crypto@6.8.0:
-    resolution: {integrity: sha512-IN/usHQLONDb3CteUDFpqGvx/R4GX7fCwRA+krYcp/ezOKM1dGzjsQELptxF6bIzmiI+1yIAT57pxuxtKj9vvA==}
+  node-opcua-crypto@6.8.1:
+    resolution: {integrity: sha512-UUbBQv/e+J81as6OqXhmDoxTxCsA89u0aqfgdiRiQis/aekTHZ4C6JCxvu+8hL30eGSifQHadXOsTZNcoU4bKg==}
     peerDependencies:
       node-opcua-crypto-web: ^6.0.0
     peerDependenciesMeta:
       node-opcua-crypto-web:
         optional: true
 
-  node-opcua-pki@7.4.1:
-    resolution: {integrity: sha512-zxfhg6YxawotC1AwLTVMQzz7qZcrkEw8sgJ9ZXe6xjY+Mplfl5qRLy/cPEV33KKB8R5VRRjDgMV4Ltgjv8aKZg==}
+  node-opcua-pki@7.4.2:
+    resolution: {integrity: sha512-8lX+IZvyBDge/U9NGQGWELnlm8Ptat9Ubfcu/rMHx40nglNG6wWDwqqQ8JIxEq/v/nUNotAVFE5Wv4HmXq/lEg==}
     hasBin: true
 
   node-xml@1.0.2:
@@ -8385,7 +8385,7 @@ snapshots:
       emojilib: 2.4.0
       skin-tone: 2.0.0
 
-  node-opcua-crypto@6.8.0:
+  node-opcua-crypto@6.8.1:
     dependencies:
       '@peculiar/asn1-cms': 2.11.1
       '@peculiar/asn1-pfx': 2.11.1
@@ -8400,7 +8400,7 @@ snapshots:
       reflect-metadata: 0.2.2
       sshpk: 1.18.0
 
-  node-opcua-pki@7.4.1:
+  node-opcua-pki@7.4.2:
     dependencies:
       '@ster5/global-mutex': 3.3.0
       byline: 5.0.0
@@ -8408,7 +8408,7 @@ snapshots:
       chokidar: 4.0.3
       command-line-args: 6.0.2
       command-line-usage: 7.0.4
-      node-opcua-crypto: 6.8.0
+      node-opcua-crypto: 6.8.1
       yauzl: 3.4.0
     transitivePeerDependencies:
       - '@75lb/nature'

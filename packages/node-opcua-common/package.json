@@ -28,7 +28,7 @@
     },
     "dependencies": {
         "node-opcua-assert": "2.190.0",
-        "node-opcua-crypto": "6.8.0",
+        "node-opcua-crypto": "6.8.1",
         "node-opcua-status-code": "2.190.0",
         "node-opcua-types": "2.195.0"
     },
