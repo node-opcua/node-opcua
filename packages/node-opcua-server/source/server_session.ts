@@ -28,7 +28,6 @@ import {
     type SessionSecurityDiagnosticsDataType,
     SubscriptionDiagnosticsDataType
 } from "node-opcua-common";
-import type { EphemeralEcKey } from "node-opcua-crypto";
 import type { Certificate } from "node-opcua-crypto/web";
 import { NodeClass, QualifiedName } from "node-opcua-data-model";
 import { checkDebugFlag, make_debugLog, make_errorLog } from "node-opcua-debug";
@@ -198,7 +197,12 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
      * ActivateSession then replaces it.
      * @internal
      */
-    public userTokenEphemeralKey?: { securityPolicy: string; ephemeralKey: EphemeralEcKey; used: boolean } | null;
+    public userTokenEphemeralKey?: {
+        securityPolicy: string;
+        publicKey: Buffer;
+        finish: (senderPublicKey: Buffer) => Buffer;
+        used: boolean;
+    } | null;
     public userIdentityToken?: UserIdentityToken;
     /**
      * The localeIds of the Session's last successful ActivateSession, most preferred first;
