@@ -33,9 +33,9 @@ import {
     type ClientSecureChannelLayer,
     type CryptoFactory,
     computeSignatureAsync,
-    eccSecurityPolicies,
     fromURI,
     getCryptoFactory,
+    getSecurityPolicyKeyType,
     hasAsymmetricEncryption,
     makeClientSignatureData,
     makeEccEncryptedSecret,
@@ -294,7 +294,7 @@ function findUserCertificateTokenPolicy(
             if (securityPolicy === SecurityPolicy.Invalid) {
                 securityPolicy = channelSecurityPolicy;
             }
-            if (eccSecurityPolicies.includes(securityPolicy) === keyIsOnCurve) {
+            if ((getSecurityPolicyKeyType(securityPolicy) === "ec") === keyIsOnCurve) {
                 return candidate;
             }
         }
@@ -1551,7 +1551,7 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
         // through the opaque key-operations path: works whether the client's
         // application instance key is local or HSM/KMS-held
         // a policy for a key on an elliptic curve signs with the key of the client on a curve
-        const policyIsForCurve = eccSecurityPolicies.includes(channel.securityPolicy);
+        const policyIsForCurve = getSecurityPolicyKeyType(channel.securityPolicy) === "ec";
         const key = policyIsForCurve
             ? this.#keyOnCurveForPolicy(channel.securityPolicy)
             : this.#rsaKeyForPolicy(channel.securityPolicy);

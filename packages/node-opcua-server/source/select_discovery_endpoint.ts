@@ -7,7 +7,7 @@
  */
 import type { UAString } from "node-opcua-basic-types";
 import { type Certificate, exploreCertificate } from "node-opcua-crypto/web";
-import { eccSecurityPolicies, fromURI, MessageSecurityMode, SecurityPolicy } from "node-opcua-secure-channel";
+import { fromURI, getSecurityPolicyKeyType, MessageSecurityMode, SecurityPolicy } from "node-opcua-secure-channel";
 import type { EndpointDescription } from "node-opcua-types";
 
 /** The family of the key of a certificate: an RSA key or a key on an elliptic curve. */
@@ -52,8 +52,8 @@ export function securityPolicyLevel(securityPolicy: UAString): number {
 }
 
 /**
- * The family of the key that the policy of an endpoint needs: "ec" for a policy of
- * eccSecurityPolicies, "rsa" for the other policies, and null for the policy None or a policy
+ * The family of the key that the policy of an endpoint needs: "ec" for a policy for a key on an
+ * elliptic curve, "rsa" for the other policies, and null for the policy None or a policy
  * that node-opcua does not know.
  */
 export function keyFamilyOfPolicy(securityPolicyUri: UAString): KeyFamily | null {
@@ -61,7 +61,8 @@ export function keyFamilyOfPolicy(securityPolicyUri: UAString): KeyFamily | null
     if (securityPolicy === SecurityPolicy.Invalid || securityPolicy === SecurityPolicy.None) {
         return null;
     }
-    return eccSecurityPolicies.includes(securityPolicy) ? "ec" : "rsa";
+    // a policy of node-opcua that has no CryptoFactory (Basic128, Basic192, ...) is "rsa"
+    return getSecurityPolicyKeyType(securityPolicy) ?? "rsa";
 }
 
 /** The strongest first: the higher mode, then the higher policy, then the higher securityLevel. */

@@ -11,7 +11,8 @@ import type {
     ClientSecureChannelLayer,
     ConnectionStrategy,
     ConnectionStrategyOptions,
-    SecurityPolicy
+    SecurityPolicy,
+    SecurityPolicyDefinition
 } from "node-opcua-secure-channel";
 import type { FindServersOnNetworkRequestOptions, FindServersRequestOptions, ServerOnNetwork } from "node-opcua-service-discovery";
 import type { ApplicationDescription, ApplicationType, EndpointDescription } from "node-opcua-service-endpoints";
@@ -114,7 +115,7 @@ export interface OPCUAClientBaseOptions {
      * @default SecurityPolicy.None
      */
 
-    securityPolicy?: SecurityPolicy | string;
+    securityPolicy?: SecurityPolicy | string | SecurityPolicyDefinition;
 
     /**
      * When set to true, the session will send a Read request on a regular interval specified by the `keepAliveInterval`.

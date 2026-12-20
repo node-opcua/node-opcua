@@ -153,7 +153,7 @@ async function start_inner_server_local(options?: OPCUAServerOptions): Promise<I
 
     // remove unsupported securityPolicies in newer nodejs version
     if (NODE_NO_SUPPORT_SECURITY_BASIC128RSA15) {
-        options.securityPolicies = options.securityPolicies.filter((s: string) => s !== SecurityPolicy.Basic128Rsa15);
+        options.securityPolicies = options.securityPolicies.filter((s) => s !== SecurityPolicy.Basic128Rsa15);
     }
 
     server = await build_server_with_temperature_device(options);

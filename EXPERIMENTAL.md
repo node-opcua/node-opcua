@@ -64,6 +64,13 @@ Its API documentation carries the `unstable` tag.
 | The options of one SecurityGroup | use `SecurityGroupOptions` |
 | How the two sides of a SecureChannel make their nonces and their shared secret | implement the `KeyEstablishment` interface, and give it as `keyEstablishment` of a `CryptoFactory` |
 | The key establishment of an ECDH key agreement on a curve | call `ecdh` |
+| A new SecurityPolicy, defined by an application | call `definePolicy`, and list the result in `securityPolicies` of a server or `securityPolicy` of a client |
+| The result of `definePolicy` | use `SecurityPolicyDefinition` |
+| Is a value the result of `definePolicy` | call `isSecurityPolicyDefinition` |
+| The family of key ("rsa" or "ec") of a SecurityPolicy | call `getSecurityPolicyKeyType` |
+| A message that says a SecurityPolicy is experimental | set `experimental` of a `CryptoFactory` |
+| A check that the runtime can run a SecurityPolicy | set `isAvailable` of a `CryptoFactory` |
+| An error that gives the reason when a SecurityPolicy is not available | call `assertSecurityPolicyIsAvailable` |
 
 ## How to find these from the code
 

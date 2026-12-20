@@ -71,7 +71,7 @@ import {
     getSignParams,
     makeOpenSecureChannelSecurityOptions,
     type OpenSecureChannelSigning,
-    reportEccSecurityPolicyIsExperimental,
+    reportSecurityPolicyIsExperimental,
     type SecureMessageData,
     SecurityPolicy,
     toURI,
@@ -766,8 +766,10 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                     return;
                 }
             }
+            if (cryptoFactory) {
+                reportSecurityPolicyIsExperimental(cryptoFactory);
+            }
             if (cryptoFactory && getAsymmetricKeyType(cryptoFactory) === "ec") {
-                reportEccSecurityPolicyIsExperimental();
                 let keyOperationsOfPolicy: IKeyOperations | IEcKeyOperations | null;
                 try {
                     keyOperationsOfPolicy = this.#_keyOperationsOfPolicy(cryptoFactory);

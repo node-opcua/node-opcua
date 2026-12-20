@@ -19,6 +19,7 @@ import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "n
 import { getFullyQualifiedDomainName, resolveFullyQualifiedDomainName } from "node-opcua-hostname";
 import {
     type ApplicationIdentity,
+    coerceSecurityPolicy,
     fromURI,
     getAsymmetricKeyType,
     getCryptoFactory,
@@ -26,6 +27,7 @@ import {
     type Message,
     MessageSecurityMode,
     SecurityPolicy,
+    type SecurityPolicyDefinition,
     ServerSecureChannelLayer,
     type ServerSecureChannelParent,
     toURI
@@ -235,7 +237,7 @@ export interface AdvertisedEndpointConfig {
     /** Restrict security modes (default: inherit from main endpoint); modes the main endpoint lacks are ignored */
     securityModes?: MessageSecurityMode[];
     /** Restrict security policies (default: inherit from main endpoint); policies the main endpoint lacks are ignored */
-    securityPolicies?: SecurityPolicy[];
+    securityPolicies?: (SecurityPolicy | SecurityPolicyDefinition)[];
     /** `false` removes anonymous access for this URL (default: inherit from main endpoint); `true` cannot add it */
     allowAnonymous?: boolean;
     /**
@@ -284,7 +286,7 @@ export interface AddStandardEndpointDescriptionsParam {
     resourcePath?: string;
     alternateHostname?: string[];
     hostname?: string;
-    securityPolicies?: SecurityPolicy[];
+    securityPolicies?: (SecurityPolicy | SecurityPolicyDefinition)[];
     userTokenTypes?: UserTokenType[];
 
     /**
@@ -905,7 +907,8 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         options = options || {};
 
         options.securityModes = options.securityModes || defaultSecurityModes;
-        options.securityPolicies = options.securityPolicies || defaultSecurityPolicies;
+        // convert the policies that the application defined into SecurityPolicy, one time
+        const securityPolicies: SecurityPolicy[] = (options.securityPolicies || defaultSecurityPolicies).map(coerceSecurityPolicy);
         options.userTokenTypes = options.userTokenTypes || defaultUserTokenTypes;
 
         options.allowAnonymous = options.allowAnonymous === undefined ? true : options.allowAnonymous;
@@ -928,7 +931,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         for (const alternateHostname of hostnames) {
             const optionsE: EndpointDescriptionParams = {
                 hostname: alternateHostname,
-                securityPolicies: options.securityPolicies,
+                securityPolicies: securityPolicies,
                 userTokenTypes: options.userTokenTypes,
                 allowUnsecurePassword: options.allowUnsecurePassword,
                 alternateHostname: options.alternateHostname,
@@ -946,7 +949,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
                 if (securityMode === MessageSecurityMode.None) {
                     continue;
                 }
-                for (const securityPolicy of options.securityPolicies) {
+                for (const securityPolicy of securityPolicies) {
                     if (securityPolicy === SecurityPolicy.None) {
                         continue;
                     }
@@ -962,7 +965,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
 
         // Main endpoint defaults (guaranteed non-null — assigned above)
         const mainSecurityModes = options.securityModes || defaultSecurityModes;
-        const mainSecurityPolicies = options.securityPolicies || defaultSecurityPolicies;
+        const mainSecurityPolicies = securityPolicies;
         const mainUserTokenTypes = options.userTokenTypes || defaultUserTokenTypes;
 
         for (const config of advertisedList) {
@@ -994,7 +997,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
             const entrySecurityPolicies = restrictToMain(
                 config.url,
                 "securityPolicies",
-                config.securityPolicies,
+                config.securityPolicies?.map(coerceSecurityPolicy),
                 mainSecurityPolicies,
                 (p) => String(p)
             );

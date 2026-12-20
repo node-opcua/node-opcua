@@ -29,6 +29,7 @@ import { getHostname } from "node-opcua-hostname";
 import type { IBasicTransportSettings, ResponseCallback } from "node-opcua-pseudo-session";
 import {
     type ApplicationIdentity,
+    assertSecurityPolicyIsAvailable,
     ClientSecureChannelLayer,
     type ConnectionStrategy,
     type ConnectionStrategyOptions,
@@ -579,6 +580,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         assert(Number.isFinite(this.tokenRenewalInterval) && this.tokenRenewalInterval >= 0);
         this.securityMode = coerceMessageSecurityMode(options.securityMode);
         this.securityPolicy = coerceSecurityPolicy(options.securityPolicy);
+        assertSecurityPolicyIsAvailable(this.securityPolicy);
 
         this.serverCertificate = options.serverCertificate;
 

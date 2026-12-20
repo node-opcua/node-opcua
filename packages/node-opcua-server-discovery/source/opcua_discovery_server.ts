@@ -14,10 +14,13 @@ import { type ICertificateChainProvider, makeApplicationUrn } from "node-opcua-c
 import { exploreCertificate, split_der } from "node-opcua-crypto";
 import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
 import {
+    assertSecurityPolicyIsAvailable,
+    coerceSecurityPolicy,
     type Message,
     MessageSecurityMode,
     type Response,
     type SecurityPolicy,
+    type SecurityPolicyDefinition,
     type ServerSecureChannelLayer,
     ServiceFault
 } from "node-opcua-secure-channel";
@@ -74,7 +77,7 @@ export interface OPCUADiscoveryServerOptions extends OPCUABaseServerOptions {
     certificateFile?: string;
     port?: number;
     alternateHostname?: string[];
-    securityPolicies?: SecurityPolicy[];
+    securityPolicies?: (SecurityPolicy | SecurityPolicyDefinition)[];
     securityModes?: MessageSecurityMode[];
     hostname?: string;
 
@@ -217,7 +220,10 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
         super(options);
 
         this.#allowUnsecuredRegistration = !!options.allowUnsecuredRegistration;
-        this.#securityPolicies = options.securityPolicies;
+        this.#securityPolicies = options.securityPolicies?.map(coerceSecurityPolicy);
+        for (const securityPolicy of this.#securityPolicies || []) {
+            assertSecurityPolicyIsAvailable(securityPolicy);
+        }
 
         // see OPC UA Spec 1.2 part 6 : 7.4 Well Known Addresses
         // opc.tcp://localhost:4840/UADiscovery
