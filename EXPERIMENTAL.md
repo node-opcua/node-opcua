@@ -71,6 +71,12 @@ Its API documentation carries the `unstable` tag.
 | A message that says a SecurityPolicy is experimental | set `experimental` of a `CryptoFactory` |
 | A check that the runtime can run a SecurityPolicy | set `isAvailable` of a `CryptoFactory` |
 | An error that gives the reason when a SecurityPolicy is not available | call `assertSecurityPolicyIsAvailable` |
+| The order of preference of a SecurityPolicy, for the endpoints of a server | set `securityLevel` of a `CryptoFactory` |
+| The order of preference of a SecurityPolicy, read from its `CryptoFactory` | call `getSecurityPolicyLevel` |
+| The hash of the thumbprint of the receiver certificate in the header of an OpenSecureChannel chunk | set `receiverThumbprintHash` of a `CryptoFactory` |
+| The thumbprint of the receiver certificate of a SecurityPolicy | call `makeReceiverCertificateThumbprint` |
+| The smallest chunk size that a SecurityPolicy works with | set `minimumChunkSize` of a `CryptoFactory` |
+| A check of the sizes of the buffers of a connection against that minimum | call `checkMinimumChunkSize` |
 
 ## How to find these from the code
 
