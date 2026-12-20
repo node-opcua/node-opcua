@@ -56,7 +56,9 @@ import { isAuthenticatedEncryptionKeys, makeSealChunkFunc, type SealChunkFunc } 
 export type { SealChunkFunc };
 
 import { MessageSecurityMode, SignatureData } from "node-opcua-service-secure-channel";
+import type { SecurityPolicyDefinition } from "./define_policy.js";
 import { ecdh, type KeyEstablishment } from "./key_establishment.js";
+import { findSecurityPolicyDefinition } from "./security_policy_registry.js";
 
 const warningLog = make_warningLog("SecurityPolicy");
 const errorLog = make_errorLog("SecurityPolicy");
@@ -192,6 +194,10 @@ export function fromURI(uri: string | null): SecurityPolicy {
         return SecurityPolicy.Invalid;
     }
     /* c8 ignore stop */
+    // a policy that the application defined: the whole uri must match
+    if (findSecurityPolicyDefinition(uri)) {
+        return uri as SecurityPolicy;
+    }
     const a: string[] = uri.split("#");
     /* c8 ignore start */
     if (a.length < 2) {
@@ -204,6 +210,9 @@ export function fromURI(uri: string | null): SecurityPolicy {
 
 export function toURI(value: SecurityPolicy | string): string {
     if (typeof value === "string") {
+        if (findSecurityPolicyDefinition(value)) {
+            return value;
+        }
         const a: string[] = value.split("#");
         /* c8 ignore start */
         if (a.length < 2) {
@@ -220,9 +229,15 @@ export function toURI(value: SecurityPolicy | string): string {
     return SecurityPolicy[securityPolicy];
 }
 
-export function coerceSecurityPolicy(value?: string | SecurityPolicy | null): SecurityPolicy {
+export function coerceSecurityPolicy(value?: string | SecurityPolicy | SecurityPolicyDefinition | null): SecurityPolicy {
     if (value === undefined || value === null) {
         return SecurityPolicy.None;
+    }
+    if (typeof value === "object") {
+        return value.securityPolicy;
+    }
+    if (findSecurityPolicyDefinition(value)) {
+        return value as SecurityPolicy;
     }
     if (
         value === "Basic128Rsa15" ||
@@ -473,6 +488,20 @@ export function computeDerivedKeys(cryptoFactory: CryptoFactory, serverNonce: No
 
 export interface CryptoFactory {
     securityPolicy: SecurityPolicy;
+    /**
+     * A message that is logged one time for each process when a SecureChannel opens with this
+     * policy: it says that the policy is experimental. Absent for a policy that is not.
+     * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+     * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+     */
+    experimental?: string;
+    /**
+     * Says if the runtime can run the policy: null or absent when it can, and when it cannot,
+     * the reason, as a string. See {@link assertSecurityPolicyIsAvailable}.
+     * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+     * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+     */
+    isAvailable?(): string | null;
     symmetricKeyLength: number;
     derivedEncryptionKeyLength: number;
     derivedSignatureKeyLength: number;
@@ -921,8 +950,12 @@ const _Aes256_Sha256_RsaPss: CryptoFactory = {
     sha1or256: "SHA256"
 };
 
+const eccExperimentalMessage =
+    "a SecureChannel with a SecurityPolicy for a key on an elliptic curve (eccSecurityPolicies, such as ECC_nistP256) is experimental: do not use it in production where security matters, see EXPERIMENTAL.md";
+
 const _ECC_nistP256: CryptoFactory = {
     securityPolicy: SecurityPolicy.ECC_nistP256,
+    experimental: eccExperimentalMessage,
     asymmetricKeyType: "ec",
     asymmetricEncryption: false,
     // the nonce is the public key of an ephemeral key on the curve: x then y
@@ -970,6 +1003,7 @@ const _ECC_nistP256: CryptoFactory = {
 const _ECC_nistP256_AesGcm: CryptoFactory = {
     ..._ECC_nistP256,
     securityPolicy: SecurityPolicy.ECC_nistP256_AesGcm,
+    experimental: eccExperimentalMessage,
     authenticatedEncryption: true,
     secureChannelEnhancements: true,
     certificateThumbprintHash: "sha256",
@@ -995,6 +1029,7 @@ const _ECC_nistP256_AesGcm: CryptoFactory = {
 const _ECC_nistP256_ChaChaPoly: CryptoFactory = {
     ..._ECC_nistP256_AesGcm,
     securityPolicy: SecurityPolicy.ECC_nistP256_ChaChaPoly,
+    experimental: eccExperimentalMessage,
 
     // OPC 10000-6, 6.8.1: no key for a HMAC, an encrypting key of 32 bytes, an initialization vector of
     // 12 bytes, and a tag of 16 bytes where the signature is
@@ -1036,23 +1071,31 @@ export const eccSecurityPolicies: readonly SecurityPolicy[] = [
     SecurityPolicy.ECC_nistP256_ChaChaPoly
 ];
 
-let eccSecurityPolicyReported = false;
+const experimentalReported = new Set<string>();
+/**
+ * Log the message `cryptoFactory.experimental` one time for each distinct message in the
+ * process. It does nothing for a factory with no such message.
+ * @internal
+ */
+export function reportSecurityPolicyIsExperimental(cryptoFactory: CryptoFactory): void {
+    const message = cryptoFactory.experimental;
+    if (!message || experimentalReported.has(message)) {
+        return;
+    }
+    experimentalReported.add(message);
+    warningLog(message);
+}
+
 /**
  * Log, one time for each process, that a SecureChannel of a policy for a key on an elliptic
  * curve is experimental.
  * @internal
  */
 export function reportEccSecurityPolicyIsExperimental(): void {
-    if (eccSecurityPolicyReported) {
-        return;
-    }
-    eccSecurityPolicyReported = true;
-    warningLog(
-        "a SecureChannel with a SecurityPolicy for a key on an elliptic curve (eccSecurityPolicies, such as ECC_nistP256) is experimental: do not use it in production where security matters, see EXPERIMENTAL.md"
-    );
+    reportSecurityPolicyIsExperimental(_ECC_nistP256);
 }
 
-export function getCryptoFactory(securityPolicy: SecurityPolicy): CryptoFactory | null {
+function lookupCryptoFactory(securityPolicy: SecurityPolicy): CryptoFactory | null | undefined {
     switch (securityPolicy) {
         case SecurityPolicy.None:
             return null;
@@ -1072,10 +1115,50 @@ export function getCryptoFactory(securityPolicy: SecurityPolicy): CryptoFactory 
             return _ECC_nistP256_AesGcm;
         case SecurityPolicy.ECC_nistP256_ChaChaPoly:
             return _ECC_nistP256_ChaChaPoly;
-        default: {
-            errorLog(" Security policy ", securityPolicy, "is not supported");
-            return null;
-        }
+        default:
+            return findSecurityPolicyDefinition(securityPolicy)?.cryptoFactory;
+    }
+}
+
+export function getCryptoFactory(securityPolicy: SecurityPolicy): CryptoFactory | null {
+    const cryptoFactory = lookupCryptoFactory(securityPolicy);
+    if (cryptoFactory === undefined) {
+        errorLog(" Security policy ", securityPolicy, "is not supported");
+        return null;
+    }
+    return cryptoFactory;
+}
+
+/**
+ * The family of the key that the policy needs: "rsa" or "ec", and null for the policy None,
+ * the policy Invalid, or a policy that is not known or has no CryptoFactory.
+ *
+ * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+ */
+export function getSecurityPolicyKeyType(securityPolicy: SecurityPolicy): "rsa" | "ec" | null {
+    if (securityPolicy === SecurityPolicy.Invalid || securityPolicy === SecurityPolicy.None) {
+        return null;
+    }
+    const cryptoFactory = lookupCryptoFactory(securityPolicy);
+    return cryptoFactory ? getAsymmetricKeyType(cryptoFactory) : null;
+}
+
+/**
+ * Throws when the runtime cannot run the policy: the message gives the reason
+ * (see {@link CryptoFactory.isAvailable}). It does nothing for the policy None and for a policy
+ * with no such check.
+ *
+ * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+ */
+export function assertSecurityPolicyIsAvailable(securityPolicy: SecurityPolicy): void {
+    if (securityPolicy === SecurityPolicy.Invalid || securityPolicy === SecurityPolicy.None) {
+        return;
+    }
+    const reason = lookupCryptoFactory(securityPolicy)?.isAvailable?.();
+    if (reason) {
+        throw new Error(`the SecurityPolicy ${securityPolicy} is not available: ${reason}`);
     }
 }
 

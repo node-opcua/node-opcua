@@ -62,7 +62,7 @@ import {
     getSignParams,
     makeOpenSecureChannelSecurityOptions,
     type OpenSecureChannelSigning,
-    reportEccSecurityPolicyIsExperimental,
+    reportSecurityPolicyIsExperimental,
     type SecureMessageData,
     SecurityPolicy,
     usesSecureChannelEnhancements
@@ -1198,7 +1198,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
             return !policyIsForCurve && this.#_keyIsOnCurve() ? StatusCodes.BadSecurityPolicyRejected : status;
         }
         if (policyIsForCurve && this.#_keyIsOnCurve()) {
-            reportEccSecurityPolicyIsExperimental();
+            reportSecurityPolicyIsExperimental(cryptoFactory);
             return StatusCodes.Good;
         }
         return status;

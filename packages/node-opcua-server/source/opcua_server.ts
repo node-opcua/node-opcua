@@ -73,6 +73,7 @@ import { extractFullyQualifiedDomainName, getFullyQualifiedDomainName, isIPAddre
 import { NodeId } from "node-opcua-nodeid";
 import { ObjectRegistry } from "node-opcua-object-registry";
 import {
+    assertSecurityPolicyIsAvailable,
     asymmetricDecryptWithKeyOps,
     coerceSecurityPolicy,
     computeSignature,
@@ -94,6 +95,7 @@ import {
     readEccEncryptedSecret,
     readEcdhPolicyUri,
     SecurityPolicy,
+    type SecurityPolicyDefinition,
     type ServerSecureChannelLayer,
     type SignatureData,
     signChannelBoundData,
@@ -1315,7 +1317,7 @@ export interface OPCUAServerEndpointOptions {
      * the possible security policies that the server will expose
      * @default  [SecurityPolicy.None, SecurityPolicy.Basic128Rsa15, SecurityPolicy.Basic256Sha256, SecurityPolicy.Aes128_Sha256_RsaOaep, SecurityPolicy.Aes256_Sha256_RsaPss  ]
      */
-    securityPolicies?: SecurityPolicy[];
+    securityPolicies?: (SecurityPolicy | SecurityPolicyDefinition)[];
     /**
      * the possible security mode that the server will expose
      * @default [MessageSecurityMode.None, MessageSecurityMode.Sign, MessageSecurityMode.SignAndEncrypt]
@@ -2179,8 +2181,14 @@ export abstract class OPCUAServerCore<
             options.serverCapabilities.maxSessions = options.maxAllowedSessionNumber;
         }
         // adjust securityPolicies if any
-        if (options.securityPolicies) {
-            options.securityPolicies = options.securityPolicies.map(coerceSecurityPolicy);
+        // (a policy that the application defined becomes its SecurityPolicy value, and must be available)
+        for (const endpointOptions of [options, ...(options.endpoints || []), ...(options.alternateEndpoints || [])]) {
+            if (endpointOptions.securityPolicies) {
+                endpointOptions.securityPolicies = endpointOptions.securityPolicies.map(coerceSecurityPolicy);
+                for (const securityPolicy of endpointOptions.securityPolicies as SecurityPolicy[]) {
+                    assertSecurityPolicyIsAvailable(securityPolicy);
+                }
+            }
         }
 
         /**
@@ -5610,9 +5618,10 @@ export abstract class OPCUAServerCore<
     /** the families of key ("rsa", "ec") of the security policies that the options ask for */
     #keyFamiliesOfConfiguredPolicies(): Set<"rsa" | "ec"> {
         const options = this.options;
-        const lists: (SecurityPolicy[] | undefined)[] = [...(options.endpoints || []), ...(options.alternateEndpoints || [])].map(
-            (endpointOptions) => endpointOptions.securityPolicies
-        );
+        const lists: ((SecurityPolicy | SecurityPolicyDefinition)[] | undefined)[] = [
+            ...(options.endpoints || []),
+            ...(options.alternateEndpoints || [])
+        ].map((endpointOptions) => endpointOptions.securityPolicies);
         if (!options.endpoints) {
             lists.push(options.securityPolicies);
         }

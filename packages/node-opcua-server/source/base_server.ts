@@ -45,6 +45,7 @@ import {
     type Request,
     type Response,
     SecurityPolicy,
+    type SecurityPolicyDefinition,
     type ServerSecureChannelLayer
 } from "node-opcua-secure-channel";
 import { FindServersRequest, FindServersResponse } from "node-opcua-service-discovery";
@@ -538,7 +539,9 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
      *
      * @internal
      */
-    protected keyFamiliesOfSecurityPolicies(lists: (readonly (SecurityPolicy | string)[] | undefined)[]): Set<"rsa" | "ec"> {
+    protected keyFamiliesOfSecurityPolicies(
+        lists: (readonly (SecurityPolicy | string | SecurityPolicyDefinition)[] | undefined)[]
+    ): Set<"rsa" | "ec"> {
         const families = new Set<"rsa" | "ec">();
         for (const list of lists) {
             if (!list) {
