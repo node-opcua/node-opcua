@@ -7,7 +7,13 @@
  */
 import type { UAString } from "node-opcua-basic-types";
 import { type Certificate, exploreCertificate } from "node-opcua-crypto/web";
-import { fromURI, getSecurityPolicyKeyType, MessageSecurityMode, SecurityPolicy } from "node-opcua-secure-channel";
+import {
+    fromURI,
+    getSecurityPolicyKeyType,
+    getSecurityPolicyLevel,
+    MessageSecurityMode,
+    SecurityPolicy
+} from "node-opcua-secure-channel";
 import type { EndpointDescription } from "node-opcua-types";
 
 /** The family of the key of a certificate: an RSA key or a key on an elliptic curve. */
@@ -47,7 +53,8 @@ export function securityPolicyLevel(securityPolicy: UAString): number {
         case SecurityPolicy.Aes256_Sha256_RsaPss:
             return 9;
         default:
-            return 0;
+            // a policy that an application defined gives its level in its CryptoFactory
+            return getSecurityPolicyLevel(securityPolicy) ?? 0;
     }
 }
 

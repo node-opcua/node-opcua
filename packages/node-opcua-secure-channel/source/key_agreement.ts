@@ -15,7 +15,6 @@ import {
     type DerivedKeys,
     type EccDerivedKeys,
     type IEcKeyOperations,
-    makeSHA1Thumbprint,
     split_der
 } from "node-opcua-crypto";
 import { AsymmetricAlgorithmSecurityHeader, MessageSecurityMode } from "node-opcua-service-secure-channel";
@@ -24,6 +23,7 @@ import {
     computeDerivedKeys,
     type DerivedKeys1,
     getSecureChannelNonceLength,
+    makeReceiverCertificateThumbprint,
     usesAuthenticatedEncryption,
     usesSecureChannelEnhancements
 } from "./security_policy.js";
@@ -175,7 +175,8 @@ function xor(a: Buffer, b: Buffer): Buffer {
 export function checkOpenSecureChannelAnswerHeader(
     securityHeader: unknown,
     serverCertificate: Certificate | null,
-    clientCertificate: Certificate | null
+    clientCertificate: Certificate | null,
+    cryptoFactory: CryptoFactory | null = null
 ): string | null {
     if (!(securityHeader instanceof AsymmetricAlgorithmSecurityHeader)) {
         return "the answer has no asymmetric security header";
@@ -186,7 +187,11 @@ export function checkOpenSecureChannelAnswerHeader(
         return "the answer is not signed with the certificate of the server";
     }
     const thumbprint = securityHeader.receiverCertificateThumbprint;
-    if (!clientCertificate || !thumbprint || !thumbprint.equals(makeSHA1Thumbprint(clientCertificate))) {
+    if (
+        !clientCertificate ||
+        !thumbprint ||
+        !thumbprint.equals(makeReceiverCertificateThumbprint(cryptoFactory, clientCertificate))
+    ) {
         return "the answer does not name the certificate of this client";
     }
     return null;

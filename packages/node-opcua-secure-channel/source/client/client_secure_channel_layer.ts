@@ -44,7 +44,6 @@ import { get_clock_tick, timestamp } from "node-opcua-utils";
 import type { ApplicationIdentity } from "../application_identity.js";
 import {
     extractFirstCertificateInChain,
-    getThumbprint,
     type ICertificateKeyPairProvider,
     type Request,
     type Response,
@@ -64,12 +63,14 @@ import { messageHeaderToString } from "../message_header_to_string.js";
 import type { SecurityHeader } from "../secure_message_chunk_manager.js";
 import {
     type CryptoFactory,
+    checkMinimumChunkSize,
     coerceSecurityPolicy,
     getAsymmetricKeyType,
     getCryptoFactory,
     getOptionsForSymmetricSignAndEncrypt,
     getSignParams,
     makeOpenSecureChannelSecurityOptions,
+    makeReceiverCertificateThumbprint,
     type OpenSecureChannelSigning,
     reportSecurityPolicyIsExperimental,
     type SecureMessageData,
@@ -1515,7 +1516,12 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         }
         const chain = this.#serverCertificate;
         const serverCertificate = Array.isArray(chain) ? chain[0] : chain;
-        return checkOpenSecureChannelAnswerHeader(securityHeader, serverCertificate ?? null, this.getCertificate());
+        return checkOpenSecureChannelAnswerHeader(
+            securityHeader,
+            serverCertificate ?? null,
+            this.getCertificate(),
+            getCryptoFactory(this.securityPolicy)
+        );
     }
 
     #_usesEcPolicy(): boolean {
@@ -1716,6 +1722,14 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         const scheduleNext = typeof setImmediate === "function" ? setImmediate : (cb: () => void) => Promise.resolve().then(cb);
         scheduleNext(() => {
             doDebug && debugLog(chalk.red("Client now sending OpenSecureChannel"));
+            // the sizes of the buffers are known now: a policy can ask for chunks of a minimum size
+            const bufferSizes = this.#_transport?.parameters;
+            if (bufferSizes && this.securityMode !== MessageSecurityMode.None) {
+                const tooSmall = checkMinimumChunkSize(getCryptoFactory(this.securityPolicy), bufferSizes);
+                if (tooSmall) {
+                    return callback(new Error(tooSmall));
+                }
+            }
             const isInitial = true;
             this.#_send_open_secure_channel_request(isInitial, callback);
         });
@@ -2199,6 +2213,8 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
             const padding = blockPaddingSize;
             const extraPadding = 0; // ???
             const asymmetricSignatureSize = signatureLength;
+            // the length of the thumbprint depends on the hash that the policy uses for it
+            const receiverThumbprintLength = { sha1: 20, sha256: 32, sha384: 48 }[cryptoFactory.receiverThumbprintHash ?? "sha1"];
             const maxSenderCertificateSize =
                 messageChunkSize -
                 12 - // Header size
@@ -2206,7 +2222,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                 securityPolicyUriLength - // UTF-8 encoded string
                 4 - // SenderCertificateLength
                 4 - // ReceiverCertificateThumbprintLength
-                20 - // ReceiverCertificateThumbprint
+                receiverThumbprintLength - // ReceiverCertificateThumbprint
                 8 - // SequenceHeader size
                 1 - // Minimum body size
                 1 - // PaddingSize if present
@@ -2240,7 +2256,10 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                     }
                     const chain = Array.isArray(this.#serverCertificate) ? this.#serverCertificate : [this.#serverCertificate];
                     assert(chain.length === 1);
-                    const receiverCertificateThumbprint = getThumbprint(chain[0]);
+                    const receiverCertificateThumbprint = makeReceiverCertificateThumbprint(
+                        getCryptoFactory(this.securityPolicy),
+                        chain[0]
+                    );
                     doDebug && debugLog("XXXXXXserver certificate thumbprint = ", receiverCertificateThumbprint?.toString("hex"));
                     return receiverCertificateThumbprint;
                 };

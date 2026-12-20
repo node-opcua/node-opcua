@@ -23,6 +23,7 @@ import {
     fromURI,
     getAsymmetricKeyType,
     getCryptoFactory,
+    getSecurityPolicyLevel,
     type IServerSessionBase,
     type Message,
     MessageSecurityMode,
@@ -1882,8 +1883,12 @@ function estimateSecurityLevel(securityMode: MessageSecurityMode, securityPolicy
         case SecurityPolicy.Aes256_Sha256_RsaPss:
             return 7 + offset;
 
-        default:
-            return 1;
+        default: {
+            // a policy that an application defined: its securityLevel is on the scale of securityPolicyLevel (0 to 9).
+            // For the core policies of level 6 to 9 the value of the switch above is that level, minus 2, plus the offset.
+            const level = getSecurityPolicyLevel(securityPolicy);
+            return level !== undefined && level >= 6 ? level - 2 + offset : 1;
+        }
     }
 }
 /** the RSA policies that a user certificate token policy of an endpoint for a curve can name, the first that the server has */

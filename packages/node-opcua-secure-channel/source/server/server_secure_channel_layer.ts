@@ -18,7 +18,6 @@ import {
     hexDump,
     type IKeyOperations,
     type KeyMetadata,
-    makeSHA1Thumbprint,
     type PublicKey,
     type PublicKeyLength,
     rsaLengthPublicKey,
@@ -52,6 +51,7 @@ import { type ChunkMessageParameters, MessageChunker } from "../message_chunker.
 import type { SecurityHeader } from "../secure_message_chunk_manager.js";
 import {
     type CryptoFactory,
+    checkMinimumChunkSize,
     coerceSecurityPolicy,
     type DerivedKeys1,
     fromURI,
@@ -61,6 +61,7 @@ import {
     getSecureChannelNonceLength,
     getSignParams,
     makeOpenSecureChannelSecurityOptions,
+    makeReceiverCertificateThumbprint,
     type OpenSecureChannelSigning,
     reportSecurityPolicyIsExperimental,
     type SecureMessageData,
@@ -1499,6 +1500,18 @@ export class ServerSecureChannelLayer extends EventEmitter {
             return this.#_on_OpenSecureChannelRequestError(StatusCodes.BadSecurityPolicyRejected, description, message);
         }
 
+        // a policy can ask for chunks of a minimum size: the sizes of the transport are known here
+        if (securityMode !== MessageSecurityMode.None) {
+            const tooSmall = checkMinimumChunkSize(getCryptoFactory(securityPolicy), {
+                receiveBufferSize: this.#transport.receiveBufferSize,
+                sendBufferSize: this.#transport.sendBufferSize
+            });
+            if (tooSmall) {
+                warningLog(tooSmall);
+                return this.#_on_OpenSecureChannelRequestError(StatusCodes.BadSecurityPolicyRejected, tooSmall, message);
+            }
+        }
+
         this.#messageBuilder
             .on("message", (request, msgType, securityHeader, requestId, channelId) => {
                 this.#_on_common_message(request as Request, msgType, securityHeader, requestId, channelId);
@@ -1773,8 +1786,11 @@ export class ServerSecureChannelLayer extends EventEmitter {
             if (!this.#clientCertificate) return null;
 
             const part1 = split_der(this.#clientCertificate)[0];
-            const receiverCertificateThumbprint = getThumbprint(part1);
-            return receiverCertificateThumbprint;
+            const requestedPolicy = coerceSecurityPolicy(
+                (message.securityHeader as AsymmetricAlgorithmSecurityHeader).securityPolicyUri || SecurityPolicy.Invalid
+            );
+            const cryptoFactory = requestedPolicy === SecurityPolicy.Invalid ? null : getCryptoFactory(requestedPolicy);
+            return makeReceiverCertificateThumbprint(cryptoFactory, part1);
         };
 
         switch (request.securityMode) {
@@ -2293,7 +2309,11 @@ export class ServerSecureChannelLayer extends EventEmitter {
         if (clientSecurityHeader.receiverCertificateThumbprint) {
             // check if the receiverCertificateThumbprint is my certificate thumbprint
             const serverCertificate = this.getCertificate();
-            const myCertificateThumbPrint = makeSHA1Thumbprint(serverCertificate);
+            const policy = coerceSecurityPolicy(clientSecurityHeader.securityPolicyUri || SecurityPolicy.Invalid);
+            const myCertificateThumbPrint = makeReceiverCertificateThumbprint(
+                policy === SecurityPolicy.Invalid || policy === SecurityPolicy.None ? null : getCryptoFactory(policy),
+                serverCertificate
+            );
             const myCertificateThumbPrintHex = myCertificateThumbPrint.toString("hex");
             const receiverCertificateThumbprintHex = clientSecurityHeader.receiverCertificateThumbprint.toString("hex");
             const thisIsMyCertificate = myCertificateThumbPrintHex === receiverCertificateThumbprintHex;

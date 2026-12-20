@@ -3,6 +3,7 @@
  */
 import {
     constants,
+    createHash,
     createPrivateKey,
     createSign,
     createVerify,
@@ -37,6 +38,7 @@ import {
     keyOperationsFromPrivateKey,
     makeMessageChunkSignature,
     makeMessageChunkSignatureWithDerivedKeys,
+    makeSHA1Thumbprint,
     type Nonce,
     PaddingAlgorithm,
     type PrivateKey,
@@ -637,6 +639,81 @@ export interface CryptoFactory {
      * {@link CryptoFactory.secureChannelEnhancements}.
      */
     certificateThumbprintHash?: "sha256" | "sha384";
+    /**
+     * The order of preference of the policy, from 0 to 9: a server uses it to sort its endpoints, and a
+     * discovery client uses it to choose one. The core policies give these values: None 0, Basic128Rsa15 2,
+     * Basic256 5, Aes128_Sha256_RsaOaep 7, the three ECC policies 7, Basic256Sha256 8 and
+     * Aes256_Sha256_RsaPss 9. A policy that is defined from another one has the level of it, unless it
+     * gives its own. A policy that gives none has the level 0.
+     *
+     *
+     * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+     * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+     */
+    securityLevel?: number;
+    /**
+     * The hash of the thumbprint of the certificate of the receiver, that the asymmetric security header
+     * of an OpenSecureChannel chunk carries in its `receiverCertificateThumbprint`. A factory that does
+     * not say it uses `"sha1"`, which is the thumbprint of the standard policies: read it with
+     * {@link makeReceiverCertificateThumbprint}.
+     *
+     * It is not {@link CryptoFactory.certificateThumbprintHash}: that one is the hash of the signatures
+     * that are bound to the channel (the ChannelThumbprint), and this one is the hash of the header of
+     * a chunk. A policy can give one without the other.
+     *
+     *
+     * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+     * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+     */
+    receiverThumbprintHash?: "sha1" | "sha256" | "sha384";
+    /**
+     * The smallest size in bytes of a chunk that the policy works with. A connection whose transport
+     * gives a smaller receive or send buffer does not open a SecureChannel with the policy. A factory
+     * that does not say it has no minimum: read it with {@link checkMinimumChunkSize}.
+     *
+     *
+     * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+     * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+     */
+    minimumChunkSize?: number;
+}
+
+/**
+ * The thumbprint of a certificate as the `receiverCertificateThumbprint` of the asymmetric security
+ * header of a chunk: the hash of the DER form of the first certificate of `certificate`, with the hash of
+ * {@link CryptoFactory.receiverThumbprintHash} (`"sha1"` when `cryptoFactory` is null or does not say it).
+ *
+ * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+ */
+export function makeReceiverCertificateThumbprint(cryptoFactory: CryptoFactory | null, certificate: Certificate): Buffer {
+    const leaf = split_der(certificate)[0];
+    const hash = cryptoFactory?.receiverThumbprintHash ?? "sha1";
+    return hash === "sha1" ? makeSHA1Thumbprint(leaf) : createHash(hash).update(leaf).digest();
+}
+
+/**
+ * Checks the sizes of the buffers of a connection against {@link CryptoFactory.minimumChunkSize}.
+ *
+ * @returns null when the policy has no minimum, or when the two sizes are at least the minimum, and
+ * else a message that says what is too small.
+ *
+ * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+ */
+export function checkMinimumChunkSize(
+    cryptoFactory: CryptoFactory | null,
+    bufferSizes: { receiveBufferSize: number; sendBufferSize: number }
+): string | null {
+    const minimum = cryptoFactory?.minimumChunkSize;
+    if (minimum === undefined || !cryptoFactory) {
+        return null;
+    }
+    const smallest = Math.min(bufferSizes.receiveBufferSize, bufferSizes.sendBufferSize);
+    if (smallest >= minimum) {
+        return null;
+    }
+    return `the SecurityPolicy ${cryptoFactory.securityPolicy} needs chunks of at least ${minimum} bytes: the connection gives ${smallest}`;
 }
 
 /**
@@ -729,20 +806,25 @@ function ecdsaVerifyChunk(
     return { signatureIsOK, signatureLength };
 }
 
-function ecdsaSign(
-    hash: "SHA-256" | "SHA-384",
-    securityPolicy: SecurityPolicy,
-    curves: readonly string[]
-): (buffer: Buffer, privateKey: PrivateKey) => Buffer {
-    return (buffer: Buffer, privateKey: PrivateKey): Buffer => {
-        const hidden = privateKey.hidden as unknown as KeyObject | string;
-        const key = typeof hidden === "string" ? createPrivateKey(hidden) : hidden;
-        const namedCurve = key.asymmetricKeyType === "ec" ? key.asymmetricKeyDetails?.namedCurve : undefined;
-        if (!namedCurve || !curves.includes(namedCurve)) {
-            throw new Error(`the policy ${securityPolicy} signs with a private key on ${curves.join(", ")}`);
-        }
-        return signWithNodeCrypto(ecdsaNodeHash[hash], buffer, { key, dsaEncoding: "ieee-p1363" });
-    };
+/** Sign with the hash and the curves of `self`: the factory that the function is called on. */
+function ecdsaSignWith(self: CryptoFactory, buffer: Buffer, privateKey: PrivateKey): Buffer {
+    const hash = self.ecdsaSignParams?.hash;
+    const curves = self.certificateCurves;
+    if (!hash || !curves) {
+        throw new Error(`Internal Error: the policy ${self.securityPolicy} does not declare ecdsaSignParams and certificateCurves`);
+    }
+    const hidden = privateKey.hidden as unknown as KeyObject | string;
+    const key = typeof hidden === "string" ? createPrivateKey(hidden) : hidden;
+    const namedCurve = key.asymmetricKeyType === "ec" ? key.asymmetricKeyDetails?.namedCurve : undefined;
+    if (!namedCurve || !curves.includes(namedCurve)) {
+        throw new Error(`the policy ${self.securityPolicy} signs with a private key on ${curves.join(", ")}`);
+    }
+    return signWithNodeCrypto(ecdsaNodeHash[hash], buffer, { key, dsaEncoding: "ieee-p1363" });
+}
+
+/** Used as a method of a CryptoFactory: the text names the policy of the factory it is called on. */
+function noAsymmetricEncryptionOfFactory(this: CryptoFactory): never {
+    throw new Error(`the policy ${this.securityPolicy} has no asymmetric encryption`);
 }
 
 function noAsymmetricEncryption(securityPolicy: SecurityPolicy): () => never {
@@ -756,6 +838,7 @@ const factoryBasic128Rsa15: CryptoFactory = {
     derivedSignatureKeyLength: 16,
     encryptingBlockSize: 16,
     securityPolicy: SecurityPolicy.Basic128Rsa15,
+    securityLevel: 2,
     asymmetricKeyType: "rsa",
     asymmetricEncryption: true,
     signatureLength: 20,
@@ -792,6 +875,7 @@ const factoryBasic128Rsa15: CryptoFactory = {
 
 const _Basic256: CryptoFactory = {
     securityPolicy: SecurityPolicy.Basic256,
+    securityLevel: 5,
     asymmetricKeyType: "rsa",
     asymmetricEncryption: true,
 
@@ -832,6 +916,7 @@ const _Basic256: CryptoFactory = {
 
 const _Basic256Sha256: CryptoFactory = {
     securityPolicy: SecurityPolicy.Basic256Sha256,
+    securityLevel: 8,
     asymmetricKeyType: "rsa",
     asymmetricEncryption: true,
 
@@ -872,6 +957,7 @@ const _Basic256Sha256: CryptoFactory = {
 
 const _Aes128_Sha256_RsaOaep: CryptoFactory = {
     securityPolicy: SecurityPolicy.Aes128_Sha256_RsaOaep,
+    securityLevel: 7,
     asymmetricKeyType: "rsa",
     asymmetricEncryption: true,
 
@@ -913,6 +999,7 @@ const _Aes128_Sha256_RsaOaep: CryptoFactory = {
 
 const _Aes256_Sha256_RsaPss: CryptoFactory = {
     securityPolicy: SecurityPolicy.Aes256_Sha256_RsaPss,
+    securityLevel: 9,
     asymmetricKeyType: "rsa",
     asymmetricEncryption: true,
     derivedEncryptionKeyLength: 32,
@@ -955,6 +1042,7 @@ const eccExperimentalMessage =
 
 const _ECC_nistP256: CryptoFactory = {
     securityPolicy: SecurityPolicy.ECC_nistP256,
+    securityLevel: 7,
     experimental: eccExperimentalMessage,
     asymmetricKeyType: "ec",
     asymmetricEncryption: false,
@@ -978,17 +1066,21 @@ const _ECC_nistP256: CryptoFactory = {
 
     asymmetricVerifyChunk: ecdsaVerifyChunk,
 
-    asymmetricSign: ecdsaSign("SHA-256", SecurityPolicy.ECC_nistP256, ["prime256v1"]),
+    // these functions read the factory they are called on: call them as `cryptoFactory.asymmetricSign(...)`
+    asymmetricSign(buffer: Buffer, privateKey: PrivateKey): Buffer {
+        return ecdsaSignWith(this, buffer, privateKey);
+    },
 
-    asymmetricVerify: (buffer: Buffer, signature: Signature, certificate: Certificate) =>
-        ecdsaVerify(_ECC_nistP256, buffer, signature, certificate),
+    asymmetricVerify(buffer: Buffer, signature: Signature, certificate: Certificate): boolean {
+        return ecdsaVerify(this, buffer, signature, certificate);
+    },
 
     asymmetricSignatureAlgorithm: "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256",
 
     /* no asymmetric encryption */
-    asymmetricEncrypt: noAsymmetricEncryption(SecurityPolicy.ECC_nistP256),
+    asymmetricEncrypt: noAsymmetricEncryptionOfFactory,
 
-    asymmetricDecrypt: noAsymmetricEncryption(SecurityPolicy.ECC_nistP256),
+    asymmetricDecrypt: noAsymmetricEncryptionOfFactory,
 
     asymmetricEncryptionAlgorithm: "",
 
@@ -1016,13 +1108,6 @@ const _ECC_nistP256_AesGcm: CryptoFactory = {
     signatureLength: 16,
     symmetricKeyLength: 16,
 
-    asymmetricVerify: (buffer: Buffer, signature: Signature, certificate: Certificate) =>
-        ecdsaVerify(_ECC_nistP256_AesGcm, buffer, signature, certificate),
-
-    asymmetricSign: ecdsaSign("SHA-256", SecurityPolicy.ECC_nistP256_AesGcm, ["prime256v1"]),
-    asymmetricEncrypt: noAsymmetricEncryption(SecurityPolicy.ECC_nistP256_AesGcm),
-    asymmetricDecrypt: noAsymmetricEncryption(SecurityPolicy.ECC_nistP256_AesGcm),
-
     symmetricEncryptionAlgorithm: "aes-128-gcm"
 };
 
@@ -1038,13 +1123,6 @@ const _ECC_nistP256_ChaChaPoly: CryptoFactory = {
     encryptingBlockSize: 12,
     signatureLength: 16,
     symmetricKeyLength: 32,
-
-    asymmetricVerify: (buffer: Buffer, signature: Signature, certificate: Certificate) =>
-        ecdsaVerify(_ECC_nistP256_ChaChaPoly, buffer, signature, certificate),
-
-    asymmetricSign: ecdsaSign("SHA-256", SecurityPolicy.ECC_nistP256_ChaChaPoly, ["prime256v1"]),
-    asymmetricEncrypt: noAsymmetricEncryption(SecurityPolicy.ECC_nistP256_ChaChaPoly),
-    asymmetricDecrypt: noAsymmetricEncryption(SecurityPolicy.ECC_nistP256_ChaChaPoly),
 
     // ChaCha20-Poly1305 of RFC 8439
     symmetricEncryptionAlgorithm: "chacha20-poly1305"
@@ -1127,6 +1205,20 @@ export function getCryptoFactory(securityPolicy: SecurityPolicy): CryptoFactory 
         return null;
     }
     return cryptoFactory;
+}
+
+/**
+ * The `securityLevel` of the CryptoFactory of the policy: a core policy or a defined policy. It is
+ * undefined for a policy that is not known and for a policy whose factory does not give one. It logs nothing.
+ *
+ * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+ */
+export function getSecurityPolicyLevel(securityPolicy: SecurityPolicy | string | null | undefined): number | undefined {
+    if (!securityPolicy || securityPolicy === SecurityPolicy.Invalid || securityPolicy === SecurityPolicy.None) {
+        return undefined;
+    }
+    return lookupCryptoFactory(securityPolicy as SecurityPolicy)?.securityLevel;
 }
 
 /**
