@@ -1,9 +1,14 @@
 import "mocha";
+import "../source/index.js";
 import { createHash } from "node:crypto";
+import { type CryptoFactory, ecdh, getCryptoFactory, type KeyEstablishment, SecurityPolicy } from "node-opcua-secure-channel";
+import {
+    computeSecureChannelKeys,
+    makeClientSecureChannelNonce,
+    makeServerSecureChannelNonce
+} from "node-opcua-secure-channel/testHelpers.js";
 import { MessageSecurityMode } from "node-opcua-service-secure-channel";
 import should from "should";
-import { type CryptoFactory, ecdh, getCryptoFactory, type KeyEstablishment, SecurityPolicy } from "../source/index.js";
-import { computeSecureChannelKeys, makeClientSecureChannelNonce, makeServerSecureChannelNonce } from "../source/key_agreement.js";
 
 describe("the key establishment ecdh", () => {
     const keyEstablishment = ecdh("prime256v1");

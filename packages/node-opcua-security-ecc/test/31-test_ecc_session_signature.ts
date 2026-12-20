@@ -1,4 +1,5 @@
 import "mocha";
+import "../source/index.js";
 import {
     CertificatePurpose,
     convertPEMtoDER,
@@ -8,8 +9,8 @@ import {
     makePrivateKeyFromPem,
     privateKeyToPEM
 } from "node-opcua-crypto";
+import { computeSignature, computeSignatureAsync, SecurityPolicy, verifySignature } from "node-opcua-secure-channel";
 import should from "should";
-import { computeSignature, computeSignatureAsync, SecurityPolicy, verifySignature } from "../source/index.js";
 
 const policy = SecurityPolicy.ECC_nistP256;
 

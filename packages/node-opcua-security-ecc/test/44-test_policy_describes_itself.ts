@@ -1,4 +1,5 @@
 import "mocha";
+import "../source/index.js";
 import { createHash } from "node:crypto";
 import {
     CertificatePurpose,
@@ -10,8 +11,6 @@ import {
     type PrivateKey,
     privateKeyToPEM
 } from "node-opcua-crypto";
-import { AsymmetricAlgorithmSecurityHeader } from "node-opcua-service-secure-channel";
-import should from "should";
 import {
     type CryptoFactory,
     checkMinimumChunkSize,
@@ -19,9 +18,10 @@ import {
     getCryptoFactory,
     makeReceiverCertificateThumbprint,
     SecurityPolicy
-} from "../source/index.js";
-import { checkOpenSecureChannelAnswerHeader } from "../source/key_agreement.js";
-import { _unregisterSecurityPolicyForTest } from "../source/security_policy_registry.js";
+} from "node-opcua-secure-channel";
+import { _unregisterSecurityPolicyForTest, checkOpenSecureChannelAnswerHeader } from "node-opcua-secure-channel/testHelpers.js";
+import { AsymmetricAlgorithmSecurityHeader } from "node-opcua-service-secure-channel";
+import should from "should";
 
 const uriOf = (name: string) => `urn:node-opcua:test:SecurityPolicy#${name}`;
 

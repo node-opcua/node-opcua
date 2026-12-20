@@ -18,6 +18,7 @@ import type { Certificate, PrivateKey } from "node-opcua-crypto/web";
 import { extractFullyQualifiedDomainName, getFullyQualifiedDomainName } from "node-opcua-hostname";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import { MessageSecurityMode, SecurityPolicy } from "node-opcua-secure-channel";
+import "node-opcua-security-ecc";
 import { ApplicationDescription, EndpointDescription, UserTokenType } from "node-opcua-service-endpoints";
 import { samplesCertificateFolder } from "node-opcua-test-helpers";
 import should from "should";

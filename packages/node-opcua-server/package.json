@@ -75,6 +75,7 @@
         "esbuild": "^0.28.2",
         "node-opcua-data-access": "2.195.0",
         "node-opcua-leak-detector": "2.190.0",
+        "node-opcua-security-ecc": "2.196.0",
         "node-opcua-test-helpers": "2.189.0"
     },
     "author": "Etienne Rossignon",

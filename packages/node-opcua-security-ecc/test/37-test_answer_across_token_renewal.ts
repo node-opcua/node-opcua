@@ -6,6 +6,7 @@
  * The server then secures the answer with a newer token, and the header of the answer must
  * name that token: the client finds the keys to read a message from the token id in its header.
  */
+import "../source/index.js";
 import { OPCUACertificateManager } from "node-opcua-certificate-manager";
 import {
     type Certificate,
@@ -22,11 +23,6 @@ import {
     privateKeyToPEM
 } from "node-opcua-crypto";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
-import { EndpointDescription } from "node-opcua-service-endpoints";
-import type { ChannelSecurityToken } from "node-opcua-service-secure-channel";
-import { TransportPairDirect } from "node-opcua-transport/testHelpers.js";
-import { FindServersRequest, FindServersResponse } from "node-opcua-types";
-import should from "should";
 import {
     ClientSecureChannelLayer,
     type ClientSecureChannelParent,
@@ -37,7 +33,12 @@ import {
     SecurityPolicy,
     ServerSecureChannelLayer,
     type ServerSecureChannelParent
-} from "../source/index.js";
+} from "node-opcua-secure-channel";
+import { EndpointDescription } from "node-opcua-service-endpoints";
+import type { ChannelSecurityToken } from "node-opcua-service-secure-channel";
+import { TransportPairDirect } from "node-opcua-transport/testHelpers.js";
+import { FindServersRequest, FindServersResponse } from "node-opcua-types";
+import should from "should";
 import { scratch } from "./paths.js";
 
 const tokenLifetime = 1000;

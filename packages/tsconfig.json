@@ -85,6 +85,7 @@
         { "path": "node-opcua-role-set-server" },
         { "path": "node-opcua-role-set-test" },
         { "path": "node-opcua-samples" },
+        { "path": "node-opcua-security-ecc" },
         { "path": "node-opcua-server" },
         { "path": "node-opcua-server-discovery" },
         { "path": "node-opcua-service-secure-channel" },

@@ -21,7 +21,7 @@ A feature is Experimental when all of these are true:
 | --- | --- |
 | Compact address space | the `compactAddressSpace` option of `OPCUAServer` |
 | Front-thread engine (front threads and session workers) | the `FrontThreadEngine` class |
-| A SecureChannel with a SecurityPolicy for a key on an elliptic curve | give an `OPCUAServer` or an `OPCUADiscoveryServer` a policy of `eccSecurityPolicies` (`SecurityPolicy.ECC_nistP256`, `SecurityPolicy.ECC_nistP256_AesGcm` or `SecurityPolicy.ECC_nistP256_ChaChaPoly`) in `securityPolicies` (it makes the certificate with a key on a curve when it has none), or give an `OPCUAClient` such a policy in `securityPolicy` (it makes the certificate with a key on a curve when it has none) (a session with the anonymous token, a user name or a user certificate on the curve); or ask a `ClientSecureChannelLayer` for such a policy; a `ServerSecureChannelLayer` accepts it when its parent gives a certificate with a key on a curve for that policy (`getApplicationIdentity`, or the option `additionalCertificateKeyPairProviders` of `OPCUAServerEndPoint`) |
+| A SecureChannel with a SecurityPolicy for a key on an elliptic curve | load the package node-opcua-security-ecc, which defines these policies (`node-opcua` loads it; with `node-opcua-server` or `node-opcua-client` alone, import it), then give an `OPCUAServer` or an `OPCUADiscoveryServer` a policy of `eccSecurityPolicies` (`SecurityPolicy.ECC_nistP256`, `SecurityPolicy.ECC_nistP256_AesGcm` or `SecurityPolicy.ECC_nistP256_ChaChaPoly`) in `securityPolicies` (it makes the certificate with a key on a curve when it has none), or give an `OPCUAClient` such a policy in `securityPolicy` (it makes the certificate with a key on a curve when it has none) (a session with the anonymous token, a user name or a user certificate on the curve); or ask a `ClientSecureChannelLayer` for such a policy; a `ServerSecureChannelLayer` accepts it when its parent gives a certificate with a key on a curve for that policy (`getApplicationIdentity`, or the option `additionalCertificateKeyPairProviders` of `OPCUAServerEndPoint`) |
 | A certificate store with a private key on an elliptic curve | the `keyAlgorithm` option of `OPCUACertificateManager`, with an `EllipticCurveKeyAlgorithm`: `{ type: "ec", namedCurve }`; or the `slots` option, or `ensureSlot`, with a certificate type on a curve such as `EccNistP256` |
 
 ## Unstable APIs
@@ -66,6 +66,12 @@ Its API documentation carries the `unstable` tag.
 | The key establishment of an ECDH key agreement on a curve | call `ecdh` |
 | A new SecurityPolicy, defined by an application | call `definePolicy`, and list the result in `securityPolicies` of a server or `securityPolicy` of a client |
 | The result of `definePolicy` | use `SecurityPolicyDefinition` |
+| The definition that `definePolicy` made for a URI | call `getDefinedPolicy` |
+| The ECDSA signature of a policy for a key on an elliptic curve | use `ecdsaSign` as `asymmetricSign` of a `CryptoFactory` |
+| The check of such a signature | use `ecdsaVerify` as `asymmetricVerify` of a `CryptoFactory` |
+| The check of the signature of an OpenSecureChannel chunk of such a policy | use `ecdsaVerifyChunk` as `asymmetricVerifyChunk` of a `CryptoFactory` |
+| A policy with no asymmetric encryption | use `noAsymmetricEncryption` as `asymmetricEncrypt` and `asymmetricDecrypt` of a `CryptoFactory` |
+| The three policies of node-opcua-security-ecc, to give to a server or a client | use `EccPolicies` |
 | Is a value the result of `definePolicy` | call `isSecurityPolicyDefinition` |
 | The family of key ("rsa" or "ec") of a SecurityPolicy | call `getSecurityPolicyKeyType` |
 | A message that says a SecurityPolicy is experimental | set `experimental` of a `CryptoFactory` |

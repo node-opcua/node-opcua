@@ -454,6 +454,9 @@ importers:
       node-opcua-secure-channel:
         specifier: 2.196.0
         version: link:../node-opcua-secure-channel
+      node-opcua-security-ecc:
+        specifier: 2.196.0
+        version: link:../node-opcua-security-ecc
       node-opcua-server:
         specifier: 2.196.0
         version: link:../node-opcua-server
@@ -1319,6 +1322,9 @@ importers:
       node-opcua-nodesets:
         specifier: 2.189.0
         version: link:../node-opcua-nodesets
+      node-opcua-security-ecc:
+        specifier: 2.196.0
+        version: link:../node-opcua-security-ecc
       node-opcua-test-helpers:
         specifier: 2.189.0
         version: link:../node-opcua-test-helpers
@@ -3878,6 +3884,58 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-variant
 
+  packages/node-opcua-security-ecc:
+    dependencies:
+      node-opcua-secure-channel:
+        specifier: 2.196.0
+        version: link:../node-opcua-secure-channel
+    devDependencies:
+      chalk:
+        specifier: 6.0.1
+        version: 6.0.1
+      node-opcua-basic-types:
+        specifier: 2.193.0
+        version: link:../node-opcua-basic-types
+      node-opcua-binary-stream:
+        specifier: 2.190.0
+        version: link:../node-opcua-binary-stream
+      node-opcua-certificate-manager:
+        specifier: 2.195.0
+        version: link:../node-opcua-certificate-manager
+      node-opcua-crypto:
+        specifier: 6.8.0
+        version: 6.8.0
+      node-opcua-debug:
+        specifier: 2.190.0
+        version: link:../node-opcua-debug
+      node-opcua-factory:
+        specifier: 2.195.0
+        version: link:../node-opcua-factory
+      node-opcua-leak-detector:
+        specifier: 2.190.0
+        version: link:../node-opcua-leak-detector
+      node-opcua-service-endpoints:
+        specifier: 2.195.0
+        version: link:../node-opcua-service-endpoints
+      node-opcua-service-read:
+        specifier: 2.195.0
+        version: link:../node-opcua-service-read
+      node-opcua-service-secure-channel:
+        specifier: 2.195.0
+        version: link:../node-opcua-service-secure-channel
+      node-opcua-status-code:
+        specifier: 2.190.0
+        version: link:../node-opcua-status-code
+      node-opcua-test-helpers:
+        specifier: 2.189.0
+        version: link:../node-opcua-test-helpers
+      node-opcua-transport:
+        specifier: 2.196.0
+        version: link:../node-opcua-transport
+      node-opcua-types:
+        specifier: 2.195.0
+        version: link:../node-opcua-types
+
   packages/node-opcua-server:
     dependencies:
       '@ster5/global-mutex':
@@ -4049,6 +4107,9 @@ importers:
       node-opcua-leak-detector:
         specifier: 2.190.0
         version: link:../node-opcua-leak-detector
+      node-opcua-security-ecc:
+        specifier: 2.196.0
+        version: link:../node-opcua-security-ecc
       node-opcua-test-helpers:
         specifier: 2.189.0
         version: link:../node-opcua-test-helpers
@@ -4146,6 +4207,9 @@ importers:
       node-opcua-nodesets:
         specifier: 2.189.0
         version: link:../node-opcua-nodesets
+      node-opcua-security-ecc:
+        specifier: 2.196.0
+        version: link:../node-opcua-security-ecc
 
   packages/node-opcua-server-discovery:
     dependencies:

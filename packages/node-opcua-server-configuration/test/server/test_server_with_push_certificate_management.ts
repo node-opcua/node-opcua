@@ -33,6 +33,7 @@ import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import { NodeId } from "node-opcua-nodeid";
 import { nodesets } from "node-opcua-nodesets";
 import { MessageSecurityMode, SecurityPolicy } from "node-opcua-secure-channel";
+import "node-opcua-security-ecc";
 import { OPCUAServer, type OPCUAServerOptions } from "node-opcua-server";
 import { UserTokenType } from "node-opcua-types";
 import { randomBytes } from "node-opcua-utils";

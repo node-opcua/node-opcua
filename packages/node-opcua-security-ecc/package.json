@@ -1,0 +1,60 @@
+{
+    "name": "node-opcua-security-ecc",
+    "type": "module",
+    "version": "2.196.0",
+    "description": "pure nodejs OPCUA SDK - module security-ecc",
+    "scripts": {
+        "build": "tsc -b",
+        "lint": "biome check --no-errors-on-unmatched .",
+        "format": "biome check --write --no-errors-on-unmatched .",
+        "clean": "npx rimraf -g node_modules dist *.tsbuildinfo",
+        "test": "mocha",
+        "test:check": "tsc --noEmit -p test/tsconfig.json"
+    },
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "engines": {
+        "node": ">=22.13.0"
+    },
+    "dependencies": {
+        "node-opcua-secure-channel": "2.196.0"
+    },
+    "devDependencies": {
+        "chalk": "6.0.1",
+        "node-opcua-basic-types": "2.193.0",
+        "node-opcua-binary-stream": "2.190.0",
+        "node-opcua-certificate-manager": "2.195.0",
+        "node-opcua-crypto": "6.8.0",
+        "node-opcua-debug": "2.190.0",
+        "node-opcua-factory": "2.195.0",
+        "node-opcua-leak-detector": "2.190.0",
+        "node-opcua-service-endpoints": "2.195.0",
+        "node-opcua-service-read": "2.195.0",
+        "node-opcua-service-secure-channel": "2.195.0",
+        "node-opcua-status-code": "2.190.0",
+        "node-opcua-test-helpers": "2.189.0",
+        "node-opcua-transport": "2.196.0",
+        "node-opcua-types": "2.195.0"
+    },
+    "author": "Etienne Rossignon",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git://github.com/node-opcua/node-opcua.git"
+    },
+    "keywords": [
+        "OPCUA",
+        "opcua",
+        "m2m",
+        "iot",
+        "opc ua",
+        "internet of things",
+        "ecc",
+        "security policy"
+    ],
+    "homepage": "http://node-opcua.github.io/",
+    "files": [
+        "dist",
+        "source"
+    ]
+}

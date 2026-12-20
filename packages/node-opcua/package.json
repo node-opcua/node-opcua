@@ -41,6 +41,7 @@
         "node-opcua-numeric-range": "2.195.0",
         "node-opcua-packet-analyzer": "2.195.0",
         "node-opcua-secure-channel": "2.196.0",
+        "node-opcua-security-ecc": "2.196.0",
         "node-opcua-server": "2.196.0",
         "node-opcua-server-discovery": "2.196.0",
         "node-opcua-service-browse": "2.195.0",

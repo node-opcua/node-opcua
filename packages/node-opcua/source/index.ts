@@ -123,6 +123,8 @@ export * from "node-opcua-aggregates";
 // ----------------------------------------------------------------------------------------------------------
 export * from "node-opcua-client";
 export { hexDump, LogLevel, setDebugLogger, setErrorLogger, setLogLevel, setWarningLogger } from "node-opcua-debug";
+// the SecurityPolicies for a key on an elliptic curve: to import the package defines them
+export * from "node-opcua-security-ecc";
 // filtering tools
 export * from "node-opcua-service-filter";
 // filtering tools

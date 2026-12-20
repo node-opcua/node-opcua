@@ -1,4 +1,5 @@
 import "mocha";
+import "../source/index.js";
 import {
     CertificatePurpose,
     convertPEMtoDER,
@@ -12,17 +13,6 @@ import {
     privateKeyToPEM
 } from "node-opcua-crypto";
 import {
-    AsymmetricAlgorithmSecurityHeader,
-    MessageSecurityMode,
-    OpenSecureChannelRequest,
-    SecurityTokenRequestType,
-    SymmetricAlgorithmSecurityHeader
-} from "node-opcua-service-secure-channel";
-import { StatusCodes } from "node-opcua-status-code";
-import { helloMessage1 } from "node-opcua-transport/testFixtures.js";
-import { TransportPairDirect } from "node-opcua-transport/testHelpers.js";
-import should from "should";
-import {
     ClientSecureChannelLayer,
     type CryptoFactory,
     coerceSecurityPolicy,
@@ -35,22 +25,33 @@ import {
     MessageBuilder,
     MessageChunker,
     makeOpenSecureChannelSecurityOptions,
+    SecureChunkWriter,
     type SecureMessageData,
     SecurityPolicy,
+    SequenceNumberGenerator,
     ServerSecureChannelLayer,
     type ServerSecureChannelParent,
     usesLegacySequenceNumbers
-} from "../source/index.js";
+} from "node-opcua-secure-channel";
+import type { ChunkMessageParameters } from "node-opcua-secure-channel/testHelpers.js";
 import {
     checkOpenSecureChannelAnswerHeader,
     computeSecureChannelKeys,
     makeClientSecureChannelNonce,
     makeServerSecureChannelNonce,
     usesKeyAgreement
-} from "../source/key_agreement.js";
-import type { ChunkMessageParameters } from "../source/message_chunker.js";
-import { SecureChunkWriter } from "../source/secure_chunk_writer.js";
-import { SequenceNumberGenerator } from "../source/sequence_number_generator.js";
+} from "node-opcua-secure-channel/testHelpers.js";
+import {
+    AsymmetricAlgorithmSecurityHeader,
+    MessageSecurityMode,
+    OpenSecureChannelRequest,
+    SecurityTokenRequestType,
+    SymmetricAlgorithmSecurityHeader
+} from "node-opcua-service-secure-channel";
+import { StatusCodes } from "node-opcua-status-code";
+import { helloMessage1 } from "node-opcua-transport/testFixtures.js";
+import { TransportPairDirect } from "node-opcua-transport/testHelpers.js";
+import should from "should";
 import { chunkWithChunker } from "./helpers/chunk_reference.js";
 
 // The OpenSecureChannel message of the policy ECC_nistP256 (OPC 10000-6, 6.8.1): it is signed with

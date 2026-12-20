@@ -1,20 +1,7 @@
 import "mocha";
+import "../source/index.js";
 import { createCipheriv, createDecipheriv, hkdfSync } from "node:crypto";
 import { type DerivedKeys, EphemeralEcKey } from "node-opcua-crypto";
-import { ReadRequest } from "node-opcua-service-read";
-import { MessageSecurityMode, SymmetricAlgorithmSecurityHeader } from "node-opcua-service-secure-channel";
-import { StatusCodes } from "node-opcua-status-code";
-import should from "should";
-import {
-    aeadOpen,
-    aeadSeal,
-    chacha20Poly1305,
-    computeChunkInitializationVector,
-    isAeadAlgorithm,
-    isAuthenticatedEncryptionKeys,
-    makeSealChunkFunc,
-    openChunk
-} from "../source/aead_chunk.js";
 import {
     type CryptoFactory,
     coerceSecurityPolicy,
@@ -30,9 +17,24 @@ import {
     usesChannelBoundSignatures,
     usesLegacySequenceNumbers,
     usesSecureChannelEnhancements
-} from "../source/index.js";
-import { computeSecureChannelKeys, makeClientSecureChannelNonce } from "../source/key_agreement.js";
-import type { ChunkMessageParameters } from "../source/message_chunker.js";
+} from "node-opcua-secure-channel";
+import type { ChunkMessageParameters } from "node-opcua-secure-channel/testHelpers.js";
+import {
+    aeadOpen,
+    aeadSeal,
+    chacha20Poly1305,
+    computeChunkInitializationVector,
+    computeSecureChannelKeys,
+    isAeadAlgorithm,
+    isAuthenticatedEncryptionKeys,
+    makeClientSecureChannelNonce,
+    makeSealChunkFunc,
+    openChunk
+} from "node-opcua-secure-channel/testHelpers.js";
+import { ReadRequest } from "node-opcua-service-read";
+import { MessageSecurityMode, SymmetricAlgorithmSecurityHeader } from "node-opcua-service-secure-channel";
+import { StatusCodes } from "node-opcua-status-code";
+import should from "should";
 import { chunkWithChunker } from "./helpers/chunk_reference.js";
 
 const policy = SecurityPolicy.ECC_nistP256_ChaChaPoly;
