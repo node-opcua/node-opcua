@@ -1,4 +1,5 @@
 import "mocha";
+import "../source/index.js";
 import { createDecipheriv, createECDH, hkdfSync } from "node:crypto";
 import {
     CertificatePurpose,
@@ -9,8 +10,6 @@ import {
     makePrivateKeyFromPem,
     privateKeyToPEM
 } from "node-opcua-crypto";
-import { StatusCodes } from "node-opcua-status-code";
-import should from "should";
 import {
     getCryptoFactory,
     makeEccEncryptedSecret,
@@ -20,7 +19,9 @@ import {
     signWithKeyOnCurve,
     usesEccEncryptedSecret,
     verifySignedEphemeralKey
-} from "../source/index.js";
+} from "node-opcua-secure-channel";
+import { StatusCodes } from "node-opcua-status-code";
+import should from "should";
 
 const policy = SecurityPolicy.ECC_nistP256;
 

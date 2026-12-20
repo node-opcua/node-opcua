@@ -1,4 +1,5 @@
 import "mocha";
+import "../source/index.js";
 import { createCipheriv, createDecipheriv, createHash, hkdfSync } from "node:crypto";
 import {
     CertificatePurpose,
@@ -11,15 +12,6 @@ import {
     makePrivateKeyFromPem,
     privateKeyToPEM
 } from "node-opcua-crypto";
-import { ReadRequest } from "node-opcua-service-read";
-import {
-    AsymmetricAlgorithmSecurityHeader,
-    MessageSecurityMode,
-    SymmetricAlgorithmSecurityHeader
-} from "node-opcua-service-secure-channel";
-import { StatusCodes } from "node-opcua-status-code";
-import should from "should";
-import { computeChunkInitializationVector, openChunk, previousSequenceNumberOf } from "../source/aead_chunk.js";
 import {
     type ClientSignatureInputs,
     type CryptoFactory,
@@ -34,7 +26,9 @@ import {
     makeClientSignatureData,
     makeOpenSecureChannelSecurityOptions,
     makeServerSignatureData,
+    SecureChunkWriter,
     SecurityPolicy,
+    SequenceNumberGenerator,
     type ServerSignatureInputs,
     signChannelBoundData,
     toURI,
@@ -43,11 +37,23 @@ import {
     usesLegacySequenceNumbers,
     usesSecureChannelEnhancements,
     verifyChannelBoundData
-} from "../source/index.js";
-import { computeSecureChannelKeys, makeClientSecureChannelNonce } from "../source/key_agreement.js";
-import type { ChunkMessageParameters } from "../source/message_chunker.js";
-import { SecureChunkWriter } from "../source/secure_chunk_writer.js";
-import { SequenceNumberGenerator } from "../source/sequence_number_generator.js";
+} from "node-opcua-secure-channel";
+import type { ChunkMessageParameters } from "node-opcua-secure-channel/testHelpers.js";
+import {
+    computeChunkInitializationVector,
+    computeSecureChannelKeys,
+    makeClientSecureChannelNonce,
+    openChunk,
+    previousSequenceNumberOf
+} from "node-opcua-secure-channel/testHelpers.js";
+import { ReadRequest } from "node-opcua-service-read";
+import {
+    AsymmetricAlgorithmSecurityHeader,
+    MessageSecurityMode,
+    SymmetricAlgorithmSecurityHeader
+} from "node-opcua-service-secure-channel";
+import { StatusCodes } from "node-opcua-status-code";
+import should from "should";
 import { chunkWithChunker } from "./helpers/chunk_reference.js";
 
 const policy = SecurityPolicy.ECC_nistP256_AesGcm;

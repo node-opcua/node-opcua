@@ -59,7 +59,7 @@ export type { SealChunkFunc };
 
 import { MessageSecurityMode, SignatureData } from "node-opcua-service-secure-channel";
 import type { SecurityPolicyDefinition } from "./define_policy.js";
-import { ecdh, type KeyEstablishment } from "./key_establishment.js";
+import type { KeyEstablishment } from "./key_establishment.js";
 import { findSecurityPolicyDefinition } from "./security_policy_registry.js";
 
 const warningLog = make_warningLog("SecurityPolicy");
@@ -778,7 +778,7 @@ function ecPublicKeyOfCertificate(self: CryptoFactory, certificate: Certificate)
     }
 }
 
-function ecdsaVerify(self: CryptoFactory, buffer: Buffer, signature: Signature, certificate: Certificate): boolean {
+function ecdsaVerifyWith(self: CryptoFactory, buffer: Buffer, signature: Signature, certificate: Certificate): boolean {
     const publicKey = ecPublicKeyOfCertificate(self, certificate);
     if (!publicKey || !self.ecdsaSignParams) {
         return false;
@@ -786,8 +786,14 @@ function ecdsaVerify(self: CryptoFactory, buffer: Buffer, signature: Signature, 
     return verifyEcdsaSignature(buffer, signature, publicKey.key, self.ecdsaSignParams);
 }
 
-/** The ECDSA form of {@link asymmetricVerifyChunk}: the signature has the length of the curve of the sender. */
-function ecdsaVerifyChunk(
+/**
+ * The ECDSA form of {@link asymmetricVerifyChunk}: the signature has the length of the curve of the sender.
+ * A factory of a policy for a key on an elliptic curve uses it as its `asymmetricVerifyChunk`.
+ *
+ * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+ */
+export function ecdsaVerifyChunk(
     self: CryptoFactory,
     chunk: Buffer,
     certificate: Certificate
@@ -822,12 +828,43 @@ function ecdsaSignWith(self: CryptoFactory, buffer: Buffer, privateKey: PrivateK
     return signWithNodeCrypto(ecdsaNodeHash[hash], buffer, { key, dsaEncoding: "ieee-p1363" });
 }
 
-/** Used as a method of a CryptoFactory: the text names the policy of the factory it is called on. */
-function noAsymmetricEncryptionOfFactory(this: CryptoFactory): never {
+/**
+ * Sign with ECDSA, with the hash and the curves of the factory that the function is called on. A factory
+ * of a policy for a key on an elliptic curve uses it as its `asymmetricSign`: call it as
+ * `cryptoFactory.asymmetricSign(...)`. The signature is in the r || s form.
+ *
+ * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+ */
+export function ecdsaSign(this: CryptoFactory, buffer: Buffer, privateKey: PrivateKey): Buffer {
+    return ecdsaSignWith(this, buffer, privateKey);
+}
+
+/**
+ * Verify an ECDSA signature in the r || s form, with the hash and the curves of the factory that the
+ * function is called on. A factory of a policy for a key on an elliptic curve uses it as its
+ * `asymmetricVerify`: call it as `cryptoFactory.asymmetricVerify(...)`.
+ *
+ * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+ */
+export function ecdsaVerify(this: CryptoFactory, buffer: Buffer, signature: Signature, certificate: Certificate): boolean {
+    return ecdsaVerifyWith(this, buffer, signature, certificate);
+}
+
+/**
+ * Throws: the policy has no asymmetric encryption. A factory of a policy with no asymmetric encryption
+ * uses it as its `asymmetricEncrypt` and its `asymmetricDecrypt`. The text names the policy of the
+ * factory that the function is called on.
+ *
+ * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+ * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+ */
+export function noAsymmetricEncryption(this: CryptoFactory): never {
     throw new Error(`the policy ${this.securityPolicy} has no asymmetric encryption`);
 }
 
-function noAsymmetricEncryption(securityPolicy: SecurityPolicy): () => never {
+function refuseAsymmetricEncryption(securityPolicy: SecurityPolicy): () => never {
     return () => {
         throw new Error(`the policy ${securityPolicy} has no asymmetric encryption`);
     };
@@ -1037,97 +1074,6 @@ const _Aes256_Sha256_RsaPss: CryptoFactory = {
     sha1or256: "SHA256"
 };
 
-const eccExperimentalMessage =
-    "a SecureChannel with a SecurityPolicy for a key on an elliptic curve (eccSecurityPolicies, such as ECC_nistP256) is experimental: do not use it in production where security matters, see EXPERIMENTAL.md";
-
-const _ECC_nistP256: CryptoFactory = {
-    securityPolicy: SecurityPolicy.ECC_nistP256,
-    securityLevel: 7,
-    experimental: eccExperimentalMessage,
-    asymmetricKeyType: "ec",
-    asymmetricEncryption: false,
-    // the nonce is the public key of an ephemeral key on the curve: x then y
-    secureChannelNonceLength: 64,
-    legacySequenceNumbers: false,
-    keyEstablishment: ecdh("prime256v1"),
-    keyDerivationHash: "SHA-256",
-    // an application certificate is on the curve of the policy
-    certificateCurves: ["prime256v1"],
-    ecdsaSignParams: { hash: "SHA-256" },
-
-    derivedEncryptionKeyLength: 16,
-    derivedSignatureKeyLength: 32,
-    encryptingBlockSize: 16,
-    signatureLength: 32,
-    symmetricKeyLength: 16,
-
-    maximumAsymmetricKeyLength: 32,
-    minimumAsymmetricKeyLength: 32,
-
-    asymmetricVerifyChunk: ecdsaVerifyChunk,
-
-    // these functions read the factory they are called on: call them as `cryptoFactory.asymmetricSign(...)`
-    asymmetricSign(buffer: Buffer, privateKey: PrivateKey): Buffer {
-        return ecdsaSignWith(this, buffer, privateKey);
-    },
-
-    asymmetricVerify(buffer: Buffer, signature: Signature, certificate: Certificate): boolean {
-        return ecdsaVerify(this, buffer, signature, certificate);
-    },
-
-    asymmetricSignatureAlgorithm: "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256",
-
-    /* no asymmetric encryption */
-    asymmetricEncrypt: noAsymmetricEncryptionOfFactory,
-
-    asymmetricDecrypt: noAsymmetricEncryptionOfFactory,
-
-    asymmetricEncryptionAlgorithm: "",
-
-    blockPaddingSize: 0,
-
-    // "aes-128-cbc" : 128 bits : 16 bytes
-    symmetricEncryptionAlgorithm: "aes-128-cbc",
-
-    sha1or256: "SHA256"
-};
-
-const _ECC_nistP256_AesGcm: CryptoFactory = {
-    ..._ECC_nistP256,
-    securityPolicy: SecurityPolicy.ECC_nistP256_AesGcm,
-    experimental: eccExperimentalMessage,
-    authenticatedEncryption: true,
-    secureChannelEnhancements: true,
-    certificateThumbprintHash: "sha256",
-
-    // OPC 10000-6, 6.8.1: no key for a HMAC, an encrypting key of 16 bytes, an initialization vector of
-    // 12 bytes, and a tag of 16 bytes where the signature is
-    derivedEncryptionKeyLength: 16,
-    derivedSignatureKeyLength: 0,
-    encryptingBlockSize: 12,
-    signatureLength: 16,
-    symmetricKeyLength: 16,
-
-    symmetricEncryptionAlgorithm: "aes-128-gcm"
-};
-
-const _ECC_nistP256_ChaChaPoly: CryptoFactory = {
-    ..._ECC_nistP256_AesGcm,
-    securityPolicy: SecurityPolicy.ECC_nistP256_ChaChaPoly,
-    experimental: eccExperimentalMessage,
-
-    // OPC 10000-6, 6.8.1: no key for a HMAC, an encrypting key of 32 bytes, an initialization vector of
-    // 12 bytes, and a tag of 16 bytes where the signature is
-    derivedEncryptionKeyLength: 32,
-    derivedSignatureKeyLength: 0,
-    encryptingBlockSize: 12,
-    signatureLength: 16,
-    symmetricKeyLength: 32,
-
-    // ChaCha20-Poly1305 of RFC 8439
-    symmetricEncryptionAlgorithm: "chacha20-poly1305"
-};
-
 /**
  * The SecurityPolicies for an application whose private key is on an elliptic curve. The
  * OpenSecureChannel message is signed with ECDSA, and the keys of the channel come from two
@@ -1141,6 +1087,9 @@ const _ECC_nistP256_ChaChaPoly: CryptoFactory = {
  * `OPCUAServer` offers an endpoint for one of them when its option `securityPolicies` names it,
  * with sessions, and user name and user certificate tokens.
  *
+ * The package node-opcua-security-ecc defines these policies: import it in the application. The
+ * package node-opcua imports it.
+ *
  * @experimental
  */
 export const eccSecurityPolicies: readonly SecurityPolicy[] = [
@@ -1148,6 +1097,33 @@ export const eccSecurityPolicies: readonly SecurityPolicy[] = [
     SecurityPolicy.ECC_nistP256_AesGcm,
     SecurityPolicy.ECC_nistP256_ChaChaPoly
 ];
+
+/**
+ * The policies of the SecurityPolicy enum that this package does not define: a package of
+ * node-opcua defines each of them when the application imports it. The value is the name of
+ * that package.
+ */
+const policyPackages: Readonly<Partial<Record<SecurityPolicy, string>>> = Object.freeze({
+    [SecurityPolicy.ECC_nistP256]: "node-opcua-security-ecc",
+    [SecurityPolicy.ECC_nistP256_AesGcm]: "node-opcua-security-ecc",
+    [SecurityPolicy.ECC_nistP256_ChaChaPoly]: "node-opcua-security-ecc"
+});
+
+/**
+ * The name of the package of node-opcua that defines the policy, for a policy of the
+ * SecurityPolicy enum that has no CryptoFactory in this package. Undefined for any other policy.
+ * @internal
+ */
+export function getPolicyPackage(securityPolicy: string): string | undefined {
+    if (!Object.hasOwn(policyPackages, securityPolicy) || builtInCryptoFactory(securityPolicy as SecurityPolicy) !== undefined) {
+        return undefined;
+    }
+    return policyPackages[securityPolicy as SecurityPolicy];
+}
+
+function policyNeedsPackageMessage(securityPolicy: SecurityPolicy, packageName: string): string {
+    return `the SecurityPolicy ${securityPolicy} needs the package ${packageName}: import it in your application`;
+}
 
 const experimentalReported = new Set<string>();
 /**
@@ -1170,10 +1146,14 @@ export function reportSecurityPolicyIsExperimental(cryptoFactory: CryptoFactory)
  * @internal
  */
 export function reportEccSecurityPolicyIsExperimental(): void {
-    reportSecurityPolicyIsExperimental(_ECC_nistP256);
+    const cryptoFactory = lookupCryptoFactory(SecurityPolicy.ECC_nistP256);
+    if (cryptoFactory) {
+        reportSecurityPolicyIsExperimental(cryptoFactory);
+    }
 }
 
-function lookupCryptoFactory(securityPolicy: SecurityPolicy): CryptoFactory | null | undefined {
+/** The CryptoFactory that this package gives for the policy: undefined for a policy that it does not define. */
+function builtInCryptoFactory(securityPolicy: SecurityPolicy): CryptoFactory | null | undefined {
     switch (securityPolicy) {
         case SecurityPolicy.None:
             return null;
@@ -1187,21 +1167,25 @@ function lookupCryptoFactory(securityPolicy: SecurityPolicy): CryptoFactory | nu
             return _Aes128_Sha256_RsaOaep;
         case SecurityPolicy.Aes256_Sha256_RsaPss:
             return _Aes256_Sha256_RsaPss;
-        case SecurityPolicy.ECC_nistP256:
-            return _ECC_nistP256;
-        case SecurityPolicy.ECC_nistP256_AesGcm:
-            return _ECC_nistP256_AesGcm;
-        case SecurityPolicy.ECC_nistP256_ChaChaPoly:
-            return _ECC_nistP256_ChaChaPoly;
         default:
-            return findSecurityPolicyDefinition(securityPolicy)?.cryptoFactory;
+            return undefined;
     }
+}
+
+function lookupCryptoFactory(securityPolicy: SecurityPolicy): CryptoFactory | null | undefined {
+    const cryptoFactory = builtInCryptoFactory(securityPolicy);
+    return cryptoFactory !== undefined ? cryptoFactory : findSecurityPolicyDefinition(securityPolicy)?.cryptoFactory;
 }
 
 export function getCryptoFactory(securityPolicy: SecurityPolicy): CryptoFactory | null {
     const cryptoFactory = lookupCryptoFactory(securityPolicy);
     if (cryptoFactory === undefined) {
-        errorLog(" Security policy ", securityPolicy, "is not supported");
+        const packageName = getPolicyPackage(securityPolicy);
+        if (packageName) {
+            errorLog(policyNeedsPackageMessage(securityPolicy, packageName));
+        } else {
+            errorLog(" Security policy ", securityPolicy, "is not supported");
+        }
         return null;
     }
     return cryptoFactory;
@@ -1238,8 +1222,9 @@ export function getSecurityPolicyKeyType(securityPolicy: SecurityPolicy): "rsa" 
 
 /**
  * Throws when the runtime cannot run the policy: the message gives the reason
- * (see {@link CryptoFactory.isAvailable}). It does nothing for the policy None and for a policy
- * with no such check.
+ * (see {@link CryptoFactory.isAvailable}). It also throws for a policy that a package of node-opcua
+ * defines, when the application did not import that package: the message names the package. It
+ * does nothing for the policy None and for a policy with no such check.
  *
  * @unstable The shape of this symbol can change in any release: it is an Unstable API of
  * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
@@ -1248,7 +1233,12 @@ export function assertSecurityPolicyIsAvailable(securityPolicy: SecurityPolicy):
     if (securityPolicy === SecurityPolicy.Invalid || securityPolicy === SecurityPolicy.None) {
         return;
     }
-    const reason = lookupCryptoFactory(securityPolicy)?.isAvailable?.();
+    const cryptoFactory = lookupCryptoFactory(securityPolicy);
+    const packageName = getPolicyPackage(securityPolicy);
+    if (cryptoFactory === undefined && packageName) {
+        throw new Error(policyNeedsPackageMessage(securityPolicy, packageName));
+    }
+    const reason = cryptoFactory?.isAvailable?.();
     if (reason) {
         throw new Error(`the SecurityPolicy ${securityPolicy} is not available: ${reason}`);
     }
@@ -1672,7 +1662,7 @@ function makeSignedOnlyOpenSecureChannelSecurityOptions(
             `the private key is on the curve ${keyMetadata.namedCurve}, and the policy ${securityPolicy} takes a key on ${cryptoFactory.certificateCurves?.join(", ")}`
         );
     }
-    const refuseToEncrypt = noAsymmetricEncryption(securityPolicy);
+    const refuseToEncrypt = refuseAsymmetricEncryption(securityPolicy);
     const suffix = signing?.signedSuffix;
     const onSignature = signing?.onSignature;
     const toSign = (chunk: Buffer): Buffer => (suffix ? Buffer.concat([chunk, suffix]) : chunk);

@@ -1,6 +1,6 @@
 import "mocha";
+import "../source/index.js";
 import { messageLogger } from "node-opcua-debug";
-import should from "should";
 import {
     assertSecurityPolicyIsAvailable,
     type CryptoFactory,
@@ -14,8 +14,9 @@ import {
     reportSecurityPolicyIsExperimental,
     SecurityPolicy,
     toURI
-} from "../source/index.js";
-import { _unregisterSecurityPolicyForTest } from "../source/security_policy_registry.js";
+} from "node-opcua-secure-channel";
+import { _unregisterSecurityPolicyForTest } from "node-opcua-secure-channel/testHelpers.js";
+import should from "should";
 
 const uriOf = (name: string) => `urn:node-opcua:test:SecurityPolicy#${name}`;
 

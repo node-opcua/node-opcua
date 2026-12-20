@@ -62,6 +62,9 @@
             "path": "../node-opcua-numeric-range"
         },
         {
+            "path": "../node-opcua-security-ecc"
+        },
+        {
             "path": "../node-opcua-server"
         },
         {

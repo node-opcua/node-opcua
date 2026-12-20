@@ -1,5 +1,6 @@
 // launch with mocha -r tsx test/*.ts
 // or compile with  tsc  -t es2017 -m commonjs test\test_security.ts  --outdir toto
+import "../source/index.js";
 import fs from "node:fs";
 import path from "node:path";
 import chalk from "chalk";
@@ -25,6 +26,20 @@ import {
 } from "node-opcua-crypto";
 import { hexDump } from "node-opcua-debug";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
+import {
+    ClientSecureChannelLayer,
+    type ClientSecureChannelParent,
+    getAsymmetricKeyType,
+    getCryptoFactory,
+    getCryptoFactory as getCryptoFactoryOfServer,
+    getThumbprint,
+    type Message,
+    MessageSecurityMode,
+    type Response,
+    SecurityPolicy,
+    ServerSecureChannelLayer,
+    type ServerSecureChannelParent
+} from "node-opcua-secure-channel";
 import { EndpointDescription } from "node-opcua-service-endpoints";
 import type { ErrorCallback } from "node-opcua-status-code";
 import { samplesCertificateFolder } from "node-opcua-test-helpers";
@@ -36,22 +51,6 @@ import {
     type OpenSecureChannelResponse
 } from "node-opcua-types";
 import should from "should";
-import {
-    getCryptoFactory as getCryptoFactoryOfServer,
-    type Message,
-    type Response,
-    ServerSecureChannelLayer,
-    type ServerSecureChannelParent
-} from "../dist/source/index.js";
-import {
-    ClientSecureChannelLayer,
-    type ClientSecureChannelParent,
-    getAsymmetricKeyType,
-    getCryptoFactory,
-    getThumbprint,
-    MessageSecurityMode,
-    SecurityPolicy
-} from "../source/index.js";
 import { scratch } from "./paths.js";
 
 // None/None cases carry no usable key: the channels must tolerate that
@@ -754,8 +753,8 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
 
     it("RR-005 the nonces of the client and of the server have the secureChannelNonceLength of the policy", async () => {
         // Given a policy whose nonce length is not the length of its symmetric key
-        // the client of this suite is loaded from the source and the server from the build: each has
-        // its own table of policies
+        // the client and the server of this suite load node-opcua-secure-channel from its build: the
+        // two names give the same factory
         const factories = [getCryptoFactory, getCryptoFactoryOfServer].map((get) => {
             const cryptoFactory = get(SecurityPolicy.Basic256Sha256);
             if (!cryptoFactory) {

@@ -1,5 +1,6 @@
 import "mocha";
 import { definePolicy, getCryptoFactory, getSecurityPolicyLevel, SecurityPolicy } from "node-opcua-secure-channel";
+import "node-opcua-security-ecc";
 import should from "should";
 import { securityPolicyLevel } from "../source/select_discovery_endpoint.js";
 

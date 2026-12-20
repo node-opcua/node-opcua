@@ -1,6 +1,7 @@
 import "mocha";
 import { CertificatePurpose, convertPEMtoDER, createSelfSignedCertificate, generatePrivateKey } from "node-opcua-crypto";
 import { MessageSecurityMode, SecurityPolicy } from "node-opcua-secure-channel";
+import "node-opcua-security-ecc";
 import { EndpointDescription } from "node-opcua-types";
 import should from "should";
 import {

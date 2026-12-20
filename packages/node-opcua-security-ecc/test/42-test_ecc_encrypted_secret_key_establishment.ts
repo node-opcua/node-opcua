@@ -1,4 +1,5 @@
 import "mocha";
+import "../source/index.js";
 import {
     CertificatePurpose,
     convertPEMtoDER,
@@ -7,8 +8,6 @@ import {
     makePrivateKeyFromPem,
     privateKeyToPEM
 } from "node-opcua-crypto";
-import { StatusCodes } from "node-opcua-status-code";
-import should from "should";
 import {
     ecdh,
     getCryptoFactory,
@@ -18,7 +17,9 @@ import {
     readEccEncryptedSecret,
     SecurityPolicy,
     signWithKeyOnCurve
-} from "../source/index.js";
+} from "node-opcua-secure-channel";
+import { StatusCodes } from "node-opcua-status-code";
+import should from "should";
 
 const policy = SecurityPolicy.ECC_nistP256;
 const curve = { type: "ec" as const, namedCurve: "prime256v1" as const };

@@ -1,7 +1,7 @@
 import "mocha";
+import "../source/index.js";
 import { createHash } from "node:crypto";
 import { CertificatePurpose, convertPEMtoDER, createSelfSignedCertificate, generatePrivateKey } from "node-opcua-crypto";
-import should from "should";
 import {
     type ClientSignatureInputs,
     getCryptoFactory,
@@ -10,7 +10,8 @@ import {
     makeUserTokenSignatureData,
     SecurityPolicy,
     type UserTokenSignatureInputs
-} from "../source/index.js";
+} from "node-opcua-secure-channel";
+import should from "should";
 
 async function makeCertificate(name: string): Promise<Buffer> {
     const privateKey = await generatePrivateKey({ type: "ec", namedCurve: "prime256v1" } as never);

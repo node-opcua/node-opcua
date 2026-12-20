@@ -1,4 +1,5 @@
 import "mocha";
+import "../source/index.js";
 import { createDecipheriv, createECDH, hkdfSync } from "node:crypto";
 import {
     CertificatePurpose,
@@ -9,8 +10,6 @@ import {
     makePrivateKeyFromPem,
     privateKeyToPEM
 } from "node-opcua-crypto";
-import { StatusCodes } from "node-opcua-status-code";
-import should from "should";
 import {
     getCryptoFactory,
     makeEccEncryptedSecret,
@@ -19,7 +18,9 @@ import {
     SecurityPolicy,
     signWithKeyOnCurve,
     usesEccEncryptedSecret
-} from "../source/index.js";
+} from "node-opcua-secure-channel";
+import { StatusCodes } from "node-opcua-status-code";
+import should from "should";
 
 const curve = { type: "ec" as const, namedCurve: "prime256v1" as const };
 

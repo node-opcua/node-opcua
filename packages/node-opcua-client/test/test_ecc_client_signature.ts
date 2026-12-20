@@ -1,5 +1,6 @@
 import "mocha";
 import { InMemoryCertificateKeyPairProvider } from "node-opcua-common";
+import "node-opcua-security-ecc";
 import should from "should";
 
 import { OPCUAClient, SecurityPolicy } from "../dist/index.js";
