@@ -1,1 +1,0 @@
-**api** secure channel: the new Unstable APIs `KeyEstablishment` and `ecdh` describe how the two sides of a SecureChannel make their nonces and the shared secret. The side that answers now makes its nonce from the nonce of the side that speaks first. The client and server channel layers use it for the ECC policies. Nothing changes on the wire. (#2005)

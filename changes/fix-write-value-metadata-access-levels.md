@@ -1,2 +1,0 @@
-**behaviour change** node-opcua-address-space: the Write service now honours the StatusWrite and TimestampWrite bits of AccessLevel and UserAccessLevel (OPC 10000-3). A Value write that sets a non-Good StatusCode without StatusWrite answers BadWriteNotSupported, one that sets a SourceTimestamp without TimestampWrite likewise, and a write for which the user's UserAccessLevel withholds the bit answers BadUserAccessDenied. The check runs before the server stamps the current time into a missing SourceTimestamp.
- (#2003)

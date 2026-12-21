@@ -1,1 +1,0 @@
-**behaviour change** node-opcua-json: the JSON decoder keeps the array elements 0, false and "" of a structure field, where it returned undefined for them before. Only null and undefined elements still decode to undefined. (#1996)
