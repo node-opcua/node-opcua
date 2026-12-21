@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-security-ecc",
     "type": "module",
-    "version": "2.197.0",
+    "version": "2.197.1",
     "description": "pure nodejs OPCUA SDK - module security-ecc",
     "scripts": {
         "build": "tsc -b",
@@ -17,7 +17,7 @@
         "node": ">=22.13.0"
     },
     "dependencies": {
-        "node-opcua-secure-channel": "2.197.0"
+        "node-opcua-secure-channel": "2.197.1"
     },
     "devDependencies": {
         "chalk": "6.0.1",

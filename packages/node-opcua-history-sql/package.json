@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-history-sql",
     "type": "module",
-    "version": "2.197.0",
+    "version": "2.197.1",
     "description": "pure nodejs OPCUA SDK - module history-sql: SQL-backed HistoryStore adapters (SQLite via node:sqlite, PostgreSQL) for historizing variables",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
@@ -28,7 +28,7 @@
         "node-opcua-variant": "2.195.0"
     },
     "devDependencies": {
-        "node-opcua-address-space": "2.197.0"
+        "node-opcua-address-space": "2.197.1"
     },
     "author": "Etienne Rossignon",
     "license": "MIT",

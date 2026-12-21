@@ -1,3 +1,8 @@
+## Release 2.197.1
+
+  - **api** secure-channel: a SecurityPolicy defined with `definePolicy` can set `symmetricEncryptionAlgorithm` to `"aes-256-gcm"`, with keys of 32 bytes. No standard policy changes.
+    (#2012)
+
 ## Release 2.197.0
 
   - **behaviour change** node-opcua-json: the JSON decoder keeps the array elements 0, false and "" of a structure field, where it returned undefined for them before. Only null and undefined elements still decode to undefined. (#1996)
