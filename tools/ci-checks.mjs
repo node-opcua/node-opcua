@@ -196,6 +196,8 @@ export const CHECKS = [
 
     // check:published itself is not in the list (it needs a registry); only its rule is tested
     test("published", "check-published/test/test_rule.js", 247),
+    // check:releasecheckout itself is not in the list (it fails on the branch of a pull request, as it must)
+    test("releasecheckout", "check-release-checkout/test/test_rule.js", 150),
 
     { name: "experimental", cmd: "pnpm run check:experimental", ms: 876, why: "features marked Experimental are marked the same way everywhere" },
     test("experimental", "check-experimental/test/test_rule.js", 196),

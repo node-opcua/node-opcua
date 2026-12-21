@@ -1,0 +1,14 @@
+{
+    "name": "@sterfive/check-release-checkout",
+    "version": "1.0.0",
+    "private": true,
+    "description": "a release is versioned only from the release branch, in step with the remote",
+    "bin": {
+        "check-release-checkout": "src/index.js"
+    },
+    "type": "module",
+    "scripts": {
+        "check": "node src/index.js",
+        "test": "node test/test_rule.js"
+    }
+}
