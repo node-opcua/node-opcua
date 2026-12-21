@@ -47,6 +47,14 @@ jobs:
       - name: check pnpm version
         run: pnpm --version
 
+      - name: Check that no package is new to the registry
+        # This workflow has no npm token: the registry trusts it for each package where it is the
+        # trusted publisher, and a package the registry has never seen has no such setting. The
+        # publish then fails on that package, after the build and after the other packages. This
+        # step reads the manifests and asks the registry: it needs no install and no build.
+        # See tools/check-published/README.md.
+        run: node tools/check-published.mjs --never-published
+
       - name: Install dependencies
         # --ignore-scripts: skip esbuild's transitive postinstall so pnpm 11
         # doesn't fail with ERR_PNPM_IGNORED_BUILDS. Build runs explicitly below.
