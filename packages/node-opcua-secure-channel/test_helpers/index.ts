@@ -2,6 +2,7 @@
 export {
     aeadOpen,
     aeadSeal,
+    aes256Gcm,
     chacha20Poly1305,
     computeChunkInitializationVector,
     isAeadAlgorithm,
