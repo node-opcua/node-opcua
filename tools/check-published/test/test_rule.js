@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { analyze, expectedVersions, exitCode, formatReport } from "../src/rule.js";
+import { analyze, expectedVersions, exitCode, formatNeverPublishedReport, formatReport } from "../src/rule.js";
 
 function withTree(files, fn) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "check-published-"));
@@ -88,6 +88,37 @@ test("a registry that does not answer is not a pass", async () => {
     const result = await analyze([{ name: "a", version: "2.0.1" }, { name: "b", version: "2.0.0" }], has);
     assert.equal(exitCode(result), 2);
     assert.match(formatReport(result), /did not answer/);
+});
+
+/** a fabricated registry that answers for a name, at any version */
+const knownNames = (...names) => async (name) => names.includes(name);
+
+test("when the registry knows every package name, the pass for new packages passes", async () => {
+    const result = await analyze([{ name: "a", version: "2.0.1" }, { name: "b", version: "2.0.1" }], knownNames("a", "b"));
+    assert.equal(exitCode(result), 0);
+    assert.match(formatNeverPublishedReport(result), /the registry knows all 2 package names/);
+});
+
+test("a package that was never published fails the pass for new packages, with what to do", async () => {
+    const expected = [{ name: "a", version: "2.0.1" }, { name: "brand-new", version: "2.0.1" }];
+    const result = await analyze(expected, knownNames("a"));
+    assert.equal(exitCode(result), 1);
+    const report = formatNeverPublishedReport(result);
+    assert.match(report, /1 of 2 packages were never published/);
+    assert.match(report, /^ {2}brand-new$/m);
+    assert.match(report, /npm publish --access public/);
+    assert.match(report, /trusted publisher/);
+    // the version is not the subject: a name that is known at another version is not in the list
+    assert.doesNotMatch(report, /^ {2}a$/m);
+});
+
+test("a registry that does not answer for a name is not a pass", async () => {
+    const knows = async () => {
+        throw new Error("a: registry answered 503");
+    };
+    const result = await analyze([{ name: "a", version: "2.0.1" }], knows);
+    assert.equal(exitCode(result), 2);
+    assert.match(formatNeverPublishedReport(result), /did not answer for 1 packages/);
 });
 
 test("the queries run with a bounded concurrency", async () => {

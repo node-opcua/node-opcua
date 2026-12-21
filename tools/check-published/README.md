@@ -6,6 +6,7 @@ Every package version of the working tree must be on the registry.
 node tools/check-published.mjs                                         # exit 0 all there, 1 missing, 2 no answer
 node tools/check-published.mjs --include-private node-opcua-versions   # also a private package that a pass lifts
 pnpm run check:published                                               # same, via the root script
+node tools/check-published.mjs --never-published                       # exit 1 when the registry has never seen a package
 ```
 
 ## Why
@@ -19,6 +20,23 @@ on the registry while every attempt ends in an error.
 
 So after a failed attempt the workflow asks the registry. When every `name@version` of the
 tree is there, the step passes with a warning; otherwise the retry loop goes on as before.
+
+## A package that was never published
+
+The workflow publishes with provenance and has no npm token: the registry trusts it for each
+package where the repository and the workflow are set as the trusted publisher. This setting is
+made on the page of the package, so it cannot exist for a package that the registry has never
+seen. A first release of a new package then fails, after the build and after the other packages
+are published:
+
+```
+lerna ERR! EUSAGE Can't generate provenance for new or private package, you must set `access` to public.
+```
+
+So the workflow runs `--never-published` first, before the build. It asks the registry for
+`<registry>/<name>`, with no version. When a publishable package is unknown, it stops and says what
+a maintainer must do one time for that package: publish a first version by hand with the access set
+to public, then set the trusted publisher.
 
 ## What it checks
 

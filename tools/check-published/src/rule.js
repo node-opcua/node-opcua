@@ -72,6 +72,20 @@ export async function registryHas(name, version, registry = DEFAULT_REGISTRY) {
     throw new Error(`${name}@${version}: registry answered ${response.status}`);
 }
 
+/** ask the registry for a package name, at any version: true (known), false (never published); throws on any other answer */
+export async function registryKnows(name, registry = DEFAULT_REGISTRY) {
+    const url = `${registry.replace(/\/$/, "")}/${name.replace("/", "%2F")}`;
+    // the short form of the document: the answer is the status, not the body
+    const response = await fetch(url, { headers: { accept: "application/vnd.npm.install-v1+json" } });
+    if (response.status === 200) {
+        return true;
+    }
+    if (response.status === 404) {
+        return false;
+    }
+    throw new Error(`${name}: registry answered ${response.status}`);
+}
+
 /**
  * Which expected versions are not on the registry. `has(name, version)` is injected. The
  * queries run a few at a time. Returns { missing: [{name, version}], failures: [{name, version, error}] }.
@@ -103,6 +117,39 @@ export function exitCode(result) {
         return 2;
     }
     return result.missing.length ? 1 : 0;
+}
+
+/**
+ * The report of the pass that looks for packages the registry has never seen (`--never-published`).
+ * `result` comes from analyze, called with a `has` that asks for the name only.
+ */
+export function formatNeverPublishedReport(result) {
+    const lines = [];
+    if (!result.missing.length && !result.failures.length) {
+        lines.push(`check-published: the registry knows all ${result.checked} package names.`);
+        return lines.join("\n");
+    }
+    if (result.missing.length) {
+        lines.push(`check-published: ${result.missing.length} of ${result.checked} packages were never published:`);
+        for (const m of result.missing) {
+            lines.push(`  ${m.name}`);
+        }
+        lines.push("");
+        lines.push("The publish workflow cannot make a new package: it has no npm token, and the registry");
+        lines.push("trusts the workflow only for a package that is there. A maintainer does this one time");
+        lines.push("for each package of the list, then starts the workflow again:");
+        lines.push("  1. publish a first version by hand, with the access set to public");
+        lines.push("     (npm publish --access public, in the folder of the package);");
+        lines.push("  2. on the registry, set this repository and this workflow as the trusted publisher");
+        lines.push("     of the package.");
+    }
+    if (result.failures.length) {
+        lines.push(`check-published: the registry did not answer for ${result.failures.length} packages:`);
+        for (const f of result.failures) {
+            lines.push(`  ${f.name}: ${f.error}`);
+        }
+    }
+    return lines.join("\n");
 }
 
 export function formatReport(result) {
