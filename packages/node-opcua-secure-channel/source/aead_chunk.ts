@@ -1,7 +1,7 @@
 /**
  * @module node-opcua-secure-channel
  *
- * The chunks of a SecureChannel with a policy of authenticated encryption (AES-128-GCM or
+ * The chunks of a SecureChannel with a policy of authenticated encryption (AES-128-GCM, AES-256-GCM or
  * ChaCha20-Poly1305), for the writer and for the reader. A chunk is sealed in one step: the tag takes the place of the signature,
  * there is no padding, and the initialization vector is made for each chunk
  * (OPC 10000-6, 6.7.2 and 6.8.1).
@@ -14,21 +14,25 @@ import type { DerivedKeys } from "node-opcua-crypto";
 /** The symmetric algorithm of the keys of ECC_nistP256_AesGcm. */
 export const aes128Gcm = "aes-128-gcm" as const;
 
+/** The symmetric algorithm of a policy of authenticated encryption with a key of 32 bytes. */
+export const aes256Gcm = "aes-256-gcm" as const;
+
 /** The symmetric algorithm of the keys of ECC_nistP256_ChaChaPoly (RFC 8439). */
 export const chacha20Poly1305 = "chacha20-poly1305" as const;
 
 /** The symmetric algorithms of the policies of authenticated encryption. */
-export type AeadAlgorithm = typeof aes128Gcm | typeof chacha20Poly1305;
+export type AeadAlgorithm = typeof aes128Gcm | typeof aes256Gcm | typeof chacha20Poly1305;
 
 /** The length in bytes of the key of each algorithm of authenticated encryption. */
 const aeadKeyLengths: Readonly<Record<AeadAlgorithm, number>> = {
     [aes128Gcm]: 16,
+    [aes256Gcm]: 32,
     [chacha20Poly1305]: 32
 };
 
 /** true when `algorithm` is the name of an algorithm of authenticated encryption. */
 export function isAeadAlgorithm(algorithm: string | null | undefined): algorithm is AeadAlgorithm {
-    return algorithm === aes128Gcm || algorithm === chacha20Poly1305;
+    return algorithm === aes128Gcm || algorithm === aes256Gcm || algorithm === chacha20Poly1305;
 }
 
 /** The length of the tag, which is the "signature" of a chunk. */
@@ -36,15 +40,25 @@ export const aeadTagLength = 16;
 
 // one call for each algorithm: the typings of node:crypto take the name of the algorithm as a literal
 function createAeadCipher(algorithm: AeadAlgorithm, key: Buffer, iv: Buffer) {
-    return algorithm === chacha20Poly1305
-        ? createCipheriv(chacha20Poly1305, key, iv, { authTagLength: aeadTagLength })
-        : createCipheriv(aes128Gcm, key, iv, { authTagLength: aeadTagLength });
+    switch (algorithm) {
+        case chacha20Poly1305:
+            return createCipheriv(chacha20Poly1305, key, iv, { authTagLength: aeadTagLength });
+        case aes256Gcm:
+            return createCipheriv(aes256Gcm, key, iv, { authTagLength: aeadTagLength });
+        default:
+            return createCipheriv(aes128Gcm, key, iv, { authTagLength: aeadTagLength });
+    }
 }
 
 function createAeadDecipher(algorithm: AeadAlgorithm, key: Buffer, iv: Buffer) {
-    return algorithm === chacha20Poly1305
-        ? createDecipheriv(chacha20Poly1305, key, iv, { authTagLength: aeadTagLength })
-        : createDecipheriv(aes128Gcm, key, iv, { authTagLength: aeadTagLength });
+    switch (algorithm) {
+        case chacha20Poly1305:
+            return createDecipheriv(chacha20Poly1305, key, iv, { authTagLength: aeadTagLength });
+        case aes256Gcm:
+            return createDecipheriv(aes256Gcm, key, iv, { authTagLength: aeadTagLength });
+        default:
+            return createDecipheriv(aes128Gcm, key, iv, { authTagLength: aeadTagLength });
+    }
 }
 
 /**

@@ -558,7 +558,7 @@ export interface CryptoFactory {
     /**  for info only */
     asymmetricEncryptionAlgorithm: string;
 
-    symmetricEncryptionAlgorithm: "aes-256-cbc" | "aes-128-cbc" | "aes-128-gcm" | "chacha20-poly1305";
+    symmetricEncryptionAlgorithm: "aes-256-cbc" | "aes-128-cbc" | "aes-128-gcm" | "aes-256-gcm" | "chacha20-poly1305";
 
     blockPaddingSize: number;
     sha1or256: "SHA1" | "SHA256";
