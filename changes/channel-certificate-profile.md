@@ -1,0 +1,1 @@
+**behaviour change** secure-channel: the server refuses a client certificate that does not have the application instance certificate profile (keyEncipherment for an RSA key, clientAuth in the extended key usage), or whose key size or signature hash does not fit the security policy of the channel. Certificates made by node-opcua-pki already have this profile. (#2014)
