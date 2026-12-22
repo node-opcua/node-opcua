@@ -21,7 +21,7 @@ function scanDirectories(rootDir, callback) {
 // Function to extract node-opcua-* modules from a file
 function extractModules(filePath) {
     const content = fs.readFileSync(filePath, 'utf8');
-    const regex = /from\s+"(node-opcua[^"]+)/g;
+    const regex = /from\s+"(node-opcua[^"]*)/g;
     const matches = [];
     let match;
     while ((match = regex.exec(content)) !== null) {
