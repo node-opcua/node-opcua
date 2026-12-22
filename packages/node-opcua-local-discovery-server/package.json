@@ -32,7 +32,7 @@
         "node": ">=22.13.0"
     },
     "dependencies": {
-        "@inquirer/prompts": "9.0.0",
+        "@inquirer/prompts": "10.0.2",
         "command-line-args": "6.0.2",
         "env-paths": "4.0.0",
         "node-opcua": "2.198.0",

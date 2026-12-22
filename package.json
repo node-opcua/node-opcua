@@ -114,8 +114,8 @@
     "url": "https://github.com/node-opcua/node-opcua/issues"
   },
   "devDependencies": {
-    "@arethetypeswrong/cli": "^0.18.5",
-    "@biomejs/biome": "^2.6.10",
+    "@arethetypeswrong/cli": "^0.18.6",
+    "@biomejs/biome": "^2.6.11",
     "@types/mocha": "^10.0.10",
     "@types/node": "26.6.12",
     "app-module-path": "^2.2.0",
@@ -131,8 +131,8 @@
     "publint": "^0.3.25",
     "should": "^13.2.3",
     "source-map-support": "^0.5.21",
-    "tsx": "^4.23.15",
-    "typescript": "7.0.2"
+    "tsx": "^4.23.16",
+    "typescript": "7.1.2"
   },
   "typings": "./packages/node-opcua/node-opcua.d.ts",
   "engines": {
@@ -160,7 +160,7 @@
     "bomstrip": "^0.1.4",
     "chalk": "6.0.1",
     "cli-table3": "0.6.5",
-    "cli-truncate": "6.2.0",
+    "cli-truncate": "6.2.1",
     "command-line-args": "6.0.2",
     "csv-parse": "7.0.3",
     "dequeue": "^1.0.5",
@@ -173,9 +173,9 @@
     "long": "5.3.2",
     "memfs": "^4.80.1",
     "mocha-clean": "^1.0.0",
-    "node-opcua-crypto": "6.8.1",
-    "node-opcua-pki": "7.4.2",
-    "rimraf": "^6.1.4",
+    "node-opcua-crypto": "6.9.0",
+    "node-opcua-pki": "7.4.4",
+    "rimraf": "^6.1.6",
     "semver": "^7.8.6",
     "sinon": "^22.1.0",
     "sprintf-js": "^1.1.3",

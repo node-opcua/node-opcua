@@ -17,7 +17,7 @@
         "node": ">=22.13.0"
     },
     "dependencies": {
-        "@inquirer/prompts": "9.0.0",
+        "@inquirer/prompts": "10.0.2",
         "commander": "^15.1.0",
         "node-opcua-certificate-manager": "2.198.0",
         "node-opcua-client": "2.198.0",
@@ -26,7 +26,7 @@
         "node-opcua-types": "2.195.0"
     },
     "devDependencies": {
-        "tsx": "^4.23.15"
+        "tsx": "^4.23.16"
     },
     "author": "Etienne Rossignon",
     "license": "MIT",
