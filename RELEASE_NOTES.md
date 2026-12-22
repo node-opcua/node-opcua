@@ -1,3 +1,7 @@
+## Release 2.198.0
+
+  - **api** server (experimental): a PubSub key service can keep the keys of its SecurityGroups across a restart. Give `keyStore` to `installPubSubKeyService`; the service saves new keys before it gives them to a caller, and loads them again when it makes the group. This is optional and off by default. (#2013)
+
 ## Release 2.197.1
 
   - **api** secure-channel: a SecurityPolicy defined with `definePolicy` can set `symmetricEncryptionAlgorithm` to `"aes-256-gcm"`, with keys of 32 bytes. No standard policy changes.

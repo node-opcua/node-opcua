@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-secure-channel",
     "type": "module",
-    "version": "2.197.1",
+    "version": "2.198.0",
     "description": "pure nodejs OPCUA SDK - module secure-channel",
     "main": "./dist/source/index.js",
     "types": "./dist/source/index.d.ts",
@@ -22,7 +22,7 @@
         "node-opcua-basic-types": "2.193.0",
         "node-opcua-binary-stream": "2.190.0",
         "node-opcua-chunkmanager": "2.195.0",
-        "node-opcua-common": "2.197.0",
+        "node-opcua-common": "2.198.0",
         "node-opcua-crypto": "6.8.1",
         "node-opcua-debug": "2.190.0",
         "node-opcua-factory": "2.195.0",
@@ -40,7 +40,7 @@
     "devDependencies": {
         "diagnostics_channel": "1.1.0",
         "node-opcua-buffer-utils": "2.190.0",
-        "node-opcua-certificate-manager": "2.197.0",
+        "node-opcua-certificate-manager": "2.198.0",
         "node-opcua-data-value": "2.195.0",
         "node-opcua-leak-detector": "2.190.0",
         "node-opcua-service-read": "2.195.0",
