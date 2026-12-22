@@ -109,11 +109,7 @@ export interface NumericalRangeInvalid {
 }
 
 export type NumericalRange0 =
-    | NumericalRangeSingleValue
-    | NumericalRangeArrayRange
-    | NumericalRangeMatrixRange
-    | NumericalRangeEmpty
-    | NumericalRangeInvalid;
+    NumericalRangeSingleValue | NumericalRangeArrayRange | NumericalRangeMatrixRange | NumericalRangeEmpty | NumericalRangeInvalid;
 
 export interface NumericalRange1 {
     type: NumericRangeType;

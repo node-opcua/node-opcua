@@ -796,14 +796,7 @@ const displayWarning = true;
  * @private
  */
 export type BufferedArray2 =
-    | Float32Array
-    | Float64Array
-    | Int8Array
-    | Int16Array
-    | Int32Array
-    | Uint8Array
-    | Uint16Array
-    | Uint32Array;
+    Float32Array | Float64Array | Int8Array | Int16Array | Int32Array | Uint8Array | Uint16Array | Uint32Array;
 
 interface BufferedArrayConstructor {
     BYTES_PER_ELEMENT: number;

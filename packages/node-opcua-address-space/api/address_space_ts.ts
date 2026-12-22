@@ -60,11 +60,7 @@ export interface AddStateVariableOptions extends AddVariableOptionsWithoutValue 
 // "TrueState"                LocalizedText
 // "FalseState"               LocalizedText
 export type AddTwoStateVariableOptionals =
-    | AddStateVariableOptionals
-    | "TransitionTime"
-    | "EffectiveTransitionTime"
-    | "TrueState"
-    | "FalseState";
+    AddStateVariableOptionals | "TransitionTime" | "EffectiveTransitionTime" | "TrueState" | "FalseState";
 
 export interface AddTwoStateVariableOptions extends AddStateVariableOptions {
     falseState?: LocalizedTextLike;
