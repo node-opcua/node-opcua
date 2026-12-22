@@ -1,3 +1,7 @@
+## Release 2.198.1
+
+  - **behaviour change** secure-channel: the server refuses a client certificate that does not have the application instance certificate profile (keyEncipherment for an RSA key, clientAuth in the extended key usage), or whose key size or signature hash does not fit the security policy of the channel. Certificates made by node-opcua-pki already have this profile. (#2014)
+
 ## Release 2.198.0
 
   - **api** server (experimental): a PubSub key service can keep the keys of its SecurityGroups across a restart. Give `keyStore` to `installPubSubKeyService`; the service saves new keys before it gives them to a caller, and loads them again when it makes the group. This is optional and off by default. (#2013)

@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-variant",
     "type": "module",
-    "version": "2.195.0",
+    "version": "2.198.1",
     "description": "pure nodejs OPCUA SDK - module variant",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
@@ -30,7 +30,7 @@
     },
     "devDependencies": {
         "node-opcua-benchmarker": "2.190.0",
-        "node-opcua-numeric-range": "2.195.0",
+        "node-opcua-numeric-range": "2.198.1",
         "node-opcua-packet-analyzer": "2.195.0",
         "node-opcua-status-code": "2.190.0"
     },

@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-service-secure-channel",
     "type": "module",
-    "version": "2.195.0",
+    "version": "2.198.1",
     "description": "pure nodejs OPCUA SDK - module service-secure-channel",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
@@ -19,7 +19,7 @@
         "node-opcua-basic-types": "2.193.0",
         "node-opcua-binary-stream": "2.190.0",
         "node-opcua-factory": "2.195.0",
-        "node-opcua-types": "2.195.0"
+        "node-opcua-types": "2.198.1"
     },
     "devDependencies": {
         "node-opcua-buffer-utils": "2.190.0",

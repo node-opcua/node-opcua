@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-transport",
     "type": "module",
-    "version": "2.196.0",
+    "version": "2.198.1",
     "description": "pure nodejs OPCUA SDK - module transport",
     "main": "./dist/source/index.js",
     "types": "./dist/source/index.d.ts",
@@ -56,11 +56,11 @@
         "node-opcua-basic-types": "2.193.0",
         "node-opcua-binary-stream": "2.190.0",
         "node-opcua-buffer-utils": "2.190.0",
-        "node-opcua-chunkmanager": "2.195.0",
+        "node-opcua-chunkmanager": "2.198.1",
         "node-opcua-debug": "2.190.0",
         "node-opcua-factory": "2.195.0",
         "node-opcua-object-registry": "2.190.0",
-        "node-opcua-packet-assembler": "2.195.0",
+        "node-opcua-packet-assembler": "2.198.1",
         "node-opcua-status-code": "2.190.0",
         "node-opcua-utils": "2.190.0"
     },
