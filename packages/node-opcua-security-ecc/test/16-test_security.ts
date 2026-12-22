@@ -464,6 +464,13 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
         const clientCertificate = readCertificateChain(clientCertificateFile)[0];
         const clientPrivateKey = readPrivateKey(clientPrivateKeyFile);
 
+        // OPC 10000-7: these policies need a client key of 2048 bits or more, so the server refuses the channel
+        const clientKeyIsTooSmall =
+            sizeC < 2048 &&
+            [SecurityPolicy.Basic256Sha256, SecurityPolicy.Aes128_Sha256_RsaOaep, SecurityPolicy.Aes256_Sha256_RsaPss].includes(
+                securityPolicy
+            );
+        let error: Error | undefined;
         await performTest({
             clientCertificate,
             clientPrivateKey,
@@ -471,9 +478,15 @@ describe("Testing secure client and server connection", function (this: Mocha.Co
             securityPolicy,
             serverCertificate,
             serverPrivateKey,
-            onOpenSecureChannel
-            //   shouldFailAtClientConnection: false,
+            onOpenSecureChannel,
+            shouldFailAtClientConnection: clientKeyIsTooSmall,
+            onClientConnectionError: (err) => {
+                error = err;
+            }
         });
+        if (clientKeyIsTooSmall) {
+            should(error?.message).match(/BadSecurityChecksFailed/);
+        }
     }
     it("RR-001 client & server channel  - no security ", async () => {
         await performTest({

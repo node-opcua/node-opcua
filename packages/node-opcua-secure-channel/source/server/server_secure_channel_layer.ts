@@ -12,7 +12,6 @@ import { type EcKeyMetadata, type IEcKeyOperations, isEcKeyOperations } from "no
 import {
     type Certificate,
     combine_der,
-    exploreCertificate,
     exploreCertificateInfo,
     extractPublicKeyFromCertificate,
     hexDump,
@@ -218,6 +217,7 @@ function isValidSecurityPolicy(securityPolicy: SecurityPolicy) {
 export type { Nonce } from "./nonce_cache.js";
 export { isEmptyNonce, MAX_NONCE_LENGTH, nonceAlreadyBeenUsed } from "./nonce_cache.js";
 
+import { checkApplicationCertificateProfile } from "./check_application_certificate_profile.js";
 import type { Nonce } from "./nonce_cache.js";
 import { nonceAlreadyBeenUsed } from "./nonce_cache.js";
 
@@ -1096,7 +1096,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
         });
     }
 
-    protected async checkCertificate(certificate: Certificate | null): Promise<StatusCode> {
+    protected async checkCertificate(certificate: Certificate | null, securityPolicy?: SecurityPolicy): Promise<StatusCode> {
         if (!certificate) {
             return StatusCodes.Good;
         }
@@ -1107,15 +1107,9 @@ export class ServerSecureChannelLayer extends EventEmitter {
         /* c8 ignore stop */
         let statusCode = await this.certificateManager.checkCertificate(certificate);
         if (statusCode.isGood()) {
-            const certInfo = exploreCertificate(certificate);
-            // a key on an elliptic curve signs and does not encrypt: OPC 10000-6, 6.2.2 asks it for
-            // digitalSignature only
-            const keyIsOnCurve = certInfo.tbsCertificate.subjectPublicKeyInfo.keyType === "ec";
-            if (!keyIsOnCurve && !certInfo.tbsCertificate.extensions?.keyUsage?.dataEncipherment) {
-                return StatusCodes.BadCertificateUseNotAllowed;
-            }
-            if (!certInfo.tbsCertificate.extensions?.keyUsage?.digitalSignature) {
-                return StatusCodes.BadCertificateUseNotAllowed;
+            const profileStatus = checkApplicationCertificateProfile(certificate, securityPolicy);
+            if (profileStatus.isNotGood()) {
+                return profileStatus;
             }
         }
         // Allow the parent (e.g. OPCUAServerEndPoint) to relax
@@ -1717,7 +1711,8 @@ export class ServerSecureChannelLayer extends EventEmitter {
 
         // verify certificate
         let clientCertificate = asymmSecurityHeader ? asymmSecurityHeader.senderCertificate : null;
-        this.checkCertificate(clientCertificate)
+        const requestedSecurityPolicy = coerceSecurityPolicy(asymmSecurityHeader?.securityPolicyUri || SecurityPolicy.Invalid);
+        this.checkCertificate(clientCertificate, requestedSecurityPolicy)
             .then((statusCode: StatusCode) => {
                 if (statusCode.isNotGood()) {
                     const description = `Sender Certificate Error ${statusCode.toString()}`;
