@@ -9,9 +9,15 @@ import type {
     UAObject,
     UAVariable
 } from "node-opcua-address-space";
-import { SecurityGroupKeyRing } from "node-opcua-common";
+import {
+    checkKeyRingState,
+    type KeyRingStateRejection,
+    SecurityGroupKeyRing,
+    type SecurityGroupKeyRingState
+} from "node-opcua-common";
 import { MethodIds, ObjectIds, ObjectTypeIds } from "node-opcua-constants";
 import { NodeClass } from "node-opcua-data-model";
+import { make_warningLog } from "node-opcua-debug";
 import { resolveNodeId } from "node-opcua-nodeid";
 import { StatusCodes } from "node-opcua-status-code";
 import { type CallMethodResultOptions, MessageSecurityMode, PermissionType } from "node-opcua-types";
@@ -47,8 +53,34 @@ export interface SecurityGroupOptions {
      * Use it to test the restart at 1 after 0xFFFFFFFF (OPC 10000-14 v1.05 §8.3.2, FirstTokenId),
      * or for a server that continues after a SecurityTokenId that it kept. Like the rest of this
      * interface, it is unstable.
+     *
+     * It is the first number only when there is no usable state from the `keyStore`. When the store
+     * gives a usable state, the group continues with the keys of that state and this value is not
+     * used. An application that wants new keys above a number gives no state, and sets this value.
      */
     firstTokenId?: number;
+}
+
+/**
+ * A place where the keys of the SecurityGroups stay across a restart of the server.
+ *
+ * The state has the keys. The store must protect it like any other secret.
+ *
+ * @unstable The shape of this interface can change in any release. See `EXPERIMENTAL.md`.
+ */
+export interface SecurityGroupKeyStore {
+    /**
+     * Called one time, when the service makes the group. It is synchronous: an application with an
+     * asynchronous storage reads the state before it makes the group. An error that it throws stops
+     * the creation of the group, and no node is made.
+     */
+    load(securityGroupId: string): SecurityGroupKeyRingState | undefined;
+    /**
+     * Called before the service gives new keys to a caller. The service gives the keys only after the
+     * promise resolves, so the promise must resolve only when the state is durable. A rejection or an
+     * error gives `BadInternalError` to the callers that wait, and the next call tries again.
+     */
+    save(securityGroupId: string, state: SecurityGroupKeyRingState): Promise<void> | void;
 }
 
 /**
@@ -63,12 +95,43 @@ export interface PubSubKeyServiceOptions {
     clock?: () => number;
     /** The source of a new key, for every key ring. Tests set it. */
     makeKey?: (securityPolicyUri: string) => Buffer;
+    /**
+     * Where the keys stay across a restart. The default is no store: the keys exist only in memory.
+     * A second call on the same address space can give the same store, or none. Another store throws.
+     */
+    keyStore?: SecurityGroupKeyStore;
+    /**
+     * Called when the store gives a state that cannot be used for a new group. The service then makes
+     * new keys. The first call of {@link installPubSubKeyService} on an address space sets this callback.
+     */
+    onKeyStateRejected?: (securityGroupId: string, reason: KeyRingStateRejection) => void;
 }
 
 interface SecurityGroupEntry {
     options: SecurityGroupOptions;
     ring: SecurityGroupKeyRing;
     node: UAObject;
+    /** The highest revision of the ring that the store has saved. */
+    savedRevision: number;
+    /** The save that runs now, if any. */
+    saving?: Promise<void>;
+}
+
+const warningLog = make_warningLog("pubsub_key_service");
+const MAX_UINT32 = 0xffffffff;
+
+/** The first SecurityTokenId after the last key of a state that cannot be used, or `undefined`. */
+function tokenIdAfter(state: unknown): number | undefined {
+    const s = state as Partial<SecurityGroupKeyRingState> | null;
+    const isToken = (v: unknown): boolean => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_UINT32;
+    if (typeof s !== "object" || s === null || !Array.isArray(s.keys) || s.keys.length === 0) {
+        return undefined;
+    }
+    if (!isToken(s.firstTokenId) || !isToken(s.currentTokenId)) {
+        return undefined;
+    }
+    const last = (((s.firstTokenId as number) - 1 + s.keys.length - 1) % MAX_UINT32) + 1;
+    return (last % MAX_UINT32) + 1;
 }
 
 const services = new WeakMap<IAddressSpace, PubSubKeyService>();
@@ -96,6 +159,8 @@ export class PubSubKeyService {
     readonly #securityGroupsFolder: UAObject;
     readonly #clock?: () => number;
     readonly #makeKey?: (securityPolicyUri: string) => Buffer;
+    readonly #keyStore?: SecurityGroupKeyStore;
+    readonly #onKeyStateRejected?: (securityGroupId: string, reason: KeyRingStateRejection) => void;
     readonly #groups = new Map<string, SecurityGroupEntry>();
 
     /** @internal Use {@link installPubSubKeyService}. */
@@ -109,9 +174,16 @@ export class PubSubKeyService {
         this.#securityGroupsFolder = securityGroupsFolder;
         this.#clock = options.clock;
         this.#makeKey = options.makeKey;
+        this.#keyStore = options.keyStore;
+        this.#onKeyStateRejected = options.onKeyStateRejected;
         getSecurityKeysMethod.bindMethod((inputArguments: Variant[], context: ISessionContext) =>
             this.#getSecurityKeys(inputArguments, context)
         );
+    }
+
+    /** @internal The store that the first call of {@link installPubSubKeyService} gave, if any. */
+    get keyStore(): SecurityGroupKeyStore | undefined {
+        return this.#keyStore;
     }
 
     /**
@@ -122,6 +194,12 @@ export class PubSubKeyService {
      * The values include `firstTokenId` (an absent value is 1) and `rolePermissions` (an absent
      * list is the empty list, and the order of the list is not significant). To change the RolePermissions of an existing group, call
      * `setRolePermissions` on its node: this call does not change them.
+     *
+     * For a new group, and when the service has a `keyStore`, the service calls `keyStore.load` one
+     * time. A usable state gives the keys of the group, and `firstTokenId` is not used. A state that
+     * cannot be used goes to `onKeyStateRejected`, and the group gets new keys: the first new
+     * SecurityTokenId follows the last one of the state when the state has valid token numbers.
+     * An error of `load` is not caught, and no node is made.
      */
     addSecurityGroup(options: SecurityGroupOptions): UAObject {
         if (typeof options.securityGroupId !== "string" || options.securityGroupId.length === 0) {
@@ -145,8 +223,7 @@ export class PubSubKeyService {
             return existing.node;
         }
 
-        // The ring checks the values: a bad value throws before the service makes a node.
-        const ring = new SecurityGroupKeyRing({
+        const ringOptions = {
             securityPolicyUri: options.securityPolicyUri,
             keyLifetime: options.keyLifetime,
             maxFutureKeyCount: options.maxFutureKeyCount,
@@ -154,7 +231,26 @@ export class PubSubKeyService {
             firstTokenId: options.firstTokenId,
             clock: this.#clock,
             makeKey: this.#makeKey
-        });
+        };
+        // The ring checks the values: a bad value throws before the service makes a node.
+        // Without a store, or without a state, this is a ring as before.
+        const loaded = this.#keyStore?.load(options.securityGroupId) ?? undefined;
+        let ring: SecurityGroupKeyRing;
+        if (loaded === undefined) {
+            ring = new SecurityGroupKeyRing(ringOptions);
+        } else {
+            const reason = checkKeyRingState(loaded, {
+                securityPolicyUri: options.securityPolicyUri,
+                keyLifetime: options.keyLifetime,
+                now: (this.#clock ?? Date.now)()
+            });
+            if (reason === undefined) {
+                ring = new SecurityGroupKeyRing({ ...ringOptions, state: loaded });
+            } else {
+                this.#onKeyStateRejected?.(options.securityGroupId, reason);
+                ring = new SecurityGroupKeyRing({ ...ringOptions, firstTokenId: tokenIdAfter(loaded) ?? options.firstTokenId });
+            }
+        }
 
         const namespace = this.#addressSpace.getOwnNamespace();
         let node = this.#securityGroupsFolder.getChildByName(options.securityGroupId, namespace.index) as UAObject | null;
@@ -183,8 +279,44 @@ export class PubSubKeyService {
         setProperty("MaxPastKeyCount", DataType.UInt32, options.maxPastKeyCount);
         node.setRolePermissions(options.rolePermissions ?? []);
 
-        this.#groups.set(options.securityGroupId, { options: { ...options }, ring, node });
+        this.#groups.set(options.securityGroupId, { options: { ...options }, ring, node, savedRevision: 0 });
         return node;
+    }
+
+    /**
+     * Wait until the store has a state with at least this revision. One save runs at a time for a
+     * group. A caller that needs a newer revision waits for the save that runs, and then asks again.
+     * Rejects when a save fails.
+     */
+    async #saved(
+        securityGroupId: string,
+        entry: SecurityGroupEntry,
+        revision: number,
+        keyStore: SecurityGroupKeyStore
+    ): Promise<void> {
+        while (entry.savedRevision < revision) {
+            if (!entry.saving) {
+                const running = this.#saveOnce(securityGroupId, entry, keyStore).finally(() => {
+                    entry.saving = undefined;
+                });
+                entry.saving = running;
+            }
+            await entry.saving;
+        }
+    }
+
+    async #saveOnce(securityGroupId: string, entry: SecurityGroupEntry, keyStore: SecurityGroupKeyStore): Promise<void> {
+        // the state and the revision are taken together, before the first await
+        const revision = entry.ring.revision;
+        const state = entry.ring.getState();
+        try {
+            await keyStore.save(securityGroupId, state);
+        } catch (err) {
+            // never the state: it has the keys
+            warningLog(`the key store could not save the keys of SecurityGroup "${securityGroupId}": ${(err as Error)?.message}`);
+            throw err;
+        }
+        entry.savedRevision = Math.max(entry.savedRevision, revision);
     }
 
     /** The body of the Method GetSecurityKeys (OPC 10000-14 v1.05 §8.3.2). */
@@ -206,6 +338,15 @@ export class PubSubKeyService {
             return { statusCode: StatusCodes.BadUserAccessDenied };
         }
         const result = entry.ring.getSecurityKeys(startingTokenId.value as number, requestedKeyCount.value as number);
+        if (this.#keyStore) {
+            // The keys leave only after the store has the keys that the ring made: a restart must
+            // give the same bytes for the same SecurityTokenId.
+            try {
+                await this.#saved(groupId.value as string, entry, entry.ring.revision, this.#keyStore);
+            } catch {
+                return { statusCode: StatusCodes.BadInternalError };
+            }
+        }
         return {
             statusCode: StatusCodes.Good,
             outputArguments: [
@@ -231,6 +372,9 @@ export class PubSubKeyService {
  */
 export function installPubSubKeyService(addressSpace: IAddressSpace, options: PubSubKeyServiceOptions = {}): PubSubKeyService {
     let service = services.get(addressSpace);
+    if (service && options.keyStore !== undefined && options.keyStore !== service.keyStore) {
+        throw new Error("installPubSubKeyService: the service of this address space has another keyStore");
+    }
     if (!service) {
         const publishSubscribe = addressSpace.findNode(resolveNodeId(ObjectIds.PublishSubscribe));
         const securityGroupsFolder = addressSpace.findNode(resolveNodeId(ObjectIds.PublishSubscribe_SecurityGroups));
