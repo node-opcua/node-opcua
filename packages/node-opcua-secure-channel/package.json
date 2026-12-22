@@ -38,6 +38,8 @@
         "node-opcua-utils": "2.190.0"
     },
     "devDependencies": {
+        "@peculiar/x509": "2.2.0",
+        "asn1js": "3.1.0",
         "diagnostics_channel": "1.1.0",
         "node-opcua-buffer-utils": "2.190.0",
         "node-opcua-certificate-manager": "2.197.0",
@@ -47,7 +49,8 @@
         "node-opcua-service-session": "2.195.0",
         "node-opcua-test-fixtures": "2.184.0",
         "node-opcua-test-helpers": "2.189.0",
-        "node-opcua-variant": "2.195.0"
+        "node-opcua-variant": "2.195.0",
+        "reflect-metadata": "0.2.2"
     },
     "author": "Etienne Rossignon",
     "license": "MIT",
