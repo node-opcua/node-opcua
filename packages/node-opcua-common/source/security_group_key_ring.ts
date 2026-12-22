@@ -53,7 +53,42 @@ export interface SecurityGroupKeyRingOptions {
      * SecurityTokenId that it kept.
      */
     firstTokenId?: number;
+    /**
+     * The keys that a ring held before, from {@link SecurityGroupKeyRing.getState}. The ring then
+     * continues with these keys, and it counts the time that went by since the state was made.
+     * `firstTokenId` is not used when a state is given. The state must be usable (see
+     * {@link checkKeyRingState}): if it is not, the constructor throws an error that has the reason
+     * and no key.
+     */
+    state?: SecurityGroupKeyRingState;
 }
+
+/**
+ * The keys that a {@link SecurityGroupKeyRing} holds, in a form that a key store can keep.
+ *
+ * The state has the keys: the caller must protect it like the keys.
+ *
+ * @unstable The shape of this interface can change in any release. See `EXPERIMENTAL.md`.
+ */
+export interface SecurityGroupKeyRingState {
+    securityPolicyUri: string;
+    keyLifetime: number;
+    /** The SecurityTokenId of `keys[0]`. */
+    firstTokenId: number;
+    /** The SecurityTokenId of the current key when the state was made. */
+    currentTokenId: number;
+    /** The clock time, in milliseconds, at which the current key became the current key. */
+    currentKeyStartTime: number;
+    /** The keys, in order of SecurityTokenId, with no gap. SECRET. */
+    keys: Buffer[];
+}
+
+/**
+ * The reason why a {@link SecurityGroupKeyRingState} cannot be used.
+ *
+ * @unstable The shape of this type can change in any release. See `EXPERIMENTAL.md`.
+ */
+export type KeyRingStateRejection = "security-policy-changed" | "key-lifetime-changed" | "start-time-in-future" | "invalid";
 
 /**
  * The answer of {@link SecurityGroupKeyRing.getSecurityKeys}. It has the output arguments of the
@@ -71,6 +106,80 @@ export interface SecurityKeys {
     timeToNextKey: number;
     /** The lifetime of a key, in milliseconds. */
     keyLifetime: number;
+}
+
+function isUInt32(value: unknown, min: number): value is number {
+    return typeof value === "number" && Number.isInteger(value) && value >= min && value <= MAX_UINT32;
+}
+
+/** The index in the keys of the SecurityTokenId `tokenId`, when the first key has `firstTokenId`. */
+function tokenIndex(firstTokenId: number, tokenId: number): number {
+    return (((tokenId - firstTokenId) % MAX_UINT32) + MAX_UINT32) % MAX_UINT32;
+}
+
+/**
+ * Tell if a state can be used for a ring with these values. It never throws, and its first
+ * argument can have any shape: a state often comes from a file.
+ *
+ * The checks are in this order: the shape (`invalid`), the SecurityPolicy, the key lifetime, the
+ * length of each key (`invalid`), and the start time (`invalid` when it is too far in the past to
+ * count the lifetimes). A start time that is later than `now` is accepted when the difference is not
+ * more than one key lifetime, because a small correction of the clock must not cause the loss of
+ * good keys.
+ *
+ * @returns the reason why the state cannot be used, or `undefined` when it can be used
+ *
+ * @unstable The shape of this function can change in any release. See `EXPERIMENTAL.md`.
+ */
+export function checkKeyRingState(
+    state: unknown,
+    expected: { securityPolicyUri: string; keyLifetime: number; now: number }
+): KeyRingStateRejection | undefined {
+    try {
+        if (typeof state !== "object" || state === null) {
+            return "invalid";
+        }
+        const s = state as Partial<SecurityGroupKeyRingState>;
+        if (
+            typeof s.securityPolicyUri !== "string" ||
+            typeof s.keyLifetime !== "number" ||
+            !Number.isFinite(s.keyLifetime) ||
+            s.keyLifetime <= 0 ||
+            !isUInt32(s.firstTokenId, 1) ||
+            !isUInt32(s.currentTokenId, 1) ||
+            typeof s.currentKeyStartTime !== "number" ||
+            !Number.isFinite(s.currentKeyStartTime) ||
+            !Array.isArray(s.keys) ||
+            s.keys.length === 0 ||
+            !s.keys.every((k) => Buffer.isBuffer(k))
+        ) {
+            return "invalid";
+        }
+        if (tokenIndex(s.firstTokenId, s.currentTokenId) >= s.keys.length) {
+            return "invalid";
+        }
+        if (s.securityPolicyUri !== expected.securityPolicyUri) {
+            return "security-policy-changed";
+        }
+        if (s.keyLifetime !== expected.keyLifetime) {
+            return "key-lifetime-changed";
+        }
+        const keyLength = getPubSubSecurityPolicy(s.securityPolicyUri).keyDataLength;
+        if (!s.keys.every((k) => k.length === keyLength)) {
+            return "invalid";
+        }
+        if (s.currentKeyStartTime > expected.now + s.keyLifetime) {
+            return "start-time-in-future";
+        }
+        // A sequence number must stay exact: with a damaged start time, s++ would not change it.
+        const elapsedLifetimes = Math.floor((expected.now - s.currentKeyStartTime) / s.keyLifetime);
+        if (!Number.isSafeInteger(elapsedLifetimes + 2 * MAX_UINT32)) {
+            return "invalid";
+        }
+        return undefined;
+    } catch {
+        return "invalid";
+    }
 }
 
 function checkUInt32(name: string, value: number, min: number): void {
@@ -104,6 +213,7 @@ export class SecurityGroupKeyRing {
     readonly #makeKey: (securityPolicyUri: string) => Buffer;
     readonly #firstTokenId: number;
     readonly #t0: number;
+    #revision = 0;
     /** The keys, by sequence number. A sequence number starts at 0 and has no wrap. */
     readonly #keys = new Map<number, Buffer>();
     #current = 0;
@@ -116,7 +226,8 @@ export class SecurityGroupKeyRing {
         }
         checkUInt32("maxFutureKeyCount", options.maxFutureKeyCount, 0);
         checkUInt32("maxPastKeyCount", options.maxPastKeyCount, 0);
-        const firstTokenId = options.firstTokenId ?? 1;
+        const state = options.state;
+        const firstTokenId = state !== undefined ? 1 : (options.firstTokenId ?? 1);
         checkUInt32("firstTokenId", firstTokenId, 1);
 
         this.securityPolicyUri = options.securityPolicyUri;
@@ -125,9 +236,56 @@ export class SecurityGroupKeyRing {
         this.maxPastKeyCount = options.maxPastKeyCount;
         this.#clock = options.clock ?? Date.now;
         this.#makeKey = options.makeKey ?? makePubSubKeyData;
+        if (state !== undefined) {
+            const reason = checkKeyRingState(state, {
+                securityPolicyUri: options.securityPolicyUri,
+                keyLifetime: options.keyLifetime,
+                now: this.#clock()
+            });
+            if (reason) {
+                throw new Error(`the key ring state cannot be used: ${reason}`);
+            }
+            // keys[0] is the sequence number 0: the ring does not make keys before it.
+            this.#firstTokenId = state.firstTokenId;
+            this.#current = tokenIndex(state.firstTokenId, state.currentTokenId);
+            this.#t0 = state.currentKeyStartTime - this.#current * this.keyLifetime;
+            state.keys.forEach((key, index) => {
+                this.#keys.set(index, Buffer.from(key));
+            });
+            // counts the time that went by while the keys were not in use
+            this.#advance();
+            return;
+        }
         this.#firstTokenId = firstTokenId;
         this.#t0 = this.#clock();
         this.#fill();
+    }
+
+    /**
+     * The number of times that the ring made one or more keys. It goes up when a key is made, and
+     * the ring does not move to read it. A new ring has a revision of 1 or more. A ring that was
+     * loaded from a state that holds the whole window has the revision 0.
+     */
+    get revision(): number {
+        return this.#revision;
+    }
+
+    /**
+     * The keys that the ring holds now, as copies. The method does not read the clock and does not
+     * move the ring, so the state and {@link revision} agree.
+     *
+     * The result HAS THE KEYS. The caller must protect it as it protects the keys.
+     */
+    getState(): SecurityGroupKeyRingState {
+        const sequence = [...this.#keys.keys()].sort((a, b) => a - b);
+        return {
+            securityPolicyUri: this.securityPolicyUri,
+            keyLifetime: this.keyLifetime,
+            firstTokenId: this.#tokenIdOf(sequence[0]),
+            currentTokenId: this.#tokenIdOf(this.#current),
+            currentKeyStartTime: this.#t0 + this.#current * this.keyLifetime,
+            keys: sequence.map((n) => Buffer.from(this.#keys.get(n) as Buffer))
+        };
     }
 
     /** The SecurityTokenId of the current key. */
@@ -233,10 +391,15 @@ export class SecurityGroupKeyRing {
             }
         }
         // Only the window is visited: a long gap of skipped lifetimes costs nothing.
+        let made = false;
         for (let s = lo; s <= hi; s++) {
             if (!this.#keys.has(s)) {
                 this.#keys.set(s, this.#makeKey(this.securityPolicyUri));
+                made = true;
             }
+        }
+        if (made) {
+            this.#revision++;
         }
     }
 }

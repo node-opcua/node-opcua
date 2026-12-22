@@ -62,6 +62,10 @@ Its API documentation carries the `unstable` tag.
 | The service that `installPubSubKeyService` returns, to add a SecurityGroup | use `PubSubKeyService` |
 | The options of `installPubSubKeyService` | use `PubSubKeyServiceOptions` |
 | The options of one SecurityGroup | use `SecurityGroupOptions` |
+| The keys of a SecurityGroup ring, in a form that a store can keep | call `getState` and read `SecurityGroupKeyRingState` |
+| The reason why a saved ring state cannot be used | read `KeyRingStateRejection` |
+| The test that a saved ring state can be used | call `checkKeyRingState` |
+| A place where the keys of the SecurityGroups stay across a restart | implement `SecurityGroupKeyStore`, and give it as `keyStore` of `installPubSubKeyService` |
 | How the two sides of a SecureChannel make their nonces and their shared secret | implement the `KeyEstablishment` interface, and give it as `keyEstablishment` of a `CryptoFactory` |
 | The key establishment of an ECDH key agreement on a curve | call `ecdh` |
 | A new SecurityPolicy, defined by an application | call `definePolicy`, and list the result in `securityPolicies` of a server or `securityPolicy` of a client |
