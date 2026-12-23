@@ -22,6 +22,7 @@ import { assert } from "node-opcua-assert";
 import { AttributeIds, type Int64, isMinDate, type StatusCode } from "node-opcua-basic-types";
 import { VariableIds } from "node-opcua-constants";
 import { type LocalizedText, makeAccessLevelFlag, NodeClass, QualifiedName } from "node-opcua-data-model";
+import type { DataValue } from "node-opcua-data-value";
 import { make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
 import type { ExtensionObject } from "node-opcua-extension-object";
 import { NodeId, NodeIdType } from "node-opcua-nodeid";
@@ -33,6 +34,8 @@ import XMLWriter from "xml-writer";
 import { makeDefinitionMap } from "../../api/loader/decode_xml_extension_object.js";
 import type { DefinitionMap2 } from "../../api/loader/make_xml_extension_object_parser.js";
 import {
+    _dumpDataValue,
+    _dumpExpandedNodeId,
     _dumpLocalizedText,
     _dumpNodeId,
     _dumpQualifiedName,
@@ -376,6 +379,12 @@ function _dumpVariantInnerValue(
             break;
         case DataType.NodeId:
             _dumpNodeId(xw, value as NodeId);
+            break;
+        case DataType.ExpandedNodeId:
+            _dumpExpandedNodeId(xw, value as NodeId);
+            break;
+        case DataType.DataValue:
+            _dumpDataValue(xw, value as DataValue, (variant) => _dumpVariantElement(xw, addressSpace, variant as Variant));
             break;
         case DataType.DateTime:
             xw.text((value as Date).toISOString());

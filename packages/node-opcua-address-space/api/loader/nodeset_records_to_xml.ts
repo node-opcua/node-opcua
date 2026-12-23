@@ -28,6 +28,7 @@
  */
 import type { Int64 } from "node-opcua-basic-types";
 import { NodeClass } from "node-opcua-data-model";
+import type { DataValueOptions } from "node-opcua-data-value";
 import { make_errorLog } from "node-opcua-debug";
 import type { ExtensionObject } from "node-opcua-extension-object";
 import type { NodeId } from "node-opcua-nodeid";
@@ -38,6 +39,8 @@ import type { XmlWriter } from "../xml_writer.js";
 import type { NodesetHeaderRecord, NodesetNodeRecord, NodesetRecord, NodesetReferenceRecord } from "./nodeset_record.js";
 import { XmlExtensionObjectFragment } from "./nodeset_record.js";
 import {
+    _dumpDataValue,
+    _dumpExpandedNodeId,
     _dumpLocalizedText,
     _dumpNodeId,
     _dumpQualifiedName,
@@ -431,8 +434,24 @@ function writeValue(xw: XmlWriter, variant: VariantOptions | undefined): void {
     if (dataType === undefined || dataType === DataType.Null) {
         return;
     }
-    const builtInName = DataType[dataType];
     xw.startElement("Value");
+    writeVariantContent(xw, variant);
+    xw.endElement();
+}
+
+/** a Variant held by a Variant or a DataValue: a <Value> around its content */
+function writeVariantElement(xw: XmlWriter, variant: VariantOptions): void {
+    const uax = getPrefix(xw, UAX_TYPES_XSD);
+    xw.startElement(`${uax}Value`);
+    if (variant.value !== null && variant.value !== undefined && variant.dataType !== DataType.Null) {
+        writeVariantContent(xw, variant);
+    }
+    xw.endElement();
+}
+
+function writeVariantContent(xw: XmlWriter, variant: VariantOptions): void {
+    const dataType = variant.dataType as DataType;
+    const builtInName = DataType[dataType];
     const uax = getPrefix(xw, UAX_TYPES_XSD);
     const isArray = variant.arrayType === VariantArrayType.Array || variant.arrayType === VariantArrayType.Matrix;
     if (isArray) {
@@ -447,7 +466,6 @@ function writeValue(xw: XmlWriter, variant: VariantOptions | undefined): void {
     } else {
         writeOneValue(xw, dataType, variant.value, builtInName);
     }
-    xw.endElement();
 }
 
 /** one value of the built-in type, wrapped in its own `uax:` element unless it is an extension object */
@@ -475,8 +493,16 @@ function writeScalar(xw: XmlWriter, dataType: DataType, value: unknown): void {
             _dumpQualifiedName(xw, value as Parameters<typeof _dumpQualifiedName>[1]);
             break;
         case DataType.NodeId:
-        case DataType.ExpandedNodeId:
             _dumpNodeId(xw, value as NodeId);
+            break;
+        case DataType.ExpandedNodeId:
+            _dumpExpandedNodeId(xw, value as NodeId);
+            break;
+        case DataType.DataValue:
+            _dumpDataValue(xw, value as DataValueOptions, (variant) => writeVariantElement(xw, variant));
+            break;
+        case DataType.Variant:
+            writeVariantElement(xw, value as VariantOptions);
             break;
         case DataType.DateTime:
             xw.text((value as Date).toISOString());

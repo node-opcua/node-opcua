@@ -10,6 +10,8 @@ import { type NodeId, type NodeIdLike, resolveNodeId } from "node-opcua-nodeid";
 import { VariantArrayType, type VariantOptions } from "node-opcua-variant";
 import type { IReaderState, ParserLike, ReaderStateParserLike, Xml2Json, XmlAttributes } from "node-opcua-xml2json";
 import { XmlExtensionObjectFragment } from "../nodeset_record.js";
+import { makeDataValueParser } from "./data_value_parser.js";
+import { parseExpandedNodeId } from "./expanded_node_id.js";
 import { makeExtensionObjectInnerParser, makeExtensionObjectParser } from "./extension_object_parser.js";
 import { type LocalizedTextParserLikeL1, localizedText_parser } from "./localized_text_parser.js";
 import { makeNodeIdParser } from "./nodeid_parser.js";
@@ -87,6 +89,26 @@ const parseUInt64 = (str: string): UInt64 => coerceUInt64(str);
 const parseDateTime = (str: string): Date => new Date(str);
 const parseInt64 = (str: string): Int64 => coerceInt64(str);
 
+/** a ListOf whose elements have elements of their own: each element's reader leaves it in its state's `value` */
+function listOfStates(
+    setValue: (data: VariantOptions) => void,
+    dataType: "ExpandedNodeId" | "DataValue",
+    element: ReaderStateParserLike
+): ReaderStateParserLike {
+    return {
+        init(this: ListOfTParser<unknown>) {
+            this.listData = [];
+        },
+        parser: { [dataType]: element },
+        endElement(this: ListOfTParser<unknown>) {
+            this.listData.push(this.parser[dataType].value);
+        },
+        finish(this: ListOfTParser<unknown>) {
+            setValue({ arrayType: VariantArrayType.Array, dataType: DataType[dataType], value: this.listData });
+        }
+    };
+}
+
 /** an element of an ExtensionObject array as the reader leaves it: decoded, or waiting as its XML */
 export type ExtensionObjectOrFragment = ExtensionObject | XmlExtensionObjectFragment;
 
@@ -123,12 +145,39 @@ export function withoutXmlFragments(options: VariantOptions): VariantOptions {
  */
 export function makeVariantReader<T extends ReaderStateParserLike>(
     setValue: (self: T, data: VariantOptions) => void,
-    translateNodeId: (nodeId: string) => NodeId
+    translateNodeId: (nodeId: string) => NodeId,
+    /** the Variant of a DataValue: it reads no DataValue itself, which would never end */
+    { heldByDataValue = false }: { heldByDataValue?: boolean } = {}
 ): ReaderStateParserLike {
     let self: T;
     const setValue2 = (data: VariantOptions) => {
         setValue(self, data);
     };
+    const expandedNodeId = {
+        parser: {
+            Identifier: {
+                finish(this: { parent: { value: unknown }; text: string }) {
+                    this.parent.value = parseExpandedNodeId(this.text, translateNodeId);
+                }
+            }
+        }
+    };
+    const dataValue = heldByDataValue ? undefined : makeDataValueParser(translateNodeId);
+    const dataValueReaders: Record<string, ReaderStateParserLike> = dataValue
+        ? {
+              DataValue: {
+                  ...dataValue,
+                  finish(this: { value: unknown }) {
+                      dataValue.finish?.call(this);
+                      // the values of a Variant inside a DataValue that still wait as XML are dropped
+                      const options = this.value as { value?: VariantOptions };
+                      if (options.value) options.value = withoutXmlFragments(options.value);
+                      setValue2({ dataType: DataType.DataValue, arrayType: VariantArrayType.Scalar, value: options });
+                  }
+              },
+              ListOfDataValue: listOfStates(setValue2, "DataValue", dataValue)
+          }
+        : {};
     const reader = {
         init(this: ReaderStateParserLike) {
             /* empty */
@@ -200,6 +249,14 @@ export function makeVariantReader<T extends ReaderStateParserLike>(
                     }
                 }
             },
+            ExpandedNodeId: {
+                ...expandedNodeId,
+                finish(this: { value: unknown }) {
+                    setValue2({ dataType: DataType.ExpandedNodeId, arrayType: VariantArrayType.Scalar, value: this.value });
+                }
+            },
+            ListOfExpandedNodeId: listOfStates(setValue2, "ExpandedNodeId", expandedNodeId),
+            ...dataValueReaders,
             Boolean: parser2(setValue2, "Boolean", coerceBoolean),
             Byte: parser2(setValue2, "Byte", parseInt),
             Int16: parser2(setValue2, "Int16", parseInt),

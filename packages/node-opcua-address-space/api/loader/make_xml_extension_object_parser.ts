@@ -11,7 +11,7 @@ import {
     type UInt64
 } from "node-opcua-basic-types";
 import { checkDebugFlag, make_debugLog, make_warningLog } from "node-opcua-debug";
-import { coerceNodeId, ExpandedNodeId, type INodeId, type NodeId, NodeIdType } from "node-opcua-nodeid";
+import { coerceNodeId, type INodeId, type NodeId, NodeIdType } from "node-opcua-nodeid";
 import { coerceStatusCode, StatusCodes } from "node-opcua-status-code";
 import { EnumDefinition, StructureDefinition } from "node-opcua-types";
 import { lowerFirstLetter, setOwnProperty } from "node-opcua-utils";
@@ -25,6 +25,8 @@ import {
     type XmlAttributes
 } from "node-opcua-xml2json";
 import { XmlExtensionObjectFragment } from "./nodeset_record.js";
+import { makeDataValueParser } from "./parsers/data_value_parser.js";
+import { parseExpandedNodeId } from "./parsers/expanded_node_id.js";
 import { localizedText_parser } from "./parsers/localized_text_parser.js";
 import { makeQualifiedNameParser } from "./parsers/qualified_name_parser.js";
 import { makeVariantReader, withoutXmlFragments } from "./parsers/variant_parser.js";
@@ -32,30 +34,6 @@ import { makeVariantReader, withoutXmlFragments } from "./parsers/variant_parser
 const warningLog = make_warningLog("make_xml_extension_object_parser");
 const debugLog = make_debugLog("make_xml_extension_object_parser");
 const doDebug = checkDebugFlag("make_xml_extension_object_parser");
-
-// textual form of an ExpandedNodeId, as found in <ExpandedNodeId><Identifier>...</Identifier></ExpandedNodeId>:
-// an optional server index, an optional namespace uri, then a plain nodeId. see OPC UA part 6.
-const regexServerIndex = /^svr=([0-9]+);(.*)$/;
-const regexNamespaceUri = /^nsu=(.*?);(.*)$/;
-
-function parseExpandedNodeId(text: string): ExpandedNodeId {
-    let remaining = text.trim();
-    let serverIndex = 0;
-    let namespaceUri: string | null = null;
-
-    const serverIndexMatch = remaining.match(regexServerIndex);
-    if (serverIndexMatch) {
-        serverIndex = parseInt(serverIndexMatch[1], 10);
-        remaining = serverIndexMatch[2];
-    }
-    const namespaceUriMatch = remaining.match(regexNamespaceUri);
-    if (namespaceUriMatch) {
-        namespaceUri = namespaceUriMatch[1];
-        remaining = namespaceUriMatch[2];
-    }
-    const nodeId = coerceNodeId(remaining);
-    return new ExpandedNodeId(nodeId.identifierType, nodeId.value, nodeId.namespace, namespaceUri, serverIndex);
-}
 
 function clamp(value: number, minValue: number, maxValue: number) {
     if (value < minValue) {
@@ -269,14 +247,7 @@ const partials = {
 
     StatusCode: statusCode_parser,
 
-    DiagnosticInfo: diagnosticInfo_parser,
-
-    // <ExpandedNodeId><Identifier>svr=1;nsu=http://acme.com/UA/;i=42</Identifier></ExpandedNodeId>
-    ExpandedNodeId: <Parser<ExpandedNodeId>>{
-        finish(this: Parser<ExpandedNodeId>) {
-            this.value = parseExpandedNodeId(this.text);
-        }
-    }
+    DiagnosticInfo: diagnosticInfo_parser
 };
 
 export interface TypeInfo1 {
@@ -339,6 +310,22 @@ function _clone(a: unknown): unknown {
     return { ...(a as Record<string, unknown>) };
 }
 
+/** the reader of a built-in type; the two that hold ids of the document have them translated */
+function basicTypeReader(dataType: DataType, translateNodeId: (nodeId: string) => NodeId): ReaderStateParserLike {
+    if (dataType === DataType.DataValue) {
+        return makeDataValueParser(translateNodeId);
+    }
+    if (dataType === DataType.ExpandedNodeId) {
+        // <ExpandedNodeId><Identifier>svr=1;nsu=http://acme.com/UA/;i=42</Identifier></ExpandedNodeId>
+        return {
+            finish(this: AnyParserState) {
+                this.value = parseExpandedNodeId(this.text, translateNodeId);
+            }
+        };
+    }
+    return partials[DataType[dataType] as keyof typeof partials] as ReaderStateParserLike;
+}
+
 function _makeTypeReader(
     dataTypeNodeId1: NodeId,
     definitionMap: DefinitionMap2,
@@ -353,8 +340,7 @@ function _makeTypeReader(
 
     if (n.namespace === 0 && n.identifierType === NodeIdType.NUMERIC && n.value < DataType.ExtensionObject) {
         const name = DataType[n.value as number] as string;
-        const reader = partials[name as keyof typeof partials] as ReaderStateParserLike;
-        return { name, reader };
+        return { name, reader: basicTypeReader(n.value as DataType, translateNodeId) };
     }
 
     const { name, definition } = definitionMap.findDefinition(n);
@@ -500,11 +486,10 @@ function _makeTypeReader(
         };
     } else {
         // basic datatype
-        const typeName: string = DataType[definition.dataType];
-        const reader = partials[typeName as keyof typeof partials] as ReaderStateParserLike;
+        const reader = basicTypeReader(definition.dataType, translateNodeId);
         /* c8 ignore start */
         if (!reader) {
-            throw new Error(`missing parse for ${typeName}`);
+            throw new Error(`missing parse for ${DataType[definition.dataType]}`);
         }
         /* c8 ignore stop */
         return { name, reader };

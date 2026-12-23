@@ -37,7 +37,7 @@ import {
     registerSpecialVariantEncoder,
     registerType
 } from "node-opcua-factory";
-import { NodeId } from "node-opcua-nodeid";
+import { ExpandedNodeId, NodeId } from "node-opcua-nodeid";
 import { isNullOrUndefined } from "node-opcua-utils";
 import { DataType } from "./DataType_enum.js";
 import { VariantArrayType } from "./VariantArrayType_enum.js";
@@ -116,6 +116,10 @@ function cloneVariantElement(dataType: DataType, value: unknown): unknown {
             }
             // a ByteString identifier is itself a Buffer and needs copying too
             const identifier = Buffer.isBuffer(nodeId.value) ? Buffer.from(nodeId.value) : nodeId.value;
+            if (nodeId instanceof ExpandedNodeId) {
+                const { identifierType, namespace, namespaceUri, serverIndex } = nodeId;
+                return new ExpandedNodeId(identifierType, identifier, namespace, namespaceUri, serverIndex);
+            }
             return new NodeId(nodeId.identifierType, identifier, nodeId.namespace);
         }
         // LocalizedText and QualifiedName are copied field by field rather than through

@@ -41,10 +41,13 @@ export const typesDocument = documentOf(URI, structures);
 /** a structure of a namespace that nothing but a held value refers to */
 export const extraDocument = documentOf(EXTRA, [["Extra", 2000, 2100, `<Field Name="Name" DataType="i=12"/>`]]);
 
-const inline = (name: string, xml: string) => ({ name, source: () => [new TextEncoder().encode(xml)] });
+const inline = (name: string, document: string | Uint8Array) => ({
+    name,
+    source: () => [typeof document === "string" ? new TextEncoder().encode(document) : document]
+});
 
 /** an address space with the standard model, two namespaces ahead of the one under test, then `documents` */
-export async function load(...documents: string[]): Promise<AddressSpace> {
+export async function load(...documents: (string | Uint8Array)[]): Promise<AddressSpace> {
     const addressSpace = AddressSpace.create();
     await generateAddressSpace(addressSpace, [nodesets.standard], { imageStore: false });
     addressSpace.registerNamespace(FIRST);

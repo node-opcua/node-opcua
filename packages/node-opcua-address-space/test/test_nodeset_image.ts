@@ -166,9 +166,7 @@ describe("Nodeset image", function (this: Mocha.Suite) {
         });
 
         it("refuses what an image cannot carry", () => {
-            should(() => encodeValue({ dataType: DataType.DataValue, value: { statusCode: StatusCodes.Good } })).throw(
-                NodesetImageError
-            );
+            should(() => encodeValue({ dataType: DataType.DiagnosticInfo, value: {} })).throw(NodesetImageError);
         });
     });
 
