@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-address-space",
     "type": "module",
-    "version": "2.198.4",
+    "version": "2.198.5",
     "description": "pure nodejs OPCUA SDK - module address-space",
     "main": "./dist/api/index.js",
     "types": "./dist/api/index.d.ts",
@@ -22,7 +22,7 @@
     "dependencies": {
         "@types/semver": "7.8.0",
         "node-opcua-address-space-base": "2.198.3",
-        "node-opcua-address-space-store": "2.198.3",
+        "node-opcua-address-space-store": "2.198.5",
         "node-opcua-assert": "2.190.0",
         "node-opcua-basic-types": "2.193.0",
         "node-opcua-binary-stream": "2.190.0",

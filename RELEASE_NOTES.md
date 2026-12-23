@@ -1,3 +1,9 @@
+## Release 2.198.5
+
+  - address-space-store: with front threads, a String or array Variable no longer reads as `null` for a
+    short time when a client writes a longer value while the server compacts the shared values.
+    (#2021)
+
 ## Release 2.198.4
 
   - **behaviour change** file-transfer: a file handle is valid only for the file object that opened it. (#2017)
