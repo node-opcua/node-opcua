@@ -5,7 +5,7 @@
 import { types } from "node:util";
 import chalk from "chalk";
 import { assert } from "node-opcua-assert";
-import { decodeExpandedNodeId, decodeString } from "node-opcua-basic-types";
+import { decodeExpandedNodeId } from "node-opcua-basic-types";
 import { BinaryStream } from "node-opcua-binary-stream";
 import { SequenceHeader } from "node-opcua-chunkmanager";
 import {
@@ -26,7 +26,7 @@ import {
     coerceMessageSecurityMode,
     MessageSecurityMode
 } from "node-opcua-service-secure-channel";
-import { decodeStatusCode, type StatusCode, StatusCodes } from "node-opcua-status-code";
+import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 import { doTraceChunk, MessageBuilderBase, type MessageBuilderBaseOptions, StatusCodes2 } from "node-opcua-transport";
 import { timestamp } from "node-opcua-utils";
 import { isAuthenticatedEncryptionKeys, openChunk } from "./aead_chunk.js";
@@ -346,34 +346,9 @@ export class MessageBuilder extends MessageBuilderBase {
         try {
             const msgType = this.messageHeader.msgType;
 
-            if (msgType === "HEL" || msgType === "ACK") {
-                this.securityPolicy = SecurityPolicy.None;
-            } else if (msgType === "ERR") {
-                // extract Error StatusCode and additional message
-                binaryStream.length = 8;
-                const errorCode = decodeStatusCode(binaryStream);
-                const message = decodeString(binaryStream);
-
-                /* c8 ignore start */
-                if (doDebug) {
-                    debugLog(chalk.red.bold(" ERROR RECEIVED FROM SENDER"), chalk.cyan(errorCode.toString()), message);
-                    debugLog(hexDump(binaryStream.buffer));
-                }
-                /* c8 ignore stop */
-                if (doTraceChunk) {
-                    warningLog(
-                        timestamp(),
-                        chalk.red("   >$$ "),
-                        chalk.red(this.messageHeader.msgType),
-                        chalk.red(`nbChunk = ${this.messageChunks.length.toString().padStart(3)}`),
-                        chalk.red(`totalLength = ${this.totalMessageSize.toString().padStart(8)}`),
-                        "l=",
-                        this.messageHeader.length.toString().padStart(6),
-                        errorCode.toString(),
-                        message
-                    );
-                }
-                return true;
+            // OPC 10000-6 7.1.2.2 / 7.1.3: connection messages, never chunks of a message of a SecureChannel
+            if (msgType === "HEL" || msgType === "ACK" || msgType === "ERR") {
+                return this._report_error(StatusCodes2.BadTcpMessageTypeInvalid, `unexpected ${msgType} chunk`);
             } else {
                 if (msgType === "OPN") {
                     // OPC 10000-6 6.7.2: IsFinal is always "F" for an OPN message, so it is one chunk.
@@ -428,7 +403,6 @@ export class MessageBuilder extends MessageBuilderBase {
                 }
                 return this.#_after_decrypt(binaryStream);
             }
-            return true;
         } catch (err) {
             warningLog(chalk.red("Error"), (err as Error).message);
             return this._report_error(StatusCodes2.BadTcpInternalError, `Internal Error ${(err as Error).message}`);

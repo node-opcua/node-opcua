@@ -371,6 +371,11 @@ export class MessageBuilderBase extends EventEmitter {
         }
         this.emit("chunk", chunk);
 
+        // no chunk is processed after an error, an abort chunk included
+        if (this.#_hasReceivedError) {
+            return false;
+        }
+
         if (messageHeader.isFinal === "F") {
             if (messageHeader.msgType === "ERR") {
                 const binaryStream = new BinaryStream(chunk);
