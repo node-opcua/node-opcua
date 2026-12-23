@@ -24,6 +24,7 @@ import {
     type Xml2Json,
     type XmlAttributes
 } from "node-opcua-xml2json";
+import { XmlExtensionObjectFragment } from "./nodeset_record.js";
 import { localizedText_parser } from "./parsers/localized_text_parser.js";
 import { makeQualifiedNameParser } from "./parsers/qualified_name_parser.js";
 import { makeVariantReader, withoutXmlFragments } from "./parsers/variant_parser.js";
@@ -294,6 +295,32 @@ export type TypeInfo = TypeInfo1 | TypeInfo2 | TypeInfo3;
 
 export interface DefinitionMap2 {
     findDefinition(dataTypeNodeId: NodeId): TypeInfo;
+    /** decodes the XML body of an extension object met inside a value, when the map can */
+    decodeExtensionObject?(encodingNodeId: NodeId, bodyXML: string, translateNodeId: (nodeId: string) => NodeId): unknown;
+}
+
+/** the extension objects a Variant field holds as XML, decoded; one that cannot be decoded is dropped */
+function decodeHeldExtensionObjects(
+    options: VariantOptions,
+    definitionMap: DefinitionMap2,
+    translateNodeId: (nodeId: string) => NodeId
+): VariantOptions {
+    if (options.dataType !== DataType.ExtensionObject) {
+        return options;
+    }
+    const decode = (value: unknown): unknown => {
+        if (!(value instanceof XmlExtensionObjectFragment) || !definitionMap.decodeExtensionObject) {
+            return value;
+        }
+        try {
+            return definitionMap.decodeExtensionObject(value.typeId, value.bodyXML, translateNodeId);
+        } catch (err) {
+            warningLog(`cannot decode the extension object ${value.typeId.toString()}: ${(err as Error).message}`);
+            return value;
+        }
+    };
+    const value = Array.isArray(options.value) ? options.value.map(decode) : decode(options.value);
+    return withoutXmlFragments({ ...options, value });
 }
 
 function _clone(a: unknown): unknown {
@@ -456,20 +483,18 @@ function _makeTypeReader(
         // <Value><String>Foo</String></Value>
         let variantOptions: VariantOptions = Object.create(null);
 
-        // an extension object the reader cannot decode inside a Variant field is dropped, as before
-        const variantReader = makeVariantReader(
-            (_self, data: VariantOptions) => (variantOptions = withoutXmlFragments(data)),
-            translateNodeId
-        );
+        const variantReader = makeVariantReader((_self, data: VariantOptions) => (variantOptions = data), translateNodeId);
         return {
             name,
             reader: {
-                init(this: AnyParserState, _name: string, _attrs: XmlAttributes, _parent: IReaderState, _engine: Xml2Json) {
-                    this.obj = {};
-                },
                 ...variantReader,
+                init(this: AnyParserState, elementName: string, attrs: XmlAttributes, parent: IReaderState, engine: Xml2Json) {
+                    // the reader serves every such element: an empty one must not keep the previous value
+                    variantOptions = {};
+                    variantReader.init?.call(this, elementName, attrs, parent, engine);
+                },
                 finish(this: AnyParserState) {
-                    this.value = new Variant(variantOptions);
+                    this.value = new Variant(decodeHeldExtensionObjects(variantOptions, definitionMap, translateNodeId));
                 }
             }
         };

@@ -15,6 +15,7 @@ import type { Int64, UInt64 } from "node-opcua-basic-types";
 import { type LocalizedText, QualifiedName } from "node-opcua-data-model";
 import { make_warningLog } from "node-opcua-debug";
 import { NodeId } from "node-opcua-nodeid";
+import { setOwnProperty } from "node-opcua-utils";
 import type { XmlWriter } from "../xml_writer.js";
 
 const warningLog = make_warningLog("nodeset_xml_primitives");
@@ -34,11 +35,14 @@ interface XmlWriterEx extends XmlWriter {
     map: Record<XmlNamespaceUri, XmlNs>;
     stackMap: Record<XmlNamespaceUri, XmlNs>[];
     namespaceArray: NamespaceUri[];
+    /** the prefixes the root element declares */
+    declared: Record<XmlNamespaceUri, XmlNs>;
 }
 
 export function initXmlWriterEx(xw: XmlWriter, map: Record<XmlNamespaceUri, XmlNs>, namespaceArray: NamespaceUri[]): void {
     const xwe = xw as XmlWriterEx;
     xwe.map = map;
+    xwe.declared = { ...map };
     xwe.stackMap = [];
     xwe.namespaceArray = namespaceArray;
 }
@@ -86,12 +90,43 @@ export function setDefaultNamespace(xw: XmlWriter, namespace: XmlNamespaceUri): 
     xwe.stackMap.push({
         ...xwe.map
     });
+    // the namespace that was the default until now needs its prefix again
+    for (const uri of Object.keys(xwe.map)) {
+        if (xwe.map[uri] === "") {
+            setOwnProperty(xwe.map, uri, xwe.declared[uri] ?? "");
+        }
+    }
     xwe.map[namespace] = "";
 }
 
 export function startElementEx(xw: XmlWriter, _ns: XmlNs, name: string, defaultNamespace: XmlNamespaceUri): void {
     xw.startElement(name);
     setDefaultNamespace(xw, defaultNamespace);
+}
+
+/** where the writer stands: how deep in elements, and how many default namespaces are stacked */
+export interface XmlDepth {
+    elements: number;
+    namespaces: number;
+}
+
+/** the number of open elements is xml-writer's own `tags` counter, which its typings do not expose */
+function openElements(xw: XmlWriter): number {
+    return (xw as unknown as { tags: number }).tags;
+}
+
+export function markDepth(xw: XmlWriter): XmlDepth {
+    return { elements: openElements(xw), namespaces: (xw as XmlWriterEx).stackMap?.length ?? 0 };
+}
+
+/** close whatever was opened after `mark`, after a failure left it open */
+export function unwindToDepth(xw: XmlWriter, mark: XmlDepth): void {
+    while (openElements(xw) > mark.elements) {
+        xw.endElement();
+    }
+    while (((xw as XmlWriterEx).stackMap?.length ?? 0) > mark.namespaces) {
+        restoreDefaultNamespace(xw);
+    }
 }
 
 // #region ids and names

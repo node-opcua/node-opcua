@@ -228,6 +228,8 @@ export function _getCompleteRequiredModelsFromValuesAndReferences(
         } else if (Array.isArray(value)) {
             for (const element of value) exploreValue(element);
         } else if (value instanceof ExtensionObject) {
+            // its TypeId is written too, and a held structure can come from a model nothing else needs
+            consider(value.schema.encodingDefaultXml?.namespace ?? 0);
             for (const fieldValue of Object.values(value)) exploreValue(fieldValue);
         }
     };
