@@ -21,6 +21,24 @@ export const structures: [string, number, number, string][] = [
         1002,
         1102,
         `<Field Name="Id" DataType="i=18"/><Field Name="Ids" DataType="i=18" ValueRank="1"/><Field Name="Sample" DataType="i=23"/><Field Name="Samples" DataType="i=23" ValueRank="1"/><Field Name="Anys" DataType="i=24" ValueRank="1"/><Field Name="After" DataType="i=6"/>`
+    ],
+    [
+        "BuiltIns",
+        1003,
+        1103,
+        `<Field Name="Xml" DataType="i=16"/><Field Name="Xmls" DataType="i=16" ValueRank="1"/><Field Name="Node" DataType="i=17"/><Field Name="Nodes" DataType="i=17" ValueRank="1"/><Field Name="Qualified" DataType="i=20"/><Field Name="Signed" DataType="i=8"/><Field Name="Unsigned" DataType="i=9"/><Field Name="Status" DataType="i=19"/><Field Name="Diagnostic" DataType="i=25"/><Field Name="After" DataType="i=6"/>`
+    ],
+    [
+        "Grids",
+        1004,
+        1104,
+        `<Field Name="Fixed" DataType="i=6" ValueRank="2" ArrayDimensions="2,3"/><Field Name="Open" DataType="i=11" ValueRank="2" ArrayDimensions="0,2"/><Field Name="Unknown" DataType="i=6" ValueRank="2"/><Field Name="Inners" DataType="ns=1;i=1000" ValueRank="2" ArrayDimensions="1,2"/><Field Name="After" DataType="i=6"/>`
+    ],
+    [
+        "Ranks",
+        1005,
+        1105,
+        `<Field Name="OneOrMore" DataType="i=6" ValueRank="0"/><Field Name="Any" DataType="i=6" ValueRank="-2"/><Field Name="ScalarOrOne" DataType="i=6" ValueRank="-3"/><Field Name="After" DataType="i=6"/>`
     ]
 ];
 
