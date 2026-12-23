@@ -5,6 +5,7 @@ import fs from "node:fs";
 import {
     DataTypeExtractStrategy,
     type ExtraDataTypeManager,
+    getExtensionObjectConstructor,
     getExtraDataTypeManager,
     resolveDynamicExtensionObject,
     serverImplementsDataTypeDefinition
@@ -18,6 +19,7 @@ import { coerceNodeId, NodeId, NodeIdType, resolveNodeId, sameNodeId } from "nod
 import { nodesets } from "node-opcua-nodesets";
 import { type BrowseDescriptionOptions, BrowseResult } from "node-opcua-service-browse";
 import { StatusCodes } from "node-opcua-status-code";
+import { StructureDefinition } from "node-opcua-types";
 import { DataType, VariantArrayType } from "node-opcua-variant";
 import should from "should";
 import { AddressSpace, PseudoSession, type UADataType, type UAVariable } from "../dist/api/index.js";
@@ -282,6 +284,198 @@ describe("CODESYS address space mixing four ways of describing data types (issue
                 should(obj).have.property("statusCode", StatusCodes.Good);
             });
         }
+    });
+
+    describe("Lazy: the 1.03 dictionaries are read when a type needs them, and not before", () => {
+        const typeC = (name: string) => toRuntime(`ns=3;s=${name}|type`);
+        const idOf = (nodeId: NodeId) => nodeId.toString();
+
+        /** a session that notes the nodes whose Value is read: the content of a dictionary is its Value */
+        function makeSpySession() {
+            const session = new PseudoSession(addressSpace);
+            const valuesRead = new Set<string>();
+            const spy = new Proxy(session, {
+                get(target, prop) {
+                    const value = Reflect.get(target, prop);
+                    if (typeof value !== "function") return value;
+                    if (prop !== "read") return value.bind(target);
+                    return async (arg: ReadArg | ReadArg[]) => {
+                        for (const { nodeId, attributeId } of Array.isArray(arg) ? arg : [arg]) {
+                            if (attributeId === AttributeIds.Value) valuesRead.add(idOf(resolveNodeId(nodeId)));
+                        }
+                        return await value.call(target, arg);
+                    };
+                }
+            });
+            const dictionaries = ["ns=1;i=10001", "ns=2;i=6435"].map((id) => idOf(toRuntime(id)));
+            return { session: spy, dictionariesRead: () => dictionaries.filter((id) => valuesRead.has(id)) };
+        }
+        type ReadArg = { nodeId: NodeId; attributeId: AttributeIds };
+
+        function answerDefinition(dataTypeId: NodeId, dataValue: () => DataValue): void {
+            const dataType = addressSpace.findNode(dataTypeId) as UADataType;
+            const original = dataType.readAttribute.bind(dataType);
+            dataType.readAttribute = (context, attributeId, indexRange, dataEncoding) =>
+                attributeId === AttributeIds.DataTypeDefinition
+                    ? dataValue()
+                    : original(context, attributeId, indexRange, dataEncoding);
+        }
+        const emptyDefinition = () =>
+            new DataValue({ value: { dataType: DataType.ExtensionObject, value: new StructureDefinition({}) } });
+
+        it("LZF-1 a type with a DataTypeDefinition needs no dictionary, whatever the other types of the server", async () => {
+            const { session, dictionariesRead } = makeSpySession();
+            const manager = await getExtraDataTypeManager(session, DataTypeExtractStrategy.Lazy);
+            for (const key of variableKeys.filter((k) => k.startsWith("ns=3;"))) {
+                await decodeAndCheck(session, manager, key);
+            }
+            should(dictionariesRead()).eql([]);
+            // the other types have not been extracted
+            should(manager.getStructureInfoForDataType(dataTypeD(6525))).eql(null);
+        });
+
+        it("LZF-2 a type without a DataTypeDefinition is found in the dictionaries", async () => {
+            const { session, dictionariesRead } = makeSpySession();
+            const manager = await getExtraDataTypeManager(session, DataTypeExtractStrategy.Lazy);
+            const before = await manager.getStructureInfoForDataTypeAsync(typeC("StructInStruct"));
+            should(dictionariesRead()).eql([]);
+
+            const info = await manager.getStructureInfoForDataTypeAsync(dataTypeD(6525));
+            should(info.schema.fields.map((f) => f.name)).eql(["nodePath", "statusCode", "diagnostics"]);
+            should(dictionariesRead().length).eql(2);
+
+            // the types obtained before still work, and so do all the others
+            should.exist(new before.constructor!());
+            for (const key of variableKeys) {
+                await decodeAndCheck(session, manager, key);
+            }
+        });
+
+        it("LZF-3 types of all kinds can be requested at the same time", async () => {
+            const { session } = makeSpySession();
+            const manager = await getExtraDataTypeManager(session, DataTypeExtractStrategy.Lazy);
+            await Promise.all(variableKeys.map((key) => decodeAndCheck(session, manager, key)));
+            const ids = [dataTypeD(6525), typeC("BasicTypes"), dataTypeD(15888), dataTypeB("BasicTypes")];
+            const infos = await Promise.all(ids.map((id) => manager.getStructureInfoForDataTypeAsync(id)));
+            should(infos.map((i) => i.schema.name)).eql([
+                "ParameterResultDataType",
+                "BasicTypes",
+                "TransferResultErrorDataType",
+                "Application.BasicTypes" // its name in the dictionary
+            ]);
+        });
+
+        it("LZF-4 an empty DataTypeDefinition is not trusted when a dictionary describes the type", async () => {
+            // what a node-opcua server answers for the structures of a 1.03 nodeset that has no <Definition>
+            for (const name of ["BasicTypes", "BasicTypeArray", "StructInStruct"]) {
+                answerDefinition(dataTypeB(name), emptyDefinition);
+            }
+            const { session } = makeSpySession();
+            const manager = await getExtraDataTypeManager(session, DataTypeExtractStrategy.Lazy);
+            for (const key of variableKeys.filter((k) => k.startsWith("ns=1;"))) {
+                await decodeAndCheck(session, manager, key);
+            }
+        });
+
+        it("LZF-5 a structure that has no field, and that no dictionary describes, is an empty structure", async () => {
+            answerDefinition(typeC("BasicTypes"), emptyDefinition);
+            const { session, dictionariesRead } = makeSpySession();
+            const manager = await getExtraDataTypeManager(session, DataTypeExtractStrategy.Lazy);
+            const info = await manager.getStructureInfoForDataTypeAsync(typeC("BasicTypes"));
+            should(info.schema.fields.length).eql(0);
+            should(dictionariesRead()).eql([]);
+        });
+
+        it("LZF-6 a type that nothing describes is an error, also as a field of another type", async () => {
+            hideDataTypeDefinition(addressSpace.findNode(typeC("BasicTypes")) as UADataType);
+            const { session } = makeSpySession();
+            const manager = await getExtraDataTypeManager(session, DataTypeExtractStrategy.Lazy);
+            for (const name of ["BasicTypes", "StructInStruct"]) {
+                await should(manager.getStructureInfoForDataTypeAsync(typeC(name))).be.rejectedWith(/Failed to extract data type/);
+            }
+            // the others are not affected
+            const info = await manager.getStructureInfoForDataTypeAsync(dataTypeB("BasicTypes"));
+            should(info.schema.name).eql("Application.BasicTypes");
+        });
+
+        it("LZF-7 getExtensionObjectConstructor follows the same rule", async () => {
+            const { session, dictionariesRead } = makeSpySession();
+            await getExtraDataTypeManager(session, DataTypeExtractStrategy.Lazy);
+            should((await getExtensionObjectConstructor(session, typeC("BasicTypes"))).name).eql("BasicTypes");
+            should(dictionariesRead()).eql([]);
+            should((await getExtensionObjectConstructor(session, dataTypeD(6525))).name).eql("ParameterResultDataType");
+        });
+
+        it("LZF-8 an abstract structure without a DataTypeDefinition needs no dictionary", async () => {
+            const ns = addressSpace.registerNamespace("urn:test:abstract-base");
+            const shape = ns.createDataType({
+                browseName: "Shape",
+                isAbstract: true,
+                subtypeOf: "Structure",
+                partialDefinition: []
+            } as Parameters<typeof ns.createDataType>[0]);
+            const stringField = { dataType: resolveNodeId("String"), valueRank: -1, description: "" };
+            const drawing = ns.createDataType({
+                browseName: "Drawing",
+                isAbstract: false,
+                subtypeOf: shape,
+                partialDefinition: [
+                    { name: "Title", ...stringField },
+                    { name: "Main", dataType: shape.nodeId, valueRank: -1, allowSubTypes: true, description: "" }
+                ]
+            } as Parameters<typeof ns.createDataType>[0]);
+            ns.addObject({
+                browseName: { name: "Default Binary", namespaceIndex: 0 },
+                encodingOf: drawing,
+                typeDefinition: "DataTypeEncodingType"
+            } as Parameters<typeof ns.addObject>[0]);
+            hideDataTypeDefinition(shape);
+            const namespaceArray = addressSpace.findNode(resolveNodeId(VariableIds.Server_NamespaceArray)) as UAVariable;
+            namespaceArray.setValueFromSource({
+                dataType: DataType.String,
+                arrayType: VariantArrayType.Array,
+                value: addressSpace.getNamespaceArray().map((n) => n.namespaceUri)
+            });
+
+            const { session, dictionariesRead } = makeSpySession();
+            const manager = await getExtraDataTypeManager(session, DataTypeExtractStrategy.Lazy);
+            const info = await manager.getStructureInfoForDataTypeAsync(drawing.nodeId);
+            should(info.schema.fields.map((f) => f.name)).eql(["title", "main"]);
+            should(dictionariesRead()).eql([]);
+        });
+
+        it("LZF-9 the dictionaries are read once for all requests, and again after a failure", async () => {
+            const { session } = makeSpySession();
+            const typeSystem = idOf(resolveNodeId("OPCBinarySchema_TypeSystem"));
+            let connected = false;
+            let attempts = 0;
+            const unstable = new Proxy(session, {
+                get(target, prop) {
+                    const value = Reflect.get(target, prop);
+                    if (prop !== "browse") return value;
+                    return async (arg: BrowseDescriptionOptions | BrowseDescriptionOptions[]) => {
+                        const nodes = (Array.isArray(arg) ? arg : [arg]).map((n) => idOf(resolveNodeId(n.nodeId!)));
+                        if (nodes.includes(typeSystem)) {
+                            attempts++;
+                            if (!connected) throw new Error("connection lost");
+                        }
+                        return await value.call(target, arg);
+                    };
+                }
+            });
+            const manager = await getExtraDataTypeManager(unstable, DataTypeExtractStrategy.Lazy);
+            const request = () =>
+                Promise.allSettled(
+                    [dataTypeD(6525), dataTypeD(15888), dataTypeB("BasicTypes")].map((id) =>
+                        manager.getStructureInfoForDataTypeAsync(id)
+                    )
+                );
+            should((await request()).map((r) => r.status)).eql(["rejected", "rejected", "rejected"]);
+            should(attempts).eql(1);
+            connected = true;
+            should((await request()).map((r) => r.status)).eql(["fulfilled", "fulfilled", "fulfilled"]);
+            should(attempts).eql(2);
+        });
     });
 
     describe("a server that pages its Browse answers", () => {

@@ -744,7 +744,17 @@ class UnionBaseClass extends BaseUAObject {
             }
         }
         if (!uniqueFieldHasBeenFound) {
-            if (Object.keys(options).length === 0) {
+            // OPC UA Part 6 5.2.8: a SwitchField of 0 means that no member is present, which is a valid value.
+            // The clone of such a union is made from `{ switchField: 0 }`.
+            const switchValue = getFieldValue(schema.fields[0], options);
+            const hasValue = Object.entries(options).some(
+                ([key, value]) =>
+                    key !== switchFieldName &&
+                    key !== schema.fields[0].originalName &&
+                    value !== undefined &&
+                    (value !== null || switchValue !== 0)
+            );
+            if (!hasValue && (switchValue === undefined || switchValue === 0)) {
                 self[switchFieldName] = 0x00;
                 return;
             }

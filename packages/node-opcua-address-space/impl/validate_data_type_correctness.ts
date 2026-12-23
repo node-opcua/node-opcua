@@ -70,10 +70,8 @@ export function validateDataTypeCorrectness(
             throw new Error("Cannot find Structure DataType node in standard address space");
         }
         /* c8 ignore stop */
-        if (destUADataType.isSubtypeOf(structure)) {
-            return true;
-        }
-        return false;
+        // either a structure, or an ancestor of all the structures: BaseDataType admits any value
+        return destUADataType.isSubtypeOf(structure) || structure.isSubtypeOf(destUADataType);
     }
 
     if (destUADataType.isAbstract) {

@@ -45,6 +45,7 @@ import { DataType } from "node-opcua-variant";
 import type { ExtraDataTypeManager } from "./extra_data_type_manager.js";
 import { browseOne } from "./private/browse_helpers.js";
 import { _findEncodings } from "./private/find_encodings.js";
+import { verifyDataTypeDefinition } from "./private/missing_data_type_definition.js";
 
 const debugLog = make_debugLog("convert_data_type_definition_to_structuretype_schema");
 const doDebug = checkDebugFlag("convert_data_type_definition_to_structuretype_schema");
@@ -78,7 +79,21 @@ export interface ICache {
     $$waitFor?: Map<string, Map<string, number>>;
     // callbacks to fire (with the schema) when the conversion of a given key succeeds
     $$onConverted?: Map<string, ((schema: IStructuredTypeSchema) => void)[]>;
+
+    /**
+     * true when a single structure is extracted, and not all the structures of the server: the structures it
+     * depends on (its base, the abstract types of its fields) are then registered with it, because nothing
+     * else will do it.
+     */
+    registerDependencies?: boolean;
+    /**
+     * true when the caller can turn to the 1.03 dictionaries: a DataType whose DataTypeDefinition is missing
+     * stops the extraction with a MissingDataTypeDefinitionError.
+     */
+    requireDataTypeDefinition?: boolean;
 }
+
+type ICacheMapName = keyof Omit<ICache, "hitCount" | "registerDependencies" | "requireDataTypeDefinition">;
 
 // A DataType that is part of a cycle of in-flight conversions cannot be resolved yet: its field gets a
 // placeholder whose schema is filled in later, when the conversion of the target has finished.
@@ -98,12 +113,7 @@ class DataTypeCycleError extends Error {
     }
 }
 
-async function memoize<T>(
-    cache: ICache,
-    cacheName: keyof Omit<ICache, "hitCount">,
-    nodeId: NodeId,
-    func: () => Promise<T>
-): Promise<T> {
+async function memoize<T>(cache: ICache, cacheName: ICacheMapName, nodeId: NodeId, func: () => Promise<T>): Promise<T> {
     const key = nodeId.toString();
     const m = cache[cacheName];
     if (m?.has(key)) {
@@ -117,7 +127,7 @@ async function memoize<T>(
     (cache[cacheName] as Map<string, T>).set(key, value);
     return value as T;
 }
-function fromCache<T>(cache: ICache, cacheName: keyof Omit<ICache, "hitCount">, nodeId: NodeId): T | null {
+function fromCache<T>(cache: ICache, cacheName: ICacheMapName, nodeId: NodeId): T | null {
     const key = nodeId.toString();
     const m = cache[cacheName];
     if (m?.has(key)) {
@@ -266,6 +276,9 @@ async function resolve2(
                     attributeId: AttributeIds.DataTypeDefinition,
                     nodeId: dataTypeNodeId
                 });
+                if (cache.requireDataTypeDefinition) {
+                    await verifyDataTypeDefinition(session, dataTypeNodeId, dataTypeDefinitionDataValue);
+                }
 
                 /* c8 ignore start */
                 if (dataTypeDefinitionDataValue.statusCode.isNotGood()) {
@@ -336,6 +349,74 @@ async function countFieldsOfDefinition(session: IBasicSessionAsync2, dataTypeNod
     const dataValue = await session.read({ attributeId: AttributeIds.DataTypeDefinition, nodeId: dataTypeNodeId });
     const definition = dataValue.statusCode.isGood() ? dataValue.value.value : null;
     return definition instanceof StructureDefinition ? definition.fields?.length || 0 : 0;
+}
+
+/**
+ * makes the types of a namespace visible from the DataTypeFactory of another one, whose structures use them.
+ */
+function linkDataTypeFactories(dataTypeManager: ExtraDataTypeManager, namespaceIndex: number, dependency: number): void {
+    if (dependency === 0 || dependency === namespaceIndex) {
+        return;
+    }
+    const dataTypeFactory = dataTypeManager.getDataTypeFactoryForNamespace(namespaceIndex);
+    const baseDataFactory = dataTypeManager.getDataTypeFactoryForNamespace(dependency);
+    const baseDataFactories = dataTypeFactory.getBaseDataFactories();
+    if (baseDataFactory && !baseDataFactories.includes(baseDataFactory)) {
+        dataTypeFactory.repairBaseDataFactories([...baseDataFactories, baseDataFactory]);
+    }
+}
+
+/**
+ * registers a structure, abstract or not, that the conversion `owner` depends on, unless it is known already.
+ */
+async function registerStructure(
+    session: IBasicSessionAsync2,
+    dataTypeNodeId: NodeId,
+    dataTypeManager: ExtraDataTypeManager,
+    cache: ICache,
+    owner: string | undefined
+): Promise<void> {
+    const isKnown = () => !!dataTypeManager.getStructureInfoForDataType(dataTypeNodeId);
+    if (dataTypeNodeId.namespace === 0 || isKnown()) {
+        return;
+    }
+    const [isAbstractDataValue, definitionDataValue] = await session.read([
+        { nodeId: dataTypeNodeId, attributeId: AttributeIds.IsAbstract },
+        { nodeId: dataTypeNodeId, attributeId: AttributeIds.DataTypeDefinition }
+    ]);
+    const isAbstract = isAbstractDataValue.statusCode.isGood() && !!isAbstractDataValue.value.value;
+    if (cache.requireDataTypeDefinition && !isAbstract) {
+        await verifyDataTypeDefinition(session, dataTypeNodeId, definitionDataValue);
+    }
+    let definition = definitionDataValue.statusCode.isGood() ? definitionDataValue.value.value : null;
+    if (!(definition instanceof StructureDefinition)) {
+        if (!isAbstract) {
+            return;
+        }
+        // an abstract DataType may have no DataTypeDefinition
+        definition = new StructureDefinition({ baseDataType: await findSuperType(session, dataTypeNodeId, cache) });
+    }
+    const name = await readBrowseNameWithCache(session, dataTypeNodeId, cache);
+    let schema: IStructuredTypeSchema;
+    try {
+        schema = await convertImpl(session, dataTypeNodeId, name, definition, null, dataTypeManager, isAbstract, cache, owner);
+    } catch (err) {
+        if (err instanceof DataTypeCycleError) {
+            // its conversion is in progress and waits for us: it will be registered when it ends
+            return;
+        }
+        throw err;
+    }
+    // several conversions may have waited for this one
+    if (isKnown()) {
+        return;
+    }
+    const dataTypeFactory = dataTypeManager.getDataTypeFactoryForNamespace(dataTypeNodeId.namespace);
+    if (isAbstract) {
+        dataTypeFactory.registerAbstractStructure(dataTypeNodeId, name, schema);
+    } else {
+        createDynamicObjectConstructor(schema, dataTypeFactory);
+    }
 }
 
 const isExtensionObject = async (session: IBasicSessionAsync2, dataTypeNodeId: NodeId, cache: ICache): Promise<boolean> => {
@@ -683,6 +764,12 @@ async function convertImpl(
 
             let fieldCountToIgnore = 0;
 
+            if (cache.registerDependencies && !sameNodeId(definition.baseDataType, dataTypeNodeId)) {
+                // the constructor of a structure is built on the one of its base
+                await registerStructure(session, definition.baseDataType, dataTypeManager, cache, selfKey);
+                linkDataTypeFactories(dataTypeManager, dataTypeNodeId.namespace, definition.baseDataType.namespace);
+            }
+
             const structureInfo = dataTypeManager.getStructureInfoForDataType(definition.baseDataType);
             const baseSchema: IStructuredTypeSchema | undefined | null = structureInfo?.schema;
 
@@ -764,6 +851,15 @@ async function convertImpl(
                         return { fieldD, rt, basicDataType, fieldTypeNameForSelfRef };
                     })
                 );
+
+                if (cache.registerDependencies) {
+                    for (const { fieldD, rt } of results) {
+                        linkDataTypeFactories(dataTypeManager, dataTypeNodeId.namespace, fieldD.dataType.namespace);
+                        if (rt?.category === FieldCategory.complex) {
+                            await registerStructure(session, fieldD.dataType, dataTypeManager, cache, selfKey);
+                        }
+                    }
+                }
 
                 for (const { fieldD, rt, basicDataType, fieldTypeNameForSelfRef } of results) {
                     let field: FieldInterfaceOptions | undefined;

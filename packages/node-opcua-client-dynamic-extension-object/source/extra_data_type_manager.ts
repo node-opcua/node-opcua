@@ -6,13 +6,16 @@ import { format } from "node:util";
 import { assert } from "node-opcua-assert";
 import { BrowseDirection, NodeClassMask, ResultMask } from "node-opcua-data-model";
 import { make_warningLog } from "node-opcua-debug";
-import { type ConstructorFunc, type DataTypeFactory, getStandardDataTypeFactory, type StructureInfo } from "node-opcua-factory";
+import { type ConstructorFunc, DataTypeFactory, getStandardDataTypeFactory, type StructureInfo } from "node-opcua-factory";
 import type { NodeId } from "node-opcua-nodeid";
 import type { IBasicSessionAsync2 } from "node-opcua-pseudo-session";
 import type { AnyConstructorFunc } from "node-opcua-schemas";
+import type { ICache } from "./convert_data_type_definition_to_structuretype_schema.js";
 
 import { browseOne } from "./private/browse_helpers.js";
-import { readDataTypeDefinitionAndBuildType } from "./private/populate_data_type_manager_104.js";
+import { MissingDataTypeDefinitionError } from "./private/missing_data_type_definition.js";
+import { populateDataTypeManager103 } from "./private/populate_data_type_manager_103.js";
+import { populateDataTypeManager104, readDataTypeDefinitionAndBuildType } from "./private/populate_data_type_manager_104.js";
 
 const warningLog = make_warningLog("ExtraDataTypeManager");
 
@@ -21,9 +24,52 @@ export class ExtraDataTypeManager {
     private dataTypeFactoryMapByNamespace: { [key: number]: DataTypeFactory } = {};
     private _session: IBasicSessionAsync2 | null = null;
     private _pendingExtractions: Map<string, Promise<StructureInfo>> = new Map();
+    // true while the types are extracted one by one and the 1.03 dictionaries have not been read
+    private _canReadDictionaries = false;
+    private _pendingDictionaries: Promise<void> | null = null;
 
     public setSession(session: IBasicSessionAsync2): void {
         this._session = session;
+    }
+
+    /**
+     * The types are extracted when they are first requested, from their DataTypeDefinition attribute. The first
+     * type that has none makes the manager read all the types of the server, 1.03 dictionaries included.
+     *
+     * The decision belongs to the type that is needed: nothing else tells reliably whether the dictionaries are
+     * needed. See `serverImplementsDataTypeDefinition` for what servers say about themselves.
+     *
+     * @internal
+     */
+    public enableLazyExtraction(): void {
+        this._canReadDictionaries = true;
+    }
+
+    /**
+     * Reads all the types of the server. They go to new factories, that replace the current ones when they are
+     * complete: the loader of the 1.03 dictionaries cannot work on factories that know some of the types already.
+     * The constructors given before keep working: they hold on to the factories they were made with.
+     */
+    private _readDictionaries(session: IBasicSessionAsync2): Promise<void> {
+        const load = async () => {
+            try {
+                const complete = new ExtraDataTypeManager();
+                complete.setSession(session);
+                complete.setNamespaceArray(this.namespaceArray);
+                for (let namespaceIndex = 1; namespaceIndex < this.namespaceArray.length; namespaceIndex++) {
+                    complete.registerDataTypeFactory(namespaceIndex, new DataTypeFactory([getStandardDataTypeFactory()]));
+                }
+                await populateDataTypeManager103(session, complete);
+                await populateDataTypeManager104(session, complete);
+                this.dataTypeFactoryMapByNamespace = complete.dataTypeFactoryMapByNamespace;
+                this._canReadDictionaries = false;
+            } finally {
+                // after a failure, such as a lost connection, the next request tries again
+                this._pendingDictionaries = null;
+            }
+        };
+        this._pendingDictionaries ??= load();
+        return this._pendingDictionaries;
     }
 
     public setNamespaceArray(namespaceArray: string[]): void {
@@ -141,8 +187,25 @@ export class ExtraDataTypeManager {
 
         const session = this._session;
         const promise = (async () => {
-            const cache = {}; // local cache for this extraction
-            await readDataTypeDefinitionAndBuildType(session, dataTypeNodeId, undefined, this, cache);
+            const extract = async () => {
+                // local cache for this extraction
+                const cache: ICache = {
+                    registerDependencies: true,
+                    requireDataTypeDefinition: this._canReadDictionaries
+                };
+                await readDataTypeDefinitionAndBuildType(session, dataTypeNodeId, undefined, this, cache);
+            };
+            try {
+                await extract();
+            } catch (err) {
+                if (!(err instanceof MissingDataTypeDefinitionError)) {
+                    throw err;
+                }
+                if (this._canReadDictionaries) {
+                    await this._readDictionaries(session);
+                }
+                await extract();
+            }
 
             const info = this.getStructureInfoForDataType(dataTypeNodeId);
             if (!info) {
@@ -197,8 +260,9 @@ export class ExtraDataTypeManager {
     }
 
     public async getExtensionObjectConstructorFromBinaryEncodingAsync(binaryEncodingNodeId: NodeId): Promise<ConstructorFunc> {
-        const dataTypeFactory = this.getDataTypeFactoryForNamespace(binaryEncodingNodeId.namespace);
-        let Constructor = dataTypeFactory.getConstructor(binaryEncodingNodeId);
+        // the factories may be replaced by the extraction: do not hold on to one
+        const find = () => this.getDataTypeFactoryForNamespace(binaryEncodingNodeId.namespace).getConstructor(binaryEncodingNodeId);
+        let Constructor = find();
         if (Constructor) {
             return Constructor;
         }
@@ -224,7 +288,7 @@ export class ExtraDataTypeManager {
         const dataTypeNodeId = browseResult.references[0].nodeId;
         await this.getStructureInfoForDataTypeAsync(dataTypeNodeId);
 
-        Constructor = dataTypeFactory.getConstructor(binaryEncodingNodeId);
+        Constructor = find();
         if (!Constructor) {
             throw new Error(`Cannot find constructor for binary encoding ${binaryEncodingNodeId.toString()} after extraction`);
         }

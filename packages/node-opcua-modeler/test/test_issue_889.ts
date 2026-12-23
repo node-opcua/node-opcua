@@ -259,9 +259,8 @@ describe("loading very large DataType Definitions ", function (this: Mocha.Suite
 
         await populateDataTypeManager(session, dataTypeManager, DataTypeExtractStrategy.Lazy);
 
-        // since 1.04 (september 2021) 1.04 datatype is in force
-        browseSpy.callCount.should.be.greaterThanOrEqual(1);
-        browseSpy.callCount.should.be.lessThanOrEqual(4886);
+        // the server is not explored before a type is needed
+        browseSpy.callCount.should.eql(0);
         browseNextSpy.callCount.should.eql(0);
 
         const a = dataTypeManager.getDataTypeFactory(1) as unknown as DataTypeFactoryPriv;

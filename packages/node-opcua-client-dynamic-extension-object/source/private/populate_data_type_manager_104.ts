@@ -25,6 +25,7 @@ import {
 import type { ExtraDataTypeManager } from "../extra_data_type_manager.js";
 import { hasBoostedSession } from "../get_extra_data_type_manager.js";
 import { browseOne } from "./browse_helpers.js";
+import { MissingDataTypeDefinitionError, verifyDataTypeDefinition } from "./missing_data_type_definition.js";
 
 const errorLog = make_errorLog("populateDataTypeManager");
 const debugLog = make_debugLog("populateDataTypeManager");
@@ -93,6 +94,9 @@ export async function readDataTypeDefinitionAndBuildType(
         }
         /* c8 ignore stop */
         const isAbstract = isAbstractDataValue.value.value as boolean;
+        if (cache.requireDataTypeDefinition && !isAbstract) {
+            await verifyDataTypeDefinition(session, dataTypeNodeId, dataTypeDefinitionDataValue);
+        }
 
         let dataTypeDefinition: DataTypeDefinition = dataTypeDefinitionDataValue.value.value as DataTypeDefinition;
         /* c8 ignore start */
@@ -139,6 +143,10 @@ export async function readDataTypeDefinitionAndBuildType(
             cache
         );
 
+        if (dataTypeManager.getStructureInfoForDataType(dataTypeNodeId)) {
+            // registered in the meantime, by the extraction of a structure that depends on it
+            return dependentNamespaces;
+        }
         const dataTypeFactory = dataTypeManager.getDataTypeFactoryForNamespace(dataTypeNodeId.namespace);
         if (isAbstract) {
             // cannot construct an abstract structure
@@ -147,6 +155,9 @@ export async function readDataTypeDefinitionAndBuildType(
             createDynamicObjectConstructorAndRegister(schema, dataTypeFactory);
         }
     } catch (err) {
+        if (err instanceof MissingDataTypeDefinitionError) {
+            throw err;
+        }
         const message = (err as Error).message;
         if (failures) {
             // the caller reports these together; logging here as well would only
