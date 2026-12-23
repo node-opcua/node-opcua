@@ -31,10 +31,12 @@ describe("MessageBuilder", () => {
             .on("full_message_body", (_full_message_body) => {
                 full_message_body_event_received = true;
             })
-            .on("error", (err) => {
-                err.should.be.instanceOf(Error);
-                on_message__received.should.equal(false);
-                full_message_body_event_received.should.equal(true);
+            .on("error", (err, statusCode) => {
+                should(err).be.instanceOf(Error);
+                should(statusCode.name).eql("BadTcpMessageTypeInvalid");
+                should(on_message__received).eql(false);
+                // refused on its header: no message body is assembled
+                should(full_message_body_event_received).eql(false);
                 done();
             });
 
