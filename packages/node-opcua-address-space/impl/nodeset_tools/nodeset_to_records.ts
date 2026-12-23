@@ -35,6 +35,7 @@ import {
     NodeClass,
     QualifiedName
 } from "node-opcua-data-model";
+import type { DataValue } from "node-opcua-data-value";
 import { make_warningLog } from "node-opcua-debug";
 import type { ExtensionObject } from "node-opcua-extension-object";
 import { ExpandedNodeId, NodeId, NodeIdType, resolveNodeId } from "node-opcua-nodeid";
@@ -908,8 +909,11 @@ class RecordExporter {
             case DataType.ExtensionObject:
                 return this.extensionObjectOf(node, value as ExtensionObject);
             case DataType.Variant: {
-                const inner = value as Variant;
-                return new Variant(this.valueOf(node, inner) ?? { dataType: DataType.Null });
+                return this.valueOf(node, value as Variant) ?? { dataType: DataType.Null };
+            }
+            case DataType.DataValue: {
+                const dataValue = value as DataValue;
+                return { ...dataValue, value: this.valueOf(node, dataValue.value) };
             }
             default:
                 return value;

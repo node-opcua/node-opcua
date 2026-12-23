@@ -1,7 +1,6 @@
-import "should";
-
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import { nodesets } from "node-opcua-nodesets";
+import should from "should";
 import { AddressSpace, type UAVariable } from "../dist/api/index.js";
 import { generateAddressSpace } from "../nodeJS.js";
 import { getAddressSpaceFixture } from "../test_helpers/get_address_space_fixture.js";
@@ -29,8 +28,9 @@ describe("#1132 Variable  ExtensionObject containing NodeId in nodeset2.xml", ()
 
         const v = addressSpace.findNode(`ns=${ns};i=1272`) as UAVariable;
         console.log(v.readValue().value.value.toJSON());
-        v.readValue().value.value.toJSON().should.eql({
-            sessionId: "ns=1;g=7BC32991-2103-2344-DE12-84ED18A855B4",
+        should(v.readValue().value.value.toJSON()).eql({
+            // ns=1 in the document, whose own namespace it is
+            sessionId: `ns=${ns};g=7BC32991-2103-2344-DE12-84ED18A855B4`,
             subscriptionId: 869582,
             priority: 0,
             publishingInterval: 100,

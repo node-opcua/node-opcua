@@ -27,19 +27,20 @@ import {
     NodeClass,
     QualifiedName
 } from "node-opcua-data-model";
-import { DataValue, type DataValueOptions } from "node-opcua-data-value";
-import { checkDebugFlag, make_debugLog, make_errorLog } from "node-opcua-debug";
+import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
 import type { ExtensionObject } from "node-opcua-extension-object";
 import { getBuiltInType } from "node-opcua-factory";
 import { ExpandedNodeId, NodeId, resolveNodeId } from "node-opcua-nodeid";
 import { Argument, type RolePermissionTypeOptions } from "node-opcua-types";
-import { DataType, VariantArrayType, type VariantOptions } from "node-opcua-variant";
+import { DataType, Variant, VariantArrayType, type VariantOptions } from "node-opcua-variant";
 import semver from "semver";
 import type { AddressSpacePrivate } from "../../impl/address_space_private.js";
 import type { NamespacePrivate } from "../../impl/namespace_private.js";
 import { isMassivelyUsedReferenceType, ReferenceImpl } from "../../impl/reference_impl.js";
 import type { UAVariableImpl } from "../../impl/ua_variable_impl.js";
 import type { NodeSetLoaderOptions } from "../interfaces/nodeset_loader_options.js";
+import { decodeXmlExtensionObject } from "./decode_xml_extension_object.js";
+import { decodeHeldStructures, holdsXmlFragment, instantiateHeldValues, mapHeldValues } from "./held_values.js";
 import { makeSemverCompatible } from "./make_semver_compatible.js";
 import {
     type NodesetHeaderRecord,
@@ -54,6 +55,7 @@ import { createXMLExtensionObjectDecodingTask } from "./parsers/extension_object
 const doDebug = checkDebugFlag("load_nodeset2");
 const debugLog = make_debugLog("load_nodeset2");
 const errorLog = make_errorLog("load_nodeset2");
+const warningLog = make_warningLog("load_nodeset2");
 
 export type Task = (addressSpace: IAddressSpace) => Promise<void>;
 
@@ -207,6 +209,36 @@ function definitionNameToKeep(name: string | undefined): string | undefined {
 const UA_NAMESPACE_URI = "http://opcfoundation.org/UA/";
 const reg = /ns=([0-9]+);(.*)/;
 
+/** the address space's index for a file-local one */
+function namespaceIndexOf(table: number[], fileIndex: number): number {
+    const namespaceIndex = table[fileIndex];
+    /* c8 ignore start */
+    if (namespaceIndex === undefined) {
+        errorLog("Error; namespace_uri_translation", table);
+        throw new Error(`_translateNamespaceIndex() ! Cannot find namespace definition for index ${fileIndex}`);
+    }
+    /* c8 ignore stop */
+    return namespaceIndex;
+}
+
+/**
+ * the translation of an id given as text, the way the XML body of a deferred extension object
+ * carries them: an alias, or `ns=<file index>;...`
+ */
+function makeStringTranslator(table: number[], aliasMap: Map<string, NodeId>): (text: string) => NodeId {
+    const translatedStrings = new Map<string, NodeId>();
+    return (text) => {
+        const known = aliasMap.get(text) ?? translatedStrings.get(text);
+        if (known) {
+            return known;
+        }
+        const m = text.match(reg);
+        const result = resolveNodeId(m ? `ns=${namespaceIndexOf(table, parseInt(m[1], 10))};${m[2]}` : text);
+        translatedStrings.set(text, result);
+        return result;
+    };
+}
+
 interface INodePermissions {
     accessRestrictions?: AccessRestrictionsFlag;
     /** what the document declared, whatever this loader enforces; see BaseNode */
@@ -233,7 +265,7 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
     // per document: the file's namespace table to the address space's, and what was translated
     private table: number[] = [];
     private aliasMap = new Map<string, NodeId>();
-    private translatedStrings = new Map<string, NodeId>();
+    private translateString: (text: string) => NodeId = resolveNodeId;
     private translatedIds = new Map<number | string, NodeId>();
     private headerSeen = false;
 
@@ -263,9 +295,10 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
 
     // #region header: namespaces, translation table, aliases
     private applyHeader(header: NodesetHeaderRecord): void {
+        // new ones rather than cleared ones: a structure still waiting as XML keeps those of its document
         this.table = [];
-        this.aliasMap.clear();
-        this.translatedStrings.clear();
+        this.aliasMap = new Map();
+        this.translateString = makeStringTranslator(this.table, this.aliasMap);
         this.translatedIds.clear();
         this.headerSeen = true;
 
@@ -385,14 +418,7 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
 
     // #region translation
     private translateNamespaceIndex(fileIndex: number): number {
-        const namespaceIndex = this.table[fileIndex];
-        /* c8 ignore start */
-        if (namespaceIndex === undefined) {
-            errorLog("Error; namespace_uri_translation", this.table);
-            throw new Error(`_translateNamespaceIndex() ! Cannot find namespace definition for index ${fileIndex}`);
-        }
-        /* c8 ignore stop */
-        return namespaceIndex;
+        return namespaceIndexOf(this.table, fileIndex);
     }
 
     /** a file-local id to the address space's, built once per distinct id */
@@ -426,62 +452,22 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
     }
 
     /**
-     * an id given as text, the way the XML body of a deferred extension object carries them:
-     * an alias, or `ns=<file index>;...`
-     */
-    private readonly translateString = (text: string): NodeId => {
-        const aliased = this.aliasMap.get(text);
-        if (aliased) {
-            return aliased;
-        }
-        const translated = this.translatedStrings.get(text);
-        if (translated) {
-            return translated;
-        }
-        let nodeIdString = text;
-        const m = text.match(reg);
-        if (m) {
-            nodeIdString = `ns=${this.translateNamespaceIndex(parseInt(m[1], 10))};${m[2]}`;
-        }
-        const result = resolveNodeId(nodeIdString);
-        this.translatedStrings.set(text, result);
-        return result;
-    };
-
-    /**
      * the ids a value may hold, by data type; everything else passes through. A record is not
      * the applier's to change: another consumer may read it after this one, so what is
      * translated is a copy
      */
     private translateValue(value: VariantOptions): VariantOptions {
-        const mapValue = (fix: (e: unknown) => unknown): VariantOptions => ({
-            ...value,
-            value: Array.isArray(value.value) ? value.value.map(fix) : fix(value.value)
-        });
-        switch (value.dataType) {
-            case DataType.NodeId:
-                return mapValue((e) => (e instanceof NodeId ? this.translate(e) : e));
-            case DataType.ExpandedNodeId:
-                return mapValue((e) => (e instanceof NodeId ? this.translateExpanded(e as ExpandedNodeId) : e));
-            case DataType.DataValue:
-                // a record holds the options; a Variant takes the object, and does not coerce one
-                return mapValue((e) => {
-                    if (!e) return e;
-                    const held = (e as DataValueOptions).value as VariantOptions | undefined;
-                    return new DataValue({ ...(e as DataValueOptions), value: held && this.translateValue(held) });
-                });
-            case DataType.QualifiedName:
-                return mapValue((q) => {
-                    if (q && typeof q === "object" && typeof (q as QualifiedName).namespaceIndex === "number") {
-                        return new QualifiedName({
-                            namespaceIndex: this.translateNamespaceIndex((q as QualifiedName).namespaceIndex),
-                            name: (q as QualifiedName).name
-                        });
-                    }
-                    return q;
-                });
-            case DataType.ExtensionObject:
-                return mapValue((e) => {
+        return mapHeldValues(value, (dataType, e) => {
+            switch (dataType) {
+                case DataType.NodeId:
+                    return e instanceof NodeId ? this.translate(e) : e;
+                case DataType.ExpandedNodeId:
+                    return e instanceof NodeId ? this.translateExpanded(e as ExpandedNodeId) : e;
+                case DataType.QualifiedName:
+                    return typeof (e as QualifiedName).namespaceIndex === "number"
+                        ? this.translateQualifiedName(e as QualifiedName)
+                        : e;
+                default:
                     if (e instanceof Argument && e.dataType instanceof NodeId) {
                         const argument = new Argument({});
                         argument.name = e.name;
@@ -491,11 +477,12 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
                         argument.description = e.description;
                         return argument;
                     }
+                    if (e instanceof XmlExtensionObjectFragment) {
+                        return new XmlExtensionObjectFragment(this.translate(e.typeId), e.bodyXML);
+                    }
                     return e;
-                });
-            default:
-                return value;
-        }
+            }
+        });
     }
     // #endregion
 
@@ -750,55 +737,69 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
         queues.postTasks.push(processBasicDataType);
     }
 
+    /** the value of a record, none when it cannot be used: the node is created all the same */
+    private valueOf(record: NodesetNodeRecord): VariantOptions | undefined {
+        try {
+            return record.value && this.prepareValue(record, record.value);
+        } catch (err) {
+            warningLog(`ignoring the value of ${record.nodeId.toString()}: ${(err as Error).message}`);
+            return undefined;
+        }
+    }
+
     /**
      * the value of a record, translated, with the extension objects still waiting as XML replaced
      * by null and their decode queued; the deferred getter yields them once decoded
      */
     private prepareValue(record: NodesetNodeRecord, value: VariantOptions): VariantOptions {
         value = this.translateValue(value);
-        if (value.dataType !== DataType.ExtensionObject) {
-            return value;
+        if (!holdsXmlFragment(value)) {
+            return instantiateHeldValues(value);
         }
         const nodeId = record.nodeId.isEmpty() ? NodeId.nullNodeId : this.translate(record.nodeId);
         const translateString = this.translateString;
-        if (value.value instanceof XmlExtensionObjectFragment) {
-            const fragment = value.value;
-            let captured: ExtensionObject | null = null;
+        if (value.dataType !== DataType.ExtensionObject) {
+            // structures inside a Variant or a DataValue: the value is set again once they can be decoded
+            this.assignDecodedValueLater(nodeId, value);
+            return decodeHeldStructures(value, () => null);
+        }
+        const isArray = Array.isArray(value.value);
+        const elements = (isArray ? value.value : [value.value]) as (ExtensionObject | XmlExtensionObjectFragment | null)[];
+        const decoded = elements.map((e) => (e instanceof XmlExtensionObjectFragment ? null : e));
+        elements.forEach((e, index) => {
+            if (!(e instanceof XmlExtensionObjectFragment)) return;
             this.queues.postTasks0_DecodePojoString.push(
-                createXMLExtensionObjectDecodingTask(
-                    translateString,
-                    this.translate(fragment.typeId),
-                    fragment.bodyXML,
-                    (extensionObject) => {
-                        captured = extensionObject;
-                    }
-                )
+                createXMLExtensionObjectDecodingTask(translateString, e.typeId, e.bodyXML, (extensionObject) => {
+                    decoded[index] = extensionObject; // check-proto-pollution: ok - an index of forEach
+                })
             );
-            this.assignExtensionObjectLater(nodeId, () => captured);
-            return { dataType: DataType.ExtensionObject, arrayType: VariantArrayType.Scalar, value: null };
-        }
-        if (Array.isArray(value.value) && value.value.some((e) => e instanceof XmlExtensionObjectFragment)) {
-            const list: (ExtensionObject | null)[] = value.value.map((e) => (e instanceof XmlExtensionObjectFragment ? null : e));
-            value.value.forEach((e, index) => {
-                if (!(e instanceof XmlExtensionObjectFragment)) return;
-                this.queues.postTasks0_DecodePojoString.push(
-                    createXMLExtensionObjectDecodingTask(
-                        translateString,
-                        this.translate(e.typeId),
-                        e.bodyXML,
-                        (extensionObject) => {
-                            list[index] = extensionObject;
-                        }
-                    )
-                );
-            });
-            this.assignExtensionObjectLater(nodeId, () => list as ExtensionObject[]);
-            return { dataType: DataType.ExtensionObject, arrayType: VariantArrayType.Array, value: null };
-        }
-        return value;
+        });
+        this.assignExtensionObjectLater(nodeId, value, () => (isArray ? (decoded as ExtensionObject[]) : decoded[0]));
+        // a Matrix keeps its dimensions, and has no element until then
+        return { ...value, value: value.arrayType === VariantArrayType.Matrix ? [] : null };
     }
 
-    private assignExtensionObjectLater(nodeId: NodeId, deferred: () => ExtensionObject | ExtensionObject[] | null): void {
+    private assignDecodedValueLater(nodeId: NodeId, value: VariantOptions): void {
+        const translateString = this.translateString;
+        this.queues.postTasks2_AssignedExtensionObjectToDataValue.push(async (addressSpace2: IAddressSpace) => {
+            const node = addressSpace2.findNode(nodeId);
+            if (!node) return;
+            const decoded = decodeHeldStructures(value, ({ typeId, bodyXML }, depth) =>
+                decodeXmlExtensionObject(addressSpace2, typeId, bodyXML, translateString, depth)
+            );
+            if (node.nodeClass === NodeClass.Variable) {
+                (node as UAVariableImpl)._setInitialDataValue(decoded);
+            } else if (node.nodeClass === NodeClass.VariableType) {
+                (node as unknown as { value: Variant }).value = new Variant(decoded);
+            }
+        });
+    }
+
+    private assignExtensionObjectLater(
+        nodeId: NodeId,
+        options: VariantOptions,
+        deferred: () => ExtensionObject | ExtensionObject[] | null
+    ): void {
         // let's create the mechanism that postpone the assignment of the extension object
         const task = async (addressSpace2: IAddressSpace) => {
             const extensionObjOrArray = deferred();
@@ -808,7 +809,11 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
 
             if (node.nodeClass === NodeClass.Variable) {
                 const v = node as UAVariable;
-                assert(v.getBasicDataType() === DataType.ExtensionObject, "expecting an extension object");
+                if (v.getBasicDataType() !== DataType.ExtensionObject) {
+                    // a data type as open as BaseDataType: the structure has no node of its own to be bound to
+                    (v as UAVariableImpl)._setInitialDataValue({ ...options, value: extensionObjOrArray });
+                    return;
+                }
                 if (extensionObjOrArray != null) {
                     v.bindExtensionObject(extensionObjOrArray, { createMissingProp: false });
                 }
@@ -835,7 +840,7 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
 
     private applyVariable(record: NodesetNodeRecord): void {
         const accessLevel = convertAccessLevel(record.accessLevel);
-        const value = record.value ? this.prepareValue(record, record.value) : undefined;
+        const value = this.valueOf(record);
         const params = {
             ...this.variableCommon(record),
             historizing: record.historizing ?? false,
@@ -949,7 +954,7 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
     }
 
     private applyVariableType(record: NodesetNodeRecord): void {
-        const value = record.value ? this.prepareValue(record, record.value) : undefined;
+        const value = this.valueOf(record);
         const params = {
             ...this.variableCommon(record),
             // a ValueRank of 0 has always been read as Scalar on a variable type; kept

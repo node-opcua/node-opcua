@@ -5,6 +5,7 @@ import type { NodeId } from "node-opcua-nodeid";
 import { NodeClass } from "node-opcua-types";
 import { Xml2Json } from "node-opcua-xml2json";
 
+import { MAX_NESTED_VALUES } from "./held_values.js";
 import { type DefinitionMap2, makeXmlExtensionObjectReader, type TypeInfo } from "./make_xml_extension_object_parser.js";
 
 const doDebug = checkDebugFlag("decode_xml_extension_object");
@@ -30,17 +31,12 @@ function encodingNodeIdToDataTypeNode(addressSpace: IAddressSpace, encodingNodeI
     return dataTypeNode;
 }
 
-/** how many structures may hold one another in a value: the limit the binary decoder has (BinaryStream.maxNestingLevel) */
-export const MAX_NESTED_EXTENSION_OBJECTS = 128;
-
-/** `depth` counts the structures around the ones this map decodes */
+/** `depth` counts the levels around the structure this map decodes: structures, Variants and DataValues */
 export function makeDefinitionMap(addressSpace: IAddressSpace, depth = 0): DefinitionMap2 {
     return {
-        decodeExtensionObject(encodingNodeId, bodyXML, translateNodeId) {
-            if (depth + 1 >= MAX_NESTED_EXTENSION_OBJECTS) {
-                throw new Error(`more than ${MAX_NESTED_EXTENSION_OBJECTS} nested structures`);
-            }
-            return decodeXmlExtensionObject(addressSpace, encodingNodeId, bodyXML, translateNodeId, depth + 1);
+        depth,
+        decodeExtensionObject(encodingNodeId, bodyXML, translateNodeId, heldDepth) {
+            return decodeXmlExtensionObject(addressSpace, encodingNodeId, bodyXML, translateNodeId, heldDepth);
         },
         findDefinition(dataTypeNodeId: NodeId): TypeInfo {
             const dataTypeNode = addressSpace.findDataType(dataTypeNodeId);
@@ -71,6 +67,9 @@ export function decodeXmlExtensionObject(
     translateNodeId: (nodeId: string) => NodeId,
     depth = 0
 ): ExtensionObject | null {
+    if (depth >= MAX_NESTED_VALUES) {
+        throw new Error(`a structure nested more than ${MAX_NESTED_VALUES} levels deep is ignored`);
+    }
     const definitionMap = makeDefinitionMap(addressSpace, depth);
 
     const dataType = encodingNodeIdToDataTypeNode(addressSpace, encodingNodeId);

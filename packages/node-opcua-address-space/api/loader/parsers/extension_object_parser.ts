@@ -3,7 +3,7 @@ import type { IAddressSpace } from "node-opcua-address-space-base";
 import { coerceInt64 } from "node-opcua-basic-types";
 import { Range } from "node-opcua-data-access";
 import { coerceLocalizedText, coerceLocalizedTextStrict, LocalizedText, type LocalizedTextOptions } from "node-opcua-data-model";
-import { make_debugLog } from "node-opcua-debug";
+import { make_debugLog, make_warningLog } from "node-opcua-debug";
 import { ExtensionObject } from "node-opcua-extension-object";
 import { NodeId, resolveNodeId } from "node-opcua-nodeid";
 import { Argument, EnumValueType, EUInformation, type EUInformationOptions } from "node-opcua-types";
@@ -16,10 +16,12 @@ import {
     type XmlAttributes
 } from "node-opcua-xml2json";
 import { decodeXmlExtensionObject } from "../decode_xml_extension_object.js";
+import { XmlExtensionObjectFragment } from "../nodeset_record.js";
 import { localizedText_parser } from "./localized_text_parser.js";
 
 const debugLog = make_debugLog("ExtensionObjectParser");
 const errorLog = make_debugLog("ExtensionObjectParser");
+const warningLog = make_warningLog("ExtensionObjectParser");
 const doDebug = false;
 export type Task = (addressSpace: IAddressSpace) => Promise<void>;
 
@@ -174,7 +176,7 @@ const enumValueType_parser = {
                 // note: Value may be missing, in this case value shall be set to -1(64)
                 finish(this: EnumValueParserL2) {
                     // Low part
-                    this.parent.enumValueType.value = coerceInt64(parseInt(this.text, 10));
+                    this.parent.enumValueType.value = coerceInt64(this.text || "-1");
                 }
             },
 
@@ -208,13 +210,13 @@ export interface ExtensionObjectTypeIdIdentifierParser {
     parent: ExtensionObjectTypeIdParser;
 }
 
-export interface ExtensionObjectParserInner {
+type ExtensionObjectParser = ReaderStateParserLike & {
     typeDefinitionId: NodeId;
-}
-type ExtensionObjectParser = ExtensionObjectParserInner & ReaderStateParserLike & { parent?: unknown };
+    value: ExtensionObject | XmlExtensionObjectFragment | undefined;
+};
 export interface ExtensionObjectBodyParser {
     parent: ExtensionObjectParser;
-    _cloneFragment: InternalFragmentClonerReaderState;
+    _cloneFragment?: InternalFragmentClonerReaderState;
     engine: Xml2Json;
     parser: {
         Argument: ArgumentParser;
@@ -224,130 +226,91 @@ export interface ExtensionObjectBodyParser {
     };
 }
 
-export function makeExtensionObjectInnerParser<T>(
-    translateNodeId: (nodeId: string) => NodeId,
-    setExtensionObject: (extensionObject: ExtensionObject) => void,
-    setExtensionObjectPojo: (typeDefinition: NodeId, xmlData: string, data: T) => void
-): ReaderStateParserLike {
-    const a = makeExtensionObjectParser(translateNodeId, setExtensionObject, setExtensionObjectPojo);
-    return a.ExtensionObject;
-}
+// "Default XML" encoding id of the structures decoded on the spot, and where their parser leaves them
+const decodedOnTheSpot: Record<string, (body: ExtensionObjectBodyParser["parser"]) => ExtensionObject | undefined> = {
+    "ns=0;i=7616": (body) => body.EnumValueType.enumValueType,
+    "ns=0;i=297": (body) => body.Argument.argument,
+    "ns=0;i=888": (body) => body.EUInformation.euInformation as EUInformation,
+    "ns=0;i=885": (body) => body.Range.range
+};
 
-export function makeExtensionObjectParser<T>(
-    translateNodeId: (nodeId: string) => NodeId,
-    setExtensionObject: (extensionObject: ExtensionObject, data: T) => void,
-    setExtensionObjectPojo: (typeDefinition: NodeId, xmlData: string, data: T) => void
-): ParserLike {
+/**
+ * the reader of an <ExtensionObject>. Its state's `value` ends up holding the structure when it is
+ * one of the four decoded on the spot, its XML when it is any other, undefined when it has no body.
+ */
+export function makeExtensionObjectReader(translateNodeId: (nodeId: string) => NodeId): ReaderStateParserLike {
     return {
-        ExtensionObject: <ExtensionObjectParser>(<unknown>{
-            init(this: ExtensionObjectParser) {
-                this.typeDefinitionId = NodeId.nullNodeId;
-            },
-            parser: {
-                TypeId: {
-                    parser: {
-                        Identifier: {
-                            finish(this: ExtensionObjectTypeIdIdentifierParser) {
-                                const typeDefinitionId = this.text.trim();
-                                this.parent.parent.typeDefinitionId = translateNodeId(typeDefinitionId);
-                            }
-                        }
-                    }
-                },
-
-                // Body2: new FragmentClonerParser(),
-
-                Body: {
-                    parser: {
-                        Argument: makeArgumentParser(translateNodeId).Argument,
-                        EUInformation: EUInformation_parser.EUInformation,
-                        EnumValueType: enumValueType_parser.EnumValueType,
-                        Range: Range_parser.Range
-                    },
-                    startElement(this: ExtensionObjectBodyParser, elementName: string, attrs: XmlAttributes) {
-                        if (!Object.hasOwn(this.parser, elementName)) {
-                            // treat it as a opaque XML bloc for the time being
-                            // until we find the definition of this object, so we know how to interpret the fields
-                            this._cloneFragment = new InternalFragmentClonerReaderState();
-                            this.engine?._promote(this._cloneFragment, this.engine?.currentLevel, elementName, attrs);
-                        }
-                    },
-                    finish(this: ExtensionObjectBodyParser) {
-                        const data = this.parent.parent as T;
-                        const typeDefinitionId = this.parent.typeDefinitionId;
-                        // typeDefinitionId is also the "Default XML" encoding nodeId !
-                        switch (typeDefinitionId.toString()) {
-                            case "i=7616": // EnumValueType
-                            case "ns=0;i=7616": {
-                                const extensionObject = this.parser.EnumValueType.enumValueType;
-                                assert(extensionObject !== null && typeof extensionObject === "object");
-                                assert(extensionObject instanceof ExtensionObject);
-                                setExtensionObject(extensionObject, data);
-                                break;
-                            }
-                            case "i=297": // Arguments
-                            case "ns=0;i=297":
-                                {
-                                    const extensionObject = this.parser.Argument.argument;
-                                    assert(extensionObject !== null && typeof extensionObject === "object");
-                                    assert(extensionObject instanceof ExtensionObject);
-                                    setExtensionObject(extensionObject, data);
-                                }
-                                break;
-                            case "i=888": // EUInformation
-                            case "ns=0;i=888":
-                                {
-                                    const extensionObject = this.parser.EUInformation.euInformation;
-                                    assert(extensionObject !== null && typeof extensionObject === "object");
-                                    assert(extensionObject instanceof ExtensionObject);
-                                    setExtensionObject(extensionObject, data);
-                                }
-                                break;
-                            case "i=885": // Range
-                            case "ns=0;i=885":
-                                {
-                                    const extensionObject = this.parser.Range.range;
-                                    assert(extensionObject !== null && typeof extensionObject === "object");
-                                    assert(extensionObject instanceof ExtensionObject);
-                                    setExtensionObject(extensionObject, data);
-                                }
-                                break;
-                            default: {
-                                /* c8 ignore start */
-                                if (!this._cloneFragment) {
-                                    // the XML file is probably not exposing standard UA extension object correctly.
-                                    // this has been seen in some generated xml files using the dataType nodeId instead of the default encoding
-                                    // nodeid
-                                    /* c8 ignore next */
-                                    doDebug &&
-                                        errorLog(
-                                            "[NODE-OPCUA-E12] standard OPCUA Extension object from (namespace=0) has a invalid TypeId",
-                                            typeDefinitionId.toString()
-                                        );
-                                    break;
-                                }
-                                /* c8 ignore stop */
-                                const bodyXML = this._cloneFragment.value;
-                                this._cloneFragment.value = null;
-
-                                // the "Default Xml" encoding  nodeId
-                                const xmlEncodingNodeId = typeDefinitionId;
-                                if (typeDefinitionId.isEmpty()) {
-                                    /* c8 ignore next */
-                                    doDebug && debugLog(`xmlEncodingNodeId is empty for ${typeDefinitionId.toString()}`);
-                                    break;
-                                }
-                                setExtensionObjectPojo(xmlEncodingNodeId, bodyXML ?? "", data);
-                                break;
-                            }
+        init(this: ExtensionObjectParser) {
+            this.typeDefinitionId = NodeId.nullNodeId;
+            this.value = undefined;
+        },
+        parser: {
+            TypeId: {
+                parser: {
+                    Identifier: {
+                        finish(this: ExtensionObjectTypeIdIdentifierParser) {
+                            const typeDefinitionId = this.text.trim();
+                            this.parent.parent.typeDefinitionId = translateNodeId(typeDefinitionId);
                         }
                     }
                 }
             },
-            finish(this: ExtensionObjectParser) {
-                /* empty */
+            Body: {
+                init(this: ExtensionObjectBodyParser) {
+                    this._cloneFragment = undefined;
+                },
+                parser: {
+                    Argument: makeArgumentParser(translateNodeId).Argument,
+                    EUInformation: EUInformation_parser.EUInformation,
+                    EnumValueType: enumValueType_parser.EnumValueType,
+                    Range: Range_parser.Range
+                },
+                startElement(this: ExtensionObjectBodyParser, elementName: string, attrs: XmlAttributes) {
+                    if (!Object.hasOwn(this.parser, elementName)) {
+                        // treat it as a opaque XML bloc for the time being
+                        // until we find the definition of this object, so we know how to interpret the fields
+                        this._cloneFragment = new InternalFragmentClonerReaderState();
+                        this.engine?._promote(this._cloneFragment, this.engine?.currentLevel, elementName, attrs);
+                    }
+                },
+                finish(this: ExtensionObjectBodyParser) {
+                    // typeDefinitionId is also the "Default XML" encoding nodeId !
+                    const typeDefinitionId = this.parent.typeDefinitionId;
+                    const decoded = decodedOnTheSpot[typeDefinitionId.toString()];
+                    if (decoded) {
+                        const extensionObject = decoded(this.parser);
+                        if (extensionObject instanceof ExtensionObject) {
+                            this.parent.value = extensionObject;
+                        } else {
+                            warningLog(`the body of an extension object is not the one of ${typeDefinitionId.toString()}`);
+                        }
+                        return;
+                    }
+                    /* c8 ignore start */
+                    if (!this._cloneFragment) {
+                        // the XML file is probably not exposing standard UA extension object correctly.
+                        // this has been seen in some generated xml files using the dataType nodeId instead of the default encoding
+                        // nodeid
+                        /* c8 ignore next */
+                        doDebug &&
+                            errorLog(
+                                "[NODE-OPCUA-E12] standard OPCUA Extension object from (namespace=0) has a invalid TypeId",
+                                typeDefinitionId.toString()
+                            );
+                        return;
+                    }
+                    /* c8 ignore stop */
+                    const bodyXML = this._cloneFragment.value;
+                    this._cloneFragment = undefined;
+                    if (typeDefinitionId.isEmpty()) {
+                        /* c8 ignore next */
+                        doDebug && debugLog(`xmlEncodingNodeId is empty for ${typeDefinitionId.toString()}`);
+                        return;
+                    }
+                    this.parent.value = new XmlExtensionObjectFragment(typeDefinitionId, bodyXML ?? "");
+                }
             }
-        })
+        }
     };
 }
 

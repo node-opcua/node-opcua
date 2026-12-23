@@ -270,7 +270,7 @@
     ],
     "nodes": 6982,
     "references": 25626,
-    "hash": "f1b1bd0f4dd64f93c2ad611b576546a11d9931e2"
+    "hash": "123a741c14a5718cd3e666c81fc50e20ec9506b8"
   },
   "machineryProcessValues": {
     "files": [
@@ -282,7 +282,7 @@
     ],
     "nodes": 7120,
     "references": 26167,
-    "hash": "8d7ef29200b9b8c066ffb88144ba2d91edd31703"
+    "hash": "f08d6b96084982b13e7e36df082bab353a05df3f"
   },
   "metalForming": {
     "files": [
@@ -300,7 +300,7 @@
     ],
     "nodes": 8484,
     "references": 31759,
-    "hash": "4fe3aa7378b171182ee86b22e503531a10e5216d"
+    "hash": "7de5e41b5a43ef7c3e53d0a897270fb6f1643b9e"
   },
   "scales": {
     "files": [
@@ -367,7 +367,7 @@
     ],
     "nodes": 8120,
     "references": 30224,
-    "hash": "4ea02d621783bffa1aad09c60ea339d77632ab0a"
+    "hash": "7660824b278b771462a94395a5095436bcbd17c7"
   },
   "fxData": {
     "files": [

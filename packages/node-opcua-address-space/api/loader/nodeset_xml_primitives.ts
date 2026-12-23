@@ -12,12 +12,12 @@
  */
 import { assert } from "node-opcua-assert";
 import { DataType, type Int64, isMinDate, type StatusCode, type UInt64 } from "node-opcua-basic-types";
-import { type LocalizedText, QualifiedName } from "node-opcua-data-model";
+import { type DiagnosticInfoOptions, type LocalizedText, QualifiedName } from "node-opcua-data-model";
 import type { DataValueOptions } from "node-opcua-data-value";
 import { make_warningLog } from "node-opcua-debug";
 import { type ExpandedNodeId, NodeId } from "node-opcua-nodeid";
 import { setOwnProperty } from "node-opcua-utils";
-import type { VariantOptions } from "node-opcua-variant";
+import { VariantArrayType, type VariantOptions } from "node-opcua-variant";
 import type { XmlWriter } from "../xml_writer.js";
 
 const warningLog = make_warningLog("nodeset_xml_primitives");
@@ -186,24 +186,90 @@ export function _dumpExpandedNodeId(xw: XmlWriter, v: NodeId): void {
     xw.endElement();
 }
 
+const isPresent = (value: unknown): boolean => value !== null && value !== undefined;
+
+/** `write` within an element of the Types.xsd namespace */
+function uaxElement(xw: XmlWriter, name: string, write: () => void): void {
+    xw.startElement(`${getPrefix(xw, UAX_TYPES_XSD)}${name}`);
+    write();
+    xw.endElement();
+}
+
+/** <uax:Code>2153644032</uax:Code>, the content of a StatusCode as Types.xsd defines it */
+export function _dumpStatusCode(xw: XmlWriter, statusCode: StatusCode): void {
+    uaxElement(xw, "Code", () => xw.text(statusCode.value.toString()));
+}
+
+/** the fields of a DiagnosticInfo, in the order Types.xsd gives them, each left out when it says nothing */
+export function _dumpDiagnosticInfo(xw: XmlWriter, info: DiagnosticInfoOptions): void {
+    // -1 is how a DiagnosticInfo says that it has no such field
+    const field = (name: string, value: number | string | null | undefined) => {
+        if (isPresent(value) && value !== -1) uaxElement(xw, name, () => xw.text(String(value)));
+    };
+    field("SymbolicId", info.symbolicId);
+    field("NamespaceUri", info.namespaceURI);
+    field("Locale", info.locale);
+    field("LocalizedText", info.localizedText);
+    field("AdditionalInfo", info.additionalInfo);
+    const innerStatusCode = info.innerStatusCode as StatusCode | undefined;
+    if (innerStatusCode?.value) {
+        uaxElement(xw, "InnerStatusCode", () => _dumpStatusCode(xw, innerStatusCode));
+    }
+    const inner = info.innerDiagnosticInfo;
+    if (inner) {
+        uaxElement(xw, "InnerDiagnosticInfo", () => _dumpDiagnosticInfo(xw, inner));
+    }
+}
+
+/** the content of a matrix, as Part 6, 5.3.1.17 has it: <Dimensions>, then the elements in one <Elements> */
+export function _dumpMatrixContent(xw: XmlWriter, dimensions: number[], writeElements: () => void): void {
+    uaxElement(xw, "Dimensions", () => {
+        for (const dimension of dimensions) {
+            uaxElement(xw, "Int32", () => xw.text(dimension.toString()));
+        }
+    });
+    uaxElement(xw, "Elements", writeElements);
+}
+
+/**
+ * the value of a Variant that is an array, in a `ListOf` element named after its built-in type, or a
+ * matrix, in a `Matrix` element. A matrix without any element has no such form, and is an empty list.
+ * A null element is an empty one, so that the others keep their place.
+ */
+export function _dumpArrayOrMatrix(xw: XmlWriter, variant: VariantOptions, writeElement: (element: unknown) => void): void {
+    const builtInName = DataType[variant.dataType as DataType];
+    const elements = variant.value as ArrayLike<unknown>;
+    const dimensions = variant.arrayType === VariantArrayType.Matrix && elements.length > 0 ? variant.dimensions : null;
+    const writeElements = () => {
+        for (let i = 0; i < elements.length; i++) {
+            if (isPresent(elements[i])) writeElement(elements[i]);
+            else uaxElement(xw, builtInName, () => {});
+        }
+    };
+    // no prefix: the element declares the namespace itself
+    startElementEx(xw, "", dimensions ? "Matrix" : `ListOf${builtInName}`, UAX_TYPES_XSD);
+    if (dimensions) {
+        _dumpMatrixContent(xw, dimensions, writeElements);
+    } else {
+        writeElements();
+    }
+    restoreDefaultNamespace(xw);
+    xw.endElement();
+}
+
 /**
  * the fields of a DataValue, in the order Types.xsd gives them, each left out when it says nothing;
  * `dumpVariant` writes the `<Value>` element a Variant is held in
  */
 export function _dumpDataValue(xw: XmlWriter, dataValue: DataValueOptions, dumpVariant: (variant: VariantOptions) => void): void {
-    const uax = getPrefix(xw, UAX_TYPES_XSD);
-    const element = (name: string, write: () => void) => {
-        xw.startElement(`${uax}${name}`);
-        write();
-        xw.endElement();
-    };
+    const element = (name: string, write: () => void) => uaxElement(xw, name, write);
     const variant = dataValue.value as VariantOptions | undefined;
-    if (variant && variant.value !== null && variant.value !== undefined && variant.dataType !== DataType.Null) {
+    if (variant && isPresent(variant.value) && variant.dataType !== DataType.Null) {
         element("Value", () => dumpVariant(variant));
     }
-    const statusCode = (dataValue.statusCode as StatusCode | undefined)?.value;
-    if (statusCode) {
-        element("StatusCode", () => element("Code", () => xw.text(statusCode.toString())));
+    const statusCode = dataValue.statusCode as StatusCode | undefined;
+    if (statusCode?.value) {
+        element("StatusCode", () => _dumpStatusCode(xw, statusCode));
     }
     const timestamp = (name: string, date: Date | null | undefined, picoseconds: number | null | undefined) => {
         if (date && !isMinDate(date)) {
@@ -283,6 +349,7 @@ export function _dumpQualifiedName(xw: XmlWriter, v: QualifiedName): void {
     }
 }
 
+/** as text: the content of an XmlElement is a string here, which nothing says is well formed */
 export function _dumpXmlElement(xw: XmlWriter, v: string): void {
     xw.text(v);
 }

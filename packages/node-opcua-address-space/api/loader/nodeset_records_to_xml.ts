@@ -26,8 +26,8 @@
  *   decode, kept verbatim. Nothing else can be in there -- the image codec refuses to carry a
  *   decoded anything-else -- so writing a value back never needs to look a structure up.
  */
-import type { Int64 } from "node-opcua-basic-types";
-import { NodeClass } from "node-opcua-data-model";
+import type { Int64, StatusCode } from "node-opcua-basic-types";
+import { type DiagnosticInfoOptions, NodeClass } from "node-opcua-data-model";
 import type { DataValueOptions } from "node-opcua-data-value";
 import { make_errorLog } from "node-opcua-debug";
 import type { ExtensionObject } from "node-opcua-extension-object";
@@ -39,11 +39,15 @@ import type { XmlWriter } from "../xml_writer.js";
 import type { NodesetHeaderRecord, NodesetNodeRecord, NodesetRecord, NodesetReferenceRecord } from "./nodeset_record.js";
 import { XmlExtensionObjectFragment } from "./nodeset_record.js";
 import {
+    _dumpArrayOrMatrix,
     _dumpDataValue,
+    _dumpDiagnosticInfo,
     _dumpExpandedNodeId,
     _dumpLocalizedText,
     _dumpNodeId,
     _dumpQualifiedName,
+    _dumpStatusCode,
+    _dumpXmlElement,
     b,
     getPrefix,
     identityTranslationTable,
@@ -452,17 +456,8 @@ function writeVariantElement(xw: XmlWriter, variant: VariantOptions): void {
 function writeVariantContent(xw: XmlWriter, variant: VariantOptions): void {
     const dataType = variant.dataType as DataType;
     const builtInName = DataType[dataType];
-    const uax = getPrefix(xw, UAX_TYPES_XSD);
-    const isArray = variant.arrayType === VariantArrayType.Array || variant.arrayType === VariantArrayType.Matrix;
-    if (isArray) {
-        // the built-in type, never a nodeset's own DataType name: uax defines ListOfInt32, and a
-        // reader that meets a ListOfSomethingElse walks past it into the first child
-        startElementEx(xw, uax, `ListOf${builtInName}`, UAX_TYPES_XSD);
-        for (const element of variant.value as unknown[]) {
-            writeOneValue(xw, dataType, element, builtInName);
-        }
-        restoreDefaultNamespace(xw);
-        xw.endElement();
+    if (variant.arrayType === VariantArrayType.Array || variant.arrayType === VariantArrayType.Matrix) {
+        _dumpArrayOrMatrix(xw, variant, (element) => writeOneValue(xw, dataType, element, builtInName));
     } else {
         writeOneValue(xw, dataType, variant.value, builtInName);
     }
@@ -521,12 +516,13 @@ function writeScalar(xw: XmlWriter, dataType: DataType, value: unknown): void {
             xw.startElement(`${uax}String`).text(String(value)).endElement();
             break;
         case DataType.StatusCode:
-            xw.startElement(`${uax}Code`)
-                .text(String((value as { value: number }).value))
-                .endElement();
+            _dumpStatusCode(xw, value as StatusCode);
             break;
         case DataType.XmlElement:
-            writeRaw(xw, String(value));
+            _dumpXmlElement(xw, String(value));
+            break;
+        case DataType.DiagnosticInfo:
+            _dumpDiagnosticInfo(xw, value as DiagnosticInfoOptions);
             break;
         default:
             // every remaining built-in is a scalar the XSD writes as text
@@ -626,7 +622,7 @@ function writeDecodedExtensionObject(xw: XmlWriter, value: ExtensionObject): voi
     }
     if (value instanceof EnumValueType) {
         xw.startElement(`${uax}EnumValueType`);
-        text("Value", Array.isArray(value.value) ? String(value.value[1]) : String(value.value));
+        text("Value", int64ToDecimalString(value.value, true));
         localizedText("DisplayName", value.displayName);
         localizedText("Description", value.description);
         xw.endElement();

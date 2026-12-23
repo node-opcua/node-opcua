@@ -489,17 +489,19 @@ function isVariableContainingExtensionObject(uaVariable: UAVariableImpl): boolea
 }
 
 /**
- * the dimensions to iterate an extension object array over. "ArrayDimensions=0" and an absent
- * ArrayDimensions both mean "one dimension, length unknown", so the length has to come from the
- * array itself -- but that is a fact about this iteration, not a correction to the node: the
- * ArrayDimensions attribute is what the nodeset declared and stays that way.
+ * the dimensions to iterate an extension object array over: those of the Matrix it is, when they
+ * fit, else those the node declares. "ArrayDimensions=0" and an absent ArrayDimensions both mean
+ * "length unknown", so the length has to come from the array itself -- but that is a fact about
+ * this iteration, not a correction to the node: the ArrayDimensions attribute is what the nodeset
+ * declared and stays that way.
  */
-function effectiveArrayDimensions(declared: number[] | null | undefined, totalLength: number): number[] {
-    const dimensions = declared ?? [];
-    if (dimensions.length === 0 || dimensions.every((d) => d === 0)) {
-        return [totalLength];
+function effectiveArrayDimensions(uaVariable: UAVariableImpl, totalLength: number): number[] {
+    const { arrayType, dimensions } = uaVariable.$dataValue.value;
+    if (arrayType === VariantArrayType.Matrix && dimensions?.reduce((n, d) => n * d, 1) === totalLength) {
+        return [...dimensions];
     }
-    return dimensions;
+    const declared = uaVariable.arrayDimensions ?? [];
+    return declared.every((d) => d === 0) ? [totalLength] : [...declared];
 }
 
 function _innerBindExtensionObjectScalar(
@@ -721,11 +723,6 @@ export function _bindExtensionObjectArrayOrMatrix(
         throw new Error("Variable must be a MultiDimensional array");
     }
     /* c8 ignore stop */
-    // a copy: the ArrayDimensions attribute of the node is not this function's to change, and the
-    // fallback below writes into this array. Taken by reference, that write rewrote what the
-    // nodeset declared -- a variable that said ArrayDimensions="0" came back saying "1", on the
-    // server as well as in any export
-    const arrayDimensions = [...(uaVariable.arrayDimensions || [])];
     /* c8 ignore start */
     if (!isVariableContainingExtensionObject(uaVariable)) {
         return [];
@@ -737,12 +734,10 @@ export function _bindExtensionObjectArrayOrMatrix(
         optionalExtensionObjectArray = uaVariable.$dataValue.value.value;
     }
 
-    if (
-        (arrayDimensions.length === 0 || (arrayDimensions.length === 1 && arrayDimensions[0] === 0)) &&
-        optionalExtensionObjectArray
-    ) {
-        arrayDimensions[0] = optionalExtensionObjectArray.length;
-    }
+    // a copy: the ArrayDimensions attribute of the node is not this function's to change
+    const arrayDimensions = optionalExtensionObjectArray?.length
+        ? effectiveArrayDimensions(uaVariable, optionalExtensionObjectArray.length)
+        : [...(uaVariable.arrayDimensions || [])];
 
     const totalLength = arrayDimensions.reduce((p, c) => p * c, 1);
 
@@ -762,8 +757,10 @@ export function _bindExtensionObjectArrayOrMatrix(
         }
     }
     uaVariable.$$extensionObjectArray = optionalExtensionObjectArray;
-    uaVariable.$dataValue.value.arrayType = uaVariable.valueRank === 1 ? VariantArrayType.Array : VariantArrayType.Matrix;
-    uaVariable.$dataValue.value.dimensions = uaVariable.valueRank === 1 ? null : uaVariable.arrayDimensions || [];
+    // elements given without the dimensions of the matrix they fill remain one array, as for any other type
+    const isMatrix = uaVariable.valueRank !== 1 && arrayDimensions.length > 1;
+    uaVariable.$dataValue.value.arrayType = isMatrix ? VariantArrayType.Matrix : VariantArrayType.Array;
+    uaVariable.$dataValue.value.dimensions = isMatrix ? arrayDimensions : null;
     uaVariable.$dataValue.value.dataType = DataType.ExtensionObject;
     uaVariable.$dataValue.value.value = uaVariable.$$extensionObjectArray;
 
@@ -919,7 +916,7 @@ export function extractPartialData(path: string | string[], extensionObject: Ext
 export function propagateTouchValueDownwardArray(uaVariable: UAVariableImpl, now: PreciseClock, cache: Set<UAVariable>) {
     if (!uaVariable.$$extensionObjectArray) return;
     const totalLength = uaVariable.$$extensionObjectArray.length;
-    const arrayDimensions = effectiveArrayDimensions(uaVariable.arrayDimensions, totalLength);
+    const arrayDimensions = effectiveArrayDimensions(uaVariable, totalLength);
 
     const indexIterator = new IndexIterator(arrayDimensions);
     for (let i = 0; i < totalLength; i++) {
