@@ -28,7 +28,7 @@ import {
 import { ACCEPTED_TYPES_KNOWN } from "./data_type_resolver.js";
 import { NO_NODE, NodeIdIndex } from "./node_id_index.js";
 import { BOUND, HISTORIZING, INHERITED_ACCESS_RESTRICTIONS, OWN_ROLE_PERMISSIONS, WATCHED } from "./node_store.js";
-import { beginSlotWrite, endSlotWrite, leaveSlot, slotFor, takeSlot } from "./shared_heap.js";
+import { beginSlotWrite, endSlotWrite, leaveSlot, RELEASED, slotFor, takeSlot } from "./shared_heap.js";
 import { claimValue, releaseClaim, type ScalarColumns, ValueKind, writeScalarFields, writeValueFields } from "./value_store.js";
 
 const FREE = 0;
@@ -321,13 +321,13 @@ export class SharedStoreReader {
         const version = this.#version;
         const claimed = claimValue(version, i);
         // held: the owner may have moved the columns or the heap, reused the index or stored something else.
-        // A slot of capacity 0 is one a taken-over claim released: the value is written again below
+        // No bytes: the owner keeps the value itself, unless the slot was released, which is written again below
         if (
             !this.isCurrent() ||
             this.#generation[i] !== generation ||
             (this.#flags[i] & DELETED) !== 0 ||
             this.#valueKind[i] !== ValueKind.Object ||
-            (this.#heapLength[i] <= 0 && this.#heapCapacity[i] > 0) ||
+            (this.#heapLength[i] <= 0 && this.#heapLength[i] !== RELEASED) ||
             this.#dataType[i] === DataType.ExtensionObject
         ) {
             releaseClaim(version, i, claimed);
@@ -337,48 +337,61 @@ export class SharedStoreReader {
         // the slot's own seqlock, odd from here to the commit below: a reader copies the bytes only
         // between two equal even values of it, so nothing half written is ever read, even by a
         // reader for which the node's version word did not move (this claim was taken over)
-        beginSlotWrite(heapSeq, i);
+        const writing = beginSlotWrite(heapSeq, i);
         const length = bytes.length;
         const capacity = this.#heapCapacity[i];
         const oldOffset = this.#heapOffset[i];
-        const oldLength = this.#heapLength[i];
+        let oldLength = this.#heapLength[i];
         if (length > capacity) {
+            if (Atomics.load(version, i) !== claimed) {
+                // taken over already: the value stays as the new holder leaves it
+                endSlotWrite(heapSeq, i, writing);
+                return -1;
+            }
             const wanted = slotFor(length);
             const offset = takeSlot(this.#heapState, this.#heapBytes, wanted);
             if (offset < 0) {
                 // the heap is full: the owner compacts it, writing this value
-                endSlotWrite(heapSeq, i);
+                endSlotWrite(heapSeq, i, writing);
+                releaseClaim(version, i, claimed);
+                return -1;
+            }
+            // the slot has no bytes from here to the commit below: the length of the former bytes never
+            // stands over the new slot, still empty. The claim may have been taken over while this thread
+            // was descheduled, releasing the slot: the compare-exchanges then fail, and nothing is written
+            // into the released slot
+            if (
+                Atomics.compareExchange(this.#heapLength, i, oldLength, RELEASED) !== oldLength ||
+                Atomics.compareExchange(this.#heapOffset, i, oldOffset, offset) !== oldOffset ||
+                Atomics.compareExchange(this.#heapCapacity, i, capacity, wanted) !== capacity
+            ) {
+                // the slot just taken is the one nobody uses; the former one was counted by its release
+                leaveSlot(this.#heapState, wanted);
+                endSlotWrite(heapSeq, i, writing);
                 releaseClaim(version, i, claimed);
                 return -1;
             }
             leaveSlot(this.#heapState, capacity);
-            // the claim may have been taken over while this thread was descheduled, releasing the slot:
-            // the compare-exchanges then fail, and nothing is written into the released slot
-            if (
-                Atomics.compareExchange(this.#heapOffset, i, oldOffset, offset) !== oldOffset ||
-                Atomics.compareExchange(this.#heapCapacity, i, capacity, wanted) !== capacity
-            ) {
-                endSlotWrite(heapSeq, i);
-                releaseClaim(version, i, claimed);
-                return -1;
-            }
+            oldLength = RELEASED;
         }
-        // still the holder, and the layout unmoved: a claim taken over leaves the version even, and bytes
-        // written meanwhile would not be bracketed by a version change, so they go in only now
-        if (!this.isCurrent() || Atomics.load(version, i) !== claimed) {
-            endSlotWrite(heapSeq, i);
+        // still the holder: a claim taken over leaves the version even, and bytes written meanwhile would
+        // not be bracketed by a version change, so they go in only now. The layout may have moved since the
+        // claim: the owner then waits for this claim before it copies the heap, so the write is finished
+        // here. Stopping now would leave the value in its new slot with no bytes
+        if (Atomics.load(version, i) !== claimed) {
+            endSlotWrite(heapSeq, i, writing);
             releaseClaim(version, i, claimed);
             return -1;
         }
         this.#heapBytes.set(bytes, this.#heapOffset[i]);
         // the length is the commit point of the slot, moved by compare-exchange: a slot released meanwhile
-        // keeps its zero length, and the bytes written above land in a slot nobody reads or copies
+        // stays released, and the bytes written above land in a slot nobody reads or copies
         if (Atomics.compareExchange(this.#heapLength, i, oldLength, length) !== oldLength) {
-            endSlotWrite(heapSeq, i);
+            endSlotWrite(heapSeq, i, writing);
             releaseClaim(version, i, claimed);
             return -1;
         }
-        endSlotWrite(heapSeq, i);
+        endSlotWrite(heapSeq, i, writing);
         writeValueFields(this.#scalar, i, ValueKind.Object, dataType, 0, statusCode, sourceTimestamp, serverTimestamp, 0, 0);
         // taken over (this thread held it too long): another writer owns the value now
         return releaseClaim(version, i, claimed) ? claimed + 1 : -1;
@@ -460,7 +473,7 @@ export class SharedStoreReader {
                     continue;
                 }
                 const length = this.#heapLength[i];
-                if (length === 0 || this.#heapCapacity[i] === 0) {
+                if (length <= 0 || this.#heapCapacity[i] === 0) {
                     return SharedReadStatus.NotShared;
                 }
                 const offset = this.#heapOffset[i];

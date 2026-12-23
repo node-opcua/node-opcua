@@ -44,6 +44,25 @@ function encodedScalar(dataType: DataType, bytes: Uint8Array): Uint8Array {
 }
 const encodedString = (text: string) => encodedScalar(DataType.String, Buffer.from(text, "utf8"));
 
+/**
+ * the bytes of a value to write, that run `action` when their length is first read: writeBytes reads it once
+ * it holds the value and before it moves the slot, so `action` is what another thread does at that moment
+ */
+function during(bytes: Uint8Array, action: () => void): Uint8Array {
+    const length = bytes.length;
+    let done = false;
+    Object.defineProperty(bytes, "length", {
+        get: () => {
+            if (!done) {
+                done = true;
+                action();
+            }
+            return length;
+        }
+    });
+    return bytes;
+}
+
 /** a store whose Variables hold strings, kept as bytes in the shared heap */
 function buildStrings(nodes: number, text = "abc"): CompactStore {
     const store = new CompactStore({ expectedNodes: nodes, shared: true });
@@ -395,6 +414,79 @@ describe("shared store: the columns of a store read from another thread", functi
         should((store.values.get(i).value as { value: unknown }).value).eql("abc", "unchanged");
         store.values.setObject(i, DataType.String, { dataType: DataType.String, value: large }, 0, 1, 1);
         should(reader.isCurrent()).eql(false, "the heap moved: this reader's buffers are old");
+        should((store.values.get(i).value as { value: unknown }).value).eql(large);
+    });
+
+    it("finishes the write of a longer string when the owner begins a compaction meanwhile", () => {
+        const store = buildStrings(4);
+        const i = store.find(numeric(1001));
+        const descriptor = store.shareForReaders();
+        const reader = new SharedStoreReader(descriptor);
+        const longer = "a string much longer than the first one";
+        // the owner moves the layout first, then waits for the value held here before it copies the heap
+        const bytes = during(encodedString(longer), () => Atomics.add(new Int32Array(descriptor.layout), 0, 1));
+        should(reader.writeBytes(i, reader.generation(i), DataType.String, bytes, 0, 1, 1)).be.above(0);
+        should(reader.isCurrent()).eql(false);
+        const text = () => (store.values.get(i).value as { value: unknown }).value;
+        should(text()).eql(longer);
+        // the compaction itself: the value goes into the new heap
+        const other = store.find(numeric(1002));
+        store.values.setObject(other, DataType.String, { dataType: DataType.String, value: "o".repeat(60000) }, 0, 1, 1);
+        should(text()).eql(longer);
+    });
+
+    it("leaves a value readable and writable after its claim was taken over during a write", () => {
+        const store = buildStrings(4);
+        const i = store.find(numeric(1001));
+        const descriptor = store.shareForReaders();
+        const reader = new SharedStoreReader(descriptor);
+        const seq = new Int32Array(descriptor.values.heap.seq);
+        const longer = "a string much longer than the first one";
+        // twice: the slot has a capacity the first time, and is a released one the second time
+        for (const round of ["first", "second"]) {
+            const bytes = during(encodedString(longer), () => {
+                should(store.values.releaseAbandoned(5)).eql(1);
+            });
+            should(reader.writeBytes(i, reader.generation(i), DataType.String, bytes, 0, 1, 1)).eql(-1, round);
+            should(Atomics.load(seq, i) % 2).eql(0, `${round}: no write is in progress, a reader must not wait for one`);
+            should(reader.readValue(i, fresh())).eql(SharedReadStatus.NotShared, round);
+        }
+        // the next write from a thread stores its value
+        should(reader.writeBytes(i, reader.generation(i), DataType.String, encodedString("next"), 0, 1, 1)).be.above(0);
+        should((store.values.get(i).value as { value: unknown }).value).eql("next");
+        const out = fresh();
+        should(reader.readValue(i, out)).eql(SharedReadStatus.Good);
+        should(decoded(out).value).eql("next");
+    });
+
+    it("keeps the value when another write takes the claim over before the slot moves", () => {
+        const store = buildStrings(4);
+        const i = store.find(numeric(1001));
+        const reader = new SharedStoreReader(store.shareForReaders());
+        // the owner writes the timestamps alone: the bytes stay the ones the value had
+        const bytes = during(encodedString("a string much longer than the first one"), () => store.values.touch(i, 7000, 8000));
+        should(reader.writeBytes(i, reader.generation(i), DataType.String, bytes, 0, 1, 1)).eql(-1);
+        const stored = store.values.get(i);
+        should((stored.value as { value: unknown }).value).eql("abc");
+        should(stored.sourceTimestamp).eql(7000);
+        const out = fresh();
+        should(reader.readValue(i, out)).eql(SharedReadStatus.Good);
+        should(decoded(out).value).eql("abc");
+    });
+
+    it("writes no bytes over a value the owner keeps as an object", () => {
+        const store = buildStrings(4);
+        const i = store.find(numeric(1001));
+        const reader = new SharedStoreReader(store.shareForReaders());
+        // released, then a value too large for the heap: the owner keeps it, and the slot has no capacity
+        const bytes = during(encodedString("abd"), () => {
+            store.values.releaseAbandoned(5);
+        });
+        should(reader.writeBytes(i, reader.generation(i), DataType.String, bytes, 0, 1, 1)).eql(-1);
+        const large = "x".repeat(100000);
+        store.values.setObject(i, DataType.String, { dataType: DataType.String, value: large }, 0, 1, 1);
+        should(reader.isCurrent()).eql(true);
+        should(reader.writeBytes(i, reader.generation(i), DataType.String, encodedString("abd"), 0, 1, 1)).eql(-1);
         should((store.values.get(i).value as { value: unknown }).value).eql(large);
     });
 
