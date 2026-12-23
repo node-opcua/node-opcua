@@ -27,10 +27,11 @@ import {
     NodeClass,
     QualifiedName
 } from "node-opcua-data-model";
+import { DataValue, type DataValueOptions } from "node-opcua-data-value";
 import { checkDebugFlag, make_debugLog, make_errorLog } from "node-opcua-debug";
 import type { ExtensionObject } from "node-opcua-extension-object";
 import { getBuiltInType } from "node-opcua-factory";
-import { NodeId, resolveNodeId } from "node-opcua-nodeid";
+import { ExpandedNodeId, NodeId, resolveNodeId } from "node-opcua-nodeid";
 import { Argument, type RolePermissionTypeOptions } from "node-opcua-types";
 import { DataType, VariantArrayType, type VariantOptions } from "node-opcua-variant";
 import semver from "semver";
@@ -409,6 +410,14 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
         }
         return nodeId;
     }
+    /** an index beside a namespace uri or a server index is not one of the file's table */
+    private translateExpanded(fileLocal: ExpandedNodeId): ExpandedNodeId {
+        if (fileLocal.namespaceUri || fileLocal.serverIndex) {
+            return fileLocal;
+        }
+        const { identifierType, value, namespace } = this.translate(fileLocal);
+        return new ExpandedNodeId(identifierType, value, namespace, null, 0);
+    }
     private translateOrNull(fileLocal: NodeId | null | undefined): NodeId | null {
         return fileLocal ? this.translate(fileLocal) : null;
     }
@@ -451,8 +460,16 @@ export class NodesetRecordApplier implements NodesetRecordConsumer {
         });
         switch (value.dataType) {
             case DataType.NodeId:
-            case DataType.ExpandedNodeId:
                 return mapValue((e) => (e instanceof NodeId ? this.translate(e) : e));
+            case DataType.ExpandedNodeId:
+                return mapValue((e) => (e instanceof NodeId ? this.translateExpanded(e as ExpandedNodeId) : e));
+            case DataType.DataValue:
+                // a record holds the options; a Variant takes the object, and does not coerce one
+                return mapValue((e) => {
+                    if (!e) return e;
+                    const held = (e as DataValueOptions).value as VariantOptions | undefined;
+                    return new DataValue({ ...(e as DataValueOptions), value: held && this.translateValue(held) });
+                });
             case DataType.QualifiedName:
                 return mapValue((q) => {
                     if (q && typeof q === "object" && typeof (q as QualifiedName).namespaceIndex === "number") {

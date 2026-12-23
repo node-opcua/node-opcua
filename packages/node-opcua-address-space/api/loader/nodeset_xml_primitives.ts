@@ -11,11 +11,13 @@
  * helper that reached for a node would be usable by only one of them.
  */
 import { assert } from "node-opcua-assert";
-import type { Int64, UInt64 } from "node-opcua-basic-types";
+import { DataType, type Int64, isMinDate, type StatusCode, type UInt64 } from "node-opcua-basic-types";
 import { type LocalizedText, QualifiedName } from "node-opcua-data-model";
+import type { DataValueOptions } from "node-opcua-data-value";
 import { make_warningLog } from "node-opcua-debug";
-import { NodeId } from "node-opcua-nodeid";
+import { type ExpandedNodeId, NodeId } from "node-opcua-nodeid";
 import { setOwnProperty } from "node-opcua-utils";
+import type { VariantOptions } from "node-opcua-variant";
 import type { XmlWriter } from "../xml_writer.js";
 
 const warningLog = make_warningLog("nodeset_xml_primitives");
@@ -166,6 +168,54 @@ export function identityTranslationTable(size: number): Map<number, number> {
 }
 
 // #endregion
+
+/**
+ * an ExpandedNodeId as Part 6 spells it, `svr=<n>;nsu=<uri>;<nodeId>`, in an `Identifier`. Only a
+ * namespace index that is one of this server's is translated: a uri replaces the index, and beside a
+ * server index alone the index belongs to that server.
+ */
+export function _dumpExpandedNodeId(xw: XmlWriter, v: NodeId): void {
+    const { namespaceUri, serverIndex } = v as ExpandedNodeId;
+    const uax = getPrefix(xw, UAX_TYPES_XSD);
+    const plain = new NodeId(v.identifierType, v.value, namespaceUri ? 0 : v.namespace);
+    const id = namespaceUri || serverIndex ? plain.toString().replace("ns=0;", "") : n(xw, plain);
+    const server = serverIndex ? `svr=${serverIndex};` : "";
+    const uri = namespaceUri ? `nsu=${namespaceUri.replace(/%/g, "%25").replace(/;/g, "%3B")};` : "";
+    xw.startElement(`${uax}Identifier`);
+    xw.text(`${server}${uri}${id}`);
+    xw.endElement();
+}
+
+/**
+ * the fields of a DataValue, in the order Types.xsd gives them, each left out when it says nothing;
+ * `dumpVariant` writes the `<Value>` element a Variant is held in
+ */
+export function _dumpDataValue(xw: XmlWriter, dataValue: DataValueOptions, dumpVariant: (variant: VariantOptions) => void): void {
+    const uax = getPrefix(xw, UAX_TYPES_XSD);
+    const element = (name: string, write: () => void) => {
+        xw.startElement(`${uax}${name}`);
+        write();
+        xw.endElement();
+    };
+    const variant = dataValue.value as VariantOptions | undefined;
+    if (variant && variant.value !== null && variant.value !== undefined && variant.dataType !== DataType.Null) {
+        element("Value", () => dumpVariant(variant));
+    }
+    const statusCode = (dataValue.statusCode as StatusCode | undefined)?.value;
+    if (statusCode) {
+        element("StatusCode", () => element("Code", () => xw.text(statusCode.toString())));
+    }
+    const timestamp = (name: string, date: Date | null | undefined, picoseconds: number | null | undefined) => {
+        if (date && !isMinDate(date)) {
+            element(`${name}Timestamp`, () => xw.text(date.toISOString()));
+        }
+        if (picoseconds) {
+            element(`${name}Picoseconds`, () => xw.text(picoseconds.toString()));
+        }
+    };
+    timestamp("Source", dataValue.sourceTimestamp as Date | null, dataValue.sourcePicoseconds);
+    timestamp("Server", dataValue.serverTimestamp as Date | null, dataValue.serverPicoseconds);
+}
 
 const TWO_64 = 1n << 64n;
 const TWO_63 = 1n << 63n;

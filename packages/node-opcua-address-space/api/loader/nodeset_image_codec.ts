@@ -38,6 +38,7 @@ import {
     QualifiedName,
     type QualifiedNameOptions
 } from "node-opcua-data-model";
+import type { DataValueOptions } from "node-opcua-data-value";
 import type { ExtensionObject } from "node-opcua-extension-object";
 import { ExpandedNodeId, NodeId, NodeIdType } from "node-opcua-nodeid";
 import { coerceStatusCode, StatusCode } from "node-opcua-status-code";
@@ -310,6 +311,37 @@ function decodeExtensionObject(json: Json): ExtensionObject | XmlExtensionObject
     }
 }
 
+interface JsonDataValue {
+    value?: JsonValue;
+    statusCode?: number;
+    sourceTimestamp?: Json;
+    sourcePicoseconds?: number;
+    serverTimestamp?: Json;
+    serverPicoseconds?: number;
+}
+
+function encodeDataValue(dataValue: DataValueOptions): Json {
+    const out: JsonDataValue = {};
+    if (dataValue.value) out.value = encodeValue(dataValue.value as VariantOptions);
+    if (dataValue.statusCode) out.statusCode = (dataValue.statusCode as StatusCode).value;
+    if (dataValue.sourceTimestamp) out.sourceTimestamp = encodeDate(dataValue.sourceTimestamp as Date);
+    if (dataValue.sourcePicoseconds) out.sourcePicoseconds = dataValue.sourcePicoseconds;
+    if (dataValue.serverTimestamp) out.serverTimestamp = encodeDate(dataValue.serverTimestamp as Date);
+    if (dataValue.serverPicoseconds) out.serverPicoseconds = dataValue.serverPicoseconds;
+    return out as unknown as Json;
+}
+
+function decodeDataValue(json: JsonDataValue): DataValueOptions {
+    const out: DataValueOptions = {};
+    if (json.value) out.value = decodeValue(json.value);
+    if (json.statusCode !== undefined) out.statusCode = coerceStatusCode(json.statusCode);
+    if (json.sourceTimestamp !== undefined) out.sourceTimestamp = decodeDate(json.sourceTimestamp);
+    if (json.sourcePicoseconds !== undefined) out.sourcePicoseconds = json.sourcePicoseconds;
+    if (json.serverTimestamp !== undefined) out.serverTimestamp = decodeDate(json.serverTimestamp);
+    if (json.serverPicoseconds !== undefined) out.serverPicoseconds = json.serverPicoseconds;
+    return out;
+}
+
 function encodeElement(dataType: DataType, value: unknown): Json {
     if (value === null || value === undefined) return null;
     switch (dataType) {
@@ -340,6 +372,7 @@ function encodeElement(dataType: DataType, value: unknown): Json {
         case DataType.Variant:
             return value instanceof Variant ? encodeValue(value) : encodeValue(value as VariantOptions);
         case DataType.DataValue:
+            return encodeDataValue(value as DataValueOptions);
         case DataType.DiagnosticInfo:
             throw new NodesetImageError(`an image cannot carry a ${DataType[dataType]} value`);
         case DataType.Int64:
@@ -380,6 +413,8 @@ function decodeElement(dataType: DataType, json: Json): unknown {
             return decodeExtensionObject(json);
         case DataType.Variant:
             return new Variant(decodeValue(json as JsonValue));
+        case DataType.DataValue:
+            return decodeDataValue(json as JsonDataValue);
         case DataType.Int64:
         case DataType.UInt64:
             return decodeInt64(json);
