@@ -1,3 +1,12 @@
+## Release 2.198.4
+
+  - **behaviour change** file-transfer: a file handle is valid only for the file object that opened it. (#2017)
+  - **behaviour change** address-space: a NodeSet2 export and the loader keep nested Variants, matrices, and values and structure fields of all built-in types.
+    An export writes a matrix as the `Matrix` element of Part 6. Earlier versions do not read it correctly. `NodeId` and `QualifiedName` fields of a structure now have the namespace index of the address space. Cached nodeset images are built again. (#2018)
+  - **behaviour change** secure-channel: a server channel that is closing handles no more messages. (#2020)
+  - secure-channel: a HEL, ACK or ERR chunk is never part of a service message. The message builder now
+    reports BadTcpMessageTypeInvalid. (#2019)
+
 ## Release 2.198.3
 
   - **behaviour change** address-space: a NodeSet2 export writes a structure that a Variant field holds, and `ExpandedNodeId` and `DataValue` values.
