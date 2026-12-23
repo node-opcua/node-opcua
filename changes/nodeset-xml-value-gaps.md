@@ -1,0 +1,2 @@
+**behaviour change** address-space: a NodeSet2 export and the loader keep nested Variants, matrices, and values and structure fields of all built-in types.
+An export writes a matrix as the `Matrix` element of Part 6. Earlier versions do not read it correctly. `NodeId` and `QualifiedName` fields of a structure now have the namespace index of the address space. Cached nodeset images are built again. (#2018)
