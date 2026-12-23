@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-modeler",
     "type": "module",
-    "version": "2.198.2",
+    "version": "2.198.3",
     "description": "pure nodejs OPCUA SDK - module modeler",
     "main": "dist/index.js",
     "types": "dist/index.d.ts",
@@ -19,25 +19,25 @@
     "dependencies": {
         "cli-table3": "0.6.5",
         "csv-parse": "7.0.3",
-        "node-opcua-address-space": "2.198.2",
+        "node-opcua-address-space": "2.198.3",
         "node-opcua-assert": "2.190.0",
         "node-opcua-basic-types": "2.193.0",
-        "node-opcua-client-dynamic-extension-object": "2.198.2",
+        "node-opcua-client-dynamic-extension-object": "2.198.3",
         "node-opcua-constants": "2.185.0",
         "node-opcua-data-model": "2.195.0",
         "node-opcua-debug": "2.190.0",
         "node-opcua-factory": "2.195.0",
         "node-opcua-nodeid": "2.190.0",
-        "node-opcua-nodesets": "2.189.0",
+        "node-opcua-nodesets": "2.198.3",
         "node-opcua-numeric-range": "2.198.1",
-        "node-opcua-schemas": "2.198.2",
-        "node-opcua-service-translate-browse-path": "2.198.2",
+        "node-opcua-schemas": "2.198.3",
+        "node-opcua-service-translate-browse-path": "2.198.3",
         "node-opcua-status-code": "2.190.0",
-        "node-opcua-types": "2.198.2",
-        "node-opcua-variant": "2.198.1"
+        "node-opcua-types": "2.198.3",
+        "node-opcua-variant": "2.198.3"
     },
     "devDependencies": {
-        "node-opcua-address-space-base": "2.198.2",
+        "node-opcua-address-space-base": "2.198.3",
         "node-opcua-leak-detector": "2.190.0"
     },
     "repository": {

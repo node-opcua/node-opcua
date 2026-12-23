@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-service-call",
     "type": "module",
-    "version": "2.198.2",
+    "version": "2.198.3",
     "description": "pure nodejs OPCUA SDK - module service-call",
     "scripts": {
         "test": "mocha",
@@ -19,8 +19,8 @@
     "dependencies": {
         "node-opcua-assert": "2.190.0",
         "node-opcua-nodeid": "2.190.0",
-        "node-opcua-types": "2.198.2",
-        "node-opcua-variant": "2.198.1"
+        "node-opcua-types": "2.198.3",
+        "node-opcua-variant": "2.198.3"
     },
     "devDependencies": {
         "node-opcua-packet-analyzer": "2.195.0",

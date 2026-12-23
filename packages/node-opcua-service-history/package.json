@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-service-history",
     "type": "module",
-    "version": "2.198.2",
+    "version": "2.198.3",
     "description": "pure nodejs OPCUA SDK - module service-history",
     "scripts": {
         "test": "mocha",
@@ -16,13 +16,13 @@
     },
     "dependencies": {
         "node-opcua-assert": "2.190.0",
-        "node-opcua-data-value": "2.198.1",
-        "node-opcua-types": "2.198.2"
+        "node-opcua-data-value": "2.198.3",
+        "node-opcua-types": "2.198.3"
     },
     "devDependencies": {
         "node-opcua-numeric-range": "2.198.1",
         "node-opcua-packet-analyzer": "2.195.0",
-        "node-opcua-service-read": "2.198.2"
+        "node-opcua-service-read": "2.198.3"
     },
     "author": "Etienne Rossignon",
     "license": "MIT",
