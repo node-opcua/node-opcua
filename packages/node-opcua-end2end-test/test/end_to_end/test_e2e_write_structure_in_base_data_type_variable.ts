@@ -12,7 +12,7 @@ import {
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import should from "should";
 
-const port = 5002;
+const port = 5902;
 
 interface ScanData {
     switchField: number;
