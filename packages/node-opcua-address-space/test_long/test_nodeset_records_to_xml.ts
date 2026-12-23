@@ -35,12 +35,12 @@ import { digestAddressSpace, nodesetFileToImage } from "../distNodeJS/index.js";
 import { chainOf } from "../test/nodeset_chain.js";
 
 /**
- * the address-space export loses something on these two, so the two ways round do not meet.
- * Minor and known: the direct writer is exact on both (RTX-1), so nothing is lost by the format.
+ * the address-space export loses something on these, so the two ways round do not meet.
+ * Minor and known: the direct writer is exact on them (RTX-1), so nothing is lost by the format.
  * Remove a name here when the exporter stops dropping what it drops; the test fails if one of
  * them starts passing, so the list cannot quietly rot.
  */
-const EXPORTER_LOSES_ON = new Set(["padim", "robotics"]);
+const EXPORTER_LOSES_ON = new Set(["padim"]);
 
 const fileOf = (name: string) => nodesets[name as keyof typeof nodesets];
 const asFile = (file: string) => ({ name: file, source: () => [new Uint8Array(fs.readFileSync(file))] });
