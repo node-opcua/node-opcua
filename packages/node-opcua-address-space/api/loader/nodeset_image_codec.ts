@@ -13,6 +13,8 @@
  * - QualifiedName: `[namespaceIndex, name]`; LocalizedText: `{ locale, text }`
  * - DateTime: ISO-8601 string, or `{ iso, picoseconds }` when sub-millisecond precision is carried
  * - ByteString: base64; Guid, String, XmlElement: the string
+ * - Variant: the JSON form of a value, see below; DataValue and DiagnosticInfo: an object of the
+ *   fields that say something
  * - Int64 and UInt64: a decimal string; Float and Double: JSON numbers, `NaN`, `Infinity` and
  *   `-Infinity` as strings; StatusCode: the numeric code
  * - the extension objects the XML reader decodes itself (Argument, EUInformation, Range,
@@ -32,6 +34,8 @@ import { Range } from "node-opcua-data-access";
 import {
     coerceLocalizedText,
     coerceQualifiedName,
+    DiagnosticInfo,
+    type DiagnosticInfoOptions,
     type LocalizedText,
     type LocalizedTextOptions,
     NodeClass,
@@ -44,7 +48,7 @@ import { ExpandedNodeId, NodeId, NodeIdType } from "node-opcua-nodeid";
 import { coerceStatusCode, StatusCode } from "node-opcua-status-code";
 import { Argument, EnumValueType, EUInformation } from "node-opcua-types";
 import { setOwnProperty } from "node-opcua-utils";
-import { DataType, Variant, VariantArrayType, type VariantOptions } from "node-opcua-variant";
+import { DataType, type Variant, VariantArrayType, type VariantOptions } from "node-opcua-variant";
 import {
     NODESET_RECORD_SCHEMA,
     type NodesetDataTypeDefinitionRecord,
@@ -342,6 +346,31 @@ function decodeDataValue(json: JsonDataValue): DataValueOptions {
     return out;
 }
 
+const DIAGNOSTIC_INFO_FIELDS = ["symbolicId", "namespaceURI", "locale", "localizedText", "additionalInfo"] as const;
+
+function encodeDiagnosticInfo(info: DiagnosticInfoOptions): Json {
+    const out: Record<string, Json> = {};
+    for (const name of DIAGNOSTIC_INFO_FIELDS) {
+        const value = info[name];
+        // -1 is how a DiagnosticInfo says that it has no such field
+        if (value !== undefined && value !== null && value !== -1) setOwnProperty(out, name, value);
+    }
+    const innerStatusCode = (info.innerStatusCode as StatusCode | undefined)?.value;
+    if (innerStatusCode) out.innerStatusCode = innerStatusCode;
+    if (info.innerDiagnosticInfo) out.innerDiagnosticInfo = encodeDiagnosticInfo(info.innerDiagnosticInfo);
+    return out;
+}
+
+function decodeDiagnosticInfo(json: Record<string, Json>): DiagnosticInfo {
+    return new DiagnosticInfo({
+        ...(json as DiagnosticInfoOptions),
+        innerStatusCode: coerceStatusCode((json.innerStatusCode as number | undefined) ?? 0),
+        innerDiagnosticInfo: json.innerDiagnosticInfo
+            ? decodeDiagnosticInfo(json.innerDiagnosticInfo as Record<string, Json>)
+            : undefined
+    });
+}
+
 function encodeElement(dataType: DataType, value: unknown): Json {
     if (value === null || value === undefined) return null;
     switch (dataType) {
@@ -370,11 +399,11 @@ function encodeElement(dataType: DataType, value: unknown): Json {
         case DataType.ExtensionObject:
             return encodeExtensionObject(value);
         case DataType.Variant:
-            return value instanceof Variant ? encodeValue(value) : encodeValue(value as VariantOptions);
+            return encodeValue(value as VariantOptions);
         case DataType.DataValue:
             return encodeDataValue(value as DataValueOptions);
         case DataType.DiagnosticInfo:
-            throw new NodesetImageError(`an image cannot carry a ${DataType[dataType]} value`);
+            return encodeDiagnosticInfo(value as DiagnosticInfoOptions);
         case DataType.Int64:
             return encodeInt64(value as Int64, true);
         case DataType.UInt64:
@@ -412,9 +441,12 @@ function decodeElement(dataType: DataType, json: Json): unknown {
         case DataType.ExtensionObject:
             return decodeExtensionObject(json);
         case DataType.Variant:
-            return new Variant(decodeValue(json as JsonValue));
+            // options, as the reader leaves them: a structure waiting as XML has no place in a Variant
+            return decodeValue(json as JsonValue);
         case DataType.DataValue:
             return decodeDataValue(json as JsonDataValue);
+        case DataType.DiagnosticInfo:
+            return decodeDiagnosticInfo(json as Record<string, Json>);
         case DataType.Int64:
         case DataType.UInt64:
             return decodeInt64(json);

@@ -9,13 +9,8 @@ import { NodeClass } from "node-opcua-data-model";
 import { NodeId } from "node-opcua-nodeid";
 import { DataType, VariantArrayType, type VariantOptions } from "node-opcua-variant";
 import type { NodeSetPermissionsPolicy } from "../interfaces/nodeset_loader_options.js";
-import {
-    type NodesetHeaderRecord,
-    type NodesetNodeRecord,
-    type NodesetRecord,
-    type NodesetRecordConsumer,
-    XmlExtensionObjectFragment
-} from "./nodeset_record.js";
+import { holdsXmlFragment, instantiateHeldValues } from "./held_values.js";
+import type { NodesetHeaderRecord, NodesetNodeRecord, NodesetRecord, NodesetRecordConsumer } from "./nodeset_record.js";
 
 const UA_NAMESPACE_URI = "http://opcfoundation.org/UA/";
 
@@ -192,7 +187,7 @@ export class StoreRecordApplier implements NodesetRecordConsumer {
     }
 
     #applyValue(i: number, value: VariantOptions): void {
-        if (holdsXmlFragment(value.value)) {
+        if (holdsXmlFragment(value)) {
             // an extension object the loader left as its XML: the node objects decode it once every
             // document is in; the store has no decoder yet, so the Variable waits for a value rather
             // than serve something a client cannot decode
@@ -208,7 +203,7 @@ export class StoreRecordApplier implements NodesetRecordConsumer {
         if (isScalar && (typeof v === "number" || typeof v === "boolean")) {
             this.#store.values.setScalar(i, dataType, v, 0, now, now);
         } else {
-            this.#store.values.setObject(i, dataType, value, 0, now, now);
+            this.#store.values.setObject(i, dataType, instantiateHeldValues(value), 0, now, now);
             this.#pendingValues++;
         }
     }
@@ -222,12 +217,6 @@ export class StoreRecordApplier implements NodesetRecordConsumer {
     public get deferredValueCount(): number {
         return this.#deferredValues;
     }
-}
-
-/** true when a value is, or holds, an extension object still in its XML form */
-function holdsXmlFragment(value: unknown): boolean {
-    if (value instanceof XmlExtensionObjectFragment) return true;
-    return Array.isArray(value) && value.some((element) => element instanceof XmlExtensionObjectFragment);
 }
 
 function parseAccessLevel(text: string | undefined, absent: number): number {

@@ -29,7 +29,7 @@ import type { EnumFieldOptions, StructureFieldOptions } from "node-opcua-xml2jso
  * was built from, and nothing else would ever invalidate it. The source digest cannot: the source
  * did not change. This number is the only lever.
  */
-export const NODESET_RECORD_SCHEMA = 8;
+export const NODESET_RECORD_SCHEMA = 9;
 
 export interface NodesetModelRecord {
     modelUri: string;
@@ -141,7 +141,8 @@ export interface NodesetNodeRecord {
     userAccessLevel?: string;
     /**
      * the value as the reader produced it, ids file-local; an ExtensionObject value may hold
-     * {@link XmlExtensionObjectFragment} placeholders, scalar or as array elements
+     * {@link XmlExtensionObjectFragment} placeholders, scalar or as array elements. So may what a
+     * Variant or a DataValue holds: both are given as options, at every level
      */
     value?: VariantOptions;
     // methods

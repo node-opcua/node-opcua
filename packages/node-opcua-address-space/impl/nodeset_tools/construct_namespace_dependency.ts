@@ -1,7 +1,7 @@
 import type { IAddressSpace, INamespace, UADataType, UAVariable, UAVariableType } from "node-opcua-address-space-base";
 import assert from "node-opcua-assert";
 import { DataType } from "node-opcua-basic-types";
-import { NodeClass } from "node-opcua-data-model";
+import { NodeClass, QualifiedName } from "node-opcua-data-model";
 import { DataValue } from "node-opcua-data-value";
 import { make_debugLog, make_warningLog } from "node-opcua-debug";
 import { ExtensionObject } from "node-opcua-extension-object";
@@ -226,6 +226,9 @@ export function _getCompleteRequiredModelsFromValuesAndReferences(
             // an ExpandedNodeId naming a uri or a server has no index into this server's namespaces
             const { namespaceUri, serverIndex } = value as ExpandedNodeId;
             if (!namespaceUri && !serverIndex) consider(value.namespace);
+        } else if (value instanceof QualifiedName) {
+            // unlike the one of a NodeId, its index may be any number
+            if (value.namespaceIndex < priorityList.length) consider(value.namespaceIndex);
         } else if (value instanceof DataValue) {
             exploreValue(value.value);
         } else if (value instanceof Variant) {

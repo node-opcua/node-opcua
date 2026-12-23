@@ -885,15 +885,15 @@ describe("nodeset2.xml with more than one referenced namespace", function (this:
 
         const xml = namespace.toNodeset2XML();
         const xml2 = xml.replace(/LastModified="([^"]*)"/g, 'LastModified="YYYY-MM-DD"');
-        xml2.should.match(/<ListOfInt32/gm);
-        xml2.should.match(/<\/ListOfInt32>/gm);
+        should(xml2).match(/<Matrix/gm);
+        should(xml2).match(/<\/Matrix>/gm);
 
         const tmpFilename = getTempFilename("__generated_node_set_version_x.xml");
         fs.writeFileSync(tmpFilename, xml);
 
         const r_xml2 = await reloadedNodeSet(tmpFilename);
 
-        r_xml2.split("\n").should.eql(xml2.split("\n"));
+        should(r_xml2.split("\n")).eql(xml2.split("\n"));
     });
     it("NSXML9 - matrix of extension objects", async () => {
         const v = namespace.addVariable({
@@ -924,9 +924,9 @@ describe("nodeset2.xml with more than one referenced namespace", function (this:
         fs.writeFileSync(tmpFilename, xml);
 
         const r_xml2 = await reloadedNodeSet(tmpFilename);
-        r_xml2.split("\n").should.eql(xml2.split("\n"));
-        xml2.should.match(/<ListOfExtensionObject/gm);
-        xml2.should.match(/<\/ListOfExtensionObject/gm);
+        should(r_xml2.split("\n")).eql(xml2.split("\n"));
+        should(xml2).match(/<Matrix/gm);
+        should(xml2).match(/<\/Matrix/gm);
     });
 
     it("NSXML10 -Variable containing a LocalizedTest", async () => {

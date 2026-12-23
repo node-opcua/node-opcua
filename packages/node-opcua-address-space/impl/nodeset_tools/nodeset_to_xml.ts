@@ -21,24 +21,28 @@ import type {
 import { assert } from "node-opcua-assert";
 import { AttributeIds, type Int64, isMinDate, type StatusCode } from "node-opcua-basic-types";
 import { VariableIds } from "node-opcua-constants";
-import { type LocalizedText, makeAccessLevelFlag, NodeClass, QualifiedName } from "node-opcua-data-model";
+import { type DiagnosticInfo, type LocalizedText, makeAccessLevelFlag, NodeClass, QualifiedName } from "node-opcua-data-model";
 import type { DataValue } from "node-opcua-data-value";
 import { make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
 import type { ExtensionObject } from "node-opcua-extension-object";
 import { NodeId, NodeIdType } from "node-opcua-nodeid";
 import { StatusCodes } from "node-opcua-status-code";
-import { EnumDefinition, StructureDefinition, StructureType } from "node-opcua-types";
+import { EnumDefinition, StructureDefinition, type StructureField, StructureType } from "node-opcua-types";
 import { isNullOrUndefined, lowerFirstLetter } from "node-opcua-utils";
 import { DataType, Variant, VariantArrayType } from "node-opcua-variant";
 import XMLWriter from "xml-writer";
 import { makeDefinitionMap } from "../../api/loader/decode_xml_extension_object.js";
 import type { DefinitionMap2 } from "../../api/loader/make_xml_extension_object_parser.js";
 import {
+    _dumpArrayOrMatrix,
     _dumpDataValue,
+    _dumpDiagnosticInfo,
     _dumpExpandedNodeId,
     _dumpLocalizedText,
+    _dumpMatrixContent,
     _dumpNodeId,
     _dumpQualifiedName,
+    _dumpStatusCode,
     _dumpXmlElement,
     b,
     coerceInt64ToInt32,
@@ -53,6 +57,7 @@ import {
     startElementEx,
     unwindToDepth
 } from "../../api/loader/nodeset_xml_primitives.js";
+import { matchesDimensions } from "../../api/loader/parsers/variant_parser.js";
 import { SessionContext } from "../../api/session_context.js";
 import type { XmlWriter } from "../../api/xml_writer.js";
 import { BaseNodeImpl, getReferenceType } from "../base_node_impl.js";
@@ -263,6 +268,19 @@ function _dumpVariantValue(xw: XmlWriter, dataTypeNodeId: NodeId, dataType: Data
     xw.endElement();
 }
 
+/**
+ * the dimensions of a matrix field: in memory it is one flat array, so they are those its data type
+ * declares, one of which may be left open (0). Null when they do not give the number of elements.
+ */
+function _dimensionsOfField(field: StructureField, length: number): number[] | null {
+    const declared = field.arrayDimensions ?? [];
+    if (field.valueRank < 2 || declared.length !== field.valueRank) return null;
+    const known = declared.reduce((n, d) => n * (d || 1), 1);
+    const isOpen = declared.filter((d) => d === 0).length === 1;
+    const dimensions = isOpen ? declared.map((d) => d || length / known) : [...declared];
+    return dimensions.every(Number.isInteger) && matchesDimensions(dimensions, length) ? dimensions : null;
+}
+
 function _dumpVariantInnerExtensionObject(
     xw: XmlWriter,
     definitionMap: DefinitionMap2,
@@ -314,14 +332,23 @@ function _dumpVariantInnerExtensionObject(
                 fun = _dumpVariantInnerValue.bind(null, xw, baseType, dataTypeNodeId, definitionMap, addressSpace);
             }
             try {
-                if (field.valueRank === -1) {
+                if (!(field.valueRank >= 1)) {
+                    // any other rank is not one a field may have, and is a scalar in memory
                     fun(v);
                 } else {
-                    // array
-                    for (const arrayItem of v as unknown[]) {
-                        xw.startElement(name);
-                        fun(arrayItem);
-                        xw.endElement();
+                    const elements = v as ArrayLike<unknown>;
+                    const dimensions = _dimensionsOfField(field, elements.length);
+                    const writeElements = () => {
+                        for (const element of Array.from(elements)) {
+                            xw.startElement(name);
+                            if (element !== null && element !== undefined) fun(element);
+                            xw.endElement();
+                        }
+                    };
+                    if (dimensions) {
+                        _dumpMatrixContent(xw, dimensions, writeElements);
+                    } else {
+                        writeElements();
                     }
                 }
             } catch (err) {
@@ -433,10 +460,10 @@ function _dumpVariantInnerValue(
             _dumpXmlElement(xw, value as string);
             break;
         case DataType.StatusCode:
-            // <uax:StatusCode><uax:Code>2153644032</uax:Code></uax:StatusCode>, as Types.xsd defines it
-            xw.startElement(`${uax}Code`);
-            xw.text((value as StatusCode).value.toString());
-            xw.endElement();
+            _dumpStatusCode(xw, value as StatusCode);
+            break;
+        case DataType.DiagnosticInfo:
+            _dumpDiagnosticInfo(xw, value as DiagnosticInfo);
             break;
         case DataType.Variant:
             _dumpVariantElement(xw, addressSpace, value as Variant);
@@ -644,7 +671,6 @@ function _dumpVariantElement(xw: XmlWriter, addressSpace: IAddressSpace, variant
  * @returns false when the array type is not supported
  */
 function _dumpVariantContent(xw: XmlWriter, addressSpace: IAddressSpace, variant: Variant): boolean {
-    const uax = getPrefix(xw, "http://opcfoundation.org/UA/2008/02/Types.xsd");
     const encodeXml =
         variant.dataType === DataType.ExtensionObject
             ? _dumpVariantExtensionObjectValue2.bind(null, xw, addressSpace)
@@ -657,10 +683,7 @@ function _dumpVariantContent(xw: XmlWriter, addressSpace: IAddressSpace, variant
             // ListOfInt32 and ListOfString, and nothing named after a nodeset's own DataType.
             // A `ListOfIdType` is not an element any reader knows, so the reader that meets it
             // walks straight past into the first child and takes the array for a scalar
-            startElementEx(xw, uax, `ListOf${DataType[variant.dataType]}`, "http://opcfoundation.org/UA/2008/02/Types.xsd");
-            variant.value.forEach(encodeXml);
-            restoreDefaultNamespace(xw);
-            xw.endElement();
+            _dumpArrayOrMatrix(xw, variant, encodeXml as (element: unknown) => void);
             return true;
         case VariantArrayType.Scalar:
             encodeXml(variant.value);

@@ -41,8 +41,8 @@
   },
   "robotics": {
     "uri": "http://opcfoundation.org/UA/Robotics/",
-    "length": 402678,
-    "sha1": "a44c7071cc73744e1df554feffdb3e7c96788389"
+    "length": 402972,
+    "sha1": "195bf6dd6de02df0ebbc0a9c76ed32a2881338b5"
   },
   "isa95JobControl": {
     "uri": "http://opcfoundation.org/UA/ISA95-JOBCONTROL_V2/",
@@ -126,8 +126,8 @@
   },
   "padim": {
     "uri": "http://opcfoundation.org/UA/PADIM/",
-    "length": 709134,
-    "sha1": "0db8155faebba5c77e40749df1721bcbcfd3a5cc"
+    "length": 731951,
+    "sha1": "4aa028d2f95744f3e3796646361a901e2afa8200"
   },
   "machineryProcessValues": {
     "uri": "http://opcfoundation.org/UA/Machinery/ProcessValues/",

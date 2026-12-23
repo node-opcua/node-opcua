@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import { coerceInt64, coerceUInt64, DataType } from "node-opcua-basic-types";
 import { Range } from "node-opcua-data-access";
-import { QualifiedName } from "node-opcua-data-model";
+import { DiagnosticInfo, QualifiedName } from "node-opcua-data-model";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import { ExpandedNodeId, NodeId, NodeIdType } from "node-opcua-nodeid";
 import { nodesets } from "node-opcua-nodesets";
@@ -165,8 +165,36 @@ describe("Nodeset image", function (this: Mocha.Suite) {
             should(n).eql(null);
         });
 
-        it("refuses what an image cannot carry", () => {
-            should(() => encodeValue({ dataType: DataType.DiagnosticInfo, value: {} })).throw(NodesetImageError);
+        it("carries a DiagnosticInfo, and leaves out the fields it does not have", () => {
+            const value = new DiagnosticInfo({
+                symbolicId: 0,
+                additionalInfo: "a",
+                innerStatusCode: StatusCodes.BadTimeout,
+                innerDiagnosticInfo: new DiagnosticInfo({ locale: 3 })
+            });
+            should((encodeValue({ dataType: DataType.DiagnosticInfo, value }) as { value: unknown }).value).eql({
+                symbolicId: 0,
+                additionalInfo: "a",
+                innerStatusCode: StatusCodes.BadTimeout.value,
+                innerDiagnosticInfo: { locale: 3 }
+            });
+            should(roundTrip({ dataType: DataType.DiagnosticInfo, value }).value).eql(value);
+        });
+
+        it("keeps a structure waiting as XML inside a Variant", () => {
+            const fragment = new XmlExtensionObjectFragment(new NodeId(NodeIdType.NUMERIC, 5001, 1), "<A/>");
+            const list = roundTrip({
+                dataType: DataType.Variant,
+                arrayType: VariantArrayType.Array,
+                value: [{ dataType: DataType.ExtensionObject, arrayType: VariantArrayType.Scalar, value: fragment }]
+            });
+            const [held] = list.value as { value: XmlExtensionObjectFragment }[];
+            should(held.value).be.instanceOf(XmlExtensionObjectFragment);
+            should(held.value.bodyXML).eql("<A/>");
+        });
+
+        it("refuses an extension object that is neither one of the four it knows nor waiting as XML", () => {
+            should(() => encodeValue({ dataType: DataType.ExtensionObject, value: {} })).throw(NodesetImageError);
         });
     });
 
