@@ -1,7 +1,7 @@
 import { DataTypeIds, ObjectIds, VariableIds, VariableTypeIds } from "node-opcua-constants";
 import { AttributeIds, BrowseDirection, NodeClassMask, ResultMask } from "node-opcua-data-model";
 import { checkDebugFlag, make_debugLog } from "node-opcua-debug";
-import { DataTypeFactory } from "node-opcua-factory";
+import { DataTypeFactory, getStandardDataTypeFactory } from "node-opcua-factory";
 import { type NodeId, resolveNodeId } from "node-opcua-nodeid";
 import { type IBasicSessionAsync2, readNamespaceArray } from "node-opcua-pseudo-session";
 import { makeBrowsePath } from "node-opcua-service-translate-browse-path";
@@ -147,6 +147,11 @@ export enum DataTypeExtractStrategy {
     Force103 = 1,
     Force104 = 2,
     Both = 3,
+    /**
+     * Nothing is read before a DataType is needed: use the asynchronous methods of the ExtraDataTypeManager to get
+     * one. The DataType is then read from its DataTypeDefinition attribute. If it has none, all the DataTypes of the
+     * server are read, 1.03 dictionaries included.
+     */
     Lazy = 4
 }
 
@@ -159,26 +164,14 @@ export async function populateDataTypeManager(
 
     if (strategy === DataTypeExtractStrategy.Lazy) {
         doDebug && debugLog("populateDataTypeManager: Lazy mode");
-        const force104 = await serverImplementsDataTypeDefinition(session);
-        if (force104) {
-            doDebug && debugLog("populateDataTypeManager: Lazy mode - server implements 1.04 dictionary - we will be lazy");
-            // we are in lazy mode for 1.0.5+
-            // create teh dataTypeFactory for namespace 1
-            const namespace = await readNamespaceArray(session);
-            for (let i = 1; i < namespace.length; i++) {
-                let dataTypeFactory = dataTypeManager.getDataTypeFactory(i);
-                if (!dataTypeFactory) {
-                    dataTypeFactory = new DataTypeFactory([]);
-                    dataTypeManager.registerDataTypeFactory(i, dataTypeFactory);
-                    //   throw new Error("cannot find dataType Manager for namespace of " + dataTypeNodeId.toString());
-                }
+        // the factories of the namespaces, that the types will join when they are first requested
+        const namespace = await readNamespaceArray(session);
+        for (let i = 1; i < namespace.length; i++) {
+            if (!dataTypeManager.getDataTypeFactory(i)) {
+                dataTypeManager.registerDataTypeFactory(i, new DataTypeFactory([getStandardDataTypeFactory()]));
             }
-            return;
         }
-        doDebug && debugLog("populateDataTypeManager: Lazy mode - server does not implement 1.04 dictionary - we will be eager");
-        // for old 1.03 servers we must be eager as we don't have a way to lazy load 1.03 dictionaries yet
-        await populateDataTypeManager103(session, dataTypeManager);
-        await populateDataTypeManager104(session, dataTypeManager);
+        dataTypeManager.enableLazyExtraction();
         return;
     }
     if (strategy === DataTypeExtractStrategy.Auto) {

@@ -164,6 +164,23 @@ describe("testing validateDataTypeCorrectness", () => {
         (() => validateDataTypeCorrectness(addressSpace, dataType, DataType.Variant, false)).should.not.throw();
     });
 
+    // BaseDataType is the ancestor of every DataType, Structure included: a Variable declared with it
+    // (AutoID's LastScanData, for instance) holds a structure as well as a number.
+    it("0:BaseDataType: should accept a DataType.ExtensionObject variant", async () => {
+        const dataType = addressSpace.findDataType("BaseDataType")!.nodeId;
+        validateDataTypeCorrectness(addressSpace, dataType, DataType.ExtensionObject, false).should.eql(true);
+    });
+    it("0:Structure: should accept a DataType.ExtensionObject variant", async () => {
+        const dataType = addressSpace.findDataType("Structure")!.nodeId;
+        validateDataTypeCorrectness(addressSpace, dataType, DataType.ExtensionObject, false).should.eql(true);
+    });
+    it("0:Number, 0:Enumeration, 0:String: should reject a DataType.ExtensionObject variant", async () => {
+        for (const name of ["Number", "Enumeration", "String"]) {
+            const dataType = addressSpace.findDataType(name)!.nodeId;
+            validateDataTypeCorrectness(addressSpace, dataType, DataType.ExtensionObject, false).should.eql(false);
+        }
+    });
+
     it("DataType.Null: should accept DataType.Null if allow Null", async () => {
         const ns = addressSpace.getNamespaceIndex("http://myorganisation.org/customTypes");
         ns.should.not.eql(-1);

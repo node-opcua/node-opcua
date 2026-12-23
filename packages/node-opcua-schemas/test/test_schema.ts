@@ -525,6 +525,45 @@ describe("BSHE - Binary Schemas Helper 5 (Union)", () => {
             buffer.length.should.eql(4);
         });
     });
+    it("BSHE1b - a union with no selected member is a valid value", async () => {
+        const ScanData = getOrCreateConstructor("ScanData", dataTypeFactory);
+
+        const isNullUnion = (union: unknown) => {
+            (union as { switchField: number }).switchField.should.eql(0);
+            encode_decode_round_trip_test(union as Parameters<typeof encode_decode_round_trip_test>[0], (buffer: Buffer) => {
+                buffer.toString("hex").should.eql("00000000");
+            });
+        };
+        isNullUnion(new ScanData());
+        isNullUnion(new ScanData({}));
+        isNullUnion(new ScanData({ switchField: 0 }));
+        isNullUnion(new ScanData({ string: undefined }));
+        isNullUnion(new ScanData({ switchField: 0, string: undefined, byteString: null }));
+        // a clone is what a server keeps of the value that a client writes
+        isNullUnion(new ScanData({}).clone());
+        isNullUnion(new ScanData({}).clone().clone());
+        JSON.stringify(new ScanData({}).toJSON()).should.eql(JSON.stringify({ switchField: 0 }));
+    });
+    it("BSHE1c - a union refuses to be encoded when its options do not select a member", async () => {
+        const ScanData = getOrCreateConstructor("ScanData", dataTypeFactory);
+        const encode = (options: Record<string, unknown>) => () =>
+            new ScanData(options).encode(new BinaryStream(Buffer.alloc(100)));
+
+        // no such member
+        encode({ switchField: 99 }).should.throw(/Invalid switchValue/);
+        // the switch says "nothing", the options hold a value: it is not dropped silently
+        encode({ switchField: 0, string: "Hello" }).should.throw(/Invalid switchValue/);
+    });
+    it("BSHE1d - a structure can hold a union with no selected member", async () => {
+        const MyScanResult = getOrCreateConstructor("MyScanResult", dataTypeFactory);
+        const result = new MyScanResult({ scanData: { switchField: 0 } });
+        for (const object of [result, result.clone() as typeof result]) {
+            const reloaded = encode_decode_round_trip_test(object, () => {
+                /** */
+            });
+            (reloaded as unknown as { scanData: { switchField: number } }).scanData.switchField.should.eql(0);
+        }
+    });
     it("BSHE2 - should parse MyScanResult structure types", async () => {
         dataTypeFactory.hasStructureByTypeName("MyScanResult").should.eql(true);
 
