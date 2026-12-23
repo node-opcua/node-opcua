@@ -1,3 +1,9 @@
+## Release 2.198.2
+
+  - **behaviour change** client: `DataTypeExtractStrategy.Lazy` reads a DataType, with its inherited fields, when it is first
+    used, and reads the 1.03 dictionaries only for a type that has no `DataTypeDefinition`. A Variable of type `BaseDataType`
+    accepts a structure, and a union with no selected member (`switchField: 0`) can be encoded. (#2015)
+
 ## Release 2.198.1
 
   - **behaviour change** secure-channel: the server refuses a client certificate that does not have the application instance certificate profile (keyEncipherment for an RSA key, clientAuth in the extended key usage), or whose key size or signature hash does not fit the security policy of the channel. Certificates made by node-opcua-pki already have this profile. (#2014)

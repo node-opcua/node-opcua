@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-address-space-store",
     "type": "module",
-    "version": "2.198.1",
+    "version": "2.198.2",
     "description": "pure nodejs OPCUA SDK - module address-space-store: nodes, references and strings in typed columns",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
@@ -16,7 +16,7 @@
         "node": ">=22.13.0"
     },
     "dependencies": {
-        "node-opcua-address-space-base": "2.198.1",
+        "node-opcua-address-space-base": "2.198.2",
         "node-opcua-binary-stream": "2.190.0",
         "node-opcua-constants": "2.185.0",
         "node-opcua-data-model": "2.195.0",
@@ -25,7 +25,7 @@
         "node-opcua-nodeid": "2.190.0",
         "node-opcua-numeric-range": "2.198.1",
         "node-opcua-status-code": "2.190.0",
-        "node-opcua-types": "2.198.1",
+        "node-opcua-types": "2.198.2",
         "node-opcua-variant": "2.198.1"
     },
     "author": "Etienne Rossignon",

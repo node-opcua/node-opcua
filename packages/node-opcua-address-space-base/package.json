@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-address-space-base",
     "type": "module",
-    "version": "2.198.1",
+    "version": "2.198.2",
     "description": "pure nodejs OPCUA SDK - module address-space-base",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
@@ -29,9 +29,9 @@
         "node-opcua-extension-object": "2.195.0",
         "node-opcua-nodeid": "2.190.0",
         "node-opcua-numeric-range": "2.198.1",
-        "node-opcua-schemas": "2.198.1",
+        "node-opcua-schemas": "2.198.2",
         "node-opcua-status-code": "2.190.0",
-        "node-opcua-types": "2.198.1",
+        "node-opcua-types": "2.198.2",
         "node-opcua-variant": "2.198.1"
     },
     "author": "Etienne Rossignon",

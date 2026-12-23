@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-service-translate-browse-path",
     "type": "module",
-    "version": "2.198.1",
+    "version": "2.198.2",
     "description": "pure nodejs OPCUA SDK - module service-translate-browse-path",
     "scripts": {
         "test": "mocha",
@@ -19,7 +19,7 @@
         "node-opcua-constants": "2.185.0",
         "node-opcua-data-model": "2.195.0",
         "node-opcua-nodeid": "2.190.0",
-        "node-opcua-types": "2.198.1"
+        "node-opcua-types": "2.198.2"
     },
     "author": "Etienne Rossignon",
     "license": "MIT",

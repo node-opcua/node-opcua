@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-types",
     "type": "module",
-    "version": "2.198.1",
+    "version": "2.198.2",
     "description": "pure nodejs OPCUA SDK - module types",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
@@ -31,7 +31,7 @@
         "node-opcua-variant": "2.198.1"
     },
     "devDependencies": {
-        "node-opcua-generator": "2.198.1"
+        "node-opcua-generator": "2.198.2"
     },
     "author": "Etienne Rossignon",
     "license": "MIT",

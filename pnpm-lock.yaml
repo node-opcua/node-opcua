@@ -383,13 +383,13 @@ importers:
         specifier: 6.0.1
         version: 6.0.1
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-address-space-for-conformance-testing:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-for-conformance-testing
       node-opcua-aggregates:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-aggregates
       node-opcua-assert:
         specifier: 2.190.0
@@ -401,16 +401,16 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-binary-stream
       node-opcua-certificate-manager:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-certificate-manager
       node-opcua-client:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client
       node-opcua-client-proxy:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client-proxy
       node-opcua-common:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-common
       node-opcua-constants:
         specifier: 2.185.0
@@ -419,7 +419,7 @@ importers:
         specifier: 6.9.0
         version: 6.9.0(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -452,61 +452,61 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-packet-analyzer
       node-opcua-secure-channel:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-secure-channel
       node-opcua-security-ecc:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-security-ecc
       node-opcua-server:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-server
       node-opcua-server-discovery:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-server-discovery
       node-opcua-service-browse:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-browse
       node-opcua-service-call:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-call
       node-opcua-service-discovery:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-discovery
       node-opcua-service-endpoints:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-endpoints
       node-opcua-service-filter:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-filter
       node-opcua-service-history:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-history
       node-opcua-service-node-management:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-node-management
       node-opcua-service-query:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-query
       node-opcua-service-read:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-read
       node-opcua-service-register-node:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-register-node
       node-opcua-service-secure-channel:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-secure-channel
       node-opcua-service-session:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-session
       node-opcua-service-subscription:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-subscription
       node-opcua-service-translate-browse-path:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-translate-browse-path
       node-opcua-service-write:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-write
       node-opcua-status-code:
         specifier: 2.190.0
@@ -515,7 +515,7 @@ importers:
         specifier: 2.198.1
         version: link:../node-opcua-transport
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-utils:
         specifier: 2.190.0
@@ -524,7 +524,7 @@ importers:
         specifier: 2.198.1
         version: link:../node-opcua-variant
       node-opcua-vendor-diagnostic:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-vendor-diagnostic
       semver:
         specifier: ^7.8.6
@@ -536,10 +536,10 @@ importers:
         specifier: 7.8.0
         version: 7.8.0
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-address-space-store:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-store
       node-opcua-assert:
         specifier: 2.190.0
@@ -551,7 +551,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-binary-stream
       node-opcua-client-dynamic-extension-object:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client-dynamic-extension-object
       node-opcua-constants:
         specifier: 2.185.0
@@ -560,7 +560,7 @@ importers:
         specifier: 6.9.0
         version: 6.9.0(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -587,7 +587,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-numeric-range:
         specifier: 2.198.1
@@ -596,28 +596,28 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-object-registry
       node-opcua-pseudo-session:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-pseudo-session
       node-opcua-service-browse:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-browse
       node-opcua-service-call:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-call
       node-opcua-service-history:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-history
       node-opcua-service-translate-browse-path:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-translate-browse-path
       node-opcua-service-write:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-write
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-utils:
         specifier: 2.190.0
@@ -654,10 +654,10 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-packet-analyzer
       node-opcua-schemas:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-schemas
       node-opcua-service-filter:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-filter
       node-opcua-test-fixtures:
         specifier: 2.184.0
@@ -702,13 +702,13 @@ importers:
         specifier: 2.198.1
         version: link:../node-opcua-numeric-range
       node-opcua-schemas:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-schemas
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-variant:
         specifier: 2.198.1
@@ -717,7 +717,7 @@ importers:
   packages/node-opcua-address-space-for-conformance-testing:
     dependencies:
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-assert:
         specifier: 2.190.0
@@ -726,7 +726,7 @@ importers:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -760,7 +760,7 @@ importers:
   packages/node-opcua-address-space-store:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-binary-stream:
         specifier: 2.190.0
@@ -787,7 +787,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-variant:
         specifier: 2.198.1
@@ -796,7 +796,7 @@ importers:
   packages/node-opcua-aggregates:
     dependencies:
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-assert:
         specifier: 2.190.0
@@ -817,16 +817,16 @@ importers:
         specifier: 2.198.1
         version: link:../node-opcua-numeric-range
       node-opcua-server:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-server
       node-opcua-service-history:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-history
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-utils:
         specifier: 2.190.0
@@ -866,25 +866,25 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-pseudo-session:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-pseudo-session
       node-opcua-service-filter:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-filter
       node-opcua-service-read:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-read
       node-opcua-service-subscription:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-subscription
       node-opcua-service-translate-browse-path:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-translate-browse-path
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-utils:
         specifier: 2.190.0
@@ -905,26 +905,26 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-pseudo-session:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-pseudo-session
       node-opcua-service-translate-browse-path:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-translate-browse-path
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-variant:
         specifier: 2.198.1
         version: link:../node-opcua-variant
     devDependencies:
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-alias-name-server:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-alias-name-server
       node-opcua-leak-detector:
         specifier: 2.190.0
@@ -948,7 +948,7 @@ importers:
   packages/node-opcua-alias-name-server:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-alias-name-common:
         specifier: 2.190.0
@@ -963,20 +963,20 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-service-call:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-call
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-variant:
         specifier: 2.198.1
         version: link:../node-opcua-variant
     devDependencies:
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-leak-detector:
         specifier: 2.190.0
@@ -991,28 +991,28 @@ importers:
         specifier: ^15.1.0
         version: 15.1.0
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-alias-name-client:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-alias-name-client
       node-opcua-alias-name-common:
         specifier: 2.190.0
         version: link:../node-opcua-alias-name-common
       node-opcua-alias-name-server:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-alias-name-server
       node-opcua-certificate-manager:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-certificate-manager
       node-opcua-client:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client
       node-opcua-data-model:
         specifier: 2.195.0
         version: link:../node-opcua-data-model
       node-opcua-file-transfer:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-file-transfer
       node-opcua-leak-detector:
         specifier: 2.190.0
@@ -1024,13 +1024,13 @@ importers:
         specifier: 2.189.0
         version: link:../node-opcua-nodesets
       node-opcua-server:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-server
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-variant:
         specifier: 2.198.1
@@ -1113,7 +1113,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-assert
       node-opcua-common:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-common
       node-opcua-crypto:
         specifier: 6.9.0
@@ -1178,7 +1178,7 @@ importers:
         specifier: 6.0.1
         version: 6.0.1
       node-opcua-alarm-condition:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-alarm-condition
       node-opcua-assert:
         specifier: 2.190.0
@@ -1190,13 +1190,13 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-buffer-utils
       node-opcua-certificate-manager:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-certificate-manager
       node-opcua-client-dynamic-extension-object:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client-dynamic-extension-object
       node-opcua-common:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-common
       node-opcua-constants:
         specifier: 2.185.0
@@ -1235,55 +1235,55 @@ importers:
         specifier: 7.4.4
         version: 7.4.4(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
       node-opcua-pseudo-session:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-pseudo-session
       node-opcua-schemas:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-schemas
       node-opcua-secure-channel:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-secure-channel
       node-opcua-service-browse:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-browse
       node-opcua-service-call:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-call
       node-opcua-service-discovery:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-discovery
       node-opcua-service-endpoints:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-endpoints
       node-opcua-service-filter:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-filter
       node-opcua-service-history:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-history
       node-opcua-service-query:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-query
       node-opcua-service-read:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-read
       node-opcua-service-register-node:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-register-node
       node-opcua-service-secure-channel:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-secure-channel
       node-opcua-service-session:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-session
       node-opcua-service-subscription:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-subscription
       node-opcua-service-translate-browse-path:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-translate-browse-path
       node-opcua-service-write:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-write
       node-opcua-status-code:
         specifier: 2.190.0
@@ -1292,7 +1292,7 @@ importers:
         specifier: 2.198.1
         version: link:../node-opcua-transport
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-utils:
         specifier: 2.190.0
@@ -1308,7 +1308,7 @@ importers:
         specifier: ^1.0.5
         version: 1.0.5
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-binary-stream:
         specifier: 2.190.0
@@ -1323,7 +1323,7 @@ importers:
         specifier: 2.189.0
         version: link:../node-opcua-nodesets
       node-opcua-security-ecc:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-security-ecc
       node-opcua-test-helpers:
         specifier: 2.189.0
@@ -1335,10 +1335,10 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-assert
       node-opcua-client:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client
       node-opcua-common:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-common
       node-opcua-crypto:
         specifier: 6.9.0
@@ -1396,7 +1396,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-assert
       node-opcua-client:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client
       node-opcua-data-model:
         specifier: 2.195.0
@@ -1411,7 +1411,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-utils:
         specifier: 2.190.0
@@ -1421,7 +1421,7 @@ importers:
         version: 4.4.0
     devDependencies:
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-constants:
         specifier: 2.185.0
@@ -1460,22 +1460,22 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-pseudo-session:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-pseudo-session
       node-opcua-schemas:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-schemas
       node-opcua-service-browse:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-browse
       node-opcua-service-translate-browse-path:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-translate-browse-path
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-utils:
         specifier: 2.190.0
@@ -1505,22 +1505,22 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-pseudo-session:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-pseudo-session
       node-opcua-service-browse:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-browse
       node-opcua-service-call:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-call
       node-opcua-service-read:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-read
       node-opcua-service-subscription:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-subscription
       node-opcua-service-write:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-write
       node-opcua-status-code:
         specifier: 2.190.0
@@ -1544,7 +1544,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
     devDependencies:
       node-opcua-test-helpers:
@@ -1562,10 +1562,10 @@ importers:
         specifier: 6.0.1
         version: 6.0.1
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-assert:
         specifier: 2.190.0
@@ -1586,10 +1586,10 @@ importers:
         specifier: 2.189.0
         version: link:../node-opcua-nodesets
       node-opcua-pseudo-session:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-pseudo-session
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-utils:
         specifier: 2.190.0
@@ -1611,7 +1611,7 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-packet-analyzer
       node-opcua-service-translate-browse-path:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-translate-browse-path
       node-opcua-test-helpers:
         specifier: 2.189.0
@@ -1623,7 +1623,7 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-data-model
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
     devDependencies:
       node-opcua-assert:
@@ -1756,28 +1756,28 @@ importers:
         specifier: 6.0.2
         version: 6.0.2
       node-opcua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-address-space-for-conformance-testing:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-for-conformance-testing
       node-opcua-aggregates:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-aggregates
       node-opcua-assert:
         specifier: 2.190.0
         version: link:../node-opcua-assert
       node-opcua-client:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client
       node-opcua-client-crawler:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client-crawler
       node-opcua-client-proxy:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client-proxy
       node-opcua-constants:
         specifier: 2.185.0
@@ -1795,7 +1795,7 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-factory
       node-opcua-generator:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-generator
       node-opcua-hostname:
         specifier: 2.196.0
@@ -1807,34 +1807,34 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-auto-id:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-auto-id
       node-opcua-nodeset-ijt-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ijt-base
       node-opcua-nodeset-machinery-result:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-machinery-result
       node-opcua-pki:
         specifier: 7.4.4
         version: 7.4.4(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
       node-opcua-server:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-server
       node-opcua-server-discovery:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-server-discovery
       node-opcua-service-browse:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-browse
       node-opcua-service-filter:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-filter
       node-opcua-service-secure-channel:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-secure-channel
       node-opcua-service-session:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-session
       node-opcua-test-helpers:
         specifier: 2.189.0
@@ -1915,10 +1915,10 @@ importers:
   packages/node-opcua-file-transfer:
     dependencies:
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-assert:
         specifier: 2.190.0
@@ -1945,22 +1945,22 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-pseudo-session:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-pseudo-session
       node-opcua-service-call:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-call
       node-opcua-service-read:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-read
       node-opcua-service-translate-browse-path:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-translate-browse-path
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-variant:
         specifier: 2.198.1
@@ -1970,10 +1970,10 @@ importers:
         specifier: ^4.80.1
         version: 4.80.1
       node-opcua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua
       node-opcua-client:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client
       node-opcua-leak-detector:
         specifier: 2.190.0
@@ -2030,7 +2030,7 @@ importers:
         specifier: 2.198.1
         version: link:../node-opcua-numeric-range
       node-opcua-schemas:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-schemas
       node-opcua-status-code:
         specifier: 2.190.0
@@ -2057,7 +2057,7 @@ importers:
   packages/node-opcua-history-sql:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-binary-stream:
         specifier: 2.190.0
@@ -2075,7 +2075,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-service-history:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-history
       node-opcua-status-code:
         specifier: 2.190.0
@@ -2085,7 +2085,7 @@ importers:
         version: link:../node-opcua-variant
     devDependencies:
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
 
   packages/node-opcua-hostname: {}
@@ -2123,14 +2123,14 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-variant:
         specifier: 2.198.1
         version: link:../node-opcua-variant
     devDependencies:
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-constants:
         specifier: 2.185.0
@@ -2172,7 +2172,7 @@ importers:
         specifier: 4.0.0
         version: 4.0.0
       node-opcua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua
       node-opcua-debug:
         specifier: 2.190.0
@@ -2187,14 +2187,14 @@ importers:
         specifier: 7.0.4
         version: 7.0.4
       node-opcua-client-dynamic-extension-object:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client-dynamic-extension-object
       node-opcua-pseudo-session:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-pseudo-session
     devDependencies:
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-assert:
         specifier: 2.190.0
@@ -2218,7 +2218,7 @@ importers:
         specifier: 7.0.3
         version: 7.0.3
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-assert:
         specifier: 2.190.0
@@ -2227,7 +2227,7 @@ importers:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-client-dynamic-extension-object:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client-dynamic-extension-object
       node-opcua-constants:
         specifier: 2.185.0
@@ -2251,23 +2251,23 @@ importers:
         specifier: 2.198.1
         version: link:../node-opcua-numeric-range
       node-opcua-schemas:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-schemas
       node-opcua-service-translate-browse-path:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-translate-browse-path
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-variant:
         specifier: 2.198.1
         version: link:../node-opcua-variant
     devDependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-leak-detector:
         specifier: 2.190.0
@@ -2295,13 +2295,13 @@ importers:
   packages/node-opcua-nodeset-adi:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -2310,10 +2310,10 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-variant:
         specifier: 2.198.1
@@ -2322,7 +2322,7 @@ importers:
   packages/node-opcua-nodeset-amb:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
@@ -2337,7 +2337,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-variant:
         specifier: 2.198.1
@@ -2346,13 +2346,13 @@ importers:
   packages/node-opcua-nodeset-auto-id:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -2364,10 +2364,10 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-variant:
         specifier: 2.198.1
@@ -2376,13 +2376,13 @@ importers:
   packages/node-opcua-nodeset-cnc:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -2394,7 +2394,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-status-code:
         specifier: 2.190.0
@@ -2406,22 +2406,22 @@ importers:
   packages/node-opcua-nodeset-commercial-kitchen-equipment:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
         version: link:../node-opcua-data-model
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-variant:
         specifier: 2.198.1
@@ -2430,13 +2430,13 @@ importers:
   packages/node-opcua-nodeset-di:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -2448,7 +2448,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-status-code:
         specifier: 2.190.0
@@ -2460,7 +2460,7 @@ importers:
   packages/node-opcua-nodeset-fx-data:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
@@ -2475,7 +2475,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-status-code:
         specifier: 2.190.0
@@ -2487,7 +2487,7 @@ importers:
   packages/node-opcua-nodeset-fxac:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
@@ -2502,13 +2502,13 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-nodeset-fx-data:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-fx-data
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-variant:
         specifier: 2.198.1
@@ -2517,7 +2517,7 @@ importers:
   packages/node-opcua-nodeset-fxcm:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
@@ -2532,13 +2532,13 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-nodeset-fx-data:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-fx-data
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-status-code:
         specifier: 2.190.0
@@ -2550,7 +2550,7 @@ importers:
   packages/node-opcua-nodeset-gds:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
@@ -2565,7 +2565,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-status-code:
         specifier: 2.190.0
@@ -2577,13 +2577,13 @@ importers:
   packages/node-opcua-nodeset-glass-flat:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -2595,13 +2595,13 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-nodeset-machinery:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-machinery
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-variant:
         specifier: 2.198.1
@@ -2610,7 +2610,7 @@ importers:
   packages/node-opcua-nodeset-i-4-aas:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
@@ -2622,7 +2622,7 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-extension-object
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-variant:
         specifier: 2.198.1
@@ -2631,13 +2631,13 @@ importers:
   packages/node-opcua-nodeset-ia:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -2646,10 +2646,10 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-extension-object
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-variant:
         specifier: 2.198.1
@@ -2658,13 +2658,13 @@ importers:
   packages/node-opcua-nodeset-ijt-base:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -2676,19 +2676,19 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-nodeset-ia:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ia
       node-opcua-nodeset-machinery:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-machinery
       node-opcua-nodeset-machinery-result:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-machinery-result
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-status-code:
         specifier: 2.190.0
@@ -2703,16 +2703,16 @@ importers:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
         version: link:../node-opcua-data-model
       node-opcua-nodeset-ijt-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ijt-base
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-variant:
         specifier: 2.198.1
@@ -2721,7 +2721,7 @@ importers:
   packages/node-opcua-nodeset-io-link:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
@@ -2733,10 +2733,10 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-status-code:
         specifier: 2.190.0
@@ -2748,13 +2748,13 @@ importers:
   packages/node-opcua-nodeset-isa-95-jobcontrol-v-2:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -2766,7 +2766,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-variant:
         specifier: 2.198.1
@@ -2775,13 +2775,13 @@ importers:
   packages/node-opcua-nodeset-lads:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -2793,16 +2793,16 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-amb:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-amb
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-nodeset-machinery:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-machinery
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-status-code:
         specifier: 2.190.0
@@ -2814,13 +2814,13 @@ importers:
   packages/node-opcua-nodeset-machine-tool:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -2829,19 +2829,19 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-ia:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ia
       node-opcua-nodeset-isa-95-jobcontrol-v-2:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-isa-95-jobcontrol-v-2
       node-opcua-nodeset-machinery:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-machinery
       node-opcua-nodeset-machinery-jobs:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-machinery-jobs
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-status-code:
         specifier: 2.190.0
@@ -2853,7 +2853,7 @@ importers:
   packages/node-opcua-nodeset-machine-vision:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
@@ -2868,7 +2868,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-status-code:
         specifier: 2.190.0
@@ -2880,13 +2880,13 @@ importers:
   packages/node-opcua-nodeset-machinery:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -2895,13 +2895,13 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-nodeset-ia:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ia
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-variant:
         specifier: 2.198.1
@@ -2910,13 +2910,13 @@ importers:
   packages/node-opcua-nodeset-machinery-jobs:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -2928,10 +2928,10 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-isa-95-jobcontrol-v-2:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-isa-95-jobcontrol-v-2
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-variant:
         specifier: 2.198.1
@@ -2940,13 +2940,13 @@ importers:
   packages/node-opcua-nodeset-machinery-process-values:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -2955,10 +2955,10 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-padim:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-padim
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-status-code:
         specifier: 2.190.0
@@ -2970,7 +2970,7 @@ importers:
   packages/node-opcua-nodeset-machinery-result:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
@@ -2985,7 +2985,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-variant:
         specifier: 2.198.1
@@ -2994,13 +2994,13 @@ importers:
   packages/node-opcua-nodeset-metal-forming:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -3012,16 +3012,16 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-machine-tool:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-machine-tool
       node-opcua-nodeset-machinery:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-machinery
       node-opcua-nodeset-machinery-process-values:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-machinery-process-values
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-status-code:
         specifier: 2.190.0
@@ -3033,13 +3033,13 @@ importers:
   packages/node-opcua-nodeset-pack-ml:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -3051,7 +3051,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-variant:
         specifier: 2.198.1
@@ -3060,13 +3060,13 @@ importers:
   packages/node-opcua-nodeset-padim:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -3078,10 +3078,10 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-variant:
         specifier: 2.198.1
@@ -3090,13 +3090,13 @@ importers:
   packages/node-opcua-nodeset-robotics:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -3105,10 +3105,10 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-status-code:
         specifier: 2.190.0
@@ -3120,13 +3120,13 @@ importers:
   packages/node-opcua-nodeset-scales-v-2:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -3138,16 +3138,16 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-nodeset-machinery:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-machinery
       node-opcua-nodeset-pack-ml:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-pack-ml
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-status-code:
         specifier: 2.190.0
@@ -3159,13 +3159,13 @@ importers:
   packages/node-opcua-nodeset-surface-technology-general-types:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -3174,22 +3174,22 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-nodeset-ia:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ia
       node-opcua-nodeset-isa-95-jobcontrol-v-2:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-isa-95-jobcontrol-v-2
       node-opcua-nodeset-machinery:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-machinery
       node-opcua-nodeset-machinery-jobs:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-machinery-jobs
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-status-code:
         specifier: 2.190.0
@@ -3201,13 +3201,13 @@ importers:
   packages/node-opcua-nodeset-surface-technology-oct-mss:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -3216,19 +3216,19 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-nodeset-ia:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ia
       node-opcua-nodeset-machinery:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-machinery
       node-opcua-nodeset-surface-technology-general-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-surface-technology-general-types
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-variant:
         specifier: 2.198.1
@@ -3237,13 +3237,13 @@ importers:
   packages/node-opcua-nodeset-ua:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -3267,13 +3267,13 @@ importers:
   packages/node-opcua-nodeset-weihenstephan:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -3282,16 +3282,16 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-nodeset-machinery:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-machinery
       node-opcua-nodeset-pack-ml:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-pack-ml
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-variant:
         specifier: 2.198.1
@@ -3300,13 +3300,13 @@ importers:
   packages/node-opcua-nodeset-woodworking:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-basic-types:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-data-model:
         specifier: 2.195.0
@@ -3318,19 +3318,19 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-nodeset-isa-95-jobcontrol-v-2:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-isa-95-jobcontrol-v-2
       node-opcua-nodeset-machinery:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-machinery
       node-opcua-nodeset-machinery-jobs:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-machinery-jobs
       node-opcua-nodeset-ua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-ua
       node-opcua-status-code:
         specifier: 2.190.0
@@ -3446,28 +3446,28 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-service-browse:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-browse
       node-opcua-service-call:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-call
       node-opcua-service-read:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-read
       node-opcua-service-subscription:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-subscription
       node-opcua-service-translate-browse-path:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-translate-browse-path
       node-opcua-service-write:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-write
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-utils:
         specifier: 2.190.0
@@ -3485,19 +3485,19 @@ importers:
         specifier: ^15.1.0
         version: 15.1.0
       node-opcua-certificate-manager:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-certificate-manager
       node-opcua-client:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client
       node-opcua-role-set-client:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-role-set-client
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
     devDependencies:
       tsx:
@@ -3516,19 +3516,19 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-pseudo-session:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-pseudo-session
       node-opcua-service-call:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-call
       node-opcua-service-translate-browse-path:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-translate-browse-path
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-variant:
         specifier: 2.198.1
@@ -3562,7 +3562,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-variant:
         specifier: 2.198.1
@@ -3578,10 +3578,10 @@ importers:
   packages/node-opcua-role-set-server:
     dependencies:
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-constants:
         specifier: 2.185.0
@@ -3596,16 +3596,16 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-role-set-common:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-role-set-common
       node-opcua-service-call:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-call
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-variant:
         specifier: 2.198.1
@@ -3627,13 +3627,13 @@ importers:
         specifier: ^15.1.0
         version: 15.1.0
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-certificate-manager:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-certificate-manager
       node-opcua-client:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client
       node-opcua-data-model:
         specifier: 2.195.0
@@ -3648,19 +3648,19 @@ importers:
         specifier: 2.189.0
         version: link:../node-opcua-nodesets
       node-opcua-role-set-admin:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-role-set-admin
       node-opcua-role-set-client:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-role-set-client
       node-opcua-role-set-common:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-role-set-common
       node-opcua-role-set-server:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-role-set-server
       node-opcua-server:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-server
       node-opcua-status-code:
         specifier: 2.190.0
@@ -3669,7 +3669,7 @@ importers:
         specifier: 2.189.0
         version: link:../node-opcua-test-helpers
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-variant:
         specifier: 2.198.1
@@ -3708,19 +3708,19 @@ importers:
         specifier: 4.0.0
         version: 4.0.0
       node-opcua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-address-space-for-conformance-testing:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-for-conformance-testing
       node-opcua-assert:
         specifier: 2.190.0
         version: link:../node-opcua-assert
       node-opcua-client-proxy:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client-proxy
       node-opcua-crypto:
         specifier: 6.9.0
@@ -3732,13 +3732,13 @@ importers:
         specifier: 7.4.4
         version: 7.4.4(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
       node-opcua-server-configuration:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-server-configuration
       node-opcua-utils:
         specifier: 2.190.0
         version: link:../node-opcua-utils
       node-opcua-vendor-diagnostic:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-vendor-diagnostic
       sprintf-js:
         specifier: ^1.1.3
@@ -3811,7 +3811,7 @@ importers:
         specifier: 2.198.1
         version: link:../node-opcua-chunkmanager
       node-opcua-common:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-common
       node-opcua-crypto:
         specifier: 6.9.0
@@ -3835,10 +3835,10 @@ importers:
         specifier: 2.198.1
         version: link:../node-opcua-packet-assembler
       node-opcua-service-endpoints:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-endpoints
       node-opcua-service-secure-channel:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-secure-channel
       node-opcua-status-code:
         specifier: 2.190.0
@@ -3847,7 +3847,7 @@ importers:
         specifier: 2.198.1
         version: link:../node-opcua-transport
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-utils:
         specifier: 2.190.0
@@ -3866,7 +3866,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-buffer-utils
       node-opcua-certificate-manager:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-certificate-manager
       node-opcua-data-value:
         specifier: 2.198.1
@@ -3875,10 +3875,10 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-leak-detector
       node-opcua-service-read:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-read
       node-opcua-service-session:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-session
       node-opcua-test-fixtures:
         specifier: 2.184.0
@@ -3896,7 +3896,7 @@ importers:
   packages/node-opcua-security-ecc:
     dependencies:
       node-opcua-secure-channel:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-secure-channel
     devDependencies:
       chalk:
@@ -3909,7 +3909,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-binary-stream
       node-opcua-certificate-manager:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-certificate-manager
       node-opcua-crypto:
         specifier: 6.9.0
@@ -3924,13 +3924,13 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-leak-detector
       node-opcua-service-endpoints:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-endpoints
       node-opcua-service-read:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-read
       node-opcua-service-secure-channel:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-secure-channel
       node-opcua-status-code:
         specifier: 2.190.0
@@ -3942,7 +3942,7 @@ importers:
         specifier: 2.198.1
         version: link:../node-opcua-transport
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
 
   packages/node-opcua-server:
@@ -3963,13 +3963,13 @@ importers:
         specifier: ^4.7.0
         version: 4.7.0
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-address-space-store:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-store
       node-opcua-assert:
         specifier: 2.190.0
@@ -3981,13 +3981,13 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-binary-stream
       node-opcua-certificate-manager:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-certificate-manager
       node-opcua-client:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client
       node-opcua-common:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-common
       node-opcua-constants:
         specifier: 2.185.0
@@ -4032,52 +4032,52 @@ importers:
         specifier: 7.4.4
         version: 7.4.4(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
       node-opcua-secure-channel:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-secure-channel
       node-opcua-service-browse:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-browse
       node-opcua-service-call:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-call
       node-opcua-service-discovery:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-discovery
       node-opcua-service-endpoints:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-endpoints
       node-opcua-service-filter:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-filter
       node-opcua-service-history:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-history
       node-opcua-service-node-management:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-node-management
       node-opcua-service-query:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-query
       node-opcua-service-read:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-read
       node-opcua-service-register-node:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-register-node
       node-opcua-service-secure-channel:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-secure-channel
       node-opcua-service-session:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-session
       node-opcua-service-subscription:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-subscription
       node-opcua-service-translate-browse-path:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-translate-browse-path
       node-opcua-service-write:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-write
       node-opcua-status-code:
         specifier: 2.190.0
@@ -4086,10 +4086,10 @@ importers:
         specifier: 2.198.1
         version: link:../node-opcua-transport
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-uanodeset-json:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-uanodeset-json
       node-opcua-utils:
         specifier: 2.190.0
@@ -4111,13 +4111,13 @@ importers:
         specifier: '>=0.28.1'
         version: 0.28.2
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-leak-detector:
         specifier: 2.190.0
         version: link:../node-opcua-leak-detector
       node-opcua-security-ecc:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-security-ecc
       node-opcua-test-helpers:
         specifier: 2.189.0
@@ -4132,10 +4132,10 @@ importers:
         specifier: ^4.80.1
         version: 4.80.1
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-assert:
         specifier: 2.190.0
@@ -4147,10 +4147,10 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-binary-stream
       node-opcua-certificate-manager:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-certificate-manager
       node-opcua-common:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-common
       node-opcua-constants:
         specifier: 2.185.0
@@ -4165,7 +4165,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-debug
       node-opcua-file-transfer:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-file-transfer
       node-opcua-hostname:
         specifier: 2.196.0
@@ -4177,22 +4177,22 @@ importers:
         specifier: 7.4.4
         version: 7.4.4(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
       node-opcua-pseudo-session:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-pseudo-session
       node-opcua-secure-channel:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-secure-channel
       node-opcua-server:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-server
       node-opcua-service-translate-browse-path:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-translate-browse-path
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-utils:
         specifier: 2.190.0
@@ -4205,7 +4205,7 @@ importers:
         specifier: 3.0.3
         version: 3.0.3
       node-opcua-client:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client
       node-opcua-data-value:
         specifier: 2.198.1
@@ -4217,7 +4217,7 @@ importers:
         specifier: 2.189.0
         version: link:../node-opcua-nodesets
       node-opcua-security-ecc:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-security-ecc
 
   packages/node-opcua-server-discovery:
@@ -4235,10 +4235,10 @@ importers:
         specifier: 2.193.0
         version: link:../node-opcua-basic-types
       node-opcua-certificate-manager:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-certificate-manager
       node-opcua-common:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-common
       node-opcua-crypto:
         specifier: 6.9.0
@@ -4250,16 +4250,16 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-object-registry
       node-opcua-secure-channel:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-secure-channel
       node-opcua-server:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-server
       node-opcua-service-discovery:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-discovery
       node-opcua-service-endpoints:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-endpoints
       node-opcua-status-code:
         specifier: 2.190.0
@@ -4281,7 +4281,7 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-data-model
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
     devDependencies:
       node-opcua-date-time:
@@ -4309,7 +4309,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-variant:
         specifier: 2.198.1
@@ -4337,7 +4337,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-object-registry
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       sterfive-bonjour-service:
         specifier: 1.1.4
@@ -4350,13 +4350,13 @@ importers:
   packages/node-opcua-service-endpoints:
     dependencies:
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
 
   packages/node-opcua-service-filter:
     dependencies:
       node-opcua-address-space-base:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space-base
       node-opcua-assert:
         specifier: 2.190.0
@@ -4383,13 +4383,13 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-service-translate-browse-path:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-translate-browse-path
       node-opcua-status-code:
         specifier: 2.190.0
         version: link:../node-opcua-status-code
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-variant:
         specifier: 2.198.1
@@ -4411,7 +4411,7 @@ importers:
         specifier: 2.198.1
         version: link:../node-opcua-data-value
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
     devDependencies:
       node-opcua-numeric-range:
@@ -4421,19 +4421,19 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-packet-analyzer
       node-opcua-service-read:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-read
 
   packages/node-opcua-service-node-management:
     dependencies:
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
 
   packages/node-opcua-service-query:
     dependencies:
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
 
   packages/node-opcua-service-read:
@@ -4448,10 +4448,10 @@ importers:
         specifier: 2.198.1
         version: link:../node-opcua-data-value
       node-opcua-service-secure-channel:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-secure-channel
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
     devDependencies:
       node-opcua-nodeid:
@@ -4464,7 +4464,7 @@ importers:
   packages/node-opcua-service-register-node:
     dependencies:
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
 
   packages/node-opcua-service-secure-channel:
@@ -4482,7 +4482,7 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-factory
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
     devDependencies:
       node-opcua-buffer-utils:
@@ -4504,11 +4504,11 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-factory
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
     devDependencies:
       node-opcua-service-endpoints:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-endpoints
 
   packages/node-opcua-service-subscription:
@@ -4517,7 +4517,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-assert
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
       node-opcua-variant:
         specifier: 2.198.1
@@ -4536,10 +4536,10 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-packet-analyzer
       node-opcua-secure-channel:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-secure-channel
       node-opcua-service-read:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-read
       node-opcua-status-code:
         specifier: 2.190.0
@@ -4560,13 +4560,13 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
 
   packages/node-opcua-service-write:
     dependencies:
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
     devDependencies:
       node-opcua-data-model:
@@ -4682,13 +4682,13 @@ importers:
         version: link:../node-opcua-variant
     devDependencies:
       node-opcua-generator:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-generator
 
   packages/node-opcua-uanodeset-json:
     dependencies:
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-basic-types:
         specifier: 2.193.0
@@ -4706,7 +4706,7 @@ importers:
         specifier: 2.195.0
         version: link:../node-opcua-factory
       node-opcua-json:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-json
       node-opcua-nodeid:
         specifier: 2.190.0
@@ -4725,22 +4725,22 @@ importers:
   packages/node-opcua-uanodeset-rdf:
     dependencies:
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-data-model:
         specifier: 2.195.0
         version: link:../node-opcua-data-model
       node-opcua-json:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-json
       node-opcua-nodeid:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-pseudo-session:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-pseudo-session
       node-opcua-service-browse:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-service-browse
       node-opcua-utils:
         specifier: 2.190.0
@@ -4756,10 +4756,10 @@ importers:
   packages/node-opcua-units:
     dependencies:
       node-opcua-data-access:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-data-access
       node-opcua-types:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-types
     devDependencies:
       xlsx-ugnis:
@@ -4828,7 +4828,7 @@ importers:
         specifier: 0.0.9
         version: 0.0.9
       node-opcua-address-space:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-address-space
       node-opcua-assert:
         specifier: 2.190.0
@@ -4840,7 +4840,7 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-debug
       node-opcua-server:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-server
       node-opcua-status-code:
         specifier: 2.190.0
@@ -4883,25 +4883,25 @@ importers:
         specifier: 6.0.1
         version: 6.0.1
       node-opcua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua
       node-opcua-client:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-client
       node-opcua-debug:
         specifier: 2.190.0
         version: link:../node-opcua-debug
       node-opcua-history-sql:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-history-sql
       node-opcua-modeler:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-modeler
       node-opcua-nodeset-di:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-nodeset-di
       node-opcua-server-configuration:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../node-opcua-server-configuration
       readline:
         specifier: ^1.3.0
@@ -4913,7 +4913,7 @@ importers:
   packages_extra/node-opcua-example:
     dependencies:
       node-opcua:
-        specifier: 2.198.1
+        specifier: 2.198.2
         version: link:../../packages/node-opcua
 
   tools/check-build-graph: {}

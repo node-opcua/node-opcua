@@ -3,7 +3,7 @@
     "packages/*",
     "packages_extra/*"
   ],
-  "version": "2.198.1",
+  "version": "2.198.2",
   "npmClient": "pnpm",
   "exact": true,
   "command": {
