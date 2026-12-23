@@ -1227,6 +1227,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
                 const securityHeader = builder.securityHeader;
                 const sequenceHeader = builder.sequenceHeader;
                 if (!(securityHeader instanceof SymmetricAlgorithmSecurityHeader) || !sequenceHeader) return false;
+                if (this.#_isClosing()) return false;
                 // the checks #_on_common_message makes of any MSG: a failure goes that way, to be reported there
                 const securityToken = this.#tokenStack.getToken(securityHeader.tokenId);
                 if (!securityToken || builder.channelId !== securityToken.channelId) return false;
@@ -2046,7 +2047,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
                         warningLog("OpenSecureChannelRequest Closing communication ", responseHeader.serviceResult.toString());
                         this.#status = "closing";
                         this.close();
-                    } else {
+                    } else if (!this.#_isClosing()) {
                         this.#status = "open";
                         this.emit("open");
                         if (request.requestType === SecurityTokenRequestType.Renew) {
@@ -2135,6 +2136,9 @@ export class ServerSecureChannelLayer extends EventEmitter {
         if (request.requestType !== SecurityTokenRequestType.Renew) {
             return "an open channel takes a request to renew its token only";
         }
+        if (this.#lastTokenId === 0) {
+            return "the channel has no token to renew yet";
+        }
         if (request.securityMode !== this.securityMode) {
             return "the security mode of the renewal is not the security mode of the channel";
         }
@@ -2150,12 +2154,22 @@ export class ServerSecureChannelLayer extends EventEmitter {
         return null;
     }
 
+    /** true once the channel is going away: it takes no more messages and does not open again */
+    #_isClosing(): boolean {
+        return this.#status === "closing" || this.#status === "closed";
+    }
+
     #_on_common_message(request: Request, msgType: string, securityHeader: SecurityHeader, requestId: number, channelId: number) {
         /* c8 ignore start */
         if (doTraceServerMessage) {
             traceRequestMessage(request, channelId, this.#counter);
         }
         /* c8 ignore stop */
+
+        if (this.#_isClosing()) {
+            debugLog(`${msgType} message ignored: the channel is ${this.#status}`);
+            return;
+        }
 
         /* c8 ignore start */
         if (!this.#messageBuilder?.sequenceHeader) {
