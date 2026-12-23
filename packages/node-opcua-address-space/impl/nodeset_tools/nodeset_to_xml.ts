@@ -44,9 +44,11 @@ import {
     initXmlWriterEx,
     int64ToDecimalString,
     makeTypeXsd,
+    markDepth,
     n,
     restoreDefaultNamespace,
-    startElementEx
+    startElementEx,
+    unwindToDepth
 } from "../../api/loader/nodeset_xml_primitives.js";
 import { SessionContext } from "../../api/session_context.js";
 import type { XmlWriter } from "../../api/xml_writer.js";
@@ -291,6 +293,7 @@ function _dumpVariantInnerExtensionObject(
 
             startElementEx(xw, ns, fieldName, namespaceUri);
             //  xw.startElement(fieldName);
+            const depth = markDepth(xw);
 
             let fun: (value: unknown) => void = (_value: unknown) => {
                 /** */
@@ -302,12 +305,7 @@ function _dumpVariantInnerExtensionObject(
             } else if (definition instanceof EnumDefinition) {
                 fun = _dumpVariantInnerValueEnum.bind(null, xw, definition);
             } else if (definition?.dataType === DataType.Variant) {
-                fun = (value: unknown) => {
-                    const variantValue = value as Variant;
-                    xw.startElement("Value");
-                    _dumpVariantValue(xw, field.dataType, variantValue.dataType, addressSpace, variantValue.value);
-                    xw.endElement();
-                };
+                fun = (value: unknown) => _dumpVariantElement(xw, addressSpace, value as Variant);
             } else {
                 const baseType = definition.dataType;
                 fun = _dumpVariantInnerValue.bind(null, xw, baseType, dataTypeNodeId, definitionMap, addressSpace);
@@ -334,6 +332,7 @@ function _dumpVariantInnerExtensionObject(
                 }
                 /* c8 ignore stop */
                 // throw err;
+                unwindToDepth(xw, depth);
             }
             restoreDefaultNamespace(xw);
             xw.endElement();
@@ -430,11 +429,9 @@ function _dumpVariantInnerValue(
             xw.text((value as StatusCode).value.toString());
             xw.endElement();
             break;
-        case DataType.Variant: {
-            const variantValue = value as Variant;
-            _dumpVariantInnerValue(xw, variantValue.dataType, dataTypeNodeId, definitionMap, addressSpace, variantValue.value);
+        case DataType.Variant:
+            _dumpVariantElement(xw, addressSpace, value as Variant);
             break;
-        }
         default:
             errorLog(`_dumpVariantInnerValue incomplete ${value} DataType=${dataType}=${DataType[dataType]}`);
         //  throw new Error("_dumpVariantInnerValue incomplete " + value + " " + "DataType=" + dataType + "=" + DataType[dataType]);
@@ -608,9 +605,6 @@ function _dumpValue(xw: XmlWriter, node: UAVariable | UAVariableType, variant: V
     }
     assert(typeof baseDataTypeName === "string");
 
-    // determine if dataTypeName is a ExtensionObject
-    const isExtensionObject = variant.dataType === DataType.ExtensionObject;
-
     // nothing to serialize: a scalar with no value, or an array that is null rather than empty.
     // This is the one thing _isDefaultValue used to catch here that still needs catching -- it is
     // a test for the absence of a value, not for a value that happens to equal a type's default
@@ -619,50 +613,53 @@ function _dumpValue(xw: XmlWriter, node: UAVariable | UAVariableType, variant: V
     }
 
     xw.startElement("Value");
-
-    const uax = getPrefix(xw, "http://opcfoundation.org/UA/2008/02/Types.xsd");
-    if (isExtensionObject) {
-        const encodeXml = _dumpVariantExtensionObjectValue2.bind(null, xw, node.addressSpace);
-
-        switch (variant.arrayType) {
-            case VariantArrayType.Matrix:
-            case VariantArrayType.Array:
-                startElementEx(xw, uax, `ListOf${baseDataTypeName}`, "http://opcfoundation.org/UA/2008/02/Types.xsd");
-                variant.value.forEach(encodeXml);
-                restoreDefaultNamespace(xw);
-                xw.endElement();
-                break;
-            case VariantArrayType.Scalar:
-                encodeXml(variant.value);
-                break;
-            default:
-                errorLog(node.toString());
-                errorLog("_dumpValue : unsupported arrayType: ", variant.arrayType);
-        }
-    } else {
-        const encodeXml = _dumpVariantValue.bind(null, xw, node.dataType, variant.dataType, node.addressSpace);
-        switch (variant.arrayType) {
-            case VariantArrayType.Matrix:
-            case VariantArrayType.Array:
-                // the built-in type, not the DataType's browse name: the uax schema defines
-                // ListOfInt32 and ListOfString, and nothing named after a nodeset's own DataType.
-                // A `ListOfIdType` is not an element any reader knows, so the reader that meets it
-                // walks straight past into the first child and takes the array for a scalar
-                startElementEx(xw, uax, `ListOf${baseDataTypeName}`, "http://opcfoundation.org/UA/2008/02/Types.xsd");
-                variant.value.forEach(encodeXml);
-                restoreDefaultNamespace(xw);
-                xw.endElement();
-                break;
-            case VariantArrayType.Scalar:
-                encodeXml(variant.value);
-                break;
-            default:
-                errorLog(node.toString());
-                errorLog("_dumpValue : unsupported arrayType: ", variant.arrayType);
-        }
+    if (!_dumpVariantContent(xw, addressSpace, variant)) {
+        errorLog(node.toString());
     }
-
     xw.endElement();
+}
+
+/** a Variant held by a structure field, a Variant or a DataValue: a <Value> around its content */
+function _dumpVariantElement(xw: XmlWriter, addressSpace: IAddressSpace, variant: Variant): void {
+    const uax = getPrefix(xw, "http://opcfoundation.org/UA/2008/02/Types.xsd");
+    xw.startElement(`${uax}Value`);
+    if (variant.dataType !== DataType.Null && variant.value !== null && variant.value !== undefined) {
+        _dumpVariantContent(xw, addressSpace, variant);
+    }
+    xw.endElement();
+}
+
+/**
+ * the typed element, or ListOf element, of a Variant that has a value. An extension object is
+ * written with its own DataType, not with the one of whatever holds it.
+ * @returns false when the array type is not supported
+ */
+function _dumpVariantContent(xw: XmlWriter, addressSpace: IAddressSpace, variant: Variant): boolean {
+    const uax = getPrefix(xw, "http://opcfoundation.org/UA/2008/02/Types.xsd");
+    const encodeXml =
+        variant.dataType === DataType.ExtensionObject
+            ? _dumpVariantExtensionObjectValue2.bind(null, xw, addressSpace)
+            : // the DataType of the holder is only needed for an extension object
+              _dumpVariantValue.bind(null, xw, NodeId.nullNodeId, variant.dataType, addressSpace);
+    switch (variant.arrayType) {
+        case VariantArrayType.Matrix:
+        case VariantArrayType.Array:
+            // the built-in type, not the DataType's browse name: the uax schema defines
+            // ListOfInt32 and ListOfString, and nothing named after a nodeset's own DataType.
+            // A `ListOfIdType` is not an element any reader knows, so the reader that meets it
+            // walks straight past into the first child and takes the array for a scalar
+            startElementEx(xw, uax, `ListOf${DataType[variant.dataType]}`, "http://opcfoundation.org/UA/2008/02/Types.xsd");
+            variant.value.forEach(encodeXml);
+            restoreDefaultNamespace(xw);
+            xw.endElement();
+            return true;
+        case VariantArrayType.Scalar:
+            encodeXml(variant.value);
+            return true;
+        default:
+            errorLog("unsupported arrayType: ", variant.arrayType);
+            return false;
+    }
 }
 
 function _dumpArrayDimensionsAttribute(xw: XmlWriter, node: UAVariableType | UAVariable) {

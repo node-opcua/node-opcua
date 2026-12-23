@@ -30,8 +30,18 @@ function encodingNodeIdToDataTypeNode(addressSpace: IAddressSpace, encodingNodeI
     return dataTypeNode;
 }
 
-export function makeDefinitionMap(addressSpace: IAddressSpace): DefinitionMap2 {
+/** how many structures may hold one another in a value: the limit the binary decoder has (BinaryStream.maxNestingLevel) */
+export const MAX_NESTED_EXTENSION_OBJECTS = 128;
+
+/** `depth` counts the structures around the ones this map decodes */
+export function makeDefinitionMap(addressSpace: IAddressSpace, depth = 0): DefinitionMap2 {
     return {
+        decodeExtensionObject(encodingNodeId, bodyXML, translateNodeId) {
+            if (depth + 1 >= MAX_NESTED_EXTENSION_OBJECTS) {
+                throw new Error(`more than ${MAX_NESTED_EXTENSION_OBJECTS} nested structures`);
+            }
+            return decodeXmlExtensionObject(addressSpace, encodingNodeId, bodyXML, translateNodeId, depth + 1);
+        },
         findDefinition(dataTypeNodeId: NodeId): TypeInfo {
             const dataTypeNode = addressSpace.findDataType(dataTypeNodeId);
             if (!dataTypeNode) {
@@ -58,9 +68,10 @@ export function decodeXmlExtensionObject(
     addressSpace: IAddressSpace,
     encodingNodeId: NodeId,
     xmlBody: string,
-    translateNodeId: (nodeId: string) => NodeId
+    translateNodeId: (nodeId: string) => NodeId,
+    depth = 0
 ): ExtensionObject | null {
-    const definitionMap = makeDefinitionMap(addressSpace);
+    const definitionMap = makeDefinitionMap(addressSpace, depth);
 
     const dataType = encodingNodeIdToDataTypeNode(addressSpace, encodingNodeId);
 
