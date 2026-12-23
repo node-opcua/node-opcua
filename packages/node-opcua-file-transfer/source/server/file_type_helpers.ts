@@ -366,8 +366,9 @@ function _getFileInfo(addressSpace: IAddressSpace, context: ISessionContext, fil
     const _fileInfo = _context.$$files[fileHandle];
     const sessionId = _getSessionId(context);
 
-    if (!_fileInfo || !sameNodeId(_fileInfo.sessionId, sessionId)) {
-        errorLog("Invalid session ID this file descriptor doesn't belong to this session");
+    // a handle is valid for the Session and the file Object that opened it
+    if (!_fileInfo || !sameNodeId(_fileInfo.sessionId, sessionId) || _fileInfo.fileData !== getFileDataFromContext(context)) {
+        errorLog("Invalid file handle: it doesn't belong to this session and file");
         return null;
     }
     return _fileInfo;
