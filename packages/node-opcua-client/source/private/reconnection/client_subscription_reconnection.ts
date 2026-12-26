@@ -15,7 +15,7 @@ import {
 } from "node-opcua-types";
 import type { ClientMonitoredItemBaseMap, ClientSubscription } from "../../client_subscription.js";
 import type { ClientMonitoredItemImpl } from "../client_monitored_item_impl.js";
-import { __create_subscription, type ClientSubscriptionImpl, TERMINATED_SUBSCRIPTION_ID } from "../client_subscription_impl.js";
+import { __create_subscription, type ClientSubscriptionImpl } from "../client_subscription_impl.js";
 import { _shouldNotContinue } from "./reconnection.js";
 
 const debugLog = make_debugLog("RECONNECTION");
@@ -43,7 +43,24 @@ async function adjustMonitoredItemNodeIds(_subscription: ClientSubscription, _ol
 
  */
 export async function recreateSubscriptionAndMonitoredItem(subscription: ClientSubscription): Promise<void> {
-    await (subscription as ClientSubscriptionImpl)._trackRecreation(() => _recreate(subscription));
+    const subscriptionImpl = subscription as ClientSubscriptionImpl;
+    const isIncomplete = subscriptionImpl._isRecreationIncomplete;
+    await subscriptionImpl._trackRecreation(async () => {
+        if (isIncomplete) {
+            await _deleteIncompleteSubscription(subscriptionImpl);
+        }
+        await _recreate(subscription);
+    });
+}
+
+/**
+ * The previous attempt was interrupted: nobody knows which items the server has. Delete the subscription
+ * and start again. This leaves no duplicate, and needs no optional service of the server.
+ */
+async function _deleteIncompleteSubscription(subscription: ClientSubscriptionImpl): Promise<void> {
+    if (!subscription.isActive) return;
+    // the result does not matter: BadSubscriptionIdInvalid means that the server has nothing to delete
+    await subscription.session.deleteSubscriptions({ subscriptionIds: [subscription.subscriptionId] });
 }
 
 async function _recreate(_subscription: ClientSubscription): Promise<void> {
@@ -51,7 +68,7 @@ async function _recreate(_subscription: ClientSubscription): Promise<void> {
     doDebug && debugLog("recreateSubscriptionAndMonitoredItem", _subscription.subscriptionId.toString());
 
     const subscription = _subscription as ClientSubscriptionImpl;
-    if (subscription.subscriptionId === TERMINATED_SUBSCRIPTION_ID) {
+    if (!subscription.isActive) {
         /* c8 ignore next */
         doDebug && debugLog("Subscription is not in a valid state");
         return;
@@ -62,7 +79,15 @@ async function _recreate(_subscription: ClientSubscription): Promise<void> {
 
     subscription.publishEngine.unregisterSubscription(oldSubscriptionId);
 
-    await promisify(__create_subscription)(subscription);
+    try {
+        await promisify(__create_subscription)(subscription);
+    } catch (err) {
+        // keep the subscription in the engine, or no repair would find it any more
+        if (subscription.subscriptionId === oldSubscriptionId) {
+            subscription.publishEngine.restoreSubscription(oldSubscriptionId, subscription);
+        }
+        throw err;
+    }
     // no request can start between this line and the list of the items to create: all the awaits are
     // on resolved promises. An item is then either in the list, or requested on the new subscription.
     subscription._forgetPreviousSubscription(oldSubscriptionId);

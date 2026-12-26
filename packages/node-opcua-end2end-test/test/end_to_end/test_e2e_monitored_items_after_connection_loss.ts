@@ -11,6 +11,7 @@ import {
     OPCUAClient,
     type OPCUAServer,
     type ReadValueIdOptions,
+    type Request,
     setNextSubscriptionId,
     TimestampsToReturn,
     type UAVariable
@@ -201,6 +202,20 @@ describe("MIACL - monitored items after a connection loss", function (this: Moch
         item.on("changed", () => count++);
         await waitFor("the item receives new values", () => count >= 3);
     };
+    /** the connection breaks a second time, in the repair: when the client sends this request */
+    const breakAgainAt = (requestName: string, lost: "loseRequests" | "loseReplies", occurrence = 1) =>
+        new Promise<void>((resolve) => {
+            const onRequest = (request: Request) => {
+                if (request.constructor.name !== requestName || --occurrence > 0) return;
+                client.removeListener("send_request", onRequest);
+                network[lost] = true;
+                setTimeout(() => {
+                    network.break();
+                    resolve();
+                }, 100);
+            };
+            client.on("send_request", onRequest);
+        });
     /** the two sides agree on `count` items, and stay so */
     const agreeOn = async (count: number) => {
         await waitFor(`${count} item(s) on the server, there are ${onServer()}`, () => onServer() === count, 5000);
@@ -369,5 +384,123 @@ describe("MIACL - monitored items after a connection loss", function (this: Moch
         network.releaseReplies();
         await agreeOn(1);
         should(restored).eql(0, "the connection did not break");
+    });
+
+    for (const { request, lost } of [
+        { request: "CreateSubscriptionRequest", lost: "loseRequests" },
+        { request: "ReadRequest", lost: "loseRequests" }, // the operation limits, before the items
+        { request: "CreateMonitoredItemsRequest", lost: "loseRequests" },
+        { request: "CreateMonitoredItemsRequest", lost: "loseReplies" }
+    ] as const) {
+        for (const { how, prepare } of [
+            { how: "the session is kept", prepare: () => {} },
+            { how: "the subscription is transferred", prepare: () => forgetSessions(false) },
+            { how: "the session is lost again", prepare: () => forgetSessions(true) }
+        ]) {
+            const what = `${request}, ${lost === "loseRequests" ? "request" : "reply"} lost`;
+            it(`MIACL-5 a second loss while the subscription is created again (${what}), ${how}`, async () => {
+                await connect();
+                const a = await monitor(0);
+                const b = await monitor(1);
+                await outage();
+                forgetSessions(true);
+                const secondLoss = breakAgainAt(request, lost);
+                network.repair();
+                await secondLoss;
+                should(restored).eql(0);
+                prepare();
+                await repair();
+                await agreeOn(2);
+                await Promise.all([receives(a), receives(b)]);
+                // the items have the identifiers that the server gave last
+                await b.terminate();
+                await agreeOn(1);
+            });
+        }
+    }
+
+    it("MIACL-5b a second loss when a part of the items is created again", async () => {
+        const { operationLimits } = server.engine.serverCapabilities;
+        const { maxMonitoredItemsPerCall } = operationLimits;
+        operationLimits.maxMonitoredItemsPerCall = 2;
+        try {
+            await connect();
+            const items = [await monitor(0), await monitor(1), await monitor(2)];
+            await outage();
+            forgetSessions(true);
+            const secondLoss = breakAgainAt("CreateMonitoredItemsRequest", "loseRequests", 2);
+            network.repair();
+            await secondLoss;
+            should(onServer()).eql(2);
+            await repair();
+            await agreeOn(3);
+            await Promise.all(items.map(receives));
+        } finally {
+            operationLimits.maxMonitoredItemsPerCall = maxMonitoredItemsPerCall;
+        }
+    });
+
+    it("MIACL-5c monitor() and terminate() after the second loss", async () => {
+        await connect();
+        const a = await monitor(0);
+        const b = await monitor(1);
+        await outage();
+        forgetSessions(true);
+        const secondLoss = breakAgainAt("CreateMonitoredItemsRequest", "loseReplies");
+        network.repair();
+        await secondLoss;
+        const pending = monitor(2);
+        const terminated = b.terminate();
+        await repair();
+        const c = await pending;
+        await terminated;
+        await agreeOn(2);
+        await Promise.all([receives(a), receives(c)]);
+    });
+
+    it("MIACL-5e a subscription that the server refuses to create again does not stop the repair of the others", async () => {
+        await connect();
+        await monitor(0);
+        const other = await subscription.session.createSubscription2({
+            requestedPublishingInterval: 100,
+            requestedLifetimeCount: 1000,
+            requestedMaxKeepAliveCount: 10,
+            publishingEnabled: true
+        });
+        const b = (await other.monitor(target(1), parameters, TimestampsToReturn.Both)) as ClientMonitoredItem;
+        await outage();
+        // the session stays, its subscriptions do not
+        for (const session of server.engine.getSessions()) {
+            for (const { id } of [...session.publishEngine.subscriptions]) session.deleteSubscription(id);
+        }
+        const { serverCapabilities } = server.engine;
+        const { maxSubscriptionsPerSession } = serverCapabilities;
+        let requests = 0;
+        client.on("send_request", (request: Request) => {
+            if (request.constructor.name !== "CreateSubscriptionRequest") return;
+            serverCapabilities.maxSubscriptionsPerSession = ++requests === 1 ? 0 : maxSubscriptionsPerSession;
+        });
+        try {
+            await repair();
+            await receives(b);
+        } finally {
+            serverCapabilities.maxSubscriptionsPerSession = maxSubscriptionsPerSession;
+        }
+    });
+
+    it("MIACL-5d a third loss while the unfinished subscription is replaced", async () => {
+        await connect();
+        const a = await monitor(0);
+        await outage();
+        forgetSessions(true);
+        for (const request of ["CreateMonitoredItemsRequest", "DeleteSubscriptionsRequest"]) {
+            const nextLoss = breakAgainAt(request, "loseReplies");
+            network.repair();
+            await nextLoss;
+        }
+        await repair();
+        await agreeOn(1);
+        await receives(a);
+        should(server.engine.currentSubscriptionCount).eql(1, "no unfinished subscription stays on the server");
     });
 });
