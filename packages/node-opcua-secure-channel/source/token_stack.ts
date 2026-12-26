@@ -95,6 +95,18 @@ export class TokenStack {
         if (!token) return null;
         return token.securityToken;
     }
+    /**
+     * The end of the revised lifetime of a token, on the monotonic clock, stamped when the token
+     * was pushed. Immune to any adjustment of the wall clock of this machine (NTP step, manual
+     * change, time zone), and to a server that refreshes the creation date of a token it repeats.
+     * Stamped at push time, so it is late for a token that the server delivered late: callers
+     * combine it with the estimate from the server's own clock and take the earlier of the two.
+     * Returns null when the token is unknown.
+     */
+    public getTokenEnd(tokenId: number): number | null {
+        const token = this.#tokenStack.find((a) => a.securityToken.tokenId === tokenId);
+        return token ? token.end : null;
+    }
     public getTokenDerivedKeys(tokenId: number): DerivedKeys1 | null {
         const token = this.#tokenStack.find((a) => a.securityToken.tokenId === tokenId);
         if (!token) return null;
