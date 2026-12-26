@@ -42,7 +42,11 @@ async function adjustMonitoredItemNodeIds(_subscription: ClientSubscription, _ol
  *  utility function to recreate new subscription
 
  */
-export async function recreateSubscriptionAndMonitoredItem(_subscription: ClientSubscription): Promise<void> {
+export async function recreateSubscriptionAndMonitoredItem(subscription: ClientSubscription): Promise<void> {
+    await (subscription as ClientSubscriptionImpl)._trackRecreation(() => _recreate(subscription));
+}
+
+async function _recreate(_subscription: ClientSubscription): Promise<void> {
     /* c8 ignore next */
     doDebug && debugLog("recreateSubscriptionAndMonitoredItem", _subscription.subscriptionId.toString());
 
@@ -59,6 +63,9 @@ export async function recreateSubscriptionAndMonitoredItem(_subscription: Client
     subscription.publishEngine.unregisterSubscription(oldSubscriptionId);
 
     await promisify(__create_subscription)(subscription);
+    // no request can start between this line and the list of the items to create: all the awaits are
+    // on resolved promises. An item is then either in the list, or requested on the new subscription.
+    subscription._forgetPreviousSubscription(oldSubscriptionId);
 
     const _err = _shouldNotContinue(subscription.session);
     if (_err) {
@@ -106,6 +113,7 @@ export async function recreateSubscriptionAndMonitoredItem(_subscription: Client
     const response = await createMonitoredItemsAndRespectOperationalLimits(session, createMonitorItemsRequest);
     const monitoredItemResults = response.results || [];
 
+    const terminatedMeanwhile: { monitoredItemId?: number }[] = [];
     let _errCount = 0;
     monitoredItemResults.forEach((monitoredItemResult, index) => {
         const itemToCreate = itemsToCreate[index];
@@ -125,12 +133,11 @@ export async function recreateSubscriptionAndMonitoredItem(_subscription: Client
         const monitoredItem = subscription.monitoredItems[clientHandle] as ClientMonitoredItemImpl;
         if (monitoredItem) {
             monitoredItem._applyResult(monitoredItemResult);
-        } else {
-            _errCount++;
-            warningLog("cannot find monitored item for clientHandle !:", clientHandle);
-            warningLog("itemsToCreate = ", itemsToCreate[index].toString());
+        } else if (monitoredItemResult.statusCode.isGood()) {
+            terminatedMeanwhile.push(monitoredItemResult);
         }
     });
+    subscription._deleteOnServer(terminatedMeanwhile);
     if (_errCount > 0) {
         warningLog("Warning: some monitored items have not been recreated properly");
     }

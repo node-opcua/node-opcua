@@ -364,7 +364,14 @@ export class ClientMonitoredItemImpl extends EventEmitter implements ClientMonit
      */
     public _after_create(monitoredItemResult: MonitoredItemCreateResult): void {
         this._applyResult(monitoredItemResult);
+        this._notify_creation();
+    }
 
+    /**
+     * tell the application what became of the creation, once the result is applied
+     * @internal
+     */
+    public _notify_creation(): void {
         if (this.statusCode.isGood()) {
             /**
              * Notify the observers that the monitored item is now fully initialized.
@@ -377,7 +384,7 @@ export class ClientMonitoredItemImpl extends EventEmitter implements ClientMonit
              * @event err
              * @param statusCode {StatusCode}
              */
-            const err = new Error(monitoredItemResult.statusCode.toString());
+            const err = new Error(this.statusCode.toString());
             this._terminate_and_emit(err);
         }
     }

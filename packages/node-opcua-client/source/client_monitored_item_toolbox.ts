@@ -24,6 +24,7 @@ import type { SetMonitoringModeRequestLike } from "./client_session.js";
 import type { ClientSubscription } from "./client_subscription.js";
 import type { ClientMonitoredItemImpl } from "./private/client_monitored_item_impl.js";
 import type { ClientSessionImpl } from "./private/client_session_impl.js";
+import type { ClientSubscriptionImpl } from "./private/client_subscription_impl.js";
 
 const debugLog = make_debugLog("client_monitored_item_toolbox");
 const doDebug = checkDebugFlag("client_monitored_item_toolbox");
@@ -31,6 +32,12 @@ const doDebug = checkDebugFlag("client_monitored_item_toolbox");
 export interface ClientMonitoredItemBaseEx extends ClientMonitoredItemBase {
     internalSetMonitoringMode(monitoringMode: MonitoringMode): void;
 }
+
+/** true when the server answered: an error without a response means that nobody knows what the server did */
+export function hasServerAnswered(err: Error): boolean {
+    return !!(err as { response?: unknown }).response;
+}
+
 /**
  * @internal
  */
@@ -82,13 +89,44 @@ export namespace ClientMonitoredItemToolbox {
         const session = subscription.session as ClientSessionImpl;
         assert(session, "expecting a valid session attached to the subscription ");
 
-        session.createMonitoredItems(createMonitorItemsRequest, (err?: Error | null, response?: CreateMonitoredItemsResponse) => {
+        const subscriptionImpl = subscription as ClientSubscriptionImpl;
+        const items = monitoredItems as ClientMonitoredItemImpl[];
+        const isKnown = (item: ClientMonitoredItemImpl) =>
+            subscriptionImpl.monitoredItems[item.monitoringParameters.clientHandle] === item;
+        const recreationCount = subscriptionImpl._recreationCount;
+
+        const onError = (err: Error) => {
             /* c8 ignore start */
+            doDebug &&
+                debugLog(chalk.red("ClientMonitoredItemBase#_toolbox_monitor:  ERROR in createMonitoredItems ", err.message));
+            /* c8 ignore stop */
+
+            if (subscriptionImpl._recreation) {
+                // the items may be on their way to the new subscription: the outcome is not known yet
+                const retry = () => onError(err);
+                subscriptionImpl._recreation.then(retry, retry);
+                return;
+            }
+            if (subscriptionImpl._hasBeenRecreatedSince(recreationCount)) {
+                // the request was for the previous subscription. The items have been created with the new one.
+                for (const item of items.filter(isKnown)) {
+                    item._notify_creation();
+                }
+                done();
+                return;
+            }
+            for (const item of items) {
+                item._terminate_and_emit(err);
+            }
+            if (!hasServerAnswered(err)) {
+                subscriptionImpl._noteLostCreations(items);
+            }
+            done(err);
+        };
+
+        session.createMonitoredItems(createMonitorItemsRequest, (err?: Error | null, response?: CreateMonitoredItemsResponse) => {
             if (err) {
-                /* c8 ignore next */
-                doDebug &&
-                    debugLog(chalk.red("ClientMonitoredItemBase#_toolbox_monitor:  ERROR in createMonitoredItems ", err.message));
-                /* c8 ignore stop */
+                onError(err);
             } else {
                 /* c8 ignore start */
                 if (!response) {
@@ -103,8 +141,10 @@ export namespace ClientMonitoredItemToolbox {
                     const monitoredItem = monitoredItems[i] as ClientMonitoredItemImpl;
                     monitoredItem._after_create(monitoredItemResult);
                 }
+                // an item that was terminated before the server answered had no identifier to delete it with
+                subscriptionImpl._deleteOnServer(items.filter((item) => item.statusCode.isGood() && !isKnown(item)));
+                done();
             }
-            done(err ? err : undefined);
         });
     }
 
