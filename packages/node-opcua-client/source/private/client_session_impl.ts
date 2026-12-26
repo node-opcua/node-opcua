@@ -1716,6 +1716,21 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         }
     }
 
+    /**
+     * fail the held transactions that `isStale` selects: the server they were meant for has changed,
+     * and a replay would fail, or would act on another object that has the same identifier.
+     *
+     * @internal
+     */
+    public failHeldTransactions(isStale: (request: Request) => boolean, err: Error): void {
+        const { pendingTransactions } = this._reconnecting;
+        const stale = pendingTransactions.filter(({ request }) => isStale(request));
+        this._reconnecting.pendingTransactions = pendingTransactions.filter((pending) => !stale.includes(pending));
+        for (const { callback } of stale) {
+            callback(err);
+        }
+    }
+
     public noteServerAnswer(err: Error | null, response?: Response): void {
         if (response || (err as ServiceFaultAnnotatedError)?.response) {
             this.lastResponseReceivedTime = new Date();

@@ -32,7 +32,7 @@ import { isNullOrUndefined } from "node-opcua-utils";
 import type { ClientMonitoredItem } from "../client_monitored_item.js";
 import type { ClientMonitoredItemBase } from "../client_monitored_item_base.js";
 import type { ClientMonitoredItemGroup } from "../client_monitored_item_group.js";
-import { ClientMonitoredItemToolbox } from "../client_monitored_item_toolbox.js";
+import { ClientMonitoredItemToolbox, hasServerAnswered } from "../client_monitored_item_toolbox.js";
 import type { ClientSession, MonitoredItemData, SubscriptionId } from "../client_session.js";
 import {
     type ClientHandle,
@@ -163,6 +163,23 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
     public lastSequenceNumber: number;
     #nextClientHandle = 0;
     public hasTimedOut: boolean;
+
+    /**
+     * the number of times this subscription was created again on the server, by a repair.
+     * The identifiers that the server gave before the last one mean nothing any more.
+     * @internal
+     */
+    public _recreationCount = 0;
+    /**
+     * settles when the subscription and its items are created again. Not set outside of this time.
+     * @internal
+     */
+    public _recreation?: Promise<void>;
+    #isRecreated = false;
+
+    // The requests that failed with no answer: the server may have an item that the client does not know.
+    readonly #lostCreations = new Set<ClientHandle>();
+    readonly #lostDeletions = new Set<number>();
 
     constructor(session: ClientSession, options: ClientSubscriptionOptions) {
         super();
@@ -406,16 +423,150 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
         for (const monitoredItem of monitoredItems) {
             this._remove(monitoredItem);
         }
-        const session = this.session as ClientSessionImpl;
-        session.deleteMonitoredItems(
-            {
-                monitoredItemIds: monitoredItems.map((monitoredItem) => monitoredItem.monitoredItemId as number),
-                subscriptionId: this.subscriptionId
-            },
+        if (this._recreation) {
+            // the identifiers are those of the previous subscription. The items that are already
+            // requested on the new one are deleted when the server answers.
+            this._recreation.then(
+                () => callback(),
+                () => {
+                    this._noteLostCreations(monitoredItems);
+                    callback();
+                }
+            );
+            return;
+        }
+        this._deleteOnServer(monitoredItems, callback);
+    }
+
+    /**
+     * Delete items that the client no longer knows. When the request is lost, it is sent again after the repair.
+     * @internal
+     */
+    public _deleteOnServer(items: { monitoredItemId?: number }[], callback?: ErrorCallback): void {
+        // an item with no identifier is not created yet: it is deleted when the server answers
+        const monitoredItemIds = items.map(({ monitoredItemId }) => monitoredItemId).filter((id) => id !== undefined);
+        if (monitoredItemIds.length === 0 || !this.isActive) {
+            callback && setImmediate(callback);
+            return;
+        }
+        const recreationCount = this._recreationCount;
+        const onError = (err: Error) => {
+            if (this._recreation) {
+                const retry = () => onError(err);
+                this._recreation.then(retry, retry);
+                return;
+            }
+            if (recreationCount !== this._recreationCount) {
+                callback?.(); // the items went with the previous subscription
+                return;
+            }
+            for (const id of monitoredItemIds) {
+                this.#lostDeletions.add(id);
+            }
+            if (!hasServerAnswered(err)) {
+                this.#settleNowIfConnected();
+            }
+            callback?.(err);
+        };
+        this.session.deleteMonitoredItems(
+            { monitoredItemIds, subscriptionId: this.subscriptionId },
             (err: Error | null, _response?: DeleteMonitoredItemsResponse) => {
-                callback(err || undefined);
+                if (err) onError(err);
+                else callback?.();
             }
         );
+    }
+
+    /**
+     * Remember items whose creation got no answer: the server may have them.
+     * @internal
+     */
+    public _noteLostCreations(items: ClientMonitoredItemBase[]): void {
+        for (const item of items) {
+            this.#lostCreations.add(item.monitoringParameters.clientHandle);
+        }
+        this.#settleNowIfConnected();
+    }
+
+    /** a request can time out while the connection stays up: then no repair comes to settle it */
+    #settleNowIfConnected(): void {
+        if (this.hasSession && this.session.isChannelValid() && !this.session.isReconnecting) {
+            this._settleLostRequests();
+        }
+    }
+
+    /**
+     * Delete on the server the items that lost requests may have left there.
+     * What gets no answer is kept for the next repair. No request is sent when nothing was lost.
+     * @internal
+     */
+    public _settleLostRequests(): void {
+        if (!this.isActive) return;
+
+        const { subscriptionId, _recreationCount: recreationCount } = this;
+        const session = this.session;
+
+        const monitoredItemIds = [...this.#lostDeletions];
+        if (monitoredItemIds.length > 0) {
+            this.#lostDeletions.clear();
+            session.deleteMonitoredItems({ monitoredItemIds, subscriptionId }, (err: Error | null) => {
+                // a refusal is final: the server does not have the items any more
+                if (err && !hasServerAnswered(err) && recreationCount === this._recreationCount) {
+                    for (const id of monitoredItemIds) this.#lostDeletions.add(id);
+                }
+            });
+        }
+
+        const clientHandles = new Set(this.#lostCreations);
+        if (clientHandles.size > 0) {
+            this.#lostCreations.clear();
+            session.getMonitoredItems(subscriptionId, (err: Error | null, data?: MonitoredItemData) => {
+                if (recreationCount !== this._recreationCount) return;
+                if (err || !data) {
+                    for (const clientHandle of clientHandles) this.#lostCreations.add(clientHandle);
+                    warningLog("cannot get the monitored items that the server has:", err?.message);
+                    return;
+                }
+                const orphans = Array.from(data.serverHandles).filter((_, i) => clientHandles.has(data.clientHandles[i]));
+                this._deleteOnServer(orphans.map((monitoredItemId) => ({ monitoredItemId })));
+            });
+        }
+    }
+
+    /**
+     * @internal
+     */
+    public async _trackRecreation(recreate: () => Promise<void>): Promise<void> {
+        this.#isRecreated = false;
+        this._recreation = recreate();
+        try {
+            await this._recreation;
+            this.#isRecreated = true;
+        } finally {
+            this._recreation = undefined;
+        }
+    }
+
+    /**
+     * the subscription has a new identifier on the server, and no item yet
+     * @internal
+     */
+    public _forgetPreviousSubscription(previousSubscriptionId: SubscriptionId): void {
+        this._recreationCount++;
+        this.#lostCreations.clear();
+        this.#lostDeletions.clear();
+        this.session.failHeldTransactions(
+            (request) => (request as { subscriptionId?: SubscriptionId }).subscriptionId === previousSubscriptionId,
+            new Error("BadSubscriptionIdInvalid: the subscription has been created again after a connection loss")
+        );
+    }
+
+    /**
+     * true when all the items that the client knew have been created on a new subscription since `recreationCount`
+     * @internal
+     */
+    public _hasBeenRecreatedSince(recreationCount: number): boolean {
+        return this.#isRecreated && this._recreationCount !== recreationCount;
     }
 
     public async setPublishingMode(publishingEnabled: boolean): Promise<StatusCode>;

@@ -590,6 +590,9 @@ export function repair_client_session(client: IClientBase, session: ClientSessio
             /* c8 ignore next */
             doDebug && debugLog(chalk.yellow("session has been restored"), session.sessionId.toString());
             session.emit("session_restored");
+            for (const subscription of Object.values(session.getPublishEngine().subscriptionMap)) {
+                (subscription as ClientSubscriptionImpl)._settleLostRequests();
+            }
             callback(err);
         });
     };
