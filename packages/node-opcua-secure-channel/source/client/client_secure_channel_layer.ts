@@ -126,6 +126,16 @@ interface Backoff extends EventEmitter {
     start: () => void;
 }
 
+/**
+ * The fixed minimum delay between two renewals that a server answers with the token the client
+ * already has. It does not depend on tokenRenewalInterval, which is a test hook and not a retry
+ * policy: a small interval must not turn the retries into a storm, and a large one must not push
+ * a retry far past the expiry of the token. Near the expiry the 75% cap of the watchdog goes
+ * below this delay and the retries accelerate towards the expiry, which is bounded and intended:
+ * the channel is closed as soon as no time is left.
+ */
+const minRepeatedTokenRetryDelay = 1000;
+
 export const requestHandleNotSetValue = 0xdeadbeef;
 
 export type PerformTransactionCallback = CallbackT<Response>;
@@ -381,6 +391,11 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
     #_bytesRead = 0;
     #_bytesWritten = 0;
     #_timeDrift = 0;
+    /** monotonic times of the last two OPN requests, used to bound the age of an answered token */
+    #lastOpnSentMono = 0;
+    #previousOpnSentMono = 0;
+    /** the token id of the last W43 warning, so that a repeated token is logged only once */
+    #lastW43TokenId: number | null = null;
 
     public static minTransactionTimeout = 5 * 1000; // 5 sec
     public static defaultTransactionTimeout = 15 * 1000; // 15 seconds
@@ -1445,18 +1460,28 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         }
     }
 
-    #_install_security_token_watchdog(securityToken: ChannelSecurityToken) {
+    #_install_security_token_watchdog(securityToken: ChannelSecurityToken, remainingLifetime?: number, minimumDelay = 50) {
         // install timer event to raise a 'lifetime_75' when security token is about to expired
         // so that client can request for a new security token
         // note that, for speedup in test,
         // it is possible to tweak this interval for test by specifying a tokenRenewalInterval value
+        // remainingLifetime: when the server has not delivered a new token, the renewal is
+        // scheduled from the time left before the current token expires, not from a full lifetime
+        // minimumDelay: lower bound for the timeout, so that a renewal that comes back with the
+        // same token again cannot turn into a retry storm
         //
 
-        let lifeTime = securityToken.revisedLifetime;
+        let lifeTime = remainingLifetime ?? securityToken.revisedLifetime;
         lifeTime = Math.max(lifeTime, 20);
 
         const percent = 75 / 100.0;
         let timeout = this.#tokenRenewalInterval || lifeTime * percent;
+        // the minimumDelay floor comes first, then the cap at the time left, then the absolute
+        // 50 ms floor last: a renewal is never scheduled later than the time left plus 50 ms,
+        // whatever minimumDelay and tokenRenewalInterval say, and never below 50 ms. Landing up
+        // to 50 ms after the expiry is harmless: the repeated-token path closes the channel when
+        // the answer comes back with no time left.
+        timeout = Math.max(timeout, minimumDelay);
         timeout = Math.min(timeout, (lifeTime * 75) / 100);
         timeout = Math.max(timeout, 50);
 
@@ -1561,6 +1586,8 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         });
 
         const startDate = new Date();
+        this.#previousOpnSentMono = this.#lastOpnSentMono;
+        this.#lastOpnSentMono = performance.now();
         this.#_performMessageTransaction(msgType, msg, (err?: Error | null, response?: Response) => {
             /* c8 ignore start */
             if (response?.responseHeader && response.responseHeader.serviceResult !== StatusCodes.Good) {
@@ -1594,6 +1621,95 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                 const endDate = new Date();
                 const midDate = new Date((startDate.getTime() + endDate.getTime()) / 2);
 
+                /**
+                 * The time left before the answered token expires, in milliseconds.
+                 *
+                 * The age of the token is measured in the server's own clock: the creation date
+                 * and the response timestamp are two fields of the same response, so a jump of
+                 * our wall clock (NTP correction, VM resume, spoofed time source) cannot
+                 * inflate it and cannot cause a renewal storm. A response without a usable pair
+                 * is treated as fresh. Callers decide how much of this age to trust.
+                 */
+                const revisedLifetime = securityToken.revisedLifetime;
+                const serverNowMs = openSecureChannelResponse.responseHeader.timestamp?.getTime() ?? 0;
+                const createdAtMs = securityToken.createdAt?.getTime() ?? 0;
+                const serverClockAgeMs = serverNowMs > 0 && createdAtMs > 0 ? Math.max(serverNowMs - createdAtMs, 0) : 0;
+                const remainingLifetimeOf = (ageMs: number): number => Math.max(revisedLifetime - ageMs, 0);
+
+                // A renewal must come back with a token created while the server processes the
+                // request. Some servers answer with a token they created earlier instead (seen
+                // with OPC Foundation .NET Standard servers 1.5.375.x, corrected in later
+                // versions: the renewed token is created, but the response carries the current
+                // one - github issue 1422). When the token id is one we already have, there is
+                // no new token to install: the creation date and the server nonce are the ones
+                // of the existing token, and deriving new keys from the old nonce would break
+                // the channel. Keep the current token and its keys, and schedule another
+                // renewal before the current token expires.
+                //
+                // The time left is the earlier of two estimates, so that the retries stop when
+                // the token expires even when one estimate is fooled:
+                // - from the server's own clock (the timestamp and the creation date of the same
+                //   response): immune to the wall clock of this machine, but read as "fresh" when
+                //   the server refreshes the creation date of a token it repeats, or sends no
+                //   usable timestamp ;
+                // - from the monotonic end of the TokenStack entry, stamped when the token was
+                //   installed: immune to any clock adjustment of this machine and to a refreshed
+                //   creation date, but stamped at push time, so late for a token delivered late.
+                if (!isInitial) {
+                    const existingToken = this.#tokenStack.getToken(securityToken.tokenId);
+                    if (existingToken) {
+                        let remainingLifetime = remainingLifetimeOf(serverClockAgeMs);
+                        const monotonicEnd = this.#tokenStack.getTokenEnd(securityToken.tokenId);
+                        if (monotonicEnd !== null) {
+                            remainingLifetime = Math.min(remainingLifetime, Math.max(monotonicEnd - performance.now(), 0));
+                        }
+                        if (remainingLifetime <= 0) {
+                            // the server refuses messages secured with this token from now on:
+                            // the channel cannot continue, close it so that the client reconnects.
+                            // The channel does not survive this, so the warning is not repeated.
+                            warningLog(
+                                `[NODE-OPCUA-W43]  client : the server answered a security token renewal` +
+                                    ` with a token it created earlier (tokenId=${securityToken.tokenId},` +
+                                    ` createdAt=${securityToken.createdAt?.toISOString()}), instead of a new token.\n` +
+                                    ` this token has expired ; closing the channel so the client reconnects.\n` +
+                                    ` (known defect of some OPC Foundation .NET Standard servers,` +
+                                    ` e.g. 1.5.375.x, corrected in later versions)`
+                            );
+                            this.#_closeWithError(
+                                new Error(
+                                    `the server answered the security token renewal with an expired token` +
+                                        ` (tokenId=${securityToken.tokenId})`
+                                ),
+                                StatusCodes.BadSecureChannelClosed
+                            );
+                            return callback();
+                        }
+                        if (this.#lastW43TokenId !== securityToken.tokenId) {
+                            // log once per token: a server that keeps answering with the same
+                            // token must not flood the log with one warning per retry
+                            this.#lastW43TokenId = securityToken.tokenId;
+                            warningLog(
+                                `[NODE-OPCUA-W43]  client : the server answered a security token renewal` +
+                                    ` with a token it created earlier (tokenId=${securityToken.tokenId},` +
+                                    ` createdAt=${securityToken.createdAt?.toISOString()}), instead of a new token.\n` +
+                                    ` keeping the current token and its keys ; the renewal will be retried` +
+                                    ` in ${Math.round(remainingLifetime)} ms, before the current token expires.\n` +
+                                    ` (known defect of some OPC Foundation .NET Standard servers,` +
+                                    ` e.g. 1.5.375.x, corrected in later versions)`
+                            );
+                        }
+                        this.#_cancel_security_token_watchdog();
+                        this.#_install_security_token_watchdog(
+                            existingToken as ChannelSecurityToken,
+                            remainingLifetime,
+                            minRepeatedTokenRetryDelay
+                        );
+                        // the renewal is deferred, not failed: the channel is healthy and keeps
+                        // its current token, so the callback carries no error
+                        return callback();
+                    }
+                }
+
                 if (securityToken.createdAt) {
                     const delta = securityToken.createdAt.getTime() - midDate.getTime();
                     this.#_timeDrift = delta;
@@ -1610,6 +1726,15 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                         );
                     }
                 }
+
+                // the time left before this token expires, to schedule the next renewal in time.
+                // A new token was created while the server processed this request, so its age is
+                // capped by the monotonic time since the previous OPN request: the cap bounds a
+                // server that sends an implausible creation date, without delaying the renewal
+                // of a token that was genuinely delivered late.
+                const remainingLifetime = remainingLifetimeOf(
+                    Math.min(serverClockAgeMs, Math.max(performance.now() - this.#previousOpnSentMono, 0))
+                );
 
                 securityToken.createdAt = midDate;
 
@@ -1674,7 +1799,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                 }
                 this.#tokenStack.pushNewToken(securityToken, derivedKeys);
                 this.emit("security_token_created", securityToken);
-                this.#_install_security_token_watchdog(securityToken);
+                this.#_install_security_token_watchdog(securityToken, remainingLifetime);
 
                 this.activeSecurityToken = securityToken;
                 this.#_isOpened = true;
@@ -1906,10 +2031,13 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                 /* c8 ignore stop */
 
                 const isInitial = false;
+                const tokenBeforeRenewal = this.activeSecurityToken;
                 this.#_send_open_secure_channel_request(isInitial, (err?: Error | null) => {
                     if (!err) {
-                        doDebug && debugLog(" token renewed");
-                        if (this.activeSecurityToken) {
+                        // the event means that a new token was installed: a server that answered
+                        // the renewal with a token it already has (W43) leaves it unchanged
+                        if (this.activeSecurityToken && this.activeSecurityToken !== tokenBeforeRenewal) {
+                            doDebug && debugLog(" token renewed");
                             this.emit("security_token_renewed", this.activeSecurityToken);
                         }
                     } else {
