@@ -492,14 +492,18 @@ describe("issue 1422: a renewal answered with the current token (old .NET server
                 closeError = err ?? null;
             });
 
-            // read traffic for 5 seconds: the channel must carry it across many renewals
-            const { ok: readsOk, failed: readsFailed } = await readTraffic(channel, 5000);
+            // read traffic for 7 seconds: the channel must carry it across many renewals. The
+            // window is deliberately wider than the 3 s token lifetime: the proxy activates the
+            // hidden token when a read reaches it past 75% of the current lifetime, and if no read
+            // arrives in that window the activation slips one renewal later, so the second new
+            // token can show up near 5 s. 7 s keeps the assertion below stable on slow machines.
+            const { ok: readsOk, failed: readsFailed } = await readTraffic(channel, 7000);
 
             // the emulation engaged: renewals happened and were answered with the current token
             proxy.stats.renews.should.be.greaterThanOrEqual(5);
             proxy.stats.answeredWithCurrentToken.should.be.greaterThanOrEqual(1);
             // the client kept renewing and installed new tokens as the server moved on
-            // (at least one new token: before the fix, the first duplicate answer broke the
+            // (at least two distinct tokens: before the fix, the first duplicate answer broke the
             // renewal loop and the client kept its first token forever)
             new Set(tokens).size.should.be.greaterThanOrEqual(2);
             // the channel carried the traffic across all of it, and is still open
