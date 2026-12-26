@@ -502,7 +502,13 @@ function _repair_client_session(client: IClientBase, session: ClientSessionImpl,
             return repair_client_session_by_recreating_a_new_session(client, session, callback2);
         } else {
             // activate old session has succeeded => let's call Republish
-            return _ask_for_subscription_republish(session, callback2);
+            return _ask_for_subscription_republish(session, (err2?: Error) => {
+                if (!err2) {
+                    // a previous repair that was interrupted while it created a new session leaves the engine suspended
+                    session.getPublishEngine().suspend(false);
+                }
+                callback2(err2);
+            });
         }
     });
 }

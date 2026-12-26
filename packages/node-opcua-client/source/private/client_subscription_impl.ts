@@ -175,7 +175,12 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
      * @internal
      */
     public _recreation?: Promise<void>;
-    #isRecreated = false;
+    /**
+     * true when the last attempt to create the subscription again did not complete: the server may
+     * have the subscription, with none or only some of its items. The next repair starts again.
+     * @internal
+     */
+    public _isRecreationIncomplete = false;
 
     // The requests that failed with no answer: the server may have an item that the client does not know.
     readonly #lostCreations = new Set<ClientHandle>();
@@ -537,11 +542,18 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
      * @internal
      */
     public async _trackRecreation(recreate: () => Promise<void>): Promise<void> {
-        this.#isRecreated = false;
+        this._isRecreationIncomplete = true;
         this._recreation = recreate();
         try {
             await this._recreation;
-            this.#isRecreated = true;
+            this._isRecreationIncomplete = false;
+        } catch (err) {
+            warningLog(
+                `the subscription and its ${Object.keys(this.monitoredItems).length} monitored item(s) are not created again.`,
+                "The next reconnection tries again:",
+                (err as Error).message
+            );
+            throw err;
         } finally {
             this._recreation = undefined;
         }
@@ -566,7 +578,7 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
      * @internal
      */
     public _hasBeenRecreatedSince(recreationCount: number): boolean {
-        return this.#isRecreated && this._recreationCount !== recreationCount;
+        return !this._isRecreationIncomplete && this._recreationCount !== recreationCount;
     }
 
     public async setPublishingMode(publishingEnabled: boolean): Promise<StatusCode>;
