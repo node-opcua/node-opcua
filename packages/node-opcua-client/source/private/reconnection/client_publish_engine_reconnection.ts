@@ -116,6 +116,11 @@ async function _republish(engine: ClientSidePublishEngine, subscription: ClientS
 }
 
 async function __askSubscriptionRepublish(engine: ClientSidePublishEngine, subscription: ClientSubscriptionImpl): Promise<void> {
+    if (subscription._isRecreationIncomplete) {
+        // the subscription can be alive on the server without its items: Republish would succeed and hide it
+        await recreateSubscriptionAndMonitoredItem(subscription);
+        return;
+    }
     try {
         await _republish(engine, subscription);
     } catch (err) {
@@ -183,7 +188,17 @@ export function republish(engine: ClientSidePublishEngine, callback: () => void)
     const processAll = async () => {
         const entries = Object.entries(engine.subscriptionMap);
         for (const [_subscriptionId, subscription] of entries) {
-            await __askSubscriptionRepublish(engine, subscription as ClientSubscriptionImpl);
+            const subscriptionImpl = subscription as ClientSubscriptionImpl;
+            try {
+                await __askSubscriptionRepublish(engine, subscriptionImpl);
+            } catch (err) {
+                // a subscription that cannot be created again must not stop the repair of the others
+                const canContinue =
+                    subscriptionImpl._isRecreationIncomplete &&
+                    !_shouldNotContinue2(subscriptionImpl) &&
+                    subscriptionImpl.session.isChannelValid();
+                if (!canContinue) throw err;
+            }
         }
     };
 

@@ -199,6 +199,16 @@ export class ClientSidePublishEngine {
         }
     }
 
+    /**
+     * put back a subscription that was unregistered, when nothing replaces it. No request is sent.
+     * @private
+     */
+    public restoreSubscription(subscriptionId: SubscriptionId, subscription: ClientSubscription): void {
+        assert(!Object.hasOwn(this.subscriptionMap, subscriptionId));
+        this.activeSubscriptionCount += 1;
+        this.subscriptionMap[subscriptionId] = subscription as ClientSubscriptionImpl; // check-proto-pollution: ok - a numeric id
+    }
+
     public getSubscriptionIds(): SubscriptionId[] {
         return Object.keys(this.subscriptionMap).map((a) => parseInt(a, 10));
     }
