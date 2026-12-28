@@ -31,9 +31,7 @@ export enum AccessLevelExFlag {
     NonVolatile = 0x1000, // bit 12 Indicates if the Variable is non-volatile (0 means it is volatile or not known to be, 1 means non-volatile
     Constant = 0x2000, // bit 13   Indicates if the Value of the Variable can be considered constant (0 means the Value is not constant, 1 means the Value is constant)
 
-    // OPC 10000-3 Table 42 and Opc.Ua.Types.bsd define None as 0. It was 0x800, which
-    // collided with a real flag and made a zero mask round-trip through
-    // accessLevelExFlagToString parse back as 0x800 instead of 0.
+    // None is 0 (OPC 10000-3 Table 42)
     None = 0
 }
 

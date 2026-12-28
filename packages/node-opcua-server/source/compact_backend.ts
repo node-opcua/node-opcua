@@ -33,17 +33,26 @@ import type { FoundNode } from "./monitorable_node.js";
  *
  * The authorization contract for an implementer:
  *
- * - Every method receives the full ISessionContext: the resolved roles
- *   (getCurrentUserRoles), the channel's security mode (session.channel.securityMode) and
- *   the preferred locales. Everything authorization needs crosses here; nothing else must
- *   be fetched out of band.
+ * - A method receives the full ISessionContext when the caller is a session: the resolved
+ *   roles (getCurrentUserRoles), the channel's security mode (session.channel.securityMode)
+ *   and the preferred locales. Everything authorization needs crosses here; nothing else
+ *   must be fetched out of band. A null context is an in-process caller: access restrictions
+ *   and role permissions are not applied to it, but AccessLevel still is. findNode receives
+ *   no context at all.
  * - The backend enforces authorization itself, the way LocalCompactBackend does through
  *   StorePermissions: access restrictions against the security mode, AccessLevel, the role
  *   permissions, and the derived UserAccessLevel attribute (see StorePermissions#
- *   userAccessLevel). Every unevaluable input fails closed.
+ *   userAccessLevel). When nothing can be evaluated — no roles, and no policy on the node
+ *   or its namespace — StorePermissions falls back to unresolvedPermissionPolicy, which
+ *   defaults to "allow": the answer is then fail-open, not fail-closed. An external backend
+ *   must make that same call explicitly and document which behaviour it chose.
+ * - findNode is part of the contract too: the node it returns serves monitored items
+ *   through readAttribute(context, ...) and readValueAsync(), so the same enforcement
+ *   applies on that path.
  * - The access columns (accessLevel, userAccessLevel, accessLevelEx, rolePermissions,
- *   accessRestrictions) and the value version counters are backend-internal: they never
- *   cross this interface. The one boundary where columns do cross a thread is the
+ *   accessRestrictions) and the value version counters are backend-internal: the columns
+ *   never cross this interface (AccessLevel, AccessLevelEx and UserAccessLevel do cross it
+ *   as attribute values). The one boundary where columns do cross a thread is the
  *   front-thread shared-column protocol (SharedStoreDescriptor), which is a separate
  *   contract from this one.
  */
