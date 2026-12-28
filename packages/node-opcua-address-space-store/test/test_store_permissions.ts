@@ -1,13 +1,13 @@
-import type { ISessionContext } from "node-opcua-address-space-base";
+import type { ISessionContext, IVariableHistorian } from "node-opcua-address-space-base";
 import { AccessLevelExFlag, AccessLevelFlag, AttributeIds, NodeClass, PermissionFlag } from "node-opcua-data-model";
-import { TimestampsToReturn } from "node-opcua-data-value";
+import { DataValue, TimestampsToReturn } from "node-opcua-data-value";
 import { type NodeId, resolveNodeId } from "node-opcua-nodeid";
 import { NumericRange } from "node-opcua-numeric-range";
 import { StatusCodes } from "node-opcua-status-code";
 import { MessageSecurityMode } from "node-opcua-types";
-import { DataType } from "node-opcua-variant";
+import { DataType, Variant } from "node-opcua-variant";
 import should from "should";
-import { StoreAddressSpace, StoreServices } from "../source/index.js";
+import { StoreAddressSpace, StoreServices, type StoreVariableView } from "../source/index.js";
 
 const anonymous = resolveNodeId("ns=0;i=15644");
 const role1 = resolveNodeId("ns=0;i=1001");
@@ -509,5 +509,171 @@ describe("AccessLevelEx attribute", () => {
         space.addObject({ browseName: "O", nodeId: "ns=2;s=O" });
         const dataValue = readAccessLevelEx("ns=2;s=O", null);
         should(dataValue.statusCode).eql(StatusCodes.BadAttributeIdInvalid);
+    });
+
+    it("shows a later accessLevel raise in AccessLevelEx (installHistoricalDataNode)", () => {
+        // setAccessLevels updates the accessLevel columns only: the composed getter must
+        // show the new HistoryRead bit in AccessLevelEx without a third column update
+        space.historianFactory = () => ({}) as unknown as IVariableHistorian;
+        const v = space.addVariable({
+            browseName: "V",
+            nodeId: "ns=2;s=V",
+            dataType: "Double",
+            value: { dataType: DataType.Double, value: 1 },
+            accessLevel: AccessLevelFlag.CurrentRead | AccessLevelFlag.CurrentWrite
+        });
+        space.installHistoricalDataNode(v);
+        const accessLevel = services.read(null, { nodeId: "ns=2;s=V", attributeId: AttributeIds.AccessLevel }, 0);
+        should(accessLevel.value.value).eql(
+            AccessLevelFlag.CurrentRead | AccessLevelFlag.CurrentWrite | AccessLevelFlag.HistoryRead
+        );
+        const dataValue = readAccessLevelEx("ns=2;s=V", null);
+        should(dataValue.statusCode).eql(StatusCodes.Good);
+        should(dataValue.value.value).eql(accessLevel.value.value);
+    });
+
+    it("composes the low bits from the accessLevel when accessLevelEx is given without them", () => {
+        // bits 0-7 of a given accessLevelEx are ignored in favour of accessLevel
+        space.addVariable({
+            browseName: "V",
+            nodeId: "ns=2;s=V",
+            dataType: "Double",
+            value: { dataType: DataType.Double, value: 1 },
+            accessLevel: AccessLevelFlag.CurrentRead | AccessLevelFlag.CurrentWrite,
+            accessLevelEx: AccessLevelExFlag.Constant
+        });
+        const dataValue = readAccessLevelEx("ns=2;s=V", null);
+        should(dataValue.statusCode).eql(StatusCodes.Good);
+        should(dataValue.value.value).eql(AccessLevelFlag.CurrentRead | AccessLevelFlag.CurrentWrite | AccessLevelExFlag.Constant);
+    });
+
+    it("keeps the extended bits when a member is instantiated", () => {
+        // #copyMember copies accessLevelEx with the member
+        space.store.addNode({
+            nodeId: resolveNodeId("ns=0;i=78"),
+            nodeClass: NodeClass.Object,
+            browseName: "Mandatory",
+            browseNameNamespace: 0
+        });
+        space.store.addNode({
+            nodeId: resolveNodeId("ns=2;i=100"),
+            nodeClass: NodeClass.ObjectType,
+            browseName: "MyType",
+            browseNameNamespace: 2
+        });
+        space.addVariable({
+            browseName: "M",
+            nodeId: "ns=2;s=M",
+            componentOf: "ns=2;i=100",
+            references: [{ referenceType: resolveNodeId("ns=0;i=37"), nodeId: resolveNodeId("ns=0;i=78") }],
+            dataType: "Double",
+            value: { dataType: DataType.Double, value: 1 },
+            accessLevel: AccessLevelFlag.CurrentRead | AccessLevelFlag.CurrentWrite,
+            accessLevelEx: AccessLevelExFlag.Constant
+        });
+        const instance = space.instantiate({
+            typeDefinition: "ns=2;i=100",
+            browseName: "I",
+            nodeId: "ns=2;s=I"
+        });
+        const copy = instance.findReferences(resolveNodeId("ns=0;i=47"), true)[0]?.node;
+        if (!copy) throw new Error("the member was not instantiated");
+        const dataValue = copy.readAttribute(null, AttributeIds.AccessLevelEx);
+        should(dataValue.statusCode).eql(StatusCodes.Good);
+        should(dataValue.value.value).eql(AccessLevelFlag.CurrentRead | AccessLevelFlag.CurrentWrite | AccessLevelExFlag.Constant);
+    });
+
+    it("keeps the extended bits of an accessLevel given to store.addNode", () => {
+        // the insert default takes the record's accessLevel, not the column already cut to 8 bits
+        space.store.addNode({
+            nodeId: resolveNodeId("ns=2;s=V"),
+            nodeClass: NodeClass.Variable,
+            browseName: "V",
+            browseNameNamespace: 2,
+            accessLevel: 0x403 // CurrentRead | CurrentWrite | WriteFullArrayOnly
+        });
+        const dataValue = readAccessLevelEx("ns=2;s=V", null);
+        should(dataValue.statusCode).eql(StatusCodes.Good);
+        should(dataValue.value.value).eql(0x403);
+    });
+
+    it("masks the reserved bits of a given accessLevelEx", () => {
+        // reserved bit 7 and bits 14-31 never leave the store
+        space.addVariable({
+            browseName: "V",
+            nodeId: "ns=2;s=V",
+            dataType: "Double",
+            value: { dataType: DataType.Double, value: 1 },
+            accessLevel: AccessLevelFlag.CurrentRead | AccessLevelFlag.CurrentWrite,
+            accessLevelEx: 0xffffffff
+        });
+        const dataValue = readAccessLevelEx("ns=2;s=V", null);
+        should(dataValue.statusCode).eql(StatusCodes.Good);
+        should(dataValue.value.value).eql(0x3f03);
+    });
+});
+
+describe("a held view of a deleted Variable whose index a new node has reused", () => {
+    let space: StoreAddressSpace;
+    let stale: StoreVariableView;
+    let replacement: StoreVariableView;
+
+    beforeEach(() => {
+        space = new StoreAddressSpace({ expectedNodes: 64 });
+        space.registerNamespace("http://opcfoundation.org/UA/");
+        space.registerNamespace("urn:test:permissions");
+        space.store.addNode({
+            nodeId: resolveNodeId("ns=0;i=11"),
+            nodeClass: NodeClass.DataType,
+            browseName: "Double",
+            browseNameNamespace: 0
+        });
+        space.store.addNode({
+            nodeId: resolveNodeId("ns=0;i=63"),
+            nodeClass: NodeClass.VariableType,
+            browseName: "BaseDataVariableType",
+            browseNameNamespace: 0
+        });
+        stale = space.addVariable({
+            browseName: "V",
+            nodeId: "ns=2;s=V",
+            dataType: "Double",
+            value: { dataType: DataType.Double, value: 1 },
+            accessLevel: AccessLevelFlag.CurrentRead | AccessLevelFlag.CurrentWrite
+        });
+        space.deleteNode(stale);
+        replacement = space.addVariable({
+            browseName: "V2",
+            nodeId: "ns=2;s=V2",
+            dataType: "Double",
+            value: { dataType: DataType.Double, value: 42 },
+            accessLevel: AccessLevelFlag.CurrentRead | AccessLevelFlag.CurrentWrite
+        });
+        // the allocator reuses the freed index: the held view is of the deleted node
+        should(replacement.index).eql(stale.index);
+    });
+
+    it("readValue answers BadNodeIdUnknown, not the replacement's value", () => {
+        should(stale.readValue(null).statusCode).eql(StatusCodes.BadNodeIdUnknown);
+    });
+
+    it("readValueStatus answers BadNodeIdUnknown", () => {
+        should(stale.readValueStatus(null)).eql(StatusCodes.BadNodeIdUnknown);
+    });
+
+    it("writeValue answers BadNodeIdUnknown and leaves the replacement's value alone", () => {
+        const status = stale.writeValue(new DataValue({ value: new Variant({ dataType: DataType.Double, value: 7 }) }), null);
+        should(status).eql(StatusCodes.BadNodeIdUnknown.value);
+        should(replacement.readValue(null).value.value).eql(42);
+    });
+
+    it("setValueFromSource throws and leaves the replacement's value alone", () => {
+        should(() => stale.setValueFromSource({ dataType: DataType.Double, value: 8 })).throw();
+        should(replacement.readValue(null).value.value).eql(42);
+    });
+
+    it("bindVariable throws and leaves the replacement unbound", () => {
+        should(() => stale.bindVariable({ get: () => new Variant({ dataType: DataType.Double, value: 9 }) })).throw();
+        should(replacement.readValue(null).value.value).eql(42);
     });
 });

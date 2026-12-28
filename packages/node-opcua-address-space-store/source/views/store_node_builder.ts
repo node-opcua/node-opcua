@@ -53,7 +53,7 @@ export interface StoreAddVariableOptions extends StoreAddNodeOptions {
     valueRank?: number;
     accessLevel?: number;
     userAccessLevel?: number;
-    /** the AccessLevelEx flags; defaults to the accessLevel */
+    /** the AccessLevelEx flags; only bits 8-13 are kept, bits 0-7 come from accessLevel */
     accessLevelEx?: number;
     minimumSamplingInterval?: number;
     historizing?: boolean;
@@ -569,6 +569,7 @@ export class StoreNodeBuilder {
                         valueRank: this.#attribute(member, AttributeIds.ValueRank) as number,
                         accessLevel: this.#attribute(member, AttributeIds.AccessLevel) as number,
                         userAccessLevel: this.#attribute(member, AttributeIds.UserAccessLevel) as number,
+                        accessLevelEx: this.#attribute(member, AttributeIds.AccessLevelEx) as number,
                         value: value.statusCode.isGoodish() ? value.value : undefined
                     });
                 }
