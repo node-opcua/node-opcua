@@ -8,6 +8,14 @@ import { assert } from "node-opcua-assert";
 const MAXUINT32 = 4294967295; // 2**32 -1;
 const performCheck = false;
 
+/** Base class for errors caused by a configured encoding or decoding limit. */
+export abstract class BinaryStreamLimitExceededError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = "BinaryStreamLimitExceededError";
+    }
+}
+
 /**
  * raised when a growable BinaryStream would have to exceed its declared maximum size.
  *
@@ -15,7 +23,7 @@ const performCheck = false;
  * from a negotiated limit needs to tell "the peer's message is too big" apart from
  * "the encoder is broken".
  */
-export class BinaryStreamMaxSizeExceededError extends Error {
+export class BinaryStreamMaxSizeExceededError extends BinaryStreamLimitExceededError {
     constructor(message: string) {
         super(message);
         this.name = "BinaryStreamMaxSizeExceededError";
@@ -30,7 +38,7 @@ export class BinaryStreamMaxSizeExceededError extends Error {
  * still nest deeply enough to exhaust the call stack, so a caller needs to tell "the peer
  * nested too deep" apart from "the message is too big".
  */
-export class BinaryStreamMaxNestingLevelExceededError extends Error {
+export class BinaryStreamMaxNestingLevelExceededError extends BinaryStreamLimitExceededError {
     constructor(message: string) {
         super(message);
         this.name = "BinaryStreamMaxNestingLevelExceededError";
@@ -38,16 +46,29 @@ export class BinaryStreamMaxNestingLevelExceededError extends Error {
 }
 
 /**
- * raised when a wire array length is refused before any element is decoded - it exceeds
- * either BinaryStream.maxArrayLength or the number of bytes left to read.
- *
- * Named distinctly so a caller can map it to Bad_EncodingLimitsExceeded (Part 4 §5.3)
- * rather than mistaking it for a genuine parse error.
+ * raised when a wire array length exceeds BinaryStream.maxArrayLength.
+ * A caller can map this error to Bad_EncodingLimitsExceeded (Part 4 §5.3).
  */
-export class BinaryStreamArrayLengthExceededError extends Error {
+export class BinaryStreamArrayLengthExceededError extends BinaryStreamLimitExceededError {
     constructor(message: string) {
         super(message);
         this.name = "BinaryStreamArrayLengthExceededError";
+    }
+}
+
+/** raised when a wire length cannot be backed by the bytes remaining in the stream. */
+export class BinaryStreamInsufficientDataError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = "BinaryStreamInsufficientDataError";
+    }
+}
+
+/** raised when a string or byte string exceeds the configured decoding limit. */
+export class BinaryStreamMaxStringLengthExceededError extends BinaryStreamLimitExceededError {
+    constructor(message: string) {
+        super(message);
+        this.name = "BinaryStreamMaxStringLengthExceededError";
     }
 }
 
@@ -182,7 +203,7 @@ export class BinaryStream {
         }
         const remaining = this.buffer.length - this.length;
         if (length > remaining) {
-            throw new BinaryStreamArrayLengthExceededError(
+            throw new BinaryStreamInsufficientDataError(
                 `BinaryStream: array length ${length} exceeds the ${remaining} bytes remaining in the stream`
             );
         }
@@ -627,7 +648,7 @@ export class BinaryStream {
 
     public readArrayBuffer(length: number): Uint8Array {
         if (length > BinaryStream.maxByteStringLength) {
-            throw new Error(
+            throw new BinaryStreamMaxStringLengthExceededError(
                 `maxStringLength(${BinaryStream.maxByteStringLength}) has been exceeded in BinaryStream.readArrayBuffer len=${length}`
             );
         }
@@ -667,7 +688,7 @@ export class BinaryStream {
             return zeroLengthBuffer;
         }
         if (bufLen > BinaryStream.maxByteStringLength) {
-            throw new Error(
+            throw new BinaryStreamMaxStringLengthExceededError(
                 `maxStringLength(${BinaryStream.maxByteStringLength}) has been exceeded in BinaryStream.readArrayBuffer len=${bufLen}`
             );
         }
@@ -699,7 +720,7 @@ export class BinaryStream {
             return "";
         }
         if (bufLen > BinaryStream.maxStringLength) {
-            throw new Error(
+            throw new BinaryStreamMaxStringLengthExceededError(
                 `maxStringLength(${BinaryStream.maxStringLength}) has been exceeded in BinaryStream.readString len=${bufLen}`
             );
         }

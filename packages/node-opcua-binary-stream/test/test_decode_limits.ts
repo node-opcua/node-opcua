@@ -1,5 +1,10 @@
 import should from "should";
-import { BinaryStream, BinaryStreamArrayLengthExceededError, BinaryStreamMaxNestingLevelExceededError } from "../dist/index.js";
+import {
+    BinaryStream,
+    BinaryStreamArrayLengthExceededError,
+    BinaryStreamInsufficientDataError,
+    BinaryStreamMaxNestingLevelExceededError
+} from "../dist/index.js";
 
 //
 // Two decode-side guards live on BinaryStream so that every decoder - across packages -
@@ -39,7 +44,7 @@ describe("BinaryStream.checkArrayLength", () => {
     it("rejects a length larger than the bytes remaining, even when under the ceiling", () => {
         const stream = streamWithRemaining(100);
         // 101 elements cannot be backed by 100 bytes: every element is at least one byte.
-        should(() => stream.checkArrayLength(101)).throw(BinaryStreamArrayLengthExceededError);
+        should(() => stream.checkArrayLength(101)).throw(BinaryStreamInsufficientDataError);
     });
 
     it("rejects an implausibly large length instantly (huge length, tiny body)", () => {
@@ -61,7 +66,7 @@ describe("BinaryStream.checkArrayLength", () => {
         const stream = streamWithRemaining(100);
         stream.readUInt32(); // consume 4 bytes -> 96 remain
         should(() => stream.checkArrayLength(96)).not.throw();
-        should(() => stream.checkArrayLength(97)).throw(BinaryStreamArrayLengthExceededError);
+        should(() => stream.checkArrayLength(97)).throw(BinaryStreamInsufficientDataError);
     });
 });
 

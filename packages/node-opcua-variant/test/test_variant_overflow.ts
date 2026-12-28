@@ -1,4 +1,4 @@
-import { BinaryStream } from "node-opcua-binary-stream";
+import { BinaryStream, BinaryStreamArrayLengthExceededError } from "node-opcua-binary-stream";
 import should from "should";
 import { DataType, Variant, VariantArrayType } from "../dist/index.js";
 
@@ -20,6 +20,14 @@ describe("test variant array decoding - should prevent resource exhaustion", () 
             const reloadedVariant = new Variant();
             reloadedVariant.decode(binaryStream);
         }, "expecting Variant.decode to raise an exception if array is too large");
+    });
+
+    it("should use the array limit error when maxTypedArrayLength is exceeded", () => {
+        const buffer = Buffer.alloc(5);
+        buffer[0] = 0x80 | DataType.Double;
+        buffer.writeUInt32LE(0x7fffffff, 1);
+
+        should(() => new Variant().decode(new BinaryStream(buffer))).throw(BinaryStreamArrayLengthExceededError);
     });
 
     it("should not raise an exception if array buffer is as large as possible", () => {
