@@ -54,6 +54,7 @@ function attributesOf(nodeClass: NodeClass): number {
                 bit(AttributeIds.ArrayDimensions) |
                 bit(AttributeIds.AccessLevel) |
                 bit(AttributeIds.UserAccessLevel) |
+                bit(AttributeIds.AccessLevelEx) |
                 bit(AttributeIds.MinimumSamplingInterval) |
                 bit(AttributeIds.Historizing)
             );
@@ -157,6 +158,8 @@ export class AttributeReader {
                 return scalar(DataType.Byte, nodes.accessLevel(node));
             case AttributeIds.UserAccessLevel:
                 return scalar(DataType.Byte, nodes.userAccessLevel(node));
+            case AttributeIds.AccessLevelEx:
+                return scalar(DataType.UInt32, nodes.accessLevelEx(node));
             case AttributeIds.MinimumSamplingInterval:
                 return scalar(DataType.Double, nodes.minimumSamplingInterval(node));
             case AttributeIds.Historizing:

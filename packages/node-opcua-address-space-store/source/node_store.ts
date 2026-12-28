@@ -32,6 +32,8 @@ export interface NodeRecord {
     valueRank?: number;
     accessLevel?: number;
     userAccessLevel?: number;
+    /** the AccessLevelEx flags (OPC 10000-3 Table 42); defaults to the accessLevel, whose bits are its first 8 */
+    accessLevelEx?: number;
     minimumSamplingInterval?: number;
     historizing?: boolean;
     eventNotifier?: number;
@@ -87,6 +89,7 @@ export class NodeStore {
     #valueRank: Int8Array;
     #accessLevel: Uint8Array;
     #userAccessLevel: Uint8Array;
+    #accessLevelEx: Uint32Array;
     #eventNotifier: Uint8Array;
     #minimumSamplingInterval: Float32Array;
     // bit 0 historizing, bit 1 isAbstract, bit 2 deleted, bit 3 symmetric, bit 4 containsNoLoops,
@@ -126,6 +129,7 @@ export class NodeStore {
         this.#valueRank = a(Int8Array);
         this.#accessLevel = a(Uint8Array);
         this.#userAccessLevel = a(Uint8Array);
+        this.#accessLevelEx = a(Uint32Array);
         this.#eventNotifier = a(Uint8Array);
         this.#minimumSamplingInterval = a(Float32Array);
         this.#flags = a(Uint8Array);
@@ -143,6 +147,7 @@ export class NodeStore {
             accessRestrictions: bufferOf(this.#accessRestrictions),
             accessLevel: bufferOf(this.#accessLevel),
             userAccessLevel: bufferOf(this.#userAccessLevel),
+            accessLevelEx: bufferOf(this.#accessLevelEx),
             flags: bufferOf(this.#flags),
             minimumSamplingInterval: bufferOf(this.#minimumSamplingInterval),
             generation: bufferOf(this.#generation),
@@ -193,6 +198,7 @@ export class NodeStore {
         this.#valueRank[i] = record.valueRank ?? -1;
         this.#accessLevel[i] = record.accessLevel ?? 0;
         this.#userAccessLevel[i] = record.userAccessLevel ?? this.#accessLevel[i];
+        this.#accessLevelEx[i] = record.accessLevelEx ?? this.#accessLevel[i]; // check-proto-pollution: ok - typed array, node index
         this.#eventNotifier[i] = record.eventNotifier ?? 0;
         this.#minimumSamplingInterval[i] = record.minimumSamplingInterval ?? 0;
         this.#flags[i] =
@@ -303,6 +309,9 @@ export class NodeStore {
     }
     public userAccessLevel(i: number): number {
         return this.#userAccessLevel[i];
+    }
+    public accessLevelEx(i: number): number {
+        return this.#accessLevelEx[i];
     }
     public eventNotifier(i: number): number {
         return this.#eventNotifier[i];
@@ -423,6 +432,7 @@ export class NodeStore {
         this.#valueRank = resized(this.#valueRank, n, Int8Array);
         this.#accessLevel = resized(this.#accessLevel, n, Uint8Array);
         this.#userAccessLevel = resized(this.#userAccessLevel, n, Uint8Array);
+        this.#accessLevelEx = resized(this.#accessLevelEx, n, Uint32Array);
         this.#eventNotifier = resized(this.#eventNotifier, n, Uint8Array);
         this.#minimumSamplingInterval = resized(this.#minimumSamplingInterval, n, Float32Array);
         this.#flags = resized(this.#flags, n, Uint8Array);
@@ -444,6 +454,7 @@ export interface SharedNodeBuffers {
     accessRestrictions: SharedArrayBuffer;
     accessLevel: SharedArrayBuffer;
     userAccessLevel: SharedArrayBuffer;
+    accessLevelEx: SharedArrayBuffer;
     flags: SharedArrayBuffer;
     minimumSamplingInterval: SharedArrayBuffer;
     /** moves each time a node index is deleted: what tells a node from the next one at its index */
