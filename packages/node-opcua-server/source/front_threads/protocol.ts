@@ -438,6 +438,8 @@ export interface SessionRecord {
     clientDescription: Uint8Array;
     /** the EndpointDescription the session was created on, as its binary encoding */
     endpoint: Uint8Array | null;
+    /** the certificate the client sent in its CreateSession; null for none */
+    clientCertificate: Uint8Array | null;
     security: ChannelSecurityDescriptor;
 }
 
