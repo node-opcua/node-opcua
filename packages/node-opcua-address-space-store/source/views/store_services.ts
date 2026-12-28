@@ -241,7 +241,8 @@ export class StoreServices {
         const space = this.#space;
         // the Browse gate and the derived UserAccessLevel share one permission evaluation,
         // taken only for the attributes the gate applies to: the Value and RolePermissions
-        // reads never pay for it
+        // reads skip this Browse-gate lookup (a Value read still evaluates the permissions
+        // in its own status chain)
         const gated =
             attributeId !== AttributeIds.Value &&
             attributeId !== AttributeIds.RolePermissions &&

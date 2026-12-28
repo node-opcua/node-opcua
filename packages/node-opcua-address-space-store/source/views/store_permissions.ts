@@ -109,14 +109,10 @@ export class StorePermissions {
         if ((nodes.accessLevel(index) & AccessLevelFlag.CurrentRead) === 0) {
             return StatusCodes.BadNotReadable.value;
         }
-        // one permission evaluation for both the role check and the derived UserAccessLevel:
-        // the lookup walks the namespace metadata, and both steps must decide from the same
-        // snapshot (the classic read chain avoids the second evaluation for the same reason)
-        const permissions = this.permissions(context, index);
-        if (session && (permissions & PermissionFlag.Read) === 0) {
+        if (session && (this.permissions(context, index) & PermissionFlag.Read) === 0) {
             return StatusCodes.BadUserAccessDenied.value;
         }
-        if ((this.userAccessLevel(context, index, permissions) & AccessLevelFlag.CurrentRead) === 0) {
+        if ((nodes.userAccessLevel(index) & AccessLevelFlag.CurrentRead) === 0) {
             return StatusCodes.BadNotReadable.value;
         }
         return StatusCodes.Good.value;
@@ -132,11 +128,10 @@ export class StorePermissions {
         if ((nodes.accessLevel(index) & AccessLevelFlag.HistoryRead) === 0) {
             return StatusCodes.BadNotReadable.value;
         }
-        const permissions = this.permissions(context, index);
-        if (session && (permissions & PermissionFlag.ReadHistory) === 0) {
+        if (session && (this.permissions(context, index) & PermissionFlag.ReadHistory) === 0) {
             return StatusCodes.BadUserAccessDenied.value;
         }
-        if ((this.userAccessLevel(context, index, permissions) & AccessLevelFlag.HistoryRead) === 0) {
+        if ((nodes.userAccessLevel(index) & AccessLevelFlag.HistoryRead) === 0) {
             return StatusCodes.BadUserAccessDenied.value;
         }
         return StatusCodes.Good.value;
@@ -152,11 +147,10 @@ export class StorePermissions {
         if ((nodes.accessLevel(index) & AccessLevelFlag.CurrentWrite) === 0) {
             return StatusCodes.BadNotWritable.value;
         }
-        const permissions = this.permissions(context, index);
-        if (session && (permissions & PermissionFlag.Write) === 0) {
+        if (session && (this.permissions(context, index) & PermissionFlag.Write) === 0) {
             return StatusCodes.BadUserAccessDenied.value;
         }
-        if ((this.userAccessLevel(context, index, permissions) & AccessLevelFlag.CurrentWrite) === 0) {
+        if ((nodes.userAccessLevel(index) & AccessLevelFlag.CurrentWrite) === 0) {
             return StatusCodes.BadNotWritable.value;
         }
         return StatusCodes.Good.value;
@@ -233,7 +227,7 @@ export class StorePermissions {
 
     /**
      * the effective UserAccessLevel of node `index` for `context`, derived at read time the
-     * way node-opcua's classic address-space derives it
+     * way node-opcua's classic address-space derives it for the attribute read
      * (_calculateEffectiveUserAccessLevelFromPermission in ua_variable_impl.ts): the stored
      * column — a host-controlled ceiling defaulting to the accessLevel at insert —
      * intersected with the accessLevel, then each bit masked by the permissions the
@@ -241,20 +235,23 @@ export class StorePermissions {
      * and TimestampWrite, ReadHistory gates HistoryRead, DeleteHistory gates HistoryWrite;
      * SemanticChange is masked by no permission. Without a session nothing is masked.
      *
-     * `permissions` is the result of permissions(context, index): the chains pass the one
-     * they already evaluated, so a status check resolves the roles and the namespace
-     * metadata once. The answer is masked to the wire byte (the reserved bit 7 never
-     * leaves, as convertAccessLevelFlagToByte does in the classic read).
+     * This answers the UserAccessLevel attribute only. The value status chains keep testing
+     * the stored column at their fourth step, as the classic chains do: by the time that
+     * step runs, the accessLevel bit has passed and the matching permission is granted (or
+     * there is no session), so the derived value would equal the stored one for the bit
+     * tested, and the derivation would only cost a hot path.
+     *
+     * `permissions` is the result of permissions(context, index): a reader that already
+     * evaluated it (the Browse gate) passes it, so the attribute read resolves the roles and
+     * the namespace metadata once. The answer is masked to the wire byte (the reserved
+     * bit 7 never leaves, as convertAccessLevelFlagToByte does in the classic read).
      */
-    public userAccessLevel(
-        context: ISessionContext | null | undefined,
-        index: number,
-        permissions: PermissionFlag = this.permissions(context, index)
-    ): number {
+    public userAccessLevel(context: ISessionContext | null | undefined, index: number, permissions?: PermissionFlag): number {
         const nodes = this.#space.store.nodes;
+        const granted = permissions ?? this.permissions(context, index);
         let effective = nodes.userAccessLevel(index) & nodes.accessLevel(index);
         const mask = (bit: AccessLevelFlag, permission: PermissionFlag): void => {
-            if ((permissions & permission) === 0) {
+            if ((granted & permission) === 0) {
                 effective &= ~bit;
             }
         };

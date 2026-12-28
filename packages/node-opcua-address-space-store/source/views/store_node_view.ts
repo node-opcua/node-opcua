@@ -222,9 +222,16 @@ export class StoreNodeView extends EventEmitter {
         indexRange?: NumericRange | null,
         dataEncoding?: QualifiedNameLike | null
     ): DataValue {
+        // a held view of a deleted node — or of an index a new node has reused — answers
+        // BadNodeIdUnknown, never the row of the node that replaced it (isDisposed is
+        // generation-aware, isDeleted alone is not)
+        if (this.isDisposed()) {
+            return new DataValue({ statusCode: StatusCodes.BadNodeIdUnknown });
+        }
         // the Browse gate and the derived UserAccessLevel share one permission evaluation,
         // taken only for the attributes the gate applies to: the Value and RolePermissions
-        // reads never pay for it
+        // reads skip this Browse-gate lookup (a Value read still evaluates the permissions
+        // in its own status chain)
         const gated =
             attributeId !== AttributeIds.Value &&
             attributeId !== AttributeIds.RolePermissions &&
@@ -247,7 +254,8 @@ export class StoreNodeView extends EventEmitter {
         }
         if (attributeId === AttributeIds.UserAccessLevel && this.nodeClass === NodeClass.Variable) {
             // derived per session at read time, as the Read service answers it; other node
-            // classes fall through to the reader, which answers BadAttributeIdInvalid
+            // classes fall through to the reader, which answers BadAttributeIdInvalid (a
+            // deleted or reused node was already answered above)
             return byteDataValue(this.space.permissions.userAccessLevel(context, this.index, permissions));
         }
         return attributeDataValue(this.space.reader, this.index, attributeId);
