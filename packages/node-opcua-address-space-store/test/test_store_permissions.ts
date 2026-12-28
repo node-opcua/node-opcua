@@ -702,3 +702,76 @@ describe("a held view of a deleted Variable whose index a new node has reused", 
         replacement.removeListener("value_changed", onChange);
     });
 });
+
+describe("a held view of a deleted node passed as a reference or bound", () => {
+    let space: StoreAddressSpace;
+
+    beforeEach(() => {
+        space = new StoreAddressSpace({ expectedNodes: 64 });
+        space.registerNamespace("http://opcfoundation.org/UA/");
+        space.registerNamespace("urn:test:permissions");
+        space.store.addNode({
+            nodeId: resolveNodeId("ns=0;i=11"),
+            nodeClass: NodeClass.DataType,
+            browseName: "Double",
+            browseNameNamespace: 0
+        });
+        space.store.addNode({
+            nodeId: resolveNodeId("ns=0;i=63"),
+            nodeClass: NodeClass.VariableType,
+            browseName: "BaseDataVariableType",
+            browseNameNamespace: 0
+        });
+    });
+
+    const staleVariable = (): { stale: StoreVariableView; replacement: StoreVariableView } => {
+        const stale = space.addVariable({
+            browseName: "V",
+            nodeId: "ns=2;s=V",
+            dataType: "Double",
+            value: { dataType: DataType.Double, value: 1 },
+            accessLevel: AccessLevelFlag.CurrentRead | AccessLevelFlag.CurrentWrite
+        });
+        space.deleteNode(stale);
+        const replacement = space.addVariable({
+            browseName: "W",
+            nodeId: "ns=2;s=W",
+            dataType: "Double",
+            value: { dataType: DataType.Double, value: 42 },
+            accessLevel: AccessLevelFlag.CurrentRead | AccessLevelFlag.CurrentWrite
+        });
+        should(replacement.index).eql(stale.index);
+        return { stale, replacement };
+    };
+
+    it("addVariable with componentOf the stale view throws and attaches nothing", () => {
+        const { stale, replacement } = staleVariable();
+        should(() =>
+            space.addVariable({
+                browseName: "C",
+                nodeId: "ns=2;s=C",
+                componentOf: stale,
+                dataType: "Double",
+                value: { dataType: DataType.Double, value: 1 }
+            })
+        ).throw(/deleted/);
+        // the references are resolved before the node is added: nothing is left behind
+        should(space.findNode("ns=2;s=C")).eql(null);
+        should(replacement.findReferences(resolveNodeId("ns=0;i=47"), true).length).eql(0);
+    });
+
+    it("addReference from the stale view throws and leaves the replacement without the reference", () => {
+        const { stale, replacement } = staleVariable();
+        should(() => space.addReference(stale, resolveNodeId("ns=0;i=47"), replacement)).throw(/deleted/);
+        should(replacement.findReferences(resolveNodeId("ns=0;i=47"), true).length).eql(0);
+    });
+
+    it("bindMethod on a stale Method view throws and leaves the replacement unbound", () => {
+        const staleMethod = space.addMethod({ browseName: "M", nodeId: "ns=2;s=M" });
+        space.deleteNode(staleMethod);
+        const newMethod = space.addMethod({ browseName: "M2", nodeId: "ns=2;s=M2" });
+        should(newMethod.index).eql(staleMethod.index);
+        should(() => staleMethod.bindMethod(() => ({ statusCode: StatusCodes.Good, outputArguments: [] }))).throw(/deleted/);
+        should(newMethod.isBound).eql(false);
+    });
+});

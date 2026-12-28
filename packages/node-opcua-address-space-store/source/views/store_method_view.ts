@@ -30,6 +30,12 @@ export class StoreMethodView extends StoreNodeView {
 
     /** what runs when the Method is called: the Method becomes executable */
     public bindMethod(handler: StoreMethodHandler): void {
+        if (this.isDisposed()) {
+            // a held view of a deleted node — or of an index a new node has reused — must not
+            // bind the replacement: a client calling it would run the old Method's handler.
+            // The nodeId is not resolved: read lazily, it may already name the replacement.
+            throw new Error(`StoreMethodView#bindMethod: this view's Method was deleted (index ${this.index})`);
+        }
         this.space.methods.set(this.index, handler);
         this.space.store.nodes.setBound(this.index, true);
     }
