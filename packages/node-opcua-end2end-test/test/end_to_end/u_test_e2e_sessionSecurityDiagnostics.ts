@@ -1,6 +1,7 @@
 import {
     AttributeIds,
     BrowseDirection,
+    type ClientSession,
     type EndpointWithUserIdentity,
     MessageSecurityMode,
     makeBrowsePath,
@@ -9,6 +10,7 @@ import {
     OPCUAClient,
     resolveNodeId,
     SecurityPolicy,
+    type SessionSecurityDiagnosticsDataType,
     StatusCodes,
     UserTokenType,
     VariableIds
@@ -314,6 +316,56 @@ export function t(test: UmbrellaTestContext) {
 
                 dataValues[0].statusCode.should.eql(StatusCodes.Good);
                 dataValues[1].statusCode.should.eql(StatusCodes.BadUserAccessDenied);
+            });
+        });
+
+        /** the ClientCertificate an administrator reads for a session: in the structure, in its component and in the array */
+        async function readClientCertificates(admin: ClientSession, sessionId: NodeId): Promise<(Buffer | null)[]> {
+            const results = await admin.translateBrowsePath([
+                makeBrowsePath(sessionId, ".SessionSecurityDiagnostics"),
+                makeBrowsePath(sessionId, ".SessionSecurityDiagnostics.ClientCertificate")
+            ]);
+            const nodeIds = results.map((result) => {
+                result.statusCode.should.eql(StatusCodes.Good);
+                return result.targets![0].targetId;
+            });
+            const arrayNodeId = makeNodeId(
+                VariableIds.Server_ServerDiagnostics_SessionsDiagnosticsSummary_SessionSecurityDiagnosticsArray
+            );
+            const [structure, component, array] = await admin.read(
+                [...nodeIds, arrayNodeId].map((nodeId) => ({ nodeId, attributeId: AttributeIds.Value }))
+            );
+            for (const dataValue of [structure, component, array]) {
+                dataValue.statusCode.should.eql(StatusCodes.Good);
+            }
+            const element = (array.value.value as SessionSecurityDiagnosticsDataType[]).find(
+                (e) => e.sessionId.toString() === sessionId.toString()
+            );
+            should.exist(element);
+            return [structure.value.value.clientCertificate, component.value.value, element!.clientCertificate];
+        }
+
+        function shouldAllBe(certificates: (Buffer | null)[], expected: Buffer) {
+            for (const certificate of certificates) {
+                should.exist(certificate);
+                should(certificate!.toString("hex")).eql(expected.toString("hex"));
+            }
+        }
+
+        it("SDS2-G ClientCertificate should be the certificate the client sent in CreateSession, on a secure channel - issue #1293", async () => {
+            const client = OPCUAClient.create(clientOptions);
+            await client.withSessionAsync(connectionPoint, async (session) => {
+                shouldAllBe(await readClientCertificates(session, session.sessionId), client.getCertificate());
+            });
+        });
+
+        it("SDS2-H ClientCertificate should be the certificate the client sent in CreateSession, on an unsecured channel - issue #1293", async () => {
+            const adminClient = OPCUAClient.create(clientOptions);
+            await adminClient.withSessionAsync(connectionPoint, async (admin) => {
+                const client = OPCUAClient.create({ endpointMustExist: false });
+                await client.withSessionAsync(test.endpointUrl!, async (session) => {
+                    shouldAllBe(await readClientCertificates(admin, session.sessionId), client.getCertificate());
+                });
             });
         });
     });

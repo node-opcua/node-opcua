@@ -164,6 +164,7 @@ export class FrontSessions {
         });
         session.sessionName = record.sessionName;
         session.endpoint = record.endpoint ? decodeStructure(record.endpoint, new EndpointDescription()) : undefined;
+        session.createSessionClientCertificate = record.clientCertificate ? Buffer.from(record.clientCertificate) : undefined;
         session.remoteChannelSecurity = securityOf(record.security);
         const subscriptions = new Map<number, Set<number>>();
         const contextSession = contextSessionOf(session, subscriptions);

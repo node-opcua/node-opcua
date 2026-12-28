@@ -407,6 +407,7 @@ export class RemoteEngine extends EventEmitter implements IServerEngineForServer
         if (record.endpoint) {
             session.endpoint = decodeStructure(record.endpoint, new EndpointDescription());
         }
+        session.createSessionClientCertificate = record.clientCertificate ? Buffer.from(record.clientCertificate) : undefined;
         if (activation) {
             session.remoteChannelSecurity = {
                 securityMode: activation.security.securityMode,
@@ -445,6 +446,9 @@ export class RemoteEngine extends EventEmitter implements IServerEngineForServer
             sessionName: session.sessionName,
             clientDescription: encodeStructure(session.clientDescription ?? new ApplicationDescription({})),
             endpoint: session.endpoint ? encodeStructure(session.endpoint) : null,
+            clientCertificate: session.createSessionClientCertificate
+                ? new Uint8Array(session.createSessionClientCertificate)
+                : null,
             security: securityOf(session)
         };
     }

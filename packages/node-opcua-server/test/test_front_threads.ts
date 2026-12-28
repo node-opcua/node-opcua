@@ -9,7 +9,7 @@ import {
 } from "node-opcua-client";
 import { AttributeIds, BrowseDirection, NodeClass, QualifiedName, ResultMask } from "node-opcua-data-model";
 import { DataValue } from "node-opcua-data-value";
-import { resolveNodeId } from "node-opcua-nodeid";
+import { type NodeId, resolveNodeId } from "node-opcua-nodeid";
 import { NumericRange } from "node-opcua-numeric-range";
 import { DataChangeFilter, DataChangeTrigger, DeadbandType } from "node-opcua-service-subscription";
 import { makeBrowsePath } from "node-opcua-service-translate-browse-path";
@@ -217,6 +217,16 @@ describe("FrontThreadEngine: an engine thread and front threads on one port", fu
         }
         const hardened = engine.addressSpace.findNode(`ns=${hardenedNs};s=Hardened`) as unknown as { readValue(): DataValue };
         should(hardened.readValue().value.value).eql(3.5, "no write reached the engine");
+    });
+
+    it("shows the certificate of CreateSession in the diagnostics of a session of a front - issue #1293", async () => {
+        for (const [k, session] of sessions.entries()) {
+            const diagnostics = engine.serverEngine.getSession(session.authenticationToken as NodeId)?.sessionSecurityDiagnostics;
+            should.exist(diagnostics);
+            const certificate = diagnostics?.clientCertificate.readValue().value.value as Buffer | null;
+            should.exist(certificate);
+            should(certificate?.toString("hex")).eql(clients[k].getCertificate().toString("hex"));
+        }
     });
 
     it("answers a scalar under no permission rule without asking the engine", async () => {

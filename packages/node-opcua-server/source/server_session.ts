@@ -186,7 +186,8 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
     public clientNonce?: Buffer;
     /**
      * The certificate that the client sent in the CreateSession of this session. The user
-     * certificate signature that is bound to the SecureChannel hashes it.
+     * certificate signature that is bound to the SecureChannel hashes it, and the
+     * SessionSecurityDiagnostics show it.
      * @internal
      */
     public createSessionClientCertificate?: Buffer;
@@ -401,6 +402,16 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
     /** the security of the Session's channel */
     public get channelSecurity(): SessionChannelSecurity | undefined {
         return this.channel ?? this.remoteChannelSecurity;
+    }
+
+    /**
+     * the clientCertificate of the SessionSecurityDiagnostics. OPC 10000-5 v1.05 12.12: the certificate the
+     * client provided in the CreateSession request. The channel has none when its SecurityMode is None.
+     * @internal
+     */
+    public get diagnosticsClientCertificate(): Certificate | null {
+        const certificate = this.createSessionClientCertificate;
+        return certificate && certificate.length > 0 ? certificate : (this.channelSecurity?.clientCertificate ?? null);
     }
 
     public get status(): SessionStatus {
@@ -1145,8 +1156,7 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
                 });
                 Object.defineProperty(this._sessionSecurityDiagnostics, "clientCertificate", {
                     get(this: SessionSecurityDiagnosticsDataTypeEx) {
-                        const session = this.$session;
-                        return session?.channelSecurity?.clientCertificate;
+                        return this.$session?.diagnosticsClientCertificate;
                     }
                 });
 
