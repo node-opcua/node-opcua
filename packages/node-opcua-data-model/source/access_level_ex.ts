@@ -23,21 +23,18 @@ export enum AccessLevelExFlag {
     TimestampWrite = 0x40, // bit 6 : Indicates if the current SourceTimestamp of the value is writable (0 means not writable, 1 means writable).
     // reserved bit 7
 
-    NonatomicRead = 0x80, // bit 8	 Indicates non-atomicity for Read access (0 means that atomicity is assured).
-    NonatomicWrite = 0x100, // bit 9  Indicates non-atomicity for Write access (0 means that atomicity is assured).
-    WriteFullArrayOnly = 0x200, // bit 10 Indicates if Write of IndexRange is supported.(0 means Write of IndexRange is supported)
-    NoSubDataTypes = 0x400, // bit 11 Indicates if the Variable doesn’t allow its DataType to be subtyped (0 means the Variable accepts the defined DataType and subtypes of that DataType)
+    NonatomicRead = 0x100, // bit 8	 Indicates non-atomicity for Read access (0 means that atomicity is assured).
+    NonatomicWrite = 0x200, // bit 9  Indicates non-atomicity for Write access (0 means that atomicity is assured).
+    WriteFullArrayOnly = 0x400, // bit 10 Indicates if Write of IndexRange is supported.(0 means Write of IndexRange is supported)
+    NoSubDataTypes = 0x800, // bit 11 Indicates if the Variable doesn’t allow its DataType to be subtyped (0 means the Variable accepts the defined DataType and subtypes of that DataType)
     // new in 1.5.1
-    NonVolatile = 0x800, // bit 12 Indicates if the Variable is non-volatile (0 means it is volatile or not known to be, 1 means non-volatile
-    Constant = 0x1000, // bit 13   Indicates if the Value of the Variable can be considered constant (0 means the Value is not constant, 1 means the Value is constant)
+    NonVolatile = 0x1000, // bit 12 Indicates if the Variable is non-volatile (0 means it is volatile or not known to be, 1 means non-volatile
+    Constant = 0x2000, // bit 13   Indicates if the Value of the Variable can be considered constant (0 means the Value is not constant, 1 means the Value is constant)
 
-    // Reserved for future use. Shall always be zero.
-    // NOTE: this collides with NonVolatile (also 0x800) instead of being 0 as the comment
-    // above implies. No caller currently passes null/""/0 to makeAccessLevelExFlag() to
-    // trigger this sentinel path, so the collision is latent rather than observed — left
-    // as-is rather than silently changing OPC UA flag semantics in a lint-only pass.
-    // biome-ignore lint/suspicious/noDuplicateEnumValues: see note above
-    None = 0x800
+    // OPC 10000-3 Table 42 and Opc.Ua.Types.bsd define None as 0. It was 0x800, which
+    // collided with a real flag and made a zero mask round-trip through
+    // accessLevelExFlagToString parse back as 0x800 instead of 0.
+    None = 0
 }
 
 // @example
@@ -47,7 +44,30 @@ export function makeAccessLevelExFlag(str: string | number | null): AccessLevelE
 }
 
 export function randomAccessLevelEx(): AccessLevelExFlag {
-    return Math.ceil(Math.random() * 0x200);
+    // named bits only: the reserved bit 7 has no name and would not survive a
+    // accessLevelExFlagToString/makeAccessLevelExFlag round trip
+    const named = [
+        AccessLevelExFlag.CurrentRead,
+        AccessLevelExFlag.CurrentWrite,
+        AccessLevelExFlag.HistoryRead,
+        AccessLevelExFlag.HistoryWrite,
+        AccessLevelExFlag.SemanticChange,
+        AccessLevelExFlag.StatusWrite,
+        AccessLevelExFlag.TimestampWrite,
+        AccessLevelExFlag.NonatomicRead,
+        AccessLevelExFlag.NonatomicWrite,
+        AccessLevelExFlag.WriteFullArrayOnly,
+        AccessLevelExFlag.NoSubDataTypes,
+        AccessLevelExFlag.NonVolatile,
+        AccessLevelExFlag.Constant
+    ];
+    let flag = 0;
+    for (const bit of named) {
+        if (Math.random() < 0.5) {
+            flag |= bit;
+        }
+    }
+    return flag;
 }
 
 export function accessLevelExFlagToString(accessLevelFlag: AccessLevelExFlag): string {
@@ -79,7 +99,8 @@ export function accessLevelExFlagToString(accessLevelFlag: AccessLevelExFlag): s
 }
 
 export function encodeAccessLevelExFlag(value: AccessLevelExFlag, stream: OutputBinaryStream): void {
-    stream.writeUInt32(value & 0xfffff);
+    // OPC 10000-3 Table 42: bits 14:31 are reserved and shall always be zero
+    stream.writeUInt32(value & 0x3fff);
 }
 export function decodeAccessLevelExFlag(stream: BinaryStream): AccessLevelExFlag {
     const code = stream.readUInt32();
