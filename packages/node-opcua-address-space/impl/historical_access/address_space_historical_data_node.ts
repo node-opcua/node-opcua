@@ -616,8 +616,12 @@ function _historyReadRaw(
     }
     /* c8 ignore stop */
 
+    // the historian can answer after the session is closed, and a closed session has no
+    // continuationPointManager any more: keep the one of the request (issue #1241)
+    const continuationPointManager = session.continuationPointManager;
+
     /* c8 ignore start */
-    if (!session.continuationPointManager) {
+    if (!continuationPointManager) {
         throw new Error("Internal Error: context.session.continuationPointManager not defined");
     }
     /* c8 ignore stop */
@@ -639,7 +643,7 @@ function _historyReadRaw(
 
     // a continuation point from a previous call resumes where it stopped
     if (continuationData.continuationPoint) {
-        const cnt = session.continuationPointManager.getNextHistoryReadRaw(
+        const cnt = continuationPointManager.getNextHistoryReadRaw(
             historyReadRawModifiedDetails.numValuesPerNode,
             continuationData
         );
@@ -672,7 +676,7 @@ function _historyReadRaw(
             }
             historyReadRawFinalize.call(
                 this as UAVariableImpl,
-                session,
+                continuationPointManager,
                 historyReadRawModifiedDetails,
                 dataValues,
                 direction.reverseDataValue,
@@ -828,7 +832,7 @@ function computeRawReadDirection(historyReadRawModifiedDetails: ReadRawModifiedD
 /** adds the bounding values when the request asks for them, then registers the continuation point and answers */
 function historyReadRawFinalize(
     this: UAVariableImpl,
-    session: NonNullable<ISessionContext["session"]>,
+    continuationPointManager: NonNullable<ISessionContext["session"]>["continuationPointManager"],
     historyReadRawModifiedDetails: ReadRawModifiedDetails,
     dataValues: DataValue[],
     reverseDataValue: boolean,
@@ -836,7 +840,7 @@ function historyReadRawFinalize(
     callback: CallbackT<HistoryReadResult>
 ): void {
     const send = (values: DataValue[]) => {
-        const cnt = session.continuationPointManager.registerHistoryReadRaw(
+        const cnt = continuationPointManager.registerHistoryReadRaw(
             historyReadRawModifiedDetails.numValuesPerNode,
             values,
             continuationData
