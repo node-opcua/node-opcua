@@ -95,8 +95,9 @@ export class StoreVariableView extends StoreNodeView implements IApplicationVari
     public bindVariable(binding: VariableBinding, overwrite?: boolean): void {
         if (this.isDisposed()) {
             // a held view of a deleted node — or of an index a new node has reused — must not
-            // bind the replacement: the same refusal as a second binding
-            throw new Error(`StoreVariableView: Variable ${this.nodeId.toString()} is deleted`);
+            // bind the replacement: the same refusal as a second binding. The nodeId is not
+            // resolved here: read lazily, it may already name the replacement.
+            throw new Error(`StoreVariableView: this view's Variable was deleted (index ${this.index})`);
         }
         if (!overwrite && this.space.bindings.get(this.index)) {
             // the same refusal as the node objects': a second binding would silently replace the first
@@ -188,8 +189,9 @@ export class StoreVariableView extends StoreNodeView implements IApplicationVari
      */
     public setValueFromSource(variant: VariantLike, statusCode: StatusCode = StatusCodes.Good, sourceTimestamp?: Date): void {
         if (this.isDisposed()) {
-            // a late timer still holding the view must not write the replacement's row
-            throw new Error(`StoreVariableView#setValueFromSource: Variable ${this.nodeId.toString()} is deleted`);
+            // a late timer still holding the view must not write the replacement's row; the
+            // nodeId is not resolved here: read lazily, it may already name the replacement
+            throw new Error(`StoreVariableView#setValueFromSource: this view's Variable was deleted (index ${this.index})`);
         }
         const v = variant instanceof Variant ? variant : new Variant(variant);
         if (!this.#accepts(v, true)) {
@@ -340,6 +342,9 @@ export class StoreVariableView extends StoreNodeView implements IApplicationVari
         return this;
     }
     protected override listenersChanged(): void {
+        // a held view of a deleted node must not touch the WATCHED flag of the row a new
+        // node has reused; the flag of a deleted row is reset when the index is reused
+        if (this.isDisposed()) return;
         const nodes = this.space.store.nodes;
         const watched = this.listenerCount("value_changed") > 0;
         if (nodes.isWatched(this.index) !== watched) nodes.setWatched(this.index, watched);

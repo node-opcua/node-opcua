@@ -676,4 +676,29 @@ describe("a held view of a deleted Variable whose index a new node has reused", 
         should(() => stale.bindVariable({ get: () => new Variant({ dataType: DataType.Double, value: 9 }) })).throw();
         should(replacement.readValue(null).value.value).eql(42);
     });
+
+    it("deleteNode refuses the stale view and leaves the replacement alive", () => {
+        should(() => space.deleteNode(stale)).throw(/deleted/);
+        should(space.findNode("ns=2;s=V2")).not.eql(null);
+        should(replacement.readValue(null).value.value).eql(42);
+    });
+
+    it("installHistoricalDataNode refuses the stale view and leaves the replacement alone", () => {
+        space.historianFactory = () => ({}) as unknown as IVariableHistorian;
+        should(() => space.installHistoricalDataNode(stale)).throw(/deleted/);
+        should(space.store.nodes.accessLevel(replacement.index)).eql(AccessLevelFlag.CurrentRead | AccessLevelFlag.CurrentWrite);
+        should(space.store.nodes.historizing(replacement.index)).eql(false);
+    });
+
+    it("the stale view's listeners do not touch the replacement's WATCHED flag", () => {
+        const nodes = space.store.nodes;
+        const onChange = () => {};
+        replacement.addListener("value_changed", onChange);
+        should(nodes.isWatched(replacement.index)).eql(true);
+        // the application still holds the stale view and changes its own listeners
+        stale.addListener("value_changed", onChange);
+        stale.removeListener("value_changed", onChange);
+        should(nodes.isWatched(replacement.index)).eql(true);
+        replacement.removeListener("value_changed", onChange);
+    });
 });

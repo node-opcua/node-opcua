@@ -118,6 +118,9 @@ export function mirrorNodeObjects(
             if (inBoundStructure(variable)) continue;
             // a change the node object reports (a write, setValueFromSource) reaches the store and its watchers
             const listener = (dataValue: DataValue) => {
+                // a mirrored node deleted from the compact space only: the view is disposed and
+                // must neither write nor bind the node that reused its index
+                if (view.isDisposed()) return;
                 if (!store(view, dataValue)) {
                     // the value no longer fits the store's DataType: the store asks the node object from now on
                     view.bindVariable({ get: () => variable.readValue().value });
