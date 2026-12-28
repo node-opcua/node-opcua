@@ -42,10 +42,12 @@ import type { FoundNode } from "./monitorable_node.js";
  * - The backend enforces authorization itself, the way LocalCompactBackend does through
  *   StorePermissions: access restrictions against the security mode, AccessLevel, the role
  *   permissions, and the derived UserAccessLevel attribute (see StorePermissions#
- *   userAccessLevel). When nothing can be evaluated — no roles, and no policy on the node
- *   or its namespace — StorePermissions falls back to unresolvedPermissionPolicy, which
- *   defaults to "allow": the answer is then fail-open, not fail-closed. An external backend
- *   must make that same call explicitly and document which behaviour it chose.
+ *   userAccessLevel). When the session has no roles, or neither the node nor its namespace
+ *   declares a policy, StorePermissions falls back to unresolvedPermissionPolicy, which
+ *   defaults to "allow": the answer is then fail-open, not fail-closed — with the default
+ *   policy a session with no roles gets every permission, even on a node that declares one.
+ *   An external backend must make that same call explicitly and document which behaviour it
+ *   chose.
  * - findNode is part of the contract too: the node it returns serves monitored items
  *   through readAttribute(context, ...) and readValueAsync(), so the same enforcement
  *   applies on that path.

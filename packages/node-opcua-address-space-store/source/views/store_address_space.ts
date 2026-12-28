@@ -439,6 +439,11 @@ export class StoreAddressSpace {
         if (variable === null) {
             throw new Error("installHistoricalDataNode: the variable is null (did findNode() find nothing?)");
         }
+        if (variable instanceof StoreNodeView && variable.isDisposed()) {
+            // a held view of a deleted node — or of an index a new node has reused — must not
+            // historize the replacement
+            throw new Error(`installHistoricalDataNode: this view's node was deleted (index ${variable.index})`);
+        }
         const index =
             typeof variable === "object" && "index" in variable ? variable.index : this.store.find(resolveNodeId(variable));
         if (index === NO_NODE || this.store.nodes.nodeClass(index) !== NodeClass.Variable) {
@@ -497,6 +502,11 @@ export class StoreAddressSpace {
      * goes to the next node added. A view the application still holds answers isDisposed()
      */
     public deleteNode(node: StoreNodeView | NodeId | string | number | null): void {
+        if (node instanceof StoreNodeView && node.isDisposed()) {
+            // a held view of a deleted node — or of an index a new node has reused — must not
+            // delete the replacement; the nodeId is not resolved: read lazily, it may name it
+            throw new Error(`StoreAddressSpace#deleteNode: this view's node was deleted (index ${node.index})`);
+        }
         const index = typeof node === "number" ? node : this.#builder.indexOf(node);
         const view = this.#views.get(index);
         const nodeClass = this.store.nodes.nodeClass(index);
