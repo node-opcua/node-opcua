@@ -8,7 +8,7 @@
  */
 import type { ISessionContext } from "node-opcua-address-space-base";
 import { WellKnownRoles } from "node-opcua-constants";
-import { AccessLevelFlag, AccessRestrictionsFlag, PermissionFlag } from "node-opcua-data-model";
+import { AccessLevelFlag, AccessRestrictionsFlag, convertAccessLevelFlagToByte, PermissionFlag } from "node-opcua-data-model";
 import { type NodeId, resolveNodeId, sameNodeId } from "node-opcua-nodeid";
 import { StatusCodes } from "node-opcua-status-code";
 import { MessageSecurityMode } from "node-opcua-types";
@@ -109,10 +109,14 @@ export class StorePermissions {
         if ((nodes.accessLevel(index) & AccessLevelFlag.CurrentRead) === 0) {
             return StatusCodes.BadNotReadable.value;
         }
-        if (session && (this.permissions(context, index) & PermissionFlag.Read) === 0) {
+        // one permission evaluation for both the role check and the derived UserAccessLevel:
+        // the lookup walks the namespace metadata, and both steps must decide from the same
+        // snapshot (the classic read chain avoids the second evaluation for the same reason)
+        const permissions = this.permissions(context, index);
+        if (session && (permissions & PermissionFlag.Read) === 0) {
             return StatusCodes.BadUserAccessDenied.value;
         }
-        if ((nodes.userAccessLevel(index) & AccessLevelFlag.CurrentRead) === 0) {
+        if ((this.userAccessLevel(context, index, permissions) & AccessLevelFlag.CurrentRead) === 0) {
             return StatusCodes.BadNotReadable.value;
         }
         return StatusCodes.Good.value;
@@ -128,10 +132,11 @@ export class StorePermissions {
         if ((nodes.accessLevel(index) & AccessLevelFlag.HistoryRead) === 0) {
             return StatusCodes.BadNotReadable.value;
         }
-        if (session && (this.permissions(context, index) & PermissionFlag.ReadHistory) === 0) {
+        const permissions = this.permissions(context, index);
+        if (session && (permissions & PermissionFlag.ReadHistory) === 0) {
             return StatusCodes.BadUserAccessDenied.value;
         }
-        if ((nodes.userAccessLevel(index) & AccessLevelFlag.HistoryRead) === 0) {
+        if ((this.userAccessLevel(context, index, permissions) & AccessLevelFlag.HistoryRead) === 0) {
             return StatusCodes.BadUserAccessDenied.value;
         }
         return StatusCodes.Good.value;
@@ -147,21 +152,27 @@ export class StorePermissions {
         if ((nodes.accessLevel(index) & AccessLevelFlag.CurrentWrite) === 0) {
             return StatusCodes.BadNotWritable.value;
         }
-        if (session && (this.permissions(context, index) & PermissionFlag.Write) === 0) {
+        const permissions = this.permissions(context, index);
+        if (session && (permissions & PermissionFlag.Write) === 0) {
             return StatusCodes.BadUserAccessDenied.value;
         }
-        if ((nodes.userAccessLevel(index) & AccessLevelFlag.CurrentWrite) === 0) {
+        if ((this.userAccessLevel(context, index, permissions) & AccessLevelFlag.CurrentWrite) === 0) {
             return StatusCodes.BadNotWritable.value;
         }
         return StatusCodes.Good.value;
     }
 
-    /** true when the context may see the node in a Browse: the Browse permission; every in-process caller */
-    public canBrowse(context: ISessionContext | null | undefined, index: number): boolean {
+    /**
+     * true when the context may see the node in a Browse: the Browse permission; every
+     * in-process caller. `permissions` is the result of permissions(context, index): a reader
+     * that also derives the UserAccessLevel passes the one it already evaluated. Optional, so
+     * the no-session early-out below still performs no lookup.
+     */
+    public canBrowse(context: ISessionContext | null | undefined, index: number, permissions?: PermissionFlag): boolean {
         if (!context?.session) {
             return true;
         }
-        return (this.permissions(context, index) & PermissionFlag.Browse) !== 0;
+        return ((permissions ?? this.permissions(context, index)) & PermissionFlag.Browse) !== 0;
     }
 
     /** true when the channel the context came over does not meet the node's access restrictions */
@@ -218,6 +229,42 @@ export class StorePermissions {
             flags |= permissionsOfRole(entries, role);
         }
         return flags;
+    }
+
+    /**
+     * the effective UserAccessLevel of node `index` for `context`, derived at read time the
+     * way node-opcua's classic address-space derives it
+     * (_calculateEffectiveUserAccessLevelFromPermission in ua_variable_impl.ts): the stored
+     * column — a host-controlled ceiling defaulting to the accessLevel at insert —
+     * intersected with the accessLevel, then each bit masked by the permissions the
+     * context's roles hold. Read gates CurrentRead, Write gates CurrentWrite, StatusWrite
+     * and TimestampWrite, ReadHistory gates HistoryRead, DeleteHistory gates HistoryWrite;
+     * SemanticChange is masked by no permission. Without a session nothing is masked.
+     *
+     * `permissions` is the result of permissions(context, index): the chains pass the one
+     * they already evaluated, so a status check resolves the roles and the namespace
+     * metadata once. The answer is masked to the wire byte (the reserved bit 7 never
+     * leaves, as convertAccessLevelFlagToByte does in the classic read).
+     */
+    public userAccessLevel(
+        context: ISessionContext | null | undefined,
+        index: number,
+        permissions: PermissionFlag = this.permissions(context, index)
+    ): number {
+        const nodes = this.#space.store.nodes;
+        let effective = nodes.userAccessLevel(index) & nodes.accessLevel(index);
+        const mask = (bit: AccessLevelFlag, permission: PermissionFlag): void => {
+            if ((permissions & permission) === 0) {
+                effective &= ~bit;
+            }
+        };
+        mask(AccessLevelFlag.CurrentRead, PermissionFlag.Read);
+        mask(AccessLevelFlag.CurrentWrite, PermissionFlag.Write);
+        mask(AccessLevelFlag.StatusWrite, PermissionFlag.Write);
+        mask(AccessLevelFlag.TimestampWrite, PermissionFlag.Write);
+        mask(AccessLevelFlag.HistoryRead, PermissionFlag.ReadHistory);
+        mask(AccessLevelFlag.HistoryWrite, PermissionFlag.DeleteHistory);
+        return convertAccessLevelFlagToByte(effective);
     }
 
     public namespaceDefaults(namespaceIndex: number): NamespacePermissionDefaults {

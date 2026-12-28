@@ -14,6 +14,7 @@ import {
     isDataEncoding,
     LocalizedText,
     NodeClass,
+    type PermissionFlag,
     QualifiedName,
     type QualifiedNameLike,
     ResultMask
@@ -43,7 +44,7 @@ import { Variant, VariantArrayType } from "node-opcua-variant";
 import type { BrowsedReference } from "../browser.js";
 import { NO_NODE } from "../node_id_index.js";
 import type { StoreAddressSpace } from "./store_address_space.js";
-import { attributeDataValue, deniedDataValue, valueDataValue } from "./store_data_value.js";
+import { attributeDataValue, byteDataValue, deniedDataValue, valueDataValue } from "./store_data_value.js";
 import type { StoreMethodView } from "./store_method_view.js";
 import type { StoreVariableView } from "./store_variable_view.js";
 
@@ -238,14 +239,20 @@ export class StoreServices {
         dataEncoding?: QualifiedNameLike | null
     ): DataValue {
         const space = this.#space;
-        if (
+        // the Browse gate and the derived UserAccessLevel share one permission evaluation,
+        // taken only for the attributes the gate applies to: the Value and RolePermissions
+        // reads never pay for it
+        const gated =
             attributeId !== AttributeIds.Value &&
             attributeId !== AttributeIds.RolePermissions &&
-            attributeId !== AttributeIds.UserRolePermissions &&
-            !space.permissions.canBrowse(context, index)
-        ) {
-            // the Browse permission lets a Client read the attributes other than Value and RolePermissions
-            return new DataValue({ statusCode: StatusCodes.BadUserAccessDenied });
+            attributeId !== AttributeIds.UserRolePermissions;
+        let permissions: PermissionFlag | undefined;
+        if (gated) {
+            permissions = space.permissions.permissions(context, index);
+            if (!space.permissions.canBrowse(context, index, permissions)) {
+                // the Browse permission lets a Client read the attributes other than Value and RolePermissions
+                return new DataValue({ statusCode: StatusCodes.BadUserAccessDenied });
+            }
         }
         if (attributeId !== AttributeIds.Value || space.store.nodes.nodeClass(index) !== NodeClass.Variable) {
             if (indexRange?.isDefined()) {
@@ -253,6 +260,11 @@ export class StoreServices {
             }
             if (isDataEncoding(dataEncoding)) {
                 return new DataValue({ statusCode: StatusCodes.BadDataEncodingInvalid });
+            }
+            if (attributeId === AttributeIds.UserAccessLevel && space.store.nodes.nodeClass(index) === NodeClass.Variable) {
+                // derived per session at read time, not served from the stored column; other
+                // node classes fall through to the reader, which answers BadAttributeIdInvalid
+                return byteDataValue(space.permissions.userAccessLevel(context, index, permissions));
             }
             return attributeDataValue(space.reader, index, attributeId);
         }

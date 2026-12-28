@@ -12,7 +12,8 @@ import {
     AttributeIds,
     isDataEncoding,
     LocalizedText,
-    type NodeClass,
+    NodeClass,
+    type PermissionFlag,
     QualifiedName,
     type QualifiedNameLike
 } from "node-opcua-data-model";
@@ -24,7 +25,7 @@ import type { Variant } from "node-opcua-variant";
 import type { BrowsedReference } from "../browser.js";
 import { NO_NODE } from "../node_id_index.js";
 import type { StoreAddressSpace } from "./store_address_space.js";
-import { attributeDataValue } from "./store_data_value.js";
+import { attributeDataValue, byteDataValue } from "./store_data_value.js";
 
 const HIERARCHICAL_REFERENCES = new NodeId(NodeIdType.NUMERIC, 33, 0);
 const AGGREGATES = new NodeId(NodeIdType.NUMERIC, 44, 0);
@@ -221,15 +222,21 @@ export class StoreNodeView extends EventEmitter {
         indexRange?: NumericRange | null,
         dataEncoding?: QualifiedNameLike | null
     ): DataValue {
-        if (
+        // the Browse gate and the derived UserAccessLevel share one permission evaluation,
+        // taken only for the attributes the gate applies to: the Value and RolePermissions
+        // reads never pay for it
+        const gated =
             attributeId !== AttributeIds.Value &&
             attributeId !== AttributeIds.RolePermissions &&
-            attributeId !== AttributeIds.UserRolePermissions &&
-            !this.space.permissions.canBrowse(context, this.index)
-        ) {
-            // as the Read service: the Browse permission lets a Client read the attributes other
-            // than Value and RolePermissions (the Variable view answers the Value)
-            return new DataValue({ statusCode: StatusCodes.BadUserAccessDenied });
+            attributeId !== AttributeIds.UserRolePermissions;
+        let permissions: PermissionFlag | undefined;
+        if (gated) {
+            permissions = this.space.permissions.permissions(context, this.index);
+            if (!this.space.permissions.canBrowse(context, this.index, permissions)) {
+                // as the Read service: the Browse permission lets a Client read the attributes other
+                // than Value and RolePermissions (the Variable view answers the Value)
+                return new DataValue({ statusCode: StatusCodes.BadUserAccessDenied });
+            }
         }
         // the Value alone takes a range or an encoding (the Variable view answers it)
         if (indexRange?.isDefined()) {
@@ -237,6 +244,11 @@ export class StoreNodeView extends EventEmitter {
         }
         if (isDataEncoding(dataEncoding)) {
             return new DataValue({ statusCode: StatusCodes.BadDataEncodingInvalid });
+        }
+        if (attributeId === AttributeIds.UserAccessLevel && this.nodeClass === NodeClass.Variable) {
+            // derived per session at read time, as the Read service answers it; other node
+            // classes fall through to the reader, which answers BadAttributeIdInvalid
+            return byteDataValue(this.space.permissions.userAccessLevel(context, this.index, permissions));
         }
         return attributeDataValue(this.space.reader, this.index, attributeId);
     }
