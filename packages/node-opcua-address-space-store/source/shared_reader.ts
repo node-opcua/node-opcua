@@ -73,7 +73,6 @@ export class SharedStoreReader {
     readonly #nodeClass: Uint8Array;
     readonly #accessLevel: Uint8Array;
     readonly #userAccessLevel: Uint8Array;
-    readonly #accessLevelEx: Uint32Array;
     readonly #flags: Uint8Array;
     readonly #namespace: Uint16Array;
     readonly #accessRestrictions: Uint8Array;
@@ -121,7 +120,6 @@ export class SharedStoreReader {
         this.#nodeClass = new Uint8Array(n.nodeClass);
         this.#accessLevel = new Uint8Array(n.accessLevel);
         this.#userAccessLevel = new Uint8Array(n.userAccessLevel);
-        this.#accessLevelEx = new Uint32Array(n.accessLevelEx);
         this.#flags = new Uint8Array(n.flags);
         this.#namespace = new Uint16Array(n.namespace);
         this.#accessRestrictions = new Uint8Array(n.accessRestrictions);

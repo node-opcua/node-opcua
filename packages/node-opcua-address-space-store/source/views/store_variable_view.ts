@@ -93,6 +93,11 @@ export class StoreVariableView extends StoreNodeView implements IApplicationVari
     }
 
     public bindVariable(binding: VariableBinding, overwrite?: boolean): void {
+        if (this.isDisposed()) {
+            // a held view of a deleted node — or of an index a new node has reused — must not
+            // bind the replacement: the same refusal as a second binding
+            throw new Error(`StoreVariableView: Variable ${this.nodeId.toString()} is deleted`);
+        }
         if (!overwrite && this.space.bindings.get(this.index)) {
             // the same refusal as the node objects': a second binding would silently replace the first
             throw new Error(`StoreVariableView: Variable ${this.nodeId.toString()} is already bound`);
@@ -127,6 +132,10 @@ export class StoreVariableView extends StoreNodeView implements IApplicationVari
      * same contract as UAVariable.readValueStatus, which the subscriptions ask of any Variable.
      */
     public readValueStatus(context?: ISessionContext | null): StatusCode {
+        // a held view of a deleted node answers BadNodeIdUnknown, as its Read does
+        if (this.isDisposed()) {
+            return StatusCodes.BadNodeIdUnknown;
+        }
         return getStatusCodeFromCode(this.space.permissions.readValueStatus(context, this.index));
     }
 
@@ -141,6 +150,11 @@ export class StoreVariableView extends StoreNodeView implements IApplicationVari
         indexRange?: NumericRange | null,
         dataEncoding?: QualifiedNameLike | null
     ): DataValue {
+        // a held view of a deleted node — or of an index a new node has reused — answers
+        // BadNodeIdUnknown, never the row of the node that replaced it
+        if (this.isDisposed()) {
+            return new DataValue({ statusCode: StatusCodes.BadNodeIdUnknown });
+        }
         const status = this.space.permissions.readValueStatus(context, this.index);
         if (status !== 0) {
             return deniedDataValue(status);
@@ -173,6 +187,10 @@ export class StoreVariableView extends StoreNodeView implements IApplicationVari
      * value the DataType does not accept is an error (a Null clears the value)
      */
     public setValueFromSource(variant: VariantLike, statusCode: StatusCode = StatusCodes.Good, sourceTimestamp?: Date): void {
+        if (this.isDisposed()) {
+            // a late timer still holding the view must not write the replacement's row
+            throw new Error(`StoreVariableView#setValueFromSource: Variable ${this.nodeId.toString()} is deleted`);
+        }
         const v = variant instanceof Variant ? variant : new Variant(variant);
         if (!this.#accepts(v, true)) {
             throw new Error(
@@ -197,6 +215,10 @@ export class StoreVariableView extends StoreNodeView implements IApplicationVari
         indexRange?: NumericRange | null,
         now: number = getCurrentClockMilliseconds()
     ): number {
+        if (this.isDisposed()) {
+            // a held view of a deleted node must not write the replacement's row
+            return StatusCodes.BadNodeIdUnknown.value;
+        }
         if (context) {
             const status = this.space.permissions.writeValueStatus(context, this.index);
             if (status !== 0) {

@@ -32,7 +32,8 @@ export interface NodeRecord {
     valueRank?: number;
     accessLevel?: number;
     userAccessLevel?: number;
-    /** the AccessLevelEx flags (OPC 10000-3 Table 42); defaults to the accessLevel, whose bits are its first 8 */
+    /** the AccessLevelEx flags (OPC 10000-3 Table 42); only bits 8-13 are kept, bits 0-7 are
+     *  ignored in favour of accessLevel, which the getter composes them with on read */
     accessLevelEx?: number;
     minimumSamplingInterval?: number;
     historizing?: boolean;
@@ -147,7 +148,6 @@ export class NodeStore {
             accessRestrictions: bufferOf(this.#accessRestrictions),
             accessLevel: bufferOf(this.#accessLevel),
             userAccessLevel: bufferOf(this.#userAccessLevel),
-            accessLevelEx: bufferOf(this.#accessLevelEx),
             flags: bufferOf(this.#flags),
             minimumSamplingInterval: bufferOf(this.#minimumSamplingInterval),
             generation: bufferOf(this.#generation),
@@ -198,7 +198,7 @@ export class NodeStore {
         this.#valueRank[i] = record.valueRank ?? -1;
         this.#accessLevel[i] = record.accessLevel ?? 0;
         this.#userAccessLevel[i] = record.userAccessLevel ?? this.#accessLevel[i];
-        this.#accessLevelEx[i] = record.accessLevelEx ?? this.#accessLevel[i]; // check-proto-pollution: ok - typed array, node index
+        this.#accessLevelEx[i] = record.accessLevelEx ?? record.accessLevel ?? 0; // check-proto-pollution: ok - typed array, node index
         this.#eventNotifier[i] = record.eventNotifier ?? 0;
         this.#minimumSamplingInterval[i] = record.minimumSamplingInterval ?? 0;
         this.#flags[i] =
@@ -311,7 +311,10 @@ export class NodeStore {
         return this.#userAccessLevel[i];
     }
     public accessLevelEx(i: number): number {
-        return this.#accessLevelEx[i];
+        // bits 0-7 are the AccessLevel and bits 8-13 the extended flags: composing on read
+        // from the two columns keeps the attributes from disagreeing when one column is
+        // updated alone (setAccessLevels), and masks the reserved bit 7 and bits 14-31
+        return (this.#accessLevelEx[i] & 0x3f00) | (this.#accessLevel[i] & 0x7f); // check-proto-pollution: ok - typed array, node index
     }
     public eventNotifier(i: number): number {
         return this.#eventNotifier[i];
@@ -454,7 +457,6 @@ export interface SharedNodeBuffers {
     accessRestrictions: SharedArrayBuffer;
     accessLevel: SharedArrayBuffer;
     userAccessLevel: SharedArrayBuffer;
-    accessLevelEx: SharedArrayBuffer;
     flags: SharedArrayBuffer;
     minimumSamplingInterval: SharedArrayBuffer;
     /** moves each time a node index is deleted: what tells a node from the next one at its index */
