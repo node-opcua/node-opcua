@@ -753,7 +753,14 @@ export class StoreNodeBuilder {
             throw new Error("StoreAddressSpace: a node reference is null (did findNode() find nothing?)");
         }
         if (typeof ref === "object" && "index" in ref && typeof (ref as StoreNodeView).index === "number") {
-            return (ref as StoreNodeView).index;
+            const view = ref as StoreNodeView;
+            // a held view of a deleted node — or of an index a new node has reused — must not
+            // attach anything to the replacement (componentOf, typeDefinition, references, ...);
+            // the nodeId is not resolved: read lazily, it may already name the replacement
+            if (typeof view.isDisposed === "function" && view.isDisposed()) {
+                throw new Error(`StoreAddressSpace: this view's node was deleted (index ${view.index})`);
+            }
+            return view.index;
         }
         const nodeId = resolveNodeId(ref as NodeIdLike);
         const index = this.#space.store.find(nodeId);
