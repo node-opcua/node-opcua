@@ -53,6 +53,8 @@ export interface StoreAddVariableOptions extends StoreAddNodeOptions {
     valueRank?: number;
     accessLevel?: number;
     userAccessLevel?: number;
+    /** the AccessLevelEx flags; defaults to the accessLevel */
+    accessLevelEx?: number;
     minimumSamplingInterval?: number;
     historizing?: boolean;
     /** an initial value, or the getter and setter the variable is bound to */
@@ -179,6 +181,7 @@ export class StoreNodeBuilder {
                 valueRank: options.valueRank ?? -1,
                 accessLevel,
                 userAccessLevel: options.userAccessLevel ?? accessLevel,
+                accessLevelEx: options.accessLevelEx ?? accessLevel,
                 minimumSamplingInterval: options.minimumSamplingInterval,
                 historizing: options.historizing
             }

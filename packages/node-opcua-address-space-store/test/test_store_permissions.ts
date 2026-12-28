@@ -1,5 +1,5 @@
 import type { ISessionContext } from "node-opcua-address-space-base";
-import { AccessLevelFlag, AttributeIds, NodeClass, PermissionFlag } from "node-opcua-data-model";
+import { AccessLevelExFlag, AccessLevelFlag, AttributeIds, NodeClass, PermissionFlag } from "node-opcua-data-model";
 import { TimestampsToReturn } from "node-opcua-data-value";
 import { type NodeId, resolveNodeId } from "node-opcua-nodeid";
 import { NumericRange } from "node-opcua-numeric-range";
@@ -438,5 +438,76 @@ describe("StorePermissions evaluation cost and wire mask", () => {
         });
         // the stored columns carry the reserved bit; the answer masks it, as the classic read does
         should(space.permissions.userAccessLevel(null, v.index)).eql(AccessLevelFlag.CurrentRead);
+    });
+});
+
+describe("AccessLevelEx attribute", () => {
+    let space: StoreAddressSpace;
+    let services: StoreServices;
+
+    beforeEach(() => {
+        space = new StoreAddressSpace({ expectedNodes: 64 });
+        space.registerNamespace("http://opcfoundation.org/UA/");
+        space.registerNamespace("urn:test:permissions");
+        space.store.addNode({
+            nodeId: resolveNodeId("ns=0;i=11"),
+            nodeClass: NodeClass.DataType,
+            browseName: "Double",
+            browseNameNamespace: 0
+        });
+        space.store.addNode({
+            nodeId: resolveNodeId("ns=0;i=63"),
+            nodeClass: NodeClass.VariableType,
+            browseName: "BaseDataVariableType",
+            browseNameNamespace: 0
+        });
+        space.store.addNode({
+            nodeId: resolveNodeId("ns=0;i=58"),
+            nodeClass: NodeClass.ObjectType,
+            browseName: "BaseObjectType",
+            browseNameNamespace: 0
+        });
+        services = new StoreServices(space);
+    });
+
+    const readAccessLevelEx = (nodeId: string, context: ISessionContext | null) =>
+        services.read(context, { nodeId, attributeId: AttributeIds.AccessLevelEx }, 0);
+
+    it("defaults to the accessLevel, whose bits are its first 8", () => {
+        space.addVariable({
+            browseName: "V",
+            nodeId: "ns=2;s=V",
+            dataType: "Double",
+            value: { dataType: DataType.Double, value: 1 },
+            accessLevel: AccessLevelFlag.CurrentRead | AccessLevelFlag.CurrentWrite
+        });
+        const dataValue = readAccessLevelEx("ns=2;s=V", null);
+        should(dataValue.statusCode).eql(StatusCodes.Good);
+        should(dataValue.value.dataType).eql(DataType.UInt32);
+        should(dataValue.value.value).eql(AccessLevelFlag.CurrentRead | AccessLevelFlag.CurrentWrite);
+    });
+
+    it("answers the stored flags, extended bits included", () => {
+        const flags = AccessLevelFlag.CurrentRead | AccessLevelExFlag.NonatomicRead | AccessLevelExFlag.Constant;
+        space.addVariable({
+            browseName: "V",
+            nodeId: "ns=2;s=V",
+            dataType: "Double",
+            value: { dataType: DataType.Double, value: 1 },
+            accessLevel: AccessLevelFlag.CurrentRead,
+            accessLevelEx: flags
+        });
+        const dataValue = readAccessLevelEx("ns=2;s=V", null);
+        should(dataValue.statusCode).eql(StatusCodes.Good);
+        should(dataValue.value.value).eql(flags);
+        // the same value through the node view
+        const view = space.findNode("ns=2;s=V");
+        should(view?.readAttribute(null, AttributeIds.AccessLevelEx).value.value).eql(flags);
+    });
+
+    it("answers BadAttributeIdInvalid on a node class that has no AccessLevelEx", () => {
+        space.addObject({ browseName: "O", nodeId: "ns=2;s=O" });
+        const dataValue = readAccessLevelEx("ns=2;s=O", null);
+        should(dataValue.statusCode).eql(StatusCodes.BadAttributeIdInvalid);
     });
 });
