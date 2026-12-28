@@ -25,6 +25,28 @@ import type {
 } from "node-opcua-types";
 import type { FoundNode } from "./monitorable_node.js";
 
+/**
+ * The port a compact namespace backend implements: the server routes every Read, Write,
+ * Browse, TranslateBrowsePath, Call and HistoryRead of these namespaces through it.
+ * LocalCompactBackend serves the compact address space of this thread; an external backend
+ * (a Rust address space over napi/wasm, say) implements the same interface.
+ *
+ * The authorization contract for an implementer:
+ *
+ * - Every method receives the full ISessionContext: the resolved roles
+ *   (getCurrentUserRoles), the channel's security mode (session.channel.securityMode) and
+ *   the preferred locales. Everything authorization needs crosses here; nothing else must
+ *   be fetched out of band.
+ * - The backend enforces authorization itself, the way LocalCompactBackend does through
+ *   StorePermissions: access restrictions against the security mode, AccessLevel, the role
+ *   permissions, and the derived UserAccessLevel attribute (see StorePermissions#
+ *   userAccessLevel). Every unevaluable input fails closed.
+ * - The access columns (accessLevel, userAccessLevel, accessLevelEx, rolePermissions,
+ *   accessRestrictions) and the value version counters are backend-internal: they never
+ *   cross this interface. The one boundary where columns do cross a thread is the
+ *   front-thread shared-column protocol (SharedStoreDescriptor), which is a separate
+ *   contract from this one.
+ */
 export interface ICompactBackend {
     /** the namespace indexes served here */
     readonly namespaces: ReadonlySet<number>;
