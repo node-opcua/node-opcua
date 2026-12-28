@@ -9,7 +9,7 @@ import type { AttributeIds } from "node-opcua-data-model";
 import { DataValue } from "node-opcua-data-value";
 import { getCurrentClock } from "node-opcua-date-time";
 import { coerceStatusCode, StatusCodes } from "node-opcua-status-code";
-import { type DataType, Variant, type VariantArrayType, type VariantOptions } from "node-opcua-variant";
+import { DataType, Variant, VariantArrayType, type VariantOptions } from "node-opcua-variant";
 import { type AttributeReader, ReadStatus } from "../attribute_reader.js";
 import { ValueKind, type ValueStore } from "../value_store.js";
 
@@ -81,4 +81,19 @@ export function deniedDataValue(status: number): DataValue {
     denied.serverTimestamp = now.timestamp;
     denied.serverPicoseconds = now.picoseconds;
     return denied;
+}
+
+/** a Good DataValue carrying a single Byte, stamped like the other column attributes */
+export function byteDataValue(value: number): DataValue {
+    const now = getCurrentClock();
+    const dataValue = new DataValue(null);
+    dataValue.value = new Variant({ dataType: DataType.Byte, arrayType: VariantArrayType.Scalar, value } as VariantOptions);
+    dataValue.statusCode = StatusCodes.Good;
+    // as attributeDataValue answers a reader scalar: the source timestamp is the read time and
+    // its picoseconds are zero, so a Source read never emits picoseconds without a timestamp
+    dataValue.sourceTimestamp = now.timestamp;
+    dataValue.sourcePicoseconds = 0;
+    dataValue.serverTimestamp = now.timestamp;
+    dataValue.serverPicoseconds = now.picoseconds;
+    return dataValue;
 }
