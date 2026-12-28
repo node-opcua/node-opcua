@@ -329,22 +329,25 @@ export class StorePermissions {
         }
         // the role default decides when the namespace has one (OPC 10000-3 5.2.9 / 5.2.10:
         // DefaultUserRolePermissions is its view for the current Session); a stored
-        // DefaultUserRolePermissions value is used only when there is no role default
+        // DefaultUserRolePermissions value is used only when there is no role default. An empty
+        // role default is a policy that grants nothing; an empty user default is no policy
+        const userRolePermissions = rolePermissionEntries(values, metadata.userRolePermissions);
         const rolePermissions =
             rolePermissionEntries(values, metadata.rolePermissions) ??
             explicit.rolePermissions ??
-            rolePermissionEntries(values, metadata.userRolePermissions);
+            (userRolePermissions?.length ? userRolePermissions : null);
         return { accessRestrictions, rolePermissions };
     }
 }
 
+/** the entries the Variable at `index` holds, an empty list included; null when it has no such value */
 function rolePermissionEntries(values: StoreAddressSpace["store"]["values"], index: number): readonly RolePermissionEntry[] | null {
     if (index < 0 || values.kind(index) !== ValueKind.Object || values.statusCode(index) !== 0) {
         return null;
     }
     const stored = values.get(index).value as { value?: unknown } | null;
     const list = stored?.value;
-    if (!Array.isArray(list) || list.length === 0) {
+    if (!Array.isArray(list)) {
         return null;
     }
     return list
