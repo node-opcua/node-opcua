@@ -13,9 +13,14 @@ export enum AccessLevelFlag {
     StatusWrite = 0x20, // bit 5 : Indicates if the current StatusCode of the value is writable (0 means not writable, 1 means writable).
     TimestampWrite = 0x40, // bit 6 : Indicates if the current SourceTimestamp of the value is writable (0 means not writable, 1 means writable).
     // reserved bit 7
-    NONE = 0x800, // Deprecated
+    // OPC 10000-3 Table 40 (section 8.57) and Opc.Ua.Types.bsd define None as 0. It was
+    // 0x800, used as an "empty intersection" marker by adjustUserAccessLevel: every
+    // consumer (the bit tests, the derivation, the wire byte via
+    // convertAccessLevelFlagToByte) treated 0x800 and 0 alike, so syncing the value
+    // changes no enforcement outcome.
+    NONE = 0, // Deprecated
     // biome-ignore lint/suspicious/noDuplicateEnumValues: NONE is a deprecated alias for None, kept for backward compatibility
-    None = 0x800
+    None = 0
 }
 export type AccessLevelFlagString =
     | "CurrentRead"

@@ -13,6 +13,18 @@ import {
 } from "../dist/index.js";
 
 describe("Testing AccessLevelFlag", () => {
+    it("should match the OPC 10000-3 Table 40 bit values (and Opc.Ua.Types.bsd)", () => {
+        AccessLevelFlag.None.should.eql(0);
+        AccessLevelFlag.NONE.should.eql(0);
+        AccessLevelFlag.CurrentRead.should.eql(0x01);
+        AccessLevelFlag.CurrentWrite.should.eql(0x02);
+        AccessLevelFlag.HistoryRead.should.eql(0x04);
+        AccessLevelFlag.HistoryWrite.should.eql(0x08);
+        AccessLevelFlag.SemanticChange.should.eql(0x10);
+        AccessLevelFlag.StatusWrite.should.eql(0x20);
+        AccessLevelFlag.TimestampWrite.should.eql(0x40);
+    });
+
     it("should create a access level flags from a string", () => {
         makeAccessLevelFlag("CurrentRead").should.equal(0x01);
         makeAccessLevelFlag("CurrentWrite").should.equal(0x02);
