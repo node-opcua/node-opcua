@@ -1,6 +1,6 @@
 import type { ISessionContext } from "node-opcua-address-space-base";
 import { AccessLevelFlag, AttributeIds, NodeClass, PermissionFlag } from "node-opcua-data-model";
-import { DataValue, TimestampsToReturn } from "node-opcua-data-value";
+import { TimestampsToReturn } from "node-opcua-data-value";
 import { type NodeId, resolveNodeId } from "node-opcua-nodeid";
 import { NumericRange } from "node-opcua-numeric-range";
 import { StatusCodes } from "node-opcua-status-code";
@@ -128,7 +128,7 @@ describe("StorePermissions#userAccessLevel", () => {
     });
 });
 
-describe("StorePermissions chains, fourth step", () => {
+describe("StorePermissions chains, fourth step (the stored column, as the classic chains test it)", () => {
     let space: StoreAddressSpace;
 
     beforeEach(() => {
@@ -149,7 +149,7 @@ describe("StorePermissions chains, fourth step", () => {
         });
     });
 
-    it("denies the read when the stored ceiling withholds CurrentRead, though accessLevel and permissions allow it", () => {
+    it("denies the read at the fourth step when the stored column withholds CurrentRead, though accessLevel and permissions allow it", () => {
         const v = space.addVariable({
             browseName: "V",
             dataType: "Double",
@@ -162,7 +162,7 @@ describe("StorePermissions chains, fourth step", () => {
         should(space.permissions.readValueStatus(context, v.index)).eql(StatusCodes.BadNotReadable.value);
     });
 
-    it("denies the write at the fourth step when the stored ceiling withholds CurrentWrite", () => {
+    it("denies the write at the fourth step when the stored column withholds CurrentWrite", () => {
         const v = space.addVariable({
             browseName: "V",
             dataType: "Double",
@@ -176,7 +176,7 @@ describe("StorePermissions chains, fourth step", () => {
         should(space.permissions.writeValueStatus(context, v.index)).eql(StatusCodes.BadNotWritable.value);
     });
 
-    it("denies the history read at the fourth step when the derived UserAccessLevel withholds HistoryRead", () => {
+    it("denies the history read at the fourth step when the stored column withholds HistoryRead", () => {
         const v = space.addVariable({
             browseName: "V",
             dataType: "Double",
@@ -232,10 +232,10 @@ describe("StoreServices read of the UserAccessLevel attribute", () => {
             rolePermissions: [{ roleId: anonymous, permissions: PermissionFlag.Read | PermissionFlag.Browse }]
         });
         const context = contextWith([role1]);
-        // Both keeps the source timestamp and its picoseconds: the assertion on the
-        // picoseconds pins the helper, where a Neither read would clear them anyway.
-        // Repeated reads make the pin practical: the old helper stamped a fresh clock
-        // reading each time, and a nonzero picoseconds reading fails the assertion.
+        // Both preserves the picoseconds field (a Neither read would clear them), so the
+        // assertion pins the wire shape; the source timestamp itself is cleared for a
+        // non-Value attribute. Repeated reads sample fresh clock readings: a helper that
+        // stamped the clock's picoseconds would fail on any nonzero reading.
         for (let i = 0; i < 50; i++) {
             const dataValue = readUserAccessLevel("ns=2;s=V", context, TimestampsToReturn.Both);
             should(dataValue.statusCode).eql(StatusCodes.Good);
@@ -275,6 +275,49 @@ describe("StoreServices read of the UserAccessLevel attribute", () => {
         const object = space.addObject({ browseName: "O", nodeId: "ns=2;s=O" });
         const dataValue = object.readAttribute(contextWith([role1]), AttributeIds.UserAccessLevel);
         should(dataValue.statusCode).eql(StatusCodes.BadAttributeIdInvalid);
+    });
+
+    it("answers BadNodeIdUnknown through a held view of a deleted Variable", () => {
+        const v = space.addVariable({
+            browseName: "V",
+            nodeId: "ns=2;s=V",
+            dataType: "Double",
+            value: { dataType: DataType.Double, value: 1 },
+            accessLevel: AccessLevelFlag.CurrentRead | AccessLevelFlag.CurrentWrite
+        });
+        const context = contextWith([role1]);
+        space.deleteNode(v);
+        // the derived branch must not bypass the reader's deleted-node check
+        const dataValue = v.readAttribute(context, AttributeIds.UserAccessLevel);
+        should(dataValue.statusCode).eql(StatusCodes.BadNodeIdUnknown);
+        // the other attributes through the same held view answer the same
+        should(v.readAttribute(context, AttributeIds.AccessLevel).statusCode).eql(StatusCodes.BadNodeIdUnknown);
+    });
+
+    it("answers BadNodeIdUnknown through a held view whose index a new node has reused", () => {
+        const stale = space.addVariable({
+            browseName: "V",
+            nodeId: "ns=2;s=V",
+            dataType: "Double",
+            value: { dataType: DataType.Double, value: 1 },
+            accessLevel: AccessLevelFlag.CurrentRead | AccessLevelFlag.CurrentWrite
+        });
+        const context = contextWith([role1]);
+        space.deleteNode(stale);
+        const replacement = space.addVariable({
+            browseName: "V2",
+            nodeId: "ns=2;s=V2",
+            dataType: "Double",
+            value: { dataType: DataType.Double, value: 2 },
+            accessLevel: AccessLevelFlag.CurrentRead
+        });
+        // the allocator reuses the freed index: the held view is of the deleted node, not
+        // of the replacement, and must not read the replacement's row
+        should(replacement.index).eql(stale.index);
+        should(stale.readAttribute(context, AttributeIds.UserAccessLevel).statusCode).eql(StatusCodes.BadNodeIdUnknown);
+        should(stale.readAttribute(context, AttributeIds.AccessLevel).statusCode).eql(StatusCodes.BadNodeIdUnknown);
+        // the replacement's own view reads normally
+        should(replacement.readAttribute(context, AttributeIds.UserAccessLevel).statusCode).eql(StatusCodes.Good);
     });
 
     it("rejects an index range on the UserAccessLevel attribute", () => {
@@ -357,7 +400,7 @@ describe("StorePermissions evaluation cost and wire mask", () => {
         return count;
     }
 
-    it("evaluates the permissions once per value status check", () => {
+    it("evaluates the permissions once on a successful session status check", () => {
         const v = addVariable();
         const context = contextWith([role1]);
         const count = countPermissions(() => {
@@ -371,6 +414,16 @@ describe("StorePermissions evaluation cost and wire mask", () => {
         const context = contextWith([role1]);
         const count = countPermissions(() => {
             v.readAttribute(context, AttributeIds.UserAccessLevel);
+        });
+        should(count).eql(1);
+    });
+
+    it("evaluates the permissions once per UserAccessLevel attribute read through the Read service", () => {
+        const v = addVariable();
+        const services = new StoreServices(space);
+        const context = contextWith([role1]);
+        const count = countPermissions(() => {
+            services.read(context, { nodeId: v.nodeId, attributeId: AttributeIds.UserAccessLevel }, 0);
         });
         should(count).eql(1);
     });
