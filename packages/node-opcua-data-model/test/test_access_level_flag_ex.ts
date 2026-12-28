@@ -10,6 +10,23 @@ import {
 } from "../dist/index.js";
 
 describe("Testing AccessLevelExFlag", () => {
+    it("should match the OPC 10000-3 Table 42 bit values (and Opc.Ua.Types.bsd)", () => {
+        AccessLevelExFlag.None.should.eql(0);
+        AccessLevelExFlag.CurrentRead.should.eql(0x01);
+        AccessLevelExFlag.CurrentWrite.should.eql(0x02);
+        AccessLevelExFlag.HistoryRead.should.eql(0x04);
+        AccessLevelExFlag.HistoryWrite.should.eql(0x08);
+        AccessLevelExFlag.SemanticChange.should.eql(0x10);
+        AccessLevelExFlag.StatusWrite.should.eql(0x20);
+        AccessLevelExFlag.TimestampWrite.should.eql(0x40);
+        AccessLevelExFlag.NonatomicRead.should.eql(0x100);
+        AccessLevelExFlag.NonatomicWrite.should.eql(0x200);
+        AccessLevelExFlag.WriteFullArrayOnly.should.eql(0x400);
+        AccessLevelExFlag.NoSubDataTypes.should.eql(0x800);
+        AccessLevelExFlag.NonVolatile.should.eql(0x1000);
+        AccessLevelExFlag.Constant.should.eql(0x2000);
+    });
+
     it("should create a access level extended flags from a string", () => {
         makeAccessLevelExFlag(0).should.eql(AccessLevelExFlag.None);
         makeAccessLevelExFlag("").should.eql(AccessLevelExFlag.None);
@@ -31,7 +48,8 @@ describe("Testing AccessLevelExFlag", () => {
 
         AccessLevelExFlag[0x1].should.eql("CurrentRead");
         AccessLevelExFlag[0x2].should.eql("CurrentWrite");
-        AccessLevelExFlag[256].should.eql("NonatomicWrite");
+        AccessLevelExFlag[0x100].should.eql("NonatomicRead");
+        AccessLevelExFlag[0x200].should.eql("NonatomicWrite");
 
         makeAccessLevelExFlag(makeAccessLevelExFlag("CurrentRead")).should.equal(0x01);
         makeAccessLevelExFlag(makeAccessLevelExFlag("NoSubDataTypes")).should.equal(AccessLevelExFlag.NoSubDataTypes);
