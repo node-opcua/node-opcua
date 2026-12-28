@@ -3,18 +3,22 @@ import os from "node:os";
 import { BinaryStream } from "node-opcua-binary-stream";
 import { hexDump } from "node-opcua-crypto";
 import { make_debugLog } from "node-opcua-debug";
+import { redirectToFile } from "node-opcua-debug/nodeJS.js";
 import type { BaseUAObject } from "node-opcua-factory";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import { GetEndpointsResponse } from "node-opcua-service-endpoints";
+import { StatusCodes } from "node-opcua-status-code";
 import { HelloMessage } from "node-opcua-transport";
 import * as fixtures from "node-opcua-transport/testFixtures.js";
 import { helloMessage1 } from "node-opcua-transport/testFixtures.js"; // HEL
 import { TransportPairDirect } from "node-opcua-transport/testHelpers.js";
-import { OpenSecureChannelRequest, ReadRequest, SecurityTokenRequestType } from "node-opcua-types";
+import { OpenSecureChannelRequest, ReadRequest, SecurityTokenRequestType, ServiceFault } from "node-opcua-types";
 import should from "should";
 import sinon from "sinon";
 import {
     AsymmetricAlgorithmSecurityHeader,
+    type Message,
+    MessageBuilder,
     MessageChunker,
     MessageSecurityMode,
     SecurityPolicy,
@@ -59,6 +63,19 @@ function waitForEvent<T>(emitter: EventEmitter, eventName: string, timeout: numb
         });
     });
 }
+
+async function decodeClientMessage(packet: Buffer): Promise<BaseUAObject> {
+    const messageBuilder = new MessageBuilder({ getDerivedKey: () => null }, { name: "test client" });
+    messageBuilder.setSecurity(MessageSecurityMode.None, SecurityPolicy.None);
+    const messagePromise = waitForEvent<BaseUAObject>(messageBuilder, "message", 1000);
+    messageBuilder.feed(packet);
+    try {
+        return await messagePromise;
+    } finally {
+        messageBuilder.dispose();
+    }
+}
+
 async function terminiateSecureChannelLayer(serverSecureChannel: ServerSecureChannelLayer): Promise<void> {
     return new Promise((resolve) => {
         serverSecureChannel.close(() => {
@@ -69,6 +86,53 @@ async function terminiateSecureChannelLayer(serverSecureChannel: ServerSecureCha
 }
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+async function openServerSecureChannel(channelId = 10, timeout = 1000) {
+    const transportPair = new TransportPairDirect();
+    const serverSecureChannel = new ServerSecureChannelLayer({
+        parent: null as unknown as ServerSecureChannelParent,
+        timeout
+    });
+    serverSecureChannel.setSecurity(MessageSecurityMode.None, SecurityPolicy.None);
+    serverSecureChannel.channelId = channelId;
+
+    const initPromise = new Promise<void>((resolve, reject) => {
+        serverSecureChannel.init(transportPair.server, (err) => (err ? reject(err) : resolve()));
+    });
+    await pause(10);
+    transportPair.client.write(Buffer.from(fixtures.helloMessage1));
+    await initPromise;
+
+    const openResponsePromise = waitForEvent<Buffer>(transportPair.client, "data", 1000);
+    transportPair.client.write(Buffer.from(fixtures.openChannelRequest1));
+    await openResponsePromise;
+    await waitUntilCondition(() => serverSecureChannel.isOpened, 1000, "secure channel to open");
+    return { transportPair, serverSecureChannel };
+}
+
+async function closeServerSecureChannel(transportPair: TransportPairDirect, serverSecureChannel: ServerSecureChannelLayer) {
+    await terminiateSecureChannelLayer(serverSecureChannel);
+    await new Promise<void>((resolve) => transportPair.shutdown(() => resolve()));
+}
+
+async function withSuppressedConsoleOutput(action: () => Promise<void>): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+        let actionError: Error | undefined;
+        redirectToFile(
+            "decode_fault_queue.log",
+            (done) => {
+                action().then(
+                    () => done(),
+                    (err: Error) => {
+                        actionError = err;
+                        done();
+                    }
+                );
+            },
+            () => (actionError ? reject(actionError) : resolve())
+        );
+    });
+}
 
 const _debugLog = make_debugLog("13-test_server_secure_channel_layer");
 
@@ -387,53 +451,191 @@ describe("testing ServerSecureChannelLayer ", function (this: Mocha.Context) {
         testCorruptedOpenSecureChannel([helloMessage1, altered_openChannelRequest2], done);
     });
 
-    it("FUZZ7- should not crash with a corrupted request message", (done) => {
-        function test(messages: Buffer[], done: () => void) {
-            const transportPair = new TransportPairDirect();
+    it("FUZZ7- should answer a corrupted request with ServiceFault without crashing", async () => {
+        const transportPair = new TransportPairDirect();
+        const serverSecureChannel = new ServerSecureChannelLayer({
+            parent: null as unknown as ServerSecureChannelParent,
+            timeout: 1000
+        });
+        serverSecureChannel.setSecurity(MessageSecurityMode.None, SecurityPolicy.None);
+        serverSecureChannel.channelId = 10; // match altered_getEndpointsRequest1
+        const abortSpy = sinon.spy();
+        const messageSpy = sinon.spy();
+        serverSecureChannel.on("abort", abortSpy);
 
-            let server_has_emitted_the_abort_message = false;
-            let server_has_emitted_the_message_event = false;
-            let err: Error | null | undefined;
-
-            const serverSecureChannel = new ServerSecureChannelLayer({
-                parent: null as unknown as ServerSecureChannelParent
+        try {
+            const initPromise = new Promise<void>((resolve, reject) => {
+                serverSecureChannel.init(transportPair.server, (err) => (err ? reject(err) : resolve()));
             });
+            await pause(10);
+            transportPair.client.write(Buffer.from(fixtures.helloMessage1));
+            await initPromise;
 
-            serverSecureChannel.setSecurity(MessageSecurityMode.None, SecurityPolicy.None);
-            serverSecureChannel.timeout = 1000;
+            const openResponsePromise = waitForEvent<Buffer>(transportPair.client, "data", 1000);
+            transportPair.client.write(Buffer.from(fixtures.openChannelRequest1));
+            await openResponsePromise;
+            await waitUntilCondition(() => serverSecureChannel.isOpened, 1000, "secure channel to open");
+            serverSecureChannel.on("message", messageSpy);
 
-            function terminate() {
-                server_has_emitted_the_abort_message.should.equal(false);
-                server_has_emitted_the_message_event.should.equal(false);
-                serverSecureChannel.close(() => {
-                    serverSecureChannel.dispose();
-                    server_has_emitted_the_abort_message.should.equal(true);
-                    server_has_emitted_the_message_event.should.equal(false);
-                    should.not.exist(err);
-                    done();
-                });
-            }
-            serverSecureChannel.init(transportPair.server, (_err) => {
-                err = _err;
-            });
-
-            serverSecureChannel.on("abort", () => {
-                server_has_emitted_the_abort_message = true;
-            });
-
-            serverSecureChannel.on("message", (message) => {
-                console.log("message ", message.request.toString());
-                server_has_emitted_the_message_event = true;
-            });
-
-            for (const m of messages) {
-                transportPair.client.write(m);
-            }
-            setImmediate(() => terminate());
+            const faultPacketPromise = waitForEvent<Buffer>(transportPair.client, "data", 1000);
+            transportPair.client.write(Buffer.from(fixtures.altered_getEndpointsRequest1));
+            const fault = await decodeClientMessage(await faultPacketPromise);
+            fault.should.be.instanceOf(ServiceFault);
+            const serviceFault = fault as ServiceFault;
+            serviceFault.responseHeader.serviceResult.should.eql(StatusCodes.BadEncodingLimitsExceeded);
+            serviceFault.responseHeader.requestHandle.should.eql(1);
+            messageSpy.callCount.should.eql(0);
+            abortSpy.callCount.should.eql(0);
+        } finally {
+            await terminiateSecureChannelLayer(serverSecureChannel);
+            await new Promise<void>((resolve) => transportPair.shutdown(() => resolve()));
         }
+    });
 
-        const { helloMessage1, openChannelRequest1, altered_getEndpointsRequest1 } = fixtures; // HEL
-        test([helloMessage1, openChannelRequest1, altered_getEndpointsRequest1], done);
+    it("should answer a request body decode error with ServiceFault and keep the channel usable", async () => {
+        const transportPair = new TransportPairDirect();
+        const serverSecureChannel = new ServerSecureChannelLayer({
+            parent: null as unknown as ServerSecureChannelParent,
+            timeout: 1000
+        });
+        serverSecureChannel.setSecurity(MessageSecurityMode.None, SecurityPolicy.None);
+        const abortSpy = sinon.spy();
+        const messageSpy = sinon.spy();
+        serverSecureChannel.on("abort", abortSpy);
+
+        try {
+            const initPromise = new Promise<void>((resolve, reject) => {
+                serverSecureChannel.init(transportPair.server, (err) => (err ? reject(err) : resolve()));
+            });
+            await pause(10);
+            transportPair.client.write(Buffer.from(fixtures.helloMessage1));
+            await initPromise;
+
+            const openResponsePromise = waitForEvent<Buffer>(transportPair.client, "data", 1000);
+            transportPair.client.write(Buffer.from(fixtures.openChannelRequest1));
+            await openResponsePromise;
+            await waitUntilCondition(() => serverSecureChannel.isOpened, 1000, "secure channel to open");
+            serverSecureChannel.on("message", messageSpy);
+
+            const truncatedRequest = Buffer.from(fixtures.getEndpointsRequest1);
+            const truncatedLength = truncatedRequest.length - 1;
+            truncatedRequest.writeUInt32LE(truncatedLength, 4);
+            truncatedRequest.writeUInt32LE(serverSecureChannel.channelId, 8);
+            const malformedRequest = truncatedRequest.subarray(0, truncatedLength);
+            const faultPacketPromise = waitForEvent<Buffer>(transportPair.client, "data", 1000);
+            transportPair.client.write(malformedRequest);
+
+            const fault = await decodeClientMessage(await faultPacketPromise);
+            fault.should.be.instanceOf(ServiceFault);
+            const serviceFault = fault as ServiceFault;
+            serviceFault.responseHeader.serviceResult.should.eql(StatusCodes.BadDecodingError);
+            serviceFault.responseHeader.requestHandle.should.eql(1);
+            messageSpy.callCount.should.eql(0);
+            abortSpy.callCount.should.eql(0);
+
+            const validRequest = Buffer.from(fixtures.getEndpointsRequest1);
+            validRequest.writeUInt32LE(serverSecureChannel.channelId, 8);
+            validRequest.writeUInt32LE(3, 16);
+            validRequest.writeUInt32LE(2, 20);
+            const validResponsePacketPromise = waitForEvent<Buffer>(transportPair.client, "data", 1000);
+            serverSecureChannel.on("message", (message) => {
+                serverSecureChannel.send_response("MSG", new GetEndpointsResponse(), message);
+            });
+            transportPair.client.write(validRequest);
+
+            const validResponse = await decodeClientMessage(await validResponsePacketPromise);
+            validResponse.schema.name.should.eql("GetEndpointsResponse");
+            messageSpy.callCount.should.eql(1);
+        } finally {
+            await terminiateSecureChannelLayer(serverSecureChannel);
+            await new Promise<void>((resolve) => transportPair.shutdown(() => resolve()));
+        }
+    });
+
+    it("should answer a decode failure for an object without a request header", async () => {
+        const { transportPair, serverSecureChannel } = await openServerSecureChannel();
+        const abortSpy = sinon.spy();
+        const messageSpy = sinon.spy();
+        serverSecureChannel.on("abort", abortSpy);
+        serverSecureChannel.on("message", messageSpy);
+
+        try {
+            const responsePacket = Buffer.from(fixtures.getEndpointsRequest1);
+            responsePacket.writeUInt32LE(serverSecureChannel.channelId, 8);
+            responsePacket.writeUInt16LE(634, 26); // ReadResponse_Encoding_DefaultBinary
+            const truncatedLength = responsePacket.length - 1;
+            responsePacket.writeUInt32LE(truncatedLength, 4);
+            const faultPacketPromise = waitForEvent<Buffer>(transportPair.client, "data", 1000);
+            transportPair.client.write(responsePacket.subarray(0, truncatedLength));
+
+            const fault = await decodeClientMessage(await faultPacketPromise);
+            fault.should.be.instanceOf(ServiceFault);
+            const serviceFault = fault as ServiceFault;
+            serviceFault.responseHeader.serviceResult.isNotGood().should.eql(true);
+            serviceFault.responseHeader.requestHandle.should.eql(0);
+            messageSpy.callCount.should.eql(0);
+            abortSpy.callCount.should.eql(0);
+        } finally {
+            await closeServerSecureChannel(transportPair, serverSecureChannel);
+        }
+    });
+
+    it("should drain 2000 queued decode faults without stack growth", async function () {
+        this.timeout(30000);
+        await withSuppressedConsoleOutput(async () => {
+            const { transportPair, serverSecureChannel } = await openServerSecureChannel(10, 5000);
+            const abortSpy = sinon.spy();
+            serverSecureChannel.on("abort", abortSpy);
+
+            try {
+                const heldMessages: Message[] = [];
+                serverSecureChannel.on("message", (message) => heldMessages.push(message));
+
+                const makePacket = (sequenceNumber: number): Buffer => {
+                    const packet = Buffer.from(fixtures.getEndpointsRequest1);
+                    packet.writeUInt32LE(serverSecureChannel.channelId, 8);
+                    packet.writeUInt32LE(sequenceNumber, 16);
+                    packet.writeUInt32LE(sequenceNumber, 20);
+                    return packet;
+                };
+                const truncate = (packet: Buffer): Buffer => {
+                    const truncatedLength = packet.length - 1;
+                    packet.writeUInt32LE(truncatedLength, 4);
+                    return packet.subarray(0, truncatedLength);
+                };
+
+                for (let sequenceNumber = 2; sequenceNumber <= 5; sequenceNumber++) {
+                    transportPair.client.write(makePacket(sequenceNumber));
+                }
+                heldMessages.length.should.eql(4);
+
+                const responsePackets: Buffer[] = [];
+                transportPair.client.on("data", (packet: Buffer) => responsePackets.push(packet));
+
+                const nonRequest = makePacket(6);
+                nonRequest.writeUInt16LE(634, 26); // ReadResponse_Encoding_DefaultBinary
+                transportPair.client.write(truncate(nonRequest));
+                for (let sequenceNumber = 7; sequenceNumber <= 2005; sequenceNumber++) {
+                    transportPair.client.write(truncate(makePacket(sequenceNumber)));
+                }
+                responsePackets.length.should.eql(0);
+
+                for (const message of heldMessages) {
+                    serverSecureChannel.send_response("MSG", new GetEndpointsResponse(), message);
+                }
+
+                responsePackets.length.should.eql(2004);
+                const firstFault = await decodeClientMessage(responsePackets[1]);
+                firstFault.should.be.instanceOf(ServiceFault);
+                const serviceFault = firstFault as ServiceFault;
+                serviceFault.responseHeader.serviceResult.isNotGood().should.eql(true);
+                serviceFault.responseHeader.requestHandle.should.eql(0);
+                heldMessages.length.should.eql(4);
+                abortSpy.callCount.should.eql(0);
+            } finally {
+                await closeServerSecureChannel(transportPair, serverSecureChannel);
+            }
+        });
     });
 
     it("KK8 should not accept message with too large chunk", async () => {

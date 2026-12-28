@@ -6,7 +6,7 @@ import { types } from "node:util";
 import chalk from "chalk";
 import { assert } from "node-opcua-assert";
 import { decodeExpandedNodeId } from "node-opcua-basic-types";
-import { BinaryStream } from "node-opcua-binary-stream";
+import { BinaryStream, BinaryStreamLimitExceededError } from "node-opcua-binary-stream";
 import { SequenceHeader } from "node-opcua-chunkmanager";
 import {
     type DerivedKeys,
@@ -50,6 +50,13 @@ import {
 } from "./security_policy.js";
 import type { IDerivedKeyProvider } from "./token_stack.js";
 import { reduceLength, removePadding } from "./utils.js";
+
+function statusCodeFromDecodeError(err: unknown): StatusCode {
+    if (err instanceof BinaryStreamLimitExceededError) {
+        return StatusCodes.BadEncodingLimitsExceeded;
+    }
+    return StatusCodes.BadDecodingError;
+}
 
 const debugLog = make_debugLog("SecureChannel");
 const doDebug = checkDebugFlag("SecureChannel");
@@ -140,6 +147,16 @@ export interface MessageBuilderOptions extends MessageBuilderBaseOptions {
 
 let counter = 0;
 
+/** Listener for a message whose body could not be decoded. */
+export type InvalidMessageEventHandler = (
+    obj: BaseUAObject,
+    statusCode: StatusCode,
+    msgType: string,
+    securityHeader: SecurityHeader,
+    requestId: number,
+    channelId: number
+) => void;
+
 export interface MessageBuilder extends MessageBuilderBase {
     on(eventName: "startChunk", eventHandler: (info: PacketInfo, data: Buffer) => void): this;
     on(eventName: "chunk", eventHandler: (chunk: Buffer) => void): this;
@@ -157,7 +174,7 @@ export interface MessageBuilder extends MessageBuilderBase {
     ): this;
     on(eventName: "abandon", eventHandler: (requestId: number) => void): this;
 
-    on(eventName: "invalid_message", eventHandler: (obj: BaseUAObject) => void): this;
+    on(eventName: "invalid_message", eventHandler: InvalidMessageEventHandler): this;
     on(eventName: "invalid_sequence_number", eventHandler: (expectedSequenceNumber: number, sequenceNumber: number) => void): this;
     on(eventName: "new_token", eventHandler: (tokenId: number) => void): this;
 
@@ -177,7 +194,7 @@ export interface MessageBuilder extends MessageBuilderBase {
     ): this;
     once(eventName: "abandon", eventHandler: (requestId: number) => void): this;
 
-    once(eventName: "invalid_message", eventHandler: (obj: BaseUAObject) => void): this;
+    once(eventName: "invalid_message", eventHandler: InvalidMessageEventHandler): this;
     once(
         eventName: "invalid_sequence_number",
         eventHandler: (expectedSequenceNumber: number, sequenceNumber: number) => void
@@ -200,7 +217,7 @@ export interface MessageBuilder extends MessageBuilderBase {
     ): this;
     prependListener(eventName: "abandon", eventHandler: (requestId: number) => void): this;
 
-    prependListener(eventName: "invalid_message", eventHandler: (obj: BaseUAObject) => void): this;
+    prependListener(eventName: "invalid_message", eventHandler: InvalidMessageEventHandler): this;
     prependListener(
         eventName: "invalid_sequence_number",
         eventHandler: (expectedSequenceNumber: number, sequenceNumber: number) => void
@@ -226,7 +243,7 @@ export interface MessageBuilder extends MessageBuilderBase {
     ): this;
     prependOnceListener(eventName: "abandon", eventHandler: (requestId: number) => void): this;
 
-    prependOnceListener(eventName: "invalid_message", eventHandler: (obj: BaseUAObject) => void): this;
+    prependOnceListener(eventName: "invalid_message", eventHandler: InvalidMessageEventHandler): this;
     prependOnceListener(
         eventName: "invalid_sequence_number",
         eventHandler: (expectedSequenceNumber: number, sequenceNumber: number) => void
@@ -245,7 +262,15 @@ export interface MessageBuilder extends MessageBuilderBase {
         requestId: number,
         channelId: number
     ): boolean;
-    emit(eventName: "invalid_message", object: BaseUAObject): boolean;
+    emit(
+        eventName: "invalid_message",
+        object: BaseUAObject,
+        statusCode: StatusCode,
+        msgType: string,
+        securityHeader: SecurityHeader,
+        requestId: number,
+        channelId: number
+    ): boolean;
     emit(eventName: "invalid_sequence_number", expectedSequenceNumber: number, sequenceNumber: number): boolean;
     emit(eventName: "new_token", tokenId: number): boolean;
     emit(eventName: "abandon"): boolean;
@@ -520,7 +545,8 @@ export class MessageBuilder extends MessageBuilderBase {
         if (!objMessage) {
             return this._report_error(StatusCodes.BadNotSupported, `cannot construct object with nodeID ${id}`);
         } else {
-            if (this.#_safe_decode_message_body(fullMessageBody, objMessage, binaryStream)) {
+            const decodeStatusCode = this.#_safe_decode_message_body(fullMessageBody, objMessage, binaryStream);
+            if (decodeStatusCode.isGood()) {
                 retainEncodedBody(objMessage, objMessage.schema.name, fullMessageBody);
                 const nodesToWrite = (objMessage as { nodesToWrite?: unknown[] | null }).nodesToWrite;
                 if (objMessage.schema.name === "WriteRequest" && nodesToWrite && nodesToWrite.length > 0) {
@@ -581,7 +607,15 @@ export class MessageBuilder extends MessageBuilderBase {
                 }
             } else {
                 warningLog(`cannot decode message  for valid object of type ${id.toString()} ${objMessage.constructor.name}`);
-                this.emit("invalid_message", objMessage);
+                this.emit(
+                    "invalid_message",
+                    objMessage,
+                    decodeStatusCode,
+                    msgType,
+                    this.securityHeader,
+                    sequenceHeader.requestId,
+                    this.channelId
+                );
                 /* c8 ignore start */
                 doDebug &&
                     debugLog(
@@ -595,8 +629,8 @@ export class MessageBuilder extends MessageBuilderBase {
                 /* c8 ignore stop */
                 warningLog(objMessage.toString());
 
-                // we don't report an error here, we just ignore the message
-                return false; // this._report_error(message);
+                // This is a request error, not a fatal channel error. The server can answer with a ServiceFault.
+                return false;
             }
         }
         return true;
@@ -1014,7 +1048,7 @@ export class MessageBuilder extends MessageBuilderBase {
         }
     }
 
-    #_safe_decode_message_body(fullMessageBody: Buffer, objMessage: BaseUAObject, binaryStream: BinaryStream) {
+    #_safe_decode_message_body(fullMessageBody: Buffer, objMessage: BaseUAObject, binaryStream: BinaryStream): StatusCode {
         try {
             // de-serialize the object from the binary stream
             objMessage.decode(binaryStream);
@@ -1037,8 +1071,8 @@ export class MessageBuilder extends MessageBuilderBase {
                 }
                 /* c8 ignore stop */
             }
-            return false;
+            return statusCodeFromDecodeError(err);
         }
-        return true;
+        return StatusCodes.Good;
     }
 }

@@ -22,7 +22,7 @@ import {
     isValidUInt32,
     isValidUInt64
 } from "node-opcua-basic-types";
-import type { BinaryStream, OutputBinaryStream } from "node-opcua-binary-stream";
+import { type BinaryStream, BinaryStreamArrayLengthExceededError, type OutputBinaryStream } from "node-opcua-binary-stream";
 import { LocalizedText, QualifiedName } from "node-opcua-data-model";
 import { make_warningLog } from "node-opcua-debug";
 import { OpaqueStructure } from "node-opcua-extension-object";
@@ -925,7 +925,7 @@ function decodeTypedArray(arrayTypeConstructor: BufferedArrayConstructor, stream
     }
     /* c8 ignore stop */
     if (length > Variant.maxTypedArrayLength) {
-        throw new Error(
+        throw new BinaryStreamArrayLengthExceededError(
             `maxTypedArrayLength(${Variant.maxTypedArrayLength}) has been exceeded in Variant.decodeArray (typed Array) len=${length}`
         );
     }

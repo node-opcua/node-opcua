@@ -1,6 +1,7 @@
 import "should";
 import { make_debugLog } from "node-opcua-debug";
 import { redirectToFile } from "node-opcua-debug/nodeJS.js";
+import { StatusCodes } from "node-opcua-status-code";
 import * as packets from "node-opcua-transport/testFixtures.js";
 import should from "should";
 import sinon from "sinon";
@@ -110,6 +111,50 @@ describe("MessageBuilder", () => {
         bad_packet.writeUInt8(255, 0x67);
 
         test_behavior_with_bad_packet("corrupted_message_error", bad_packet, false, done);
+    });
+
+    it("should classify a decode limit error as BadEncodingLimitsExceeded", () => {
+        const messageBuilder = new MessageBuilder(derivedKeyProvider, { name: "MessageBuilder" });
+        messageBuilder.setSecurity(MessageSecurityMode.None, SecurityPolicy.None);
+        const invalidMessageSpy = sinon.spy();
+        const messageSpy = sinon.spy();
+        const errorSpy = sinon.spy();
+        messageBuilder.on("invalid_message", invalidMessageSpy);
+        messageBuilder.on("message", messageSpy);
+        messageBuilder.on("error", errorSpy);
+
+        try {
+            messageBuilder.feed(Buffer.from(packets.altered_getEndpointsRequest1));
+            invalidMessageSpy.callCount.should.eql(1);
+            invalidMessageSpy.getCall(0).args[1].should.eql(StatusCodes.BadEncodingLimitsExceeded);
+            messageSpy.callCount.should.eql(0);
+            errorSpy.callCount.should.eql(0);
+        } finally {
+            messageBuilder.dispose();
+        }
+    });
+
+    it("should classify an array truncated by the message boundary as BadDecodingError", () => {
+        const messageBuilder = new MessageBuilder(derivedKeyProvider, { name: "MessageBuilder" });
+        messageBuilder.setSecurity(MessageSecurityMode.None, SecurityPolicy.None);
+        const invalidMessageSpy = sinon.spy();
+        const errorSpy = sinon.spy();
+        messageBuilder.on("invalid_message", invalidMessageSpy);
+        messageBuilder.on("error", errorSpy);
+
+        try {
+            const packet = Buffer.from(packets.getEndpointsRequest1);
+            const arrayLengthOffset = packet.length - 8;
+            packet.writeUInt32LE(1, arrayLengthOffset);
+            const truncatedLength = arrayLengthOffset + 4;
+            packet.writeUInt32LE(truncatedLength, 4);
+            messageBuilder.feed(packet.subarray(0, truncatedLength));
+            invalidMessageSpy.callCount.should.eql(1);
+            invalidMessageSpy.getCall(0).args[1].should.eql(StatusCodes.BadDecodingError);
+            errorSpy.callCount.should.eql(0);
+        } finally {
+            messageBuilder.dispose();
+        }
     });
 
     it("should emit a 'invalid_sequence_number' event if a message does not have a 1-increased sequence number", async () => {

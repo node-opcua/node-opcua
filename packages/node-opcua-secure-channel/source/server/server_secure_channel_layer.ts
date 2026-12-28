@@ -71,6 +71,7 @@ import {
     AsymmetricAlgorithmSecurityHeader,
     OpenSecureChannelRequest,
     OpenSecureChannelResponse,
+    RequestHeader,
     SecurityTokenRequestType,
     ServiceFault
 } from "../services.js";
@@ -196,6 +197,8 @@ export interface Message {
     channel?: ServerSecureChannelLayer;
     session?: IServerSession;
     session_statusCode?: StatusCode;
+    /** set when the request body could not be decoded; start answers with a ServiceFault */
+    decodeErrorStatusCode?: StatusCode;
 }
 
 function isValidSecurityPolicy(securityPolicy: SecurityPolicy) {
@@ -468,6 +471,8 @@ export class ServerSecureChannelLayer extends EventEmitter {
     /** the recent response size of each service on this channel (see CHANNEL_RESPONSE_BUDGET) */
     readonly #responseEstimates = new Map<string, number>();
     #drainScheduled = false;
+    /** true while the queue is drained; a synchronous response must not re-enter the drain */
+    #draining = false;
     readonly #transport: ServerTCP_transport;
     #objectFactory?: ObjectFactory;
     #last_transaction_stats?: ServerTransactionStatistics;
@@ -1245,6 +1250,16 @@ export class ServerSecureChannelLayer extends EventEmitter {
         }
         /* c8 ignore stop */
 
+        this.#messageBuilder.on("invalid_message", (request, statusCode, msgType, securityHeader, requestId, channelId) => {
+            // OPN decode failures need the open-channel refusal path, which is separate.
+            if (msgType === "MSG") {
+                const requestWithHeader = request as BaseUAObject & { requestHeader?: RequestHeader | null };
+                // A registered type can be a response. An empty header gives the fault requestHandle 0.
+                // decodeErrorStatusCode ensures that the object is never dispatched as a request.
+                requestWithHeader.requestHeader ??= new RequestHeader(null);
+                this.#_on_common_message(requestWithHeader as Request, msgType, securityHeader, requestId, channelId, statusCode);
+            }
+        });
         this.#messageBuilder.on("error", (err, statusCode) => {
             warningLog("ServerSecureChannel:MessageBuilder: ", err.message, statusCode.toString());
             /* c8 ignore start */
@@ -2159,9 +2174,16 @@ export class ServerSecureChannelLayer extends EventEmitter {
         return this.#status === "closing" || this.#status === "closed";
     }
 
-    #_on_common_message(request: Request, msgType: string, securityHeader: SecurityHeader, requestId: number, channelId: number) {
+    #_on_common_message(
+        request: Request,
+        msgType: string,
+        securityHeader: SecurityHeader,
+        requestId: number,
+        channelId: number,
+        decodeErrorStatusCode?: StatusCode
+    ) {
         /* c8 ignore start */
-        if (doTraceServerMessage) {
+        if (doTraceServerMessage && !decodeErrorStatusCode) {
             traceRequestMessage(request, channelId, this.#counter);
         }
         /* c8 ignore stop */
@@ -2183,7 +2205,8 @@ export class ServerSecureChannelLayer extends EventEmitter {
             channel: this,
             request,
             securityHeader,
-            requestId
+            requestId,
+            decodeErrorStatusCode
         };
         if (msgType === "CLO" /* && request.schema.name === "CloseSecureChannelRequest" */) {
             this.close();
@@ -2197,7 +2220,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
             this.emit("openSecureChannelRequest", request);
             this.#_handle_OpenSecureChannelRequest(message);
         } else {
-            if (request.schema.name === "CloseSecureChannelRequest") {
+            if (request.schema.name === "CloseSecureChannelRequest" && !decodeErrorStatusCode) {
                 warningLog("WARNING : RECEIVED a CloseSecureChannelRequest with msgType=", msgType);
                 this.close();
             } else {
@@ -2242,7 +2265,7 @@ export class ServerSecureChannelLayer extends EventEmitter {
 
     /** starts the request now, or once the responses already on their way have made room */
     #_admit(message: Message): void {
-        if (isHeldByServer(message)) {
+        if (!message.decodeErrorStatusCode && isHeldByServer(message)) {
             this.emit("message", message);
             return;
         }
@@ -2275,20 +2298,35 @@ export class ServerSecureChannelLayer extends EventEmitter {
         const estimate = this.#_estimate(message);
         this.#inProgress.set(message, estimate);
         this.#inProgressBytes += estimate;
+        if (message.decodeErrorStatusCode) {
+            const response = new ServiceFault({
+                responseHeader: { serviceResult: message.decodeErrorStatusCode }
+            });
+            this.send_response("MSG", response, message);
+            return;
+        }
         this.emit("message", message);
     }
 
     #_startWaiting(): void {
-        while (this.#waiting.length > 0 && !this.aborted && this.#_canStart(this.#waiting[0])) {
-            this.#_start(this.#waiting.shift() as Message);
+        if (this.#draining) {
+            return;
         }
-        if (this.#waiting.length > 0 && !this.#drainScheduled && this.#transport.queuedBytes >= CHANNEL_RESPONSE_BUDGET) {
-            // nothing else wakes a channel whose socket is full and whose requests are all answered
-            this.#drainScheduled = true;
-            this.#transport.onceDrained(() => {
-                this.#drainScheduled = false;
-                this.#_startWaiting();
-            });
+        this.#draining = true;
+        try {
+            while (this.#waiting.length > 0 && !this.aborted && this.#_canStart(this.#waiting[0])) {
+                this.#_start(this.#waiting.shift() as Message);
+            }
+            if (this.#waiting.length > 0 && !this.#drainScheduled && this.#transport.queuedBytes >= CHANNEL_RESPONSE_BUDGET) {
+                // nothing else wakes a channel whose socket is full and whose requests are all answered
+                this.#drainScheduled = true;
+                this.#transport.onceDrained(() => {
+                    this.#drainScheduled = false;
+                    this.#_startWaiting();
+                });
+            }
+        } finally {
+            this.#draining = false;
         }
     }
 
