@@ -149,6 +149,42 @@ describe("BrowseNext", function () {
 
         accumulatedReferences.map((a) => a.browseName.toString()).should.eql(["1:SomeObject1"]);
     });
+    it("should allow a browse that needs no continuation point when the session limit is reached", async () => {
+        const pseudoSession = new PseudoSession(addressSpace);
+        pseudoSession.maxBrowseContinuationPoints = 1;
+        pseudoSession.requestedMaxReferencesPerNode = 1;
+
+        const nodeToBrowse = {
+            nodeId: resolveNodeId("ns=1;s=MyObjectWith3References"),
+            browseDirection: BrowseDirection.Forward,
+            referenceTypeId: resolveNodeId("References"),
+            includeSubtypes: true,
+            nodeClassMask: NodeClassMask.Object,
+            resultMask: 63
+        };
+
+        const firstBrowse = await pseudoSession.browse(nodeToBrowse);
+        firstBrowse.statusCode.should.eql(StatusCodes.Good);
+        should.exist(firstBrowse.continuationPoint);
+
+        pseudoSession.requestedMaxReferencesPerNode = 0;
+        const browseWithoutContinuationPoint = await pseudoSession.browse(nodeToBrowse);
+        browseWithoutContinuationPoint.statusCode.should.eql(StatusCodes.Good);
+        should(browseWithoutContinuationPoint.references?.length).eql(3);
+        should.not.exist(browseWithoutContinuationPoint.continuationPoint);
+
+        pseudoSession.requestedMaxReferencesPerNode = 3;
+        const browseThatFits = await pseudoSession.browse(nodeToBrowse);
+        browseThatFits.statusCode.should.eql(StatusCodes.Good);
+        should(browseThatFits.references?.length).eql(3);
+        should.not.exist(browseThatFits.continuationPoint);
+
+        pseudoSession.requestedMaxReferencesPerNode = 1;
+        const browseWithContinuationPoint = await pseudoSession.browse(nodeToBrowse);
+        browseWithContinuationPoint.statusCode.should.eql(StatusCodes.BadNoContinuationPoints);
+        should.not.exist(browseWithContinuationPoint.continuationPoint);
+    });
+
     it("ctt ", async () => {
         const pseudoSession = new PseudoSession(addressSpace);
         /*
