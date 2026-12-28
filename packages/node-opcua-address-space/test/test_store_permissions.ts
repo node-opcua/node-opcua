@@ -280,6 +280,52 @@ describe("store permissions: access restrictions and role permissions on the sto
         space.permissions.invalidate();
     });
 
+    it("takes an empty DefaultRolePermissions as a policy that grants nothing, as the node objects do", () => {
+        const roleDefaults = space.findNode("ns=1;i=2") as StoreVariableView;
+        const userDefaults = space.findNode("ns=1;i=3") as StoreVariableView;
+        const entries = (roles: NodeId[]) =>
+            new Variant({
+                dataType: DataType.ExtensionObject,
+                arrayType: VariantArrayType.Array,
+                value: roles.map(
+                    (roleId) => new RolePermissionType({ roleId, permissions: PermissionFlag.Browse | PermissionFlag.Read })
+                )
+            });
+        const readAs = (role: NodeId) => inherits.readValue(session(MessageSecurityMode.None, [role])).statusCode;
+        try {
+            roleDefaults.setValueFromSource(entries([]));
+            space.permissions.invalidate();
+            should(space.permissions.namespaceDefaults(1).rolePermissions).eql([], "an empty list, not an absent one");
+            should(readAs(operator)).eql(StatusCodes.BadUserAccessDenied);
+            should(inherits.readValue(null).statusCode).eql(StatusCodes.Good, "an in-process caller");
+            // a node with its own RolePermissions does not use the namespace default
+            should(declares.readValue(session(MessageSecurityMode.SignAndEncrypt, [securityAdmin])).statusCode).eql(
+                StatusCodes.Good
+            );
+            // the empty list decides: neither the application's default nor the user default replaces it
+            space.permissions.setNamespaceDefaults(1, {
+                accessRestrictions: 0,
+                rolePermissions: [{ roleId: operator, permissions: PermissionFlag.Browse | PermissionFlag.Read }]
+            });
+            should(readAs(operator)).eql(StatusCodes.BadUserAccessDenied, "the application's default");
+            space.permissions.setNamespaceDefaults(1, null);
+            userDefaults.setValueFromSource(entries([operator]));
+            should(readAs(operator)).eql(StatusCodes.BadUserAccessDenied, "the user default");
+            // without a value, the next default applies
+            roleDefaults.setValueFromSource(new Variant({ dataType: DataType.Null }));
+            should(readAs(operator)).eql(StatusCodes.Good);
+            should(readAs(securityAdmin)).eql(StatusCodes.BadUserAccessDenied);
+            // an empty user default is no policy: it is a view for the Session, not the namespace's rule
+            userDefaults.setValueFromSource(entries([]));
+            should(space.permissions.namespaceDefaults(1).rolePermissions).eql(null);
+        } finally {
+            space.permissions.setNamespaceDefaults(1, null);
+            roleDefaults.setValueFromSource(new Variant({ dataType: DataType.Null }));
+            userDefaults.setValueFromSource(new Variant({ dataType: DataType.Null }));
+            space.permissions.invalidate();
+        }
+    });
+
     it("denies a value its access level does not expose, whoever asks", () => {
         const writeOnly = space.findNode("ns=1;i=13") as StoreVariableView;
         should(writeOnly.accessLevel & AccessLevelFlag.CurrentRead).eql(0);
