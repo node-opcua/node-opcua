@@ -68,13 +68,17 @@ export function innerBrowse(
             }
             /* c8 ignore stop */
 
-            if (engine.continuationPointManager.hasReachedMaximum(engine.maxBrowseContinuationPoints)) {
+            const references = result.references || [];
+            const needsContinuationPoint =
+                engine.requestedMaxReferencesPerNode > 0 && references.length > engine.requestedMaxReferencesPerNode;
+            // A result that fits in the response does not allocate a continuation point.
+            if (needsContinuationPoint && engine.continuationPointManager.hasReachedMaximum(engine.maxBrowseContinuationPoints)) {
                 return new BrowseResult({ statusCode: StatusCodes.BadNoContinuationPoints });
             }
 
             const truncatedResult = engine.continuationPointManager.registerReferences(
                 engine.requestedMaxReferencesPerNode,
-                result.references || [],
+                references,
                 { continuationPoint: null }
             );
             let { statusCode } = truncatedResult;
