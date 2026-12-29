@@ -34,7 +34,6 @@ type ElementResult = Variant | FilterResult;
 interface FilterEvaluation {
     contentFilter: ContentFilter;
     results: Map<number, ElementResult>;
-    nullIsFalse: boolean;
 }
 
 const isNullVariant = (v: Variant): boolean => v.dataType === DataType.Null || v.value === null || v.value === undefined;
@@ -190,7 +189,7 @@ function evaluateOperand(
 function evaluateBoolean(filterContext: FilterContext, filter: FilterEvaluation, operand: FilterOperand): FilterResult {
     const value = evaluateOperand(filterContext, filter, operand);
     if (value === null) {
-        return filter.nullIsFalse ? false : null;
+        return null;
     }
     return _coerceToBoolean(value);
 }
@@ -391,18 +390,12 @@ function evaluateBitwise(
     return operandA === null || operandB === null ? null : bitwise(toVariant(operandA), toVariant(operandB), operation);
 }
 
-const givesValue = (operator: FilterOperator | undefined): boolean =>
-    operator === FilterOperator.Cast || operator === FilterOperator.BitwiseAnd || operator === FilterOperator.BitwiseOr;
-
 function checkFilterAtIndex(filterContext: FilterContext, filter: FilterEvaluation, index: number): ElementResult {
     const cached = filter.results.get(index);
     if (cached !== undefined) {
         return cached;
     }
-    const evaluated = evaluateElementAtIndex(filterContext, filter, index);
-    // the element that uses a missing value is the one that is FALSE
-    const isFalse = evaluated === null && filter.nullIsFalse && !givesValue(filter.contentFilter.elements?.[index]?.filterOperator);
-    const result = isFalse ? false : evaluated;
+    const result = evaluateElementAtIndex(filterContext, filter, index);
     filter.results.set(index, result);
     return result;
 }
@@ -591,19 +584,11 @@ export function validateContentFilter(filter: ContentFilter): StatusCode {
     return StatusCodes.Good;
 }
 
-export interface CheckFilterOptions {
-    /**
-     * true: an element that has no value for one of its operands is FALSE and not NULL, so its Not is TRUE.
-     * It is for an event that the server makes itself and that has none of the fields a client can name.
-     */
-    nullIsFalse?: boolean;
-}
-
-export function checkFilter(filterContext: FilterContext, contentFilter: ContentFilter, options?: CheckFilterOptions): boolean {
+export function checkFilter(filterContext: FilterContext, contentFilter: ContentFilter): boolean {
     if (validateContentFilter(contentFilter).isNot(StatusCodes.Good)) {
         return false;
     }
-    const evaluation = { contentFilter, results: new Map(), nullIsFalse: options?.nullIsFalse ?? false };
+    const evaluation = { contentFilter, results: new Map() };
     // a filter that is NULL after its evaluation counts as FALSE (Part 4 - 7.7)
     const result = checkFilterAtIndex(filterContext, evaluation, 0);
     return result !== null && _coerceToBoolean(result);

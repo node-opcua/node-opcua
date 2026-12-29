@@ -45,16 +45,10 @@
  *      +-------+--------------------+         +--------------------------------+
  *              | no
  *              v
- *      +----------------------------+   no    +--------------------------------+
- *      | where clause accepts OV?   |-------->| add nothing (counter counted)  |
- *      +-------+--------------------+         +--------------------------------+
- *              | yes
- *              v
  *      add the OV, in addition to the N slots
  *
- * The where clause is the one the client gave. The OV has the type EventQueueOverflowEventType, a subtype of
- * BaseEventType. A client that wants it writes OfType(BaseEventType), OfType(EventQueueOverflowEventType),
- * or has no where clause. A client that filters on its own type (OfType(PumpEventType)) does not receive it.
+ * The where clause is the one the client gave. The OV does not go through it (OPC 10000-4 7.22.3: "These Events
+ * bypass the whereClause"): each client that loses events is told.
  */
 import { AddressSpace, type UAEventType, type UAObject } from "node-opcua-address-space";
 import { generateAddressSpace } from "node-opcua-address-space/nodeJS.js";
@@ -72,7 +66,6 @@ import {
     ElementOperand,
     EventFieldList,
     FilterOperator,
-    LiteralOperand,
     MonitoringParameters,
     type SimpleAttributeOperand,
     SimpleAttributeOperand as SimpleAttributeOperandClass,
@@ -81,7 +74,6 @@ import {
 import { DataType, Variant } from "node-opcua-variant";
 import should from "should";
 
-import { whereClauseAcceptsOverflowEvent } from "../source/filter/overflow_event_filter_context.js";
 import { MonitoredItem, type MonitoredItemOptions } from "../source/index.js";
 
 describe("Feature: an event monitored item tells its client that events were lost", function (this: Mocha.Suite) {
@@ -368,116 +360,45 @@ describe("Feature: an event monitored item tells its client that events were los
         });
     });
 
-    describe("Rule 5 - the where clause of the client applies to the OV, as to any event", () => {
+    describe("Rule 5 - the OV does not go through the where clause of the client", () => {
         /**
          *   The client wants pump events only:   where  OfType(PumpEventType)
          *
-         *   an OV is not a PumpEventType   ==>  the client does not receive it
-         *
          *      before        [e1 ........ e100]
-         *      e101 arrives  e1 is discarded            counter + 1  (the loss is still counted)
-         *      after         [e2 ........ e101]         no OV: this client did not ask for it
+         *      e101 arrives  e1 is discarded            counter + 1
+         *      after         [OV][e2 ........ e101]     an OV is not a PumpEventType, but this client lost e1
          *
-         *   So a client that filters on its own type never gets an event type that it does not know.
+         *   The other events still go through the where clause.
          */
-        it("a client that filters on its own type does not receive the OV", async () => {
+        it("a client that filters on its own type receives the OV", async () => {
             const client = await givenAClient({ discardOldest: true, whereClause: onlyPumpEvents });
 
             whenThePumpRaises(1, N + 1);
 
-            should(queueOf(client)).eql(`e2..e${N + 1}`);
-            should(countOfOverflowEvents(client)).eql(0);
+            should(queueOf(client)).eql(`OV e2..e${N + 1}`);
+            should(countOfOverflowEvents(client)).eql(1);
             should(client.diagnostics.eventQueueOverflowCount).eql(1);
         });
 
-        /**
-         *   The client wants any event:   where  OfType(BaseEventType)
-         *   An OV is a subtype of BaseEventType   ==>  the client receives it
-         *
-         *      after         [OV][e2 ........ e101]
-         */
-        it("a client that filters on BaseEventType receives the OV", async () => {
-            const client = await givenAClient({ discardOldest: true, whereClause: anyEvent });
-
-            whenThePumpRaises(1, N + 1);
-
-            should(queueOf(client)).eql(`OV e2..e${N + 1}`);
-        });
-
-        /**
-         *   The client names the OV on purpose:   where  OfType(PumpEventType) OR OfType(EventQueueOverflowEventType)
-         *   This is how a client opts in. It always has room for it: the OV is in addition to the N slots.
-         *
-         *      after         [OV][e2 ........ e101]
-         */
-        it("a client that names the overflow type in its where clause receives it", async () => {
-            const client = await givenAClient({ discardOldest: true, whereClause: pumpEventsOrOverflow });
-
-            whenThePumpRaises(1, N + 1);
-
-            should(queueOf(client)).eql(`OV e2..e${N + 1}`);
-        });
-
-        /**
-         *   The client excludes some events by a field that the OV does not have:   where  NOT (AckedState/Id = true)
-         *   The OV is not one of the events that it excludes   ==>  the client receives it
-         *
-         *   The opposite clause:   where  AckedState/Id = true   selects events by this field   ==>  no OV
-         */
-        it("a field that the OV does not have excludes the OV, unless the client negates the test", () => {
-            const isAcked = new ContentFilterElement({
-                filterOperator: FilterOperator.Equals,
-                filterOperands: [
-                    select("AckedState", "Id"),
-                    new LiteralOperand({ value: new Variant({ dataType: DataType.Boolean, value: true }) })
+        it("a client with another where clause, or with none, receives the OV", async () => {
+            const pumpEventsNoAckedState = new ContentFilter({
+                elements: [
+                    new ContentFilterElement({
+                        filterOperator: FilterOperator.And,
+                        filterOperands: [new ElementOperand({ index: 1 }), new ElementOperand({ index: 2 })]
+                    }),
+                    ofType(pumpEventType.nodeId),
+                    new ContentFilterElement({
+                        filterOperator: FilterOperator.IsNull,
+                        filterOperands: [select("AckedState", "Id")]
+                    })
                 ]
             });
-            const not = new ContentFilterElement({
-                filterOperator: FilterOperator.Not,
-                filterOperands: [new ElementOperand({ index: 1 })]
-            });
-            should(whereClauseAcceptsOverflowEvent(new ContentFilter({ elements: [not, isAcked] }))).eql(true);
-            should(whereClauseAcceptsOverflowEvent(new ContentFilter({ elements: [isAcked] }))).eql(false);
-        });
-
-        /**
-         *   A client with no where clause asked for every event, so it receives the OV
-         *   (the Rule 2 scenario, repeated here for the contrast with the clients above).
-         */
-        it("a client with no where clause receives the OV", async () => {
-            const client = await givenAClient({ discardOldest: true, whereClause: noWhereClause });
-
-            whenThePumpRaises(1, N + 1);
-
-            should(queueOf(client)).eql(`OV e2..e${N + 1}`);
-        });
-
-        /**
-         *   The client changes its filter while it is connected (ModifyMonitoredItems):
-         *
-         *      1. filter OfType(PumpEventType)   overflow      -->  no OV   (the answer is kept for this filter)
-         *      2. the client publishes, the queue is empty
-         *      3. filter OfType(BaseEventType)   overflow      -->  an OV   (a new filter: the answer is computed again)
-         */
-        it("a new filter gets a new answer", async () => {
-            const client = await givenAClient({ discardOldest: true, whereClause: onlyPumpEvents });
-            whenThePumpRaises(1, N + 1);
-            should(countOfOverflowEvents(client)).eql(0);
-            whenTheClientPublishes(client);
-
-            client.item.modify(
-                TimestampsToReturn.Neither,
-                new MonitoringParameters({
-                    clientHandle: client.item.clientHandle,
-                    samplingInterval: 0,
-                    queueSize: N,
-                    discardOldest: true,
-                    filter: new EventFilter({ selectClauses, whereClause: anyEvent })
-                })
-            );
-            whenThePumpRaises(1000, 1000 + N);
-
-            should(queueOf(client)).eql(`OV e1001..e${1000 + N}`);
+            for (const whereClause of [noWhereClause, anyEvent, pumpEventsOrOverflow, pumpEventsNoAckedState]) {
+                const client = await givenAClient({ discardOldest: true, whereClause });
+                whenThePumpRaises(1, N + 1);
+                should(queueOf(client)).eql(`OV e2..e${N + 1}`);
+            }
         });
     });
 
@@ -514,7 +435,7 @@ describe("Feature: an event monitored item tells its client that events were los
          *                   the where clause     (the item sees finished field lists)
          *
          *   The item has no address space for such a node, but it still knows the OV: it builds
-         *   the fields of the select clauses itself, and applies the where clause with the same rules.
+         *   the fields of the select clauses itself.
          */
         function aRemoteNode() {
             let push: (fields: Variant[]) => void = () => {};
@@ -541,9 +462,9 @@ describe("Feature: an event monitored item tells its client that events were los
             return { node, raise };
         }
 
-        it("the OV is made from the select clauses, when the where clause accepts it", async () => {
+        it("the OV is made from the select clauses, whatever the where clause", async () => {
             const remote = aRemoteNode();
-            const client = await makeClient(true, new EventFilter({ selectClauses, whereClause: anyEvent }), remote.node);
+            const client = await makeClient(true, new EventFilter({ selectClauses, whereClause: onlyPumpEvents }), remote.node);
 
             for (let i = 1; i <= N + 1; i++) remote.raise(i);
 
@@ -554,16 +475,6 @@ describe("Feature: an event monitored item tells its client that events were los
             should(fields[2].value.toString()).eql(serverObjectNodeId.toString());
             should(fields[3].value).eql("Internal/EventQueueOverflow");
             should(fields[8].dataType).eql(DataType.Null);
-        });
-
-        it("the OV is not made when the where clause rejects it", async () => {
-            const remote = aRemoteNode();
-            const client = await makeClient(true, new EventFilter({ selectClauses, whereClause: onlyPumpEvents }), remote.node);
-
-            for (let i = 1; i <= N + 1; i++) remote.raise(i);
-
-            should(queueOf(client)).eql(`e2..e${N + 1}`);
-            should(client.diagnostics.eventQueueOverflowCount).eql(1);
         });
     });
 
