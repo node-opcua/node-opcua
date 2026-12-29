@@ -5,7 +5,7 @@ import { DataTypeFactory, getStandardDataTypeFactory } from "node-opcua-factory"
 import { NodeId, resolveNodeId } from "node-opcua-nodeid";
 import type { IBasicSessionAsync2 } from "node-opcua-pseudo-session";
 import { type StatusCode, StatusCodes } from "node-opcua-status-code";
-import { StructureDefinition } from "node-opcua-types";
+import { EnumDefinition, EnumField, StructureDefinition, StructureField } from "node-opcua-types";
 import { ExtraDataTypeManager } from "../source/extra_data_type_manager.js";
 import { serverImplementsDataTypeDefinition } from "../source/populate_data_type_manager.js";
 
@@ -375,5 +375,43 @@ describe("ExtraDataTypeManager Lazy Loading Robust", () => {
         const Constructor = await dataTypeManager.getExtensionObjectConstructorFromBinaryEncodingAsync(binaryEncodingNodeId);
         Constructor.should.be.a.Function();
         Constructor.name.should.eql("MyTestDataType");
+    });
+
+    it("should keep every member of an enumeration, whatever its name", async () => {
+        const addressSpace = new MockAddressSpace();
+        const structureId = new NodeId(NodeId.NodeIdType.NUMERIC, 1000, testNamespaceIndex);
+        const enumerationId = new NodeId(NodeId.NodeIdType.NUMERIC, 1001, testNamespaceIndex);
+        const enumerationRootId = resolveNodeId(DataTypeIds.Enumeration);
+        const names = ["get", "__proto__", "enumItems", "Ordinary"];
+
+        addressSpace.addNode({ nodeId: enumerationRootId, browseName: "Enumeration" });
+        addressSpace.addReference(resolveNodeId(DataTypeIds.BaseDataType), "HasSubtype", enumerationRootId);
+        const enumeration = addressSpace.addNode({ nodeId: enumerationId, browseName: "MyEnumeration" });
+        addressSpace.addReference(enumerationRootId, "HasSubtype", enumerationId);
+        enumeration.attributes.set(
+            AttributeIds.DataTypeDefinition,
+            new EnumDefinition({ fields: names.map((name, i) => new EnumField({ name, value: [0, i + 1] })) })
+        );
+        const structure = addressSpace.addNode({ nodeId: structureId, browseName: "MyStructure" });
+        addressSpace.addReference(resolveNodeId(DataTypeIds.Structure), "HasSubtype", structureId);
+        structure.attributes.set(
+            AttributeIds.DataTypeDefinition,
+            new StructureDefinition({
+                baseDataType: resolveNodeId(DataTypeIds.Structure),
+                fields: [new StructureField({ name: "Mode", dataType: enumerationId, valueRank: -1 })]
+            })
+        );
+
+        const dataTypeManager = new ExtraDataTypeManager();
+        dataTypeManager.setNamespaceArray(namespaceArray);
+        const testFactory = new DataTypeFactory([getStandardDataTypeFactory()]);
+        dataTypeManager.registerDataTypeFactory(testNamespaceIndex, testFactory);
+        dataTypeManager.setSession(createMockSession(addressSpace) as unknown as IBasicSessionAsync2);
+
+        await dataTypeManager.getStructureInfoForDataTypeAsync(structureId);
+
+        const { typedEnum } = testFactory.getEnumeration("MyEnumeration")!;
+        names.map((_, i) => typedEnum.get(i + 1)?.key).should.eql(names);
+        names.map((name) => typedEnum.get(name)?.value).should.eql([1, 2, 3, 4]);
     });
 });

@@ -41,6 +41,7 @@ import {
     StructureType
 } from "node-opcua-types";
 //
+import { setOwnProperty } from "node-opcua-utils";
 import { DataType } from "node-opcua-variant";
 import type { ExtraDataTypeManager } from "./extra_data_type_manager.js";
 import { browseOne } from "./private/browse_helpers.js";
@@ -296,7 +297,7 @@ async function resolve2(
                 const convert = (fields: EnumField[] | null) => {
                     const retVal: Record<string, number> = {};
                     fields?.forEach((field: EnumField) => {
-                        retVal[field.name || ""] = convertIn64ToInteger(field.value as number[]);
+                        setOwnProperty(retVal, field.name || "", convertIn64ToInteger(field.value as number[]));
                     });
                     return retVal;
                 };
