@@ -998,8 +998,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
         const old_exceptionBased = this._exceptionBased;
 
         if (monitoringParameters && !monitoringParameters.filter && this.itemToMonitor.attributeId === AttributeIds.EventNotifier) {
-            // an event item always has an EventFilter: a modification that gives none (a new queueSize,
-            // for example) keeps the current one
+            // a modification that gives no filter (a new queueSize, for example) keeps the current EventFilter
             monitoringParameters.filter = this.filter;
         }
 
@@ -1534,8 +1533,12 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
     }
 
     private _on_opcua_event(eventData: IEventData) {
+        if (!this.filter) {
+            // no EventFilter yet: ModifyMonitoredItems can give one, and until then no field is selected
+            return;
+        }
         /* c8 ignore start */
-        if (!this.filter || !(this.filter instanceof EventFilter)) {
+        if (!(this.filter instanceof EventFilter)) {
             throw new Error("Internal Error : a EventFilter is requested");
         }
         /* c8 ignore stop */

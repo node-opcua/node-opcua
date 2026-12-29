@@ -48,7 +48,7 @@ describe("The EventFilter of an event item", function (this: Mocha.Suite) {
         monitoredItems.length = 0;
     });
 
-    async function makeItem(filter: EventFilter | null): Promise<MonitoredItem> {
+    async function makeItem(filter: EventFilter | AggregateFilter | null): Promise<MonitoredItem> {
         const id = nextId++;
         const item = new MonitoredItem({
             clientHandle: id,
@@ -111,11 +111,24 @@ describe("The EventFilter of an event item", function (this: Mocha.Suite) {
     });
 
     it("EIF04 - an item that cannot process an event does not keep it from the next item", async () => {
-        await makeItem(null);
+        await makeItem(new AggregateFilter({ processingInterval: 1000 })); // CreateMonitoredItems refuses this filter
         const next = await makeItem(new EventFilter({ selectClauses: [select("Message")] }));
         raise("event 1");
         raise("event 2");
         should(received(next)).eql(["event 1", "event 2"]);
+    });
+
+    it("EIF06 - an item created with no filter delivers events once a modification gives its EventFilter", async () => {
+        const item = await makeItem(null);
+        const next = await makeItem(new EventFilter({ selectClauses: [select("Message")] }));
+        raise("event 1");
+        should(received(item)).eql([]);
+        should(modify(item, null).statusCode).eql(StatusCodes.Good); // still no filter
+        raise("event 2");
+        should(modify(item, new EventFilter({ selectClauses: [select("Message")] })).statusCode).eql(StatusCodes.Good);
+        raise("event 3");
+        should(received(item)).eql(["event 3"]);
+        should(received(next)).eql(["event 1", "event 2", "event 3"]);
     });
 
     it("EIF05 - the same for an item of a session worker", () => {
