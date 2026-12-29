@@ -1030,5 +1030,18 @@ describe("Testing extract EventField", function (this: Mocha.Suite) {
             compare(noName, v(DataType.QualifiedName, { name: "" })).should.eql(equal);
             should(resultOf(FilterOperator.Equals, literal(noName), literal(samples[10]))).eql(false);
         });
+        it("converts an array of length 1 to a scalar", () => {
+            const array = (dataType: DataType, value: unknown) =>
+                new Variant({ dataType, arrayType: VariantArrayType.Array, value } as VariantOptionsT<unknown, DataType>);
+            const five = v(DataType.Int32, 5);
+            compare(array(DataType.Int32, [1]), five).should.eql(less);
+            compare(array(DataType.Int32, new Int32Array([5])), five).should.eql(equal);
+            compare(array(DataType.Int64, [[0, 6]]), five).should.eql(greater);
+            compare(array(DataType.String, ["text"]), samples[4]).should.eql(equal);
+            should(resultOf(FilterOperator.Not, literal(array(DataType.Boolean, [false])))).eql(true);
+            should(resultOf(FilterOperator.Equals, literal(array(DataType.String, [null])), literal(samples[4]))).eql(null);
+            compare(array(DataType.Int32, [5, 5]), five).should.eql(none);
+            compare(array(DataType.Int32, []), five).should.eql(none);
+        });
     });
 });
