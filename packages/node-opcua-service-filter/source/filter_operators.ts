@@ -6,7 +6,7 @@ import { Int64ToBigInt, UInt64ToBigInt } from "node-opcua-basic-types";
 import { LocalizedText, NodeClass, QualifiedName } from "node-opcua-data-model";
 import { coerceNodeId, ExpandedNodeId, NodeId, NodeIdType } from "node-opcua-nodeid";
 import { getStatusCodeFromCode, StatusCode } from "node-opcua-status-code";
-import { DataType, Variant } from "node-opcua-variant";
+import { DataType, Variant, VariantArrayType } from "node-opcua-variant";
 //
 import type { FilterContext } from "./filter_context.js";
 
@@ -165,6 +165,17 @@ function makeVariant(dataType: DataType, value: unknown): Variant {
     variant.dataType = dataType;
     variant.value = value;
     return variant;
+}
+
+// ---------------------------------------------------------------------------------------------- arrays
+
+/** true for an array of one or several dimensions */
+export const isArray = ({ arrayType }: Variant): boolean => arrayType !== VariantArrayType.Scalar;
+
+/** the element of an array, as a scalar */
+export function elementOf({ dataType, value }: Variant, index: number): Variant {
+    // an element of an array of Variants has its own data type
+    return dataType === DataType.Variant && value[index] instanceof Variant ? value[index] : makeVariant(dataType, value[index]);
 }
 
 /** the value of a scalar integer, or null for any other value */
@@ -417,6 +428,23 @@ function castTo(source: Variant, target: DataType): Variant | null {
     }
 }
 
+// each element is converted; an element that has no conversion makes the whole result NULL
+function castArray(source: Variant, target: DataType): Variant | null {
+    const elements: unknown[] = [];
+    for (let i = 0; i < source.value.length; i++) {
+        const element = elementOf(source, i);
+        const result = element.value === null || element.value === undefined || isArray(element) ? null : castTo(element, target);
+        if (result === null) {
+            return null;
+        }
+        elements.push(result.value);
+    }
+    const array = makeVariant(target, elements);
+    array.arrayType = source.arrayType;
+    array.dimensions = source.dimensions;
+    return array;
+}
+
 /** the value converted to the data type of a DataType node (Part 4 - Table 121); NULL if there is an error */
 export function castVariant(filterContext: FilterContext, source: Variant, dataTypeId: Variant): Variant | null {
     if (!(dataTypeId.value instanceof NodeId)) {
@@ -427,7 +455,7 @@ export function castVariant(filterContext: FilterContext, source: Variant, dataT
         return null;
     }
     try {
-        return castTo(source, target);
+        return isArray(source) && source.dataType !== target ? castArray(source, target) : castTo(source, target);
     } catch {
         return null; // for example, the text of a NodeId that is not valid
     }
