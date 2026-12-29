@@ -1,4 +1,3 @@
-import "should";
 import { AttributeIds } from "node-opcua-data-model";
 import { NodeId, resolveNodeId } from "node-opcua-nodeid";
 import { StatusCodes } from "node-opcua-status-code";
@@ -12,6 +11,7 @@ import {
     SimpleAttributeOperand
 } from "node-opcua-types";
 import { DataType, Variant, type VariantOptionsT } from "node-opcua-variant";
+import should from "should";
 
 import { checkFilter, extractEventFieldsBase, ofType, validateContentFilter } from "../dist/index.js";
 import { alarmNode, FilterContextMock, variableWithAlarm } from "./filter_context_mock.js";
@@ -891,7 +891,7 @@ describe("Testing extract EventField", function (this: Mocha.Suite) {
             }
         });
         it("a value equals itself, and a DateTime, a Guid, a ByteString or a NodeId equals no other sample", () => {
-            for (const a of samples) {
+            for (const a of samples.slice(1)) {
                 evaluate(FilterOperator.Equals, a, a).should.eql(true);
             }
             for (const a of samples.slice(5, 9)) {
@@ -914,6 +914,61 @@ describe("Testing extract EventField", function (this: Mocha.Suite) {
                 ]
             });
             checkFilter(filterContext, contentFilter).should.eql(false);
+        });
+
+        const T = new Variant({ dataType: DataType.Boolean, value: true });
+        const F = new Variant({ dataType: DataType.Boolean, value: false });
+        const N = new Variant();
+        // the result of an element: Not tells FALSE from NULL
+        const resultOf = (op: FilterOperator, ...filterOperands: (LiteralOperand | SimpleAttributeOperand)[]) => {
+            const element = { filterOperator: op, filterOperands };
+            if (checkFilter(filterContext, new ContentFilter({ elements: [element] }))) {
+                return true;
+            }
+            const not = { filterOperator: FilterOperator.Not, filterOperands: [new ElementOperand({ index: 1 })] };
+            return checkFilter(filterContext, new ContentFilter({ elements: [not, element] })) ? false : null;
+        };
+        const literal = (value: Variant) => new LiteralOperand({ value });
+
+        it("combines TRUE, FALSE and NULL as Part 4 Table 123 (And) and Table 124 (Or)", () => {
+            const table = (op: FilterOperator) => [T, F, N].map((a) => [T, F, N].map((b) => resultOf(op, literal(a), literal(b))));
+            should(table(FilterOperator.And)).eql([
+                [true, false, null],
+                [false, false, false],
+                [null, false, null]
+            ]);
+            should(table(FilterOperator.Or)).eql([
+                [true, true, true],
+                [true, false, null],
+                [true, null, null]
+            ]);
+            should(resultOf(FilterOperator.Not, literal(N))).eql(null);
+        });
+        it("a comparison with a null operand is NULL", () => {
+            for (const n of [N, ...nulls]) {
+                for (const other of [n, samples[2]]) {
+                    for (const op of [FilterOperator.Equals, FilterOperator.LessThan, FilterOperator.GreaterThanOrEqual]) {
+                        should(resultOf(op, literal(n), literal(other))).eql(null);
+                        should(resultOf(op, literal(other), literal(n))).eql(null);
+                    }
+                }
+                should(resultOf(FilterOperator.Between, literal(samples[2]), literal(n), literal(samples[2]))).eql(null);
+            }
+        });
+        it("an event field that is absent, or that gives a bad StatusCode, is a null operand", () => {
+            filterContext.eventSource = filterContext.findNodeByName("RootFolder.Objects.Server.VariableWithAlarm.AlarmNode");
+            const field = (name: string) => new SimpleAttributeOperand({ attributeId: AttributeIds.Value, browsePath: [name] });
+            const five = literal(new Variant({ dataType: DataType.UInt16, value: 5 }));
+            should(resultOf(FilterOperator.Equals, field("NoSuchField"), five)).eql(null);
+            should(resultOf(FilterOperator.InList, field("NoSuchField"), literal(samples[8]))).eql(null);
+            setSeverity({ dataType: DataType.UInt16, value: 6 });
+            should(resultOf(FilterOperator.Equals, field("Severity"), five)).eql(false);
+            filterContext.setValue("RootFolder.Objects.Server.VariableWithAlarm.AlarmNode.Severity", {
+                dataType: DataType.StatusCode,
+                value: StatusCodes.BadWaitingForInitialData
+            });
+            should(resultOf(FilterOperator.Equals, field("Severity"), five)).eql(null);
+            setSeverity({ dataType: DataType.UInt16, value: 6 });
         });
     });
 });
