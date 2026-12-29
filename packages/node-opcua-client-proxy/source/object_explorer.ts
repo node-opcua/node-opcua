@@ -2,7 +2,6 @@
  * @module node-opcua-client-proxy
  */
 
-import { assert } from "node-opcua-assert";
 import { DataTypeIds } from "node-opcua-constants";
 import { AttributeIds, BrowseDirection, makeNodeClassMask, makeResultMask } from "node-opcua-data-model";
 import { make_debugLog } from "node-opcua-debug";
@@ -13,6 +12,7 @@ import { type Argument, CallMethodRequest } from "node-opcua-service-call";
 import { lowerFirstLetter, setOwnProperty } from "node-opcua-utils";
 import { DataType, Variant, VariantArrayType } from "node-opcua-variant";
 
+import { installChildAccessor } from "./child_accessor.js";
 import { makeRefId } from "./proxy.js";
 import type { ArgumentEx, MethodDescription, ProxyBaseNode } from "./proxy_base_node.js";
 import type { UAProxyManager } from "./proxy_manager.js";
@@ -141,16 +141,15 @@ import type { ProxyNode } from "./proxy_transition.js";
 
 function makeFunction(obj: ProxyNodeUnderConstruction, methodName: string) {
     return async function functionCaller(
-        this: ProxyNodeUnderConstruction,
         inputArgs: Record<string, unknown>
     ): Promise<{ statusCode: StatusCode; output?: Record<string, unknown> }> {
         // proxyManager is a private field of ProxyBaseNode, not part of its public shape;
-        // functionCaller is installed onto instances as a dynamic method (obj[methodName] =
-        // methodObj.func) and needs it at the call site regardless.
-        const proxyManager = (this as unknown as { proxyManager: UAProxyManager }).proxyManager;
+        // functionCaller needs it regardless. It uses obj rather than `this`, so that it can be
+        // called as obj[methodName](...) and as obj.$methods[methodName].func(...).
+        const proxyManager = (obj as unknown as { proxyManager: UAProxyManager }).proxyManager;
         const session = proxyManager.session;
 
-        const methodDef = this.$methods[methodName];
+        const methodDef = obj.$methods[methodName];
         // convert input arguments into Variants
         const inputArgsDef = methodDef.inputArguments || [];
 
@@ -245,7 +244,7 @@ async function add_method(
     };
     callableMethod.inputArguments = inputArguments;
     callableMethod.outputArguments = outputArguments;
-    setOwnProperty(obj as unknown as Record<string, unknown>, methodName, callableMethod);
+    installChildAccessor(obj, methodName, callableMethod);
 
     doDebug && debugLog("installing method name", methodName);
     await proxyManager._monitor_execution_flag(methodObj);
@@ -264,7 +263,7 @@ async function add_component(
         parent: obj,
         proxyManager
     });
-    setOwnProperty(obj as unknown as Record<string, unknown>, name, childObj);
+    installChildAccessor(obj, name, childObj);
     // childObj is an unresolved placeholder here; $resolve() below pushes the real,
     // fully-typed ProxyNode once the child has been fetched.
     obj.$components.push(childObj as unknown as ProxyNode);
@@ -285,7 +284,7 @@ async function addFolderElement(
         proxyManager
     });
 
-    setOwnProperty(obj as unknown as Record<string, unknown>, name, childObj);
+    installChildAccessor(obj, name, childObj);
     // childObj is an unresolved placeholder here; $resolve() below pushes the real,
     // fully-typed ProxyNode once the child has been fetched.
     obj.$organizes.push(childObj as unknown as ProxyNode);
@@ -300,7 +299,7 @@ async function add_property(
     const name = lowerFirstLetter(reference.browseName.name || "");
 
     const propertyNode = new ProxyVariable(proxyManager, reference.nodeId, reference);
-    setOwnProperty(obj as unknown as Record<string, unknown>, name, propertyNode);
+    installChildAccessor(obj, name, propertyNode);
     setOwnProperty(obj.$properties as unknown as Record<string, unknown>, name, propertyNode);
 }
 
@@ -314,7 +313,10 @@ async function add_typeDefinition(
         return;
     }
     const reference = references[0];
-    assert(!obj.typeDefinition, "type definition can only be set once");
+    if (obj.typeDefinition) {
+        // a property with this name is already there: as for the other data fields, the child is kept
+        return;
+    }
     obj.typeDefinition = reference.browseName.name || "";
 }
 
@@ -350,7 +352,7 @@ export class ObjectExplorer {
 
     public async $resolve(): Promise<void> {
         const childObj = await this.proxyManager.getObject(this.nodeId);
-        setOwnProperty(this.parent as unknown as Record<string, unknown>, this.name, childObj);
+        installChildAccessor(this.parent, this.name, childObj);
         this.parent.$components.push(childObj);
     }
 }
