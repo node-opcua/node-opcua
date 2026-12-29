@@ -1209,5 +1209,32 @@ describe("Testing extract EventField", function (this: Mocha.Suite) {
             should(resultOf(BitwiseAnd, literal(int(6)), literal(int(2)))).eql(true);
             should(resultOf(BitwiseAnd, literal(v(DataType.Int64, [0, 6])), literal(v(DataType.Int64, [0, 1])))).eql(false);
         });
+        it("InList compares operand 0 with each other operand as Equals does", () => {
+            const inList = (...values: Variant[]) => resultOf(FilterOperator.InList, ...values.map(literal));
+            for (const a of samples.slice(1)) {
+                should(inList(a, N, a)).eql(true);
+            }
+            should(inList(samples[4], samples[5], samples[8])).eql(false);
+            should(inList(int(7), int(3), int(5), int(7))).eql(true);
+            should(inList(int(7), int(3), v(DataType.UInt16, 7))).eql(true);
+            should(inList(int(7), int(3), str("7"))).eql(true);
+            should(inList(int(7), int(3), int(5))).eql(false);
+            should(inList(samples[8], v(DataType.NodeId, resolveNodeId("ns=9;s=Unknown")), samples[8])).eql(true);
+            should(inList(int(7), N, int(7))).eql(true);
+            should(inList(int(7), N, int(5))).eql(null);
+            should(inList(N, int(7))).eql(null);
+        });
+        it("InList is NULL for an event field that gives a bad StatusCode", () => {
+            filterContext.eventSource = filterContext.findNodeByName("RootFolder.Objects.Server.VariableWithAlarm.AlarmNode");
+            const severity = new SimpleAttributeOperand({ attributeId: AttributeIds.Value, browsePath: ["Severity"] });
+            setSeverity({ dataType: DataType.UInt16, value: 6 });
+            should(resultOf(FilterOperator.InList, severity, literal(int(5)), literal(int(6)))).eql(true);
+            filterContext.setValue("RootFolder.Objects.Server.VariableWithAlarm.AlarmNode.Severity", {
+                dataType: DataType.StatusCode,
+                value: StatusCodes.BadWaitingForInitialData
+            });
+            should(resultOf(FilterOperator.InList, severity, literal(int(5)), literal(int(6)))).eql(null);
+            setSeverity({ dataType: DataType.UInt16, value: 6 });
+        });
     });
 });
