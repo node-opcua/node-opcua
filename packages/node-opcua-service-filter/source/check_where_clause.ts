@@ -17,7 +17,7 @@ import {
 import { DataType, Variant, VariantArrayType } from "node-opcua-variant";
 //
 import type { FilterContext } from "./filter_context.js";
-import { bitwise, castVariant, isNotZero, matchLike, toImplicitString } from "./filter_operators.js";
+import { bitwise, castVariant, elementOf, isArray, isNotZero, matchLike, toImplicitString } from "./filter_operators.js";
 import { resolveOperand } from "./resolve_operand.js";
 
 const warningLog = make_warningLog("Filter");
@@ -32,26 +32,32 @@ type ElementResult = Variant | FilterResult;
 // during the evaluation: caching it keeps the cost linear in the filter size. Without the cache,
 // a chain of N elements of the form And(e[i+1], e[i+1]) costs 2^N evaluations.
 interface FilterEvaluation {
+    /** the number of array elements that this evaluation has converted or compared */
+    arrayElements?: number;
     contentFilter: ContentFilter;
     results: Map<number, ElementResult>;
     nullIsFalse: boolean;
 }
 
+// the evaluation runs for each event, and several elements can use the same array: above this number of
+// array elements, the result is NULL
+const maxArrayElements = 100_000;
+
 const isNullVariant = (v: Variant): boolean => v.dataType === DataType.Null || v.value === null || v.value === undefined;
 
 // an array of length 1 converts implicitly to a scalar of the same data type (Part 4 - 7.7)
 function toScalar(v: Variant): Variant {
-    if (v.arrayType !== VariantArrayType.Array || v.value.length !== 1) {
-        return v;
-    }
-    const scalar = new Variant();
-    scalar.dataType = v.dataType;
-    scalar.value = v.value[0];
-    return scalar;
+    return v.arrayType === VariantArrayType.Array && v.value?.length === 1 ? elementOf(v, 0) : v;
 }
 
-function _coerceToBoolean(value: Variant | boolean): boolean {
-    return value instanceof Variant ? isNotZero(value) : value;
+// an array does not resolve to a Boolean
+function _coerceToBoolean(value: ElementResult): FilterResult {
+    return value instanceof Variant ? (isArray(value) ? null : isNotZero(value)) : value;
+}
+
+function takeArrayElements(filter: FilterEvaluation, count: number): boolean {
+    filter.arrayElements = (filter.arrayElements ?? 0) + count;
+    return filter.arrayElements <= maxArrayElements;
 }
 // The value of a Variant in a form that JavaScript can compare, and its family: two values are comparable when
 // they have the same family, or when Part 4 - Table 121 gives an implicit conversion between their families.
@@ -158,10 +164,11 @@ function compareVariants(variantA: Variant, variantB: Variant): number {
 
 /**
  * The value of an operand: the result of the element for an ElementOperand, a Variant for the others.
- * It is null when the operand has no value. An event field that gives a bad StatusCode in place of its
- * value has none (Part 4 - 7.22.3); only a Cast reads this StatusCode (Part 4 - 7.7.3).
+ * It is null when the operand has no value; the Variant of a null value keeps its data type. An event field that
+ * gives a bad StatusCode in place of its value has none (Part 4 - 7.22.3); only a Cast reads this StatusCode
+ * (Part 4 - 7.7.3).
  */
-function evaluateOperand(
+function resolveValue(
     filterContext: FilterContext,
     filter: FilterEvaluation,
     operand: FilterOperand,
@@ -179,11 +186,18 @@ function evaluateOperand(
     } else if (operand instanceof LiteralOperand) {
         value = operand.value;
     }
-    if (!value || isNullVariant(value)) {
-        return null;
-    }
-    const scalar = toScalar(value);
-    return isNullVariant(scalar) ? null : scalar;
+    return value ? toScalar(value) : null;
+}
+
+/** as resolveValue, but null for a Variant with a null value too */
+function evaluateOperand(
+    filterContext: FilterContext,
+    filter: FilterEvaluation,
+    operand: FilterOperand,
+    keepStatusCode = false
+): ElementResult {
+    const value = resolveValue(filterContext, filter, operand, keepStatusCode);
+    return value instanceof Variant && isNullVariant(value) ? null : value;
 }
 
 // TRUE, FALSE or NULL for an operand of And, Or and Not
@@ -281,9 +295,7 @@ const toVariant = (value: Variant | boolean): Variant =>
     value instanceof Variant ? value : new Variant({ dataType: DataType.Boolean, value });
 const isLessThan: Comparison = (a, b) => compareVariants(toVariant(a), toVariant(b)) < 0;
 const isLessThanOrEqual: Comparison = (a, b) => compareVariants(toVariant(a), toVariant(b)) <= 0;
-const isEqual: Comparison = (operandA, operandB) => {
-    const a = toVariant(operandA);
-    const b = toVariant(operandB);
+const isEqualScalar = (a: Variant, b: Variant): boolean => {
     const isNodeId = ({ dataType }: Variant) => dataType === DataType.NodeId || dataType === DataType.ExpandedNodeId;
     if (isNodeId(a) && isNodeId(b)) {
         return a.value instanceof NodeId && b.value instanceof NodeId && sameNodeId(a.value, b.value);
@@ -293,6 +305,66 @@ const isEqual: Comparison = (operandA, operandB) => {
     }
     return compareVariants(a, b) === 0;
 };
+
+// a null or empty array, String or ByteString
+function isNullOrEmpty(v: Variant): boolean {
+    const canBeEmpty = isArray(v) || v.dataType === DataType.String || v.dataType === DataType.ByteString;
+    return canBeEmpty && v.dataType !== DataType.Null && (v.value === null || v.value === undefined || v.value.length === 0);
+}
+
+const dimensionsOf = (v: Variant): number[] => (v.arrayType === VariantArrayType.Matrix && v.dimensions) || [];
+
+function isEqualArray(filter: FilterEvaluation, a: Variant, b: Variant): FilterResult {
+    const { length } = a.value;
+    const dimensionsA = dimensionsOf(a);
+    const dimensionsB = dimensionsOf(b);
+    if (!isArray(a) || !isArray(b) || length !== b.value.length || dimensionsA.length !== dimensionsB.length) {
+        return false;
+    }
+    if (!takeArrayElements(filter, dimensionsA.length)) {
+        return null;
+    }
+    if (dimensionsA.some((dimension, i) => dimension !== dimensionsB[i])) {
+        return false;
+    }
+    let result: FilterResult = true;
+    for (let i = 0; i < length; i++) {
+        if (!takeArrayElements(filter, 1)) {
+            return null;
+        }
+        const isEqualElement = isEqual(filter, elementOf(a, i), elementOf(b, i));
+        if (isEqualElement === false) {
+            return false;
+        }
+        result = isEqualElement === null ? null : result;
+    }
+    return result;
+}
+
+/**
+ * TRUE, FALSE, or NULL when an operand has no value. Part 4 - 7.7.3: null and empty arrays of the same data type
+ * are equal, and so are null and empty Strings and ByteStrings.
+ */
+function isEqual(filter: FilterEvaluation, operandA: ElementResult, operandB: ElementResult): FilterResult {
+    if (operandA === null || operandB === null) {
+        return null;
+    }
+    const a = toVariant(operandA);
+    const b = toVariant(operandB);
+    if (a.dataType === b.dataType && isArray(a) === isArray(b) && isNullOrEmpty(a) && isNullOrEmpty(b)) {
+        return true;
+    }
+    if (isNullVariant(a) || isNullVariant(b)) {
+        return null;
+    }
+    return isArray(a) || isArray(b) ? isEqualArray(filter, a, b) : isEqualScalar(a, b);
+}
+
+function checkEquals(filterContext: FilterContext, filter: FilterEvaluation, filteredOperands: FilterOperand[]): FilterResult {
+    const operandA = resolveValue(filterContext, filter, filteredOperands[0]);
+    const operandB = resolveValue(filterContext, filter, filteredOperands[1]);
+    return isEqual(filter, operandA, operandB);
+}
 
 /** an element that compares two operands is NULL when one of them has no value */
 function checkComparison(
@@ -341,17 +413,15 @@ function checkInList(filterContext: FilterContext, filter: FilterEvaluation, fil
     if (filteredOperands.length < 2) {
         return false;
     }
-    const value = evaluateOperand(filterContext, filter, filteredOperands[0]);
-    if (value === null) {
-        return null;
-    }
+    const value = resolveValue(filterContext, filter, filteredOperands[0]);
     let result: FilterResult = false;
     for (const operand of filteredOperands.slice(1)) {
-        const other = evaluateOperand(filterContext, filter, operand);
-        if (other === null) {
-            result = null; // as Or: TRUE if another operand is equal, NULL if not
-        } else if (isEqual(value, other)) {
+        const isEqualOperand = isEqual(filter, value, resolveValue(filterContext, filter, operand));
+        if (isEqualOperand) {
             return true;
+        }
+        if (isEqualOperand === null) {
+            result = null; // as Or: TRUE if another operand is equal, NULL if not
         }
     }
     return result;
@@ -377,7 +447,13 @@ function checkLike(filterContext: FilterContext, filter: FilterEvaluation, filte
 function evaluateCast(filterContext: FilterContext, filter: FilterEvaluation, filteredOperands: FilterOperand[]): Variant | null {
     const value = evaluateOperand(filterContext, filter, filteredOperands[0], true);
     const dataType = evaluateOperand(filterContext, filter, filteredOperands[1]);
-    return value === null || dataType === null ? null : castVariant(filterContext, toVariant(value), toVariant(dataType));
+    if (value === null || dataType === null) {
+        return null;
+    }
+    if (value instanceof Variant && isArray(value) && !takeArrayElements(filter, value.value.length)) {
+        return null;
+    }
+    return castVariant(filterContext, toVariant(value), toVariant(dataType));
 }
 
 function evaluateBitwise(
@@ -423,7 +499,7 @@ function evaluateElementAtIndex(filterContext: FilterContext, filter: FilterEval
 
     switch (element.filterOperator) {
         case FilterOperator.Equals:
-            return checkComparison(filterContext, filter, filterOperands, isEqual);
+            return checkEquals(filterContext, filter, filterOperands);
         case FilterOperator.LessThan:
             return checkComparison(filterContext, filter, filterOperands, isLessThan);
         case FilterOperator.LessThanOrEqual:
@@ -606,5 +682,5 @@ export function checkFilter(filterContext: FilterContext, contentFilter: Content
     const evaluation = { contentFilter, results: new Map(), nullIsFalse: options?.nullIsFalse ?? false };
     // a filter that is NULL after its evaluation counts as FALSE (Part 4 - 7.7)
     const result = checkFilterAtIndex(filterContext, evaluation, 0);
-    return result !== null && _coerceToBoolean(result);
+    return _coerceToBoolean(result) === true;
 }

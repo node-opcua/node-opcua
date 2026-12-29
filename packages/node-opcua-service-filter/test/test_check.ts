@@ -947,6 +947,8 @@ describe("Testing extract EventField", function (this: Mocha.Suite) {
         it("a comparison with a null operand is NULL", () => {
             for (const n of [N, ...nulls]) {
                 for (const other of [n, samples[2]]) {
+                    const canBeEmpty = n.dataType === DataType.String || n.dataType === DataType.ByteString;
+                    if (other === n && canBeEmpty) continue; // see "null and empty values"
                     for (const op of [FilterOperator.Equals, FilterOperator.LessThan, FilterOperator.GreaterThanOrEqual]) {
                         should(resultOf(op, literal(n), literal(other))).eql(null);
                         should(resultOf(op, literal(other), literal(n))).eql(null);
@@ -1142,6 +1144,102 @@ describe("Testing extract EventField", function (this: Mocha.Suite) {
                     ]
                 })
             );
+        const arr = (type: DataType, ...value: unknown[]) =>
+            new Variant({ dataType: type, arrayType: VariantArrayType.Array, value });
+        const nullArray = (type: DataType) => {
+            const variant = arr(type);
+            variant.value = null;
+            return variant;
+        };
+        const equals = (a: Variant, b: Variant) => resultOf(FilterOperator.Equals, literal(a), literal(b));
+        const inList = (a: Variant, ...others: Variant[]) => resultOf(FilterOperator.InList, ...[a, ...others].map(literal));
+
+        it("Equals and InList compare arrays element by element", () => {
+            const a = arr(DataType.Int32, 1, 2);
+            should(equals(a, arr(DataType.Int32, 1, 2))).eql(true);
+            should(equals(a, arr(DataType.Int32, 1, 3))).eql(false);
+            should(equals(a, arr(DataType.Int32, 1, 2, 3))).eql(false);
+            should(equals(a, arr(DataType.Double, 1, 2))).eql(true); // the implicit conversion of each element
+            should(equals(a, arr(DataType.Guid))).eql(false);
+            should(equals(a, int(1))).eql(false);
+            should(equals(arr(DataType.Int32, 1), int(1))).eql(true); // an array of length 1 is a scalar
+            const text = (value: string) => ({ text: value });
+            const texts = arr(DataType.LocalizedText, text("a"), text("b"));
+            should(equals(texts, arr(DataType.String, "a", "b"))).eql(true);
+            const int64 = (...value: number[][]) => arr(DataType.Int64, ...value);
+            should(equals(int64([0, 1], [0, 2]), int64([0, 1], [0, 2]))).eql(true);
+            should(equals(int64([0, 1], [0, 2]), int64([0, 1], [1, 2]))).eql(false);
+            should(inList(a, int(1), arr(DataType.Int32, 2, 1), arr(DataType.Int32, 1, 2))).eql(true);
+            should(inList(a, int(1), arr(DataType.Int32, 2, 1))).eql(false);
+        });
+        it("a matrix is equal to a matrix with the same dimensions", () => {
+            const matrix = (...dimensions: number[]) =>
+                new Variant({
+                    dataType: DataType.Int32,
+                    arrayType: VariantArrayType.Matrix,
+                    dimensions,
+                    value: [1, 2, 3, 4, 5, 6]
+                });
+            should(equals(matrix(2, 3), matrix(2, 3))).eql(true);
+            should(equals(matrix(2, 3), matrix(3, 2))).eql(false);
+            should(equals(matrix(2, 3), arr(DataType.Int32, 1, 2, 3, 4, 5, 6))).eql(false);
+        });
+        it("null and empty values of the same data type are equal, for Equals and InList only", () => {
+            const nullOf = (type: DataType) => nulls.find((n) => n.dataType === type) as Variant;
+            const pairs: [Variant, Variant][] = [
+                [nullOf(DataType.String), str("")],
+                [nullOf(DataType.ByteString), v(DataType.ByteString, Buffer.alloc(0))],
+                [nullArray(DataType.Int32), arr(DataType.Int32)]
+            ];
+            for (const [none, empty] of pairs) {
+                for (const [a, b] of [
+                    [none, empty],
+                    [empty, none],
+                    [none, none],
+                    [empty, empty]
+                ]) {
+                    should(equals(a, b)).eql(true);
+                    should(inList(a, int(5), b)).eql(true);
+                }
+                should(resultOf(FilterOperator.LessThanOrEqual, literal(none), literal(empty))).eql(null);
+                should(resultOf(FilterOperator.IsNull, literal(none))).eql(true);
+                should(resultOf(FilterOperator.IsNull, literal(empty))).eql(false);
+            }
+            should(equals(nullOf(DataType.String), str("a"))).eql(null);
+            should(equals(nullOf(DataType.String), v(DataType.ByteString, Buffer.alloc(0)))).eql(null);
+            should(equals(nullArray(DataType.Int32), arr(DataType.Double))).eql(null);
+            should(equals(N, str(""))).eql(null);
+        });
+        it("Cast converts each element of an array", () => {
+            const numbers = arr(DataType.String, "1", "2");
+            elementEquals(FilterOperator.Cast, numbers, dataType("Int32"), arr(DataType.Int32, 1, 2));
+            elementEquals(FilterOperator.Cast, arr(DataType.Int32, 1, 2), dataType("Int64"), arr(DataType.Int64, [0, 1], [0, 2]));
+            elementEquals(FilterOperator.Cast, arr(DataType.Int32), dataType("Double"), arr(DataType.Double));
+            // one element that has no conversion makes the result NULL
+            should(isNullElement(FilterOperator.Cast, arr(DataType.String, "1", "x"), dataType("Int32"))).eql(true);
+            should(isNullElement(FilterOperator.Cast, arr(DataType.String, "1", null), dataType("Int32"))).eql(true);
+        });
+        it("an array is not TRUE nor FALSE", () => {
+            const booleans = arr(DataType.Boolean, true, true);
+            should(resultOf(FilterOperator.And, literal(T), literal(booleans))).eql(null);
+            should(resultOf(FilterOperator.Not, literal(booleans))).eql(null);
+        });
+        it("the number of array elements that one evaluation compares has a maximum", () => {
+            const zeros = (length: number) =>
+                new Variant({ dataType: DataType.Int32, arrayType: VariantArrayType.Array, value: new Int32Array(length) });
+            should(equals(zeros(100_000), zeros(100_000))).eql(true);
+            should(equals(zeros(100_001), zeros(100_001))).eql(null);
+            // the dimensions of a matrix count too
+            const ones = (length: number) =>
+                new Variant({
+                    dataType: DataType.Int32,
+                    arrayType: VariantArrayType.Matrix,
+                    dimensions: new Array(length).fill(1),
+                    value: [1]
+                });
+            should(equals(ones(1000), ones(1000))).eql(true);
+            should(equals(ones(100_001), ones(100_001))).eql(null);
+        });
         it("Cast converts a value as in Part 4 Table 121", () => {
             const guidBytes = Buffer.from("912b967275fae64a8d28b404dc7daf63", "hex");
             const cases: [Variant, string, Variant][] = [
