@@ -337,57 +337,24 @@ function checkBetween(filterContext: FilterContext, filter: FilterEvaluation, fi
  * (the OPC Foundation CTT creates it that way and fills the list with
  * ModifyMonitoredItems), not a malformed element.
  */
-function checkInList(context: FilterContext, filterOperands: FilterOperand[]): FilterResult {
-    if (filterOperands.length < 2) {
+function checkInList(filterContext: FilterContext, filter: FilterEvaluation, filteredOperands: FilterOperand[]): FilterResult {
+    if (filteredOperands.length < 2) {
         return false;
     }
-    const operand0 = filterOperands[0];
-
-    /* c8 ignore start */
-    if (!(operand0 instanceof SimpleAttributeOperand)) {
-        // unsupported case
-        warningLog(`FilterOperator.InList operand0 is not a SimpleAttributeOperand ${operand0.constructor.name}`);
-        return false;
-    }
-    /* c8 ignore stop */
-    const value = resolveOperand(context, operand0);
-    if (isNullVariant(value)) {
+    const value = evaluateOperand(filterContext, filter, filteredOperands[0]);
+    if (value === null) {
         return null;
     }
-
-    /* c8 ignore start */
-    if (value.dataType !== DataType.NodeId) {
-        return false;
-    }
-    /* c8 ignore stop */
-
-    const nodeId: NodeId | null = value.value as NodeId;
-
-    /* c8 ignore start */
-    if (!nodeId) {
-        return false;
-    }
-    /* c8 ignore stop */
-
-    function _is(nodeId1: NodeId, operandX: LiteralOperand): boolean {
-        if (operandX.value.dataType !== DataType.NodeId) {
-            return false;
-        }
-        const nodeId2 = operandX.value.value as NodeId;
-        const nodeClass = context.getNodeClass(nodeId2);
-        if (nodeClass === NodeClass.Unspecified) {
-            return false;
-        }
-        return sameNodeId(nodeId1, nodeId2);
-    }
-
-    for (let i = 1; i < filterOperands.length; i++) {
-        const filterOperand = filterOperands[i];
-        if (filterOperand instanceof LiteralOperand && _is(nodeId, filterOperand)) {
+    let result: FilterResult = false;
+    for (const operand of filteredOperands.slice(1)) {
+        const other = evaluateOperand(filterContext, filter, operand);
+        if (other === null) {
+            result = null; // as Or: TRUE if another operand is equal, NULL if not
+        } else if (isEqual(value, other)) {
             return true;
         }
     }
-    return false;
+    return result;
 }
 
 // TRUE if the operand is a null value, or a StatusCode in place of the value
@@ -478,7 +445,7 @@ function evaluateElementAtIndex(filterContext: FilterContext, filter: FilterEval
         case FilterOperator.OfType:
             return checkOfType(filterContext, element.filterOperands?.[0] ?? null);
         case FilterOperator.InList:
-            return checkInList(filterContext, filterOperands);
+            return checkInList(filterContext, filter, filterOperands);
 
         case FilterOperator.IsNull:
             return checkIsNull(filterContext, filter, filterOperands);
