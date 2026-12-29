@@ -35,6 +35,7 @@ function _coerceToBoolean(value: Variant | string | number | null): boolean {
     }
     return !!value;
 }
+// a value that is null, or that is not a scalar of its data type, gives NaN: no ordering is true for it
 function _coerceToCompareable(value: Variant): string | number {
     if (value instanceof Variant) {
         switch (value.dataType) {
@@ -50,17 +51,17 @@ function _coerceToCompareable(value: Variant): string | number {
             case DataType.Double:
                 return value.value;
             case DataType.DateTime:
-                return value.value.getTime();
+                return value.value instanceof Date ? value.value.getTime() : Number.NaN;
             case DataType.Guid:
-                return value.value.toLowerCase();
+                return typeof value.value === "string" ? value.value.toLowerCase() : Number.NaN;
             case DataType.ByteString:
-                return value.value.toString("hex");
+                return value.value ? value.value.toString("hex") : Number.NaN;
             case DataType.XmlElement:
                 return value.value;
             case DataType.LocalizedText:
-                return value.value.text;
+                return value.value?.text ?? Number.NaN;
             case DataType.QualifiedName:
-                return value.value.name; // not sure about this one
+                return value.value?.name ?? Number.NaN; // not sure about this one
             default:
                 return "";
         }
@@ -199,7 +200,13 @@ function checkGreaterThanOrEqual(
     return operandA >= operandB;
 }
 
-const isVariantEqual = (a: Variant, b: Variant): boolean => {
+const isNullValue = (v: Variant): boolean => v.value === null || v.value === undefined;
+
+// the operands come from the client and from the event: they can have two different data types, and a null value
+const isVariantEqual = (a: Variant | null, b: Variant | null): boolean => {
+    if (!a || !b) {
+        return false; // an operand that does not resolve
+    }
     switch (a.dataType) {
         case DataType.Null:
             return b.dataType === DataType.Null;
@@ -217,14 +224,23 @@ const isVariantEqual = (a: Variant, b: Variant): boolean => {
         case DataType.String:
             return a.value === b.value;
         case DataType.NodeId:
+            if (isNullValue(a) || isNullValue(b)) {
+                return a.dataType === b.dataType && isNullValue(a) && isNullValue(b);
+            }
             return sameNodeId(a.value as NodeId, b.value as NodeId);
         case DataType.DateTime:
-            return (a.value as Date)?.getTime() === (b.value as Date).getTime();
+            if (a.value instanceof Date && b.value instanceof Date) {
+                return a.value.getTime() === b.value.getTime();
+            }
+            return a.dataType === b.dataType && isNullValue(a) && isNullValue(b);
         case DataType.Guid:
-            return a.value.toLowerCase() === `${b.value || ""}`.toLowerCase();
+            return `${a.value || ""}`.toLowerCase() === `${b.value || ""}`.toLowerCase();
         case DataType.ByteString:
             if (b.dataType !== DataType.ByteString) {
                 return false;
+            }
+            if (isNullValue(a) || isNullValue(b)) {
+                return isNullValue(a) && isNullValue(b);
             }
             return a.value.toString("hex") === b.value.toString("hex");
         case DataType.XmlElement:

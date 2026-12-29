@@ -89,7 +89,7 @@ export function t(test: UmbrellaTestContext): void {
             // TODO: implement detailed bit check (Part 3 subscribeToEvents bit 0)
         });
 
-        it("ZY2 should create a monitoredItem on an event without an Event Filter", async () => {
+        it("ZY2 should not create a monitoredItem on an event without an Event Filter", async () => {
             if (!client) throw new Error("client not initialized");
             await perform_operation_on_subscription(client, test.endpointUrl!, async (session, subscription) => {
                 const itemToMonitor = new ReadValueId({
@@ -115,7 +115,7 @@ export function t(test: UmbrellaTestContext): void {
                 });
                 const res = await (session as RawSession).createMonitoredItems(req);
                 res.responseHeader.serviceResult.should.eql(StatusCodes.Good);
-                should(res.results?.[0].statusCode).eql(StatusCodes.Good);
+                should(res.results?.[0].statusCode).eql(StatusCodes.BadEventFilterInvalid);
                 should(res.results![0].filterResult).eql(null, "no filter result expected");
             });
         });

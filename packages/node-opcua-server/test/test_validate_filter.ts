@@ -11,7 +11,7 @@ import {
     SimpleAttributeOperand
 } from "node-opcua-service-filter";
 import { StatusCodes } from "node-opcua-status-code";
-import type { ReadValueIdOptions } from "node-opcua-types";
+import { AggregateFilter, type ReadValueIdOptions } from "node-opcua-types";
 
 import { defaultServerCapabilities } from "../source/server_capabilities.js";
 import { validateFilter } from "../source/validate_filter.js";
@@ -225,5 +225,15 @@ describe("validateFilter - EventFilter whereClause conformance (OPC UA Part 4 - 
     it("VF10 - still rejects an EventFilter applied to a non-EventNotifier attribute", () => {
         const filter = new EventFilter({ selectClauses: [], whereClause: new ContentFilter({ elements: [] }) });
         validateFilter(filter, { attributeId: AttributeIds.Value }, dummyNode).should.eql(StatusCodes.BadFilterNotAllowed);
+    });
+
+    it("VF14 - an event item needs an EventFilter", () => {
+        validateFilter(null, onEventNotifier, dummyNode).should.eql(StatusCodes.BadEventFilterInvalid);
+        validateFilter(new AggregateFilter({ processingInterval: 1000 }), onEventNotifier, dummyNode).should.eql(
+            StatusCodes.BadEventFilterInvalid
+        );
+        // an item on another attribute needs no filter
+        validateFilter(null, { attributeId: AttributeIds.Value }, dummyNode).should.eql(StatusCodes.Good);
+        validateFilter(null, { attributeId: AttributeIds.DisplayName }, dummyNode).should.eql(StatusCodes.Good);
     });
 });

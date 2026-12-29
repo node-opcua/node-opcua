@@ -10,6 +10,7 @@ import type { EventEmitter } from "node:events";
 import type { Worker } from "node:worker_threads";
 import type { IConditionRefreshScopeHolder, IEventData } from "node-opcua-address-space";
 import type { DataValue } from "node-opcua-data-value";
+import { make_errorLog } from "node-opcua-debug";
 import { EventFilter, extractEventFields } from "node-opcua-service-filter";
 import { EventFieldList } from "node-opcua-types";
 import { canReceiveEvent } from "../audit_event_permissions.js";
@@ -20,6 +21,8 @@ import type { FrontSessions } from "./front_sessions.js";
 import { decodeStructure, type EngineToFront, encodeMonitoredValues, encodeStructures, type FrontRequest } from "./protocol.js";
 import { RolesContext } from "./resolved_roles_context.js";
 import { TurnBatches } from "./turn_batches.js";
+
+const errorLog = make_errorLog("event_watches");
 
 export class EventWatches {
     readonly #serverEngine: ServerEngine;
@@ -82,7 +85,7 @@ export class EventWatches {
         const filter = decodeStructure(request.filter, new EventFilter());
         const described = new RolesContext(request.context);
         const token = request.token;
-        const listener = (eventData: IEventData) => {
+        const deliver = (eventData: IEventData) => {
             // a ConditionRefresh in progress goes to the items of the Subscription it names (OPC 10000-9 5.5.7, 5.5.8),
             // its bracket whatever their filter (4.5), as MonitoredItem does where the events are raised
             const scope = (addressSpace as Partial<IConditionRefreshScopeHolder>)._condition_refresh_scope;
@@ -104,6 +107,18 @@ export class EventWatches {
             }
             const eventFields = extractEventFields(context, filter.selectClauses ?? [], eventData);
             this.#queueEvent(worker, id, new EventFieldList({ clientHandle: 0, eventFields }));
+        };
+        let errorReported = false;
+        // as MonitoredItem does: an event that this item cannot process does not reach the code that raises it
+        const listener = (eventData: IEventData) => {
+            try {
+                deliver(eventData);
+            } catch (err) {
+                if (!errorReported) {
+                    errorReported = true;
+                    errorLog(`MonitoredItem ${monitoredItemId}: cannot process an event:`, (err as Error).message);
+                }
+            }
         };
         node.on("event", listener);
         let watches = this.#eventWatches.get(worker);
