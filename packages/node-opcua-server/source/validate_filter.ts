@@ -153,7 +153,7 @@ export function validateFilter(
 
     if (filter && itemToMonitor.attributeId === AttributeIds.EventNotifier) {
         // a filter of another type; an event item with no filter can get its EventFilter later
-        return StatusCodes.BadEventFilterInvalid;
+        return StatusCodes.BadFilterNotAllowed;
     }
 
     return StatusCodes.Good;

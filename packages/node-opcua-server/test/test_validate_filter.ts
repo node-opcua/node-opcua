@@ -230,7 +230,7 @@ describe("validateFilter - EventFilter whereClause conformance (OPC UA Part 4 - 
     it("VF14 - an event item takes an EventFilter or no filter, and no filter of another type", () => {
         validateFilter(null, onEventNotifier, dummyNode).should.eql(StatusCodes.Good);
         validateFilter(new AggregateFilter({ processingInterval: 1000 }), onEventNotifier, dummyNode).should.eql(
-            StatusCodes.BadEventFilterInvalid
+            StatusCodes.BadFilterNotAllowed
         );
         // an item on another attribute needs no filter
         validateFilter(null, { attributeId: AttributeIds.Value }, dummyNode).should.eql(StatusCodes.Good);
