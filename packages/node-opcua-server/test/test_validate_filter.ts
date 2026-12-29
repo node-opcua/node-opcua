@@ -227,8 +227,8 @@ describe("validateFilter - EventFilter whereClause conformance (OPC UA Part 4 - 
         validateFilter(filter, { attributeId: AttributeIds.Value }, dummyNode).should.eql(StatusCodes.BadFilterNotAllowed);
     });
 
-    it("VF14 - an event item needs an EventFilter", () => {
-        validateFilter(null, onEventNotifier, dummyNode).should.eql(StatusCodes.BadEventFilterInvalid);
+    it("VF14 - an event item takes an EventFilter or no filter, and no filter of another type", () => {
+        validateFilter(null, onEventNotifier, dummyNode).should.eql(StatusCodes.Good);
         validateFilter(new AggregateFilter({ processingInterval: 1000 }), onEventNotifier, dummyNode).should.eql(
             StatusCodes.BadEventFilterInvalid
         );
