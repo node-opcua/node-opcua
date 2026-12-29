@@ -270,10 +270,26 @@ function __findEndpoint(this: ClientBaseImpl, endpointUrl: string, params: FindE
         });
 }
 
+/** the certificates of a chain, or null when there is no certificate, or when the buffer is not a list of DER blocks */
+function splitCertificateChain(certificate: Certificate | null | undefined): Certificate[] | null {
+    if (!certificate || certificate.length === 0) {
+        return null;
+    }
+    try {
+        return split_der(certificate);
+    } catch {
+        return null;
+    }
+}
+
 /**
  * check if certificate is trusted or untrusted
  */
 async function _verify_serverCertificate(certificateManager: ICertificateStore, serverCertificate: Certificate) {
+    if (!splitCertificateChain(serverCertificate)) {
+        // the certificate stores expect a certificate that can be read
+        throw new Error(`server Certificate verification failed with err ${StatusCodes.BadCertificateInvalid.toString()}`);
+    }
     const status = await certificateManager.checkCertificate(serverCertificate);
     if (!status.isGood()) {
         /* c8 ignore start */
@@ -1955,7 +1971,12 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                         );
                     }
 
-                    const chain = split_der(endpoint.serverCertificate);
+                    const chain = splitCertificateChain(endpoint.serverCertificate);
+                    if (!chain) {
+                        warningLog("                 the endpoint description has no certificate, or one that cannot be read");
+                        callback(err1);
+                        return;
+                    }
                     warningLog(`                 server certificate chain contains ${chain.length} element(s)`);
                     for (let i = 0; i < chain.length; i++) {
                         const c = chain[i];
