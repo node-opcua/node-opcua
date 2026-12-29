@@ -1,7 +1,7 @@
 import EnumSlow from "enum";
 import { Benchmarker } from "node-opcua-benchmarker";
 import should from "should";
-import { Enum, type EnumItem } from "../dist/index.js";
+import { Enum, EnumItem } from "../dist/index.js";
 
 /** e.get() is nullable by design; these call sites know the key exists */
 function item(e: Enum, key: string | number): EnumItem {
@@ -102,6 +102,102 @@ describe("Test Enum", () => {
         e.e1.toString().should.equal("e1");
         e.e1.valueOf().should.equal(1);
         e.e1.toJSON().should.equal("e1");
+    });
+
+    describe("members named like a member of the class", () => {
+        const names = [
+            "get",
+            "enumItems",
+            "_isFlaggable",
+            "isFlaggable",
+            "getDefaultValue",
+            "toString",
+            "constructor",
+            "hasOwnProperty",
+            "_getByString",
+            "_getByNum",
+            "__proto__"
+        ];
+        for (const name of names) {
+            for (const flaggable of [true, false]) {
+                it(`should support a member named ${name} (${flaggable ? "" : "non-"}flaggable enum)`, () => {
+                    // fromEntries creates an own property for every name
+                    const e = new Enum(
+                        Object.fromEntries([
+                            [name, 1],
+                            ["e2", 2],
+                            ["e3", flaggable ? 4 : 3]
+                        ])
+                    ) as Enum & Record<string | number, EnumItem>;
+
+                    e.should.be.instanceOf(Enum);
+                    should(Object.getPrototypeOf(e) === Enum.prototype).equal(true);
+                    should(e.constructor === Enum).equal(true);
+                    e.isFlaggable.should.equal(flaggable);
+
+                    item(e, name).key.should.equal(name);
+                    item(e, name).value.should.equal(1);
+                    should(e.get(1) === e.get(name)).equal(true);
+                    should(e.get(item(e, name)) === e.get(name)).equal(true);
+                    should(e[1] === e.get(name)).equal(true);
+                    should(e.e2 === e.get("e2")).equal(true);
+
+                    e.getDefaultValue().key.should.equal(name);
+                    e.toString().should.equal(`${name} , e2 , e3`);
+
+                    if (flaggable) {
+                        item(e, 3).key.should.equal(`${name} | e2`);
+                        item(e, `e3 | ${name}`).value.should.equal(5);
+                    } else {
+                        should(e.get(`e2 | ${name}`)).equal(null);
+                    }
+                });
+            }
+        }
+
+        it("should support these names in a string array", () => {
+            const e = new Enum(names);
+            names.forEach((name, i) => {
+                item(e, name).value.should.equal(1 << i);
+                item(e, 1 << i).key.should.equal(name);
+            });
+            e.toString().should.equal(names.join(" , "));
+        });
+    });
+
+    it("should not find a name that is not a member of the enum", () => {
+        const names = ["constructor", "toString", "get", "enumItems", "isFlaggable", "_isFlaggable", "__proto__"];
+        for (const e of [new Enum({ e1: 1, e2: 2 }), new Enum({ e1: 1, e2: 2, e3: 3 })]) {
+            for (const name of names) {
+                should(e.get(name) === null).equal(true, name);
+                should(e.get(`e1 | ${name}`) === null).equal(true, name);
+                should(() => e.get(new EnumItem(name, 1))).throw("Invalid key");
+            }
+        }
+    });
+
+    it("should keep the lookup rules of get()", () => {
+        const e = new Enum({ e1: 1, e2: 2, alias: 2, "8": 4 }) as Enum & Record<string | number, EnumItem>;
+        // a value can be given as a string
+        should(e.get("1") === e.get(1)).equal(true);
+        // the last member wins when a value is used twice
+        item(e, 2).key.should.equal("alias");
+        item(e, "e2").key.should.equal("e2");
+        // a name that looks like a number
+        item(e, 8).value.should.equal(4);
+        should(e.get(null as unknown as string)).equal(null);
+        should(e.get(undefined as unknown as string)).equal(null);
+        should(() => e.get(new EnumItem("other", 1))).throw("Invalid key");
+    });
+
+    it("should expose the members and the combinations already looked up as enumerable properties", () => {
+        const e = new Enum({ e1: 1, e2: 2 }) as Enum & Record<string | number, EnumItem>;
+        Object.keys(e).should.eql(["1", "2", "enumItems", "_isFlaggable", "e1", "e2"]);
+        const e1e2 = item(e, 3);
+        should(e.get(3) === e1e2).equal(true);
+        should(e.get("e1 | e2") === e1e2).equal(true);
+        should(e[3] === e1e2).equal(true);
+        should(e["e1 | e2"] === e1e2).equal(true);
     });
 });
 

@@ -106,13 +106,8 @@ export type EnumItemLike = EnumItem | string | number;
 
 export function adaptTypescriptEnum(map: _TypescriptEnum | string[]) {
     if (Array.isArray(map)) {
-        let mm: _TypescriptEnum | null = null;
         // create map as flaggable enum
-        mm = {};
-        for (let i = 0; i < map.length; i++) {
-            mm[map[i]] = 1 << i;
-        }
-        return mm;
+        return Object.fromEntries(map.map((key, i) => [key, 1 << i])) as _TypescriptEnum;
     }
     return map as _TypescriptEnum;
 }
@@ -123,12 +118,9 @@ export function adaptTypescriptEnum(map: _TypescriptEnum | string[]) {
  * Represents an Enum with enum items.
  * @param {Array || Object}  map     This are the enum items.
  */
-// The Enum constructor dynamically attaches each EnumItem under both its string key and its
-// numeric value (pThis[key] = kv; pThis[val] = kv), so lookups by either can go through a plain
-// property access. This type captures that dynamic bag shape for the casts below.
-type IndexedEnum = Enum & Record<string | number, EnumItem>;
-
 export class Enum {
+    // Each EnumItem, under its name and under its value converted to a string.
+    readonly #items = new Map<string, EnumItem>();
     private readonly enumItems: EnumItem[];
     private readonly _isFlaggable: boolean;
 
@@ -148,9 +140,8 @@ export class Enum {
                 continue;
             }
             const kv = new EnumItem(key, val);
-            const pThis = this as unknown as IndexedEnum;
-            pThis[key] = kv;
-            pThis[val] = kv;
+            this.#setItem(key, kv);
+            this.#setItem(val, kv);
 
             this.enumItems.push(kv);
         }
@@ -171,9 +162,8 @@ export class Enum {
      * @return the get result.
      */
     public get(key: EnumItemLike): EnumItem | null {
-        const pThis = this as unknown as IndexedEnum;
         if (key instanceof EnumItem) {
-            if (!pThis[key.key]) {
+            if (!this.#getItem(key.key)) {
                 throw new Error("Invalid key");
             }
             return key;
@@ -182,9 +172,9 @@ export class Enum {
         if (key === null || key === undefined) {
             return null;
         }
-        const prop = pThis[key];
-        if (prop) {
-            return prop;
+        const item = this.#getItem(key);
+        if (item) {
+            return item;
         } else if (this._isFlaggable) {
             if (typeof key === "string") {
                 return this._getByString(key);
@@ -203,13 +193,29 @@ export class Enum {
         return this.enumItems.join(" , ");
     }
 
+    #getItem(key: string | number): EnumItem | undefined {
+        return this.#items.get(String(key));
+    }
+
+    /**
+     * Registers an item, and exposes it as a property (e.g. `myEnum.SomeName`, `myEnum[1]`).
+     * A name that the class already uses is not exposed: it is only available through get().
+     */
+    #setItem(key: string | number, item: EnumItem): void {
+        this.#items.set(String(key), item);
+
+        const isClassMember = Object.hasOwn(this, key) ? !(Reflect.get(this, key) instanceof EnumItem) : key in this;
+        if (!isClassMember) {
+            Object.defineProperty(this, key, { value: item, configurable: true, enumerable: true, writable: true });
+        }
+    }
+
     private _getByString(key: string): EnumItem | null {
-        const pThis = this as unknown as IndexedEnum;
         const parts = key.split(" | ");
 
         let val = 0;
         for (const part of parts) {
-            const item = pThis[part];
+            const item = this.#getItem(part);
             if (undefined === item) {
                 return null;
             }
@@ -218,13 +224,11 @@ export class Enum {
         const kv = new EnumItem(key, val);
 
         // add in cache for later
-        let prop = pThis[val];
-        if (prop === undefined) {
-            pThis[val] = kv;
+        if (this.#getItem(val) === undefined) {
+            this.#setItem(val, kv);
         }
-        prop = pThis[key];
-        if (prop === undefined) {
-            pThis[key] = kv;
+        if (this.#getItem(key) === undefined) {
+            this.#setItem(key, kv);
         }
         return kv;
     }
@@ -233,13 +237,11 @@ export class Enum {
         if (key === 0) {
             return null;
         }
-        const pThis = this as unknown as IndexedEnum;
-
         let name: string | undefined;
         let c = 1;
         for (let _i = 0; c < key; _i++) {
             if ((c & key) === c) {
-                const item = pThis[c];
+                const item = this.#getItem(c);
                 if (undefined === item) {
                     return null;
                 }
@@ -256,8 +258,8 @@ export class Enum {
         }
         const kv = new EnumItem(name, key);
         // add in cache for later
-        pThis[name] = kv;
-        pThis[key] = kv;
+        this.#setItem(name, kv);
+        this.#setItem(key, kv);
         return kv;
     }
 }
