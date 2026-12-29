@@ -14,7 +14,7 @@ import {
     LiteralOperand,
     SimpleAttributeOperand
 } from "node-opcua-types";
-import { DataType, Variant } from "node-opcua-variant";
+import { DataType, Variant, VariantArrayType } from "node-opcua-variant";
 //
 import type { FilterContext } from "./filter_context.js";
 import { resolveOperand } from "./resolve_operand.js";
@@ -34,6 +34,17 @@ interface FilterEvaluation {
 }
 
 const isNullVariant = (v: Variant): boolean => v.dataType === DataType.Null || v.value === null || v.value === undefined;
+
+// an array of length 1 converts implicitly to a scalar of the same data type (Part 4 - 7.7)
+function toScalar(v: Variant): Variant {
+    if (v.arrayType !== VariantArrayType.Array || v.value.length !== 1) {
+        return v;
+    }
+    const scalar = new Variant();
+    scalar.dataType = v.dataType;
+    scalar.value = v.value[0];
+    return scalar;
+}
 
 function _coerceToBoolean(value: Variant | boolean): boolean {
     return value instanceof Variant ? !!value.value : value;
@@ -159,7 +170,11 @@ function evaluateOperand(filterContext: FilterContext, filter: FilterEvaluation,
     } else if (operand instanceof LiteralOperand) {
         value = operand.value;
     }
-    return !value || isNullVariant(value) ? null : value;
+    if (!value || isNullVariant(value)) {
+        return null;
+    }
+    const scalar = toScalar(value);
+    return isNullVariant(scalar) ? null : scalar;
 }
 
 // TRUE, FALSE or NULL for an operand of And, Or and Not
