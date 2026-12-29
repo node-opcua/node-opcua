@@ -31,6 +31,7 @@ type FilterResult = boolean | null;
 interface FilterEvaluation {
     contentFilter: ContentFilter;
     results: Map<number, FilterResult>;
+    nullIsFalse: boolean;
 }
 
 const isNullVariant = (v: Variant): boolean => v.dataType === DataType.Null || v.value === null || v.value === undefined;
@@ -180,7 +181,10 @@ function evaluateOperand(filterContext: FilterContext, filter: FilterEvaluation,
 // TRUE, FALSE or NULL for an operand of And, Or and Not
 function evaluateBoolean(filterContext: FilterContext, filter: FilterEvaluation, operand: FilterOperand): FilterResult {
     const value = evaluateOperand(filterContext, filter, operand);
-    return value === null ? null : _coerceToBoolean(value);
+    if (value === null) {
+        return filter.nullIsFalse ? false : null;
+    }
+    return _coerceToBoolean(value);
 }
 
 function checkOfType(filterContext: FilterContext, ofType: ExtensionObject | null): boolean {
@@ -383,7 +387,8 @@ function checkFilterAtIndex(filterContext: FilterContext, filter: FilterEvaluati
     if (cached !== undefined) {
         return cached;
     }
-    const result = evaluateElementAtIndex(filterContext, filter, index);
+    const evaluated = evaluateElementAtIndex(filterContext, filter, index);
+    const result = evaluated === null && filter.nullIsFalse ? false : evaluated;
     filter.results.set(index, result);
     return result;
 }
@@ -561,10 +566,19 @@ export function validateContentFilter(filter: ContentFilter): StatusCode {
     return StatusCodes.Good;
 }
 
-export function checkFilter(filterContext: FilterContext, contentFilter: ContentFilter): boolean {
+export interface CheckFilterOptions {
+    /**
+     * true: an element that has no value for one of its operands is FALSE and not NULL, so its Not is TRUE.
+     * It is for an event that the server makes itself and that has none of the fields a client can name.
+     */
+    nullIsFalse?: boolean;
+}
+
+export function checkFilter(filterContext: FilterContext, contentFilter: ContentFilter, options?: CheckFilterOptions): boolean {
     if (validateContentFilter(contentFilter).isNot(StatusCodes.Good)) {
         return false;
     }
+    const evaluation = { contentFilter, results: new Map(), nullIsFalse: options?.nullIsFalse ?? false };
     // a filter that is NULL after its evaluation counts as FALSE (Part 4 - 7.7)
-    return checkFilterAtIndex(filterContext, { contentFilter, results: new Map() }, 0) === true;
+    return checkFilterAtIndex(filterContext, evaluation, 0) === true;
 }

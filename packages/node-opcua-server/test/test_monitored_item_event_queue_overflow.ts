@@ -72,6 +72,7 @@ import {
     ElementOperand,
     EventFieldList,
     FilterOperator,
+    LiteralOperand,
     MonitoringParameters,
     type SimpleAttributeOperand,
     SimpleAttributeOperand as SimpleAttributeOperandClass,
@@ -80,6 +81,7 @@ import {
 import { DataType, Variant } from "node-opcua-variant";
 import should from "should";
 
+import { whereClauseAcceptsOverflowEvent } from "../source/filter/overflow_event_filter_context.js";
 import { MonitoredItem, type MonitoredItemOptions } from "../source/index.js";
 
 describe("Feature: an event monitored item tells its client that events were lost", function (this: Mocha.Suite) {
@@ -414,6 +416,28 @@ describe("Feature: an event monitored item tells its client that events were los
             whenThePumpRaises(1, N + 1);
 
             should(queueOf(client)).eql(`OV e2..e${N + 1}`);
+        });
+
+        /**
+         *   The client excludes some events by a field that the OV does not have:   where  NOT (AckedState/Id = true)
+         *   The OV is not one of the events that it excludes   ==>  the client receives it
+         *
+         *   The opposite clause:   where  AckedState/Id = true   selects events by this field   ==>  no OV
+         */
+        it("a field that the OV does not have excludes the OV, unless the client negates the test", () => {
+            const isAcked = new ContentFilterElement({
+                filterOperator: FilterOperator.Equals,
+                filterOperands: [
+                    select("AckedState", "Id"),
+                    new LiteralOperand({ value: new Variant({ dataType: DataType.Boolean, value: true }) })
+                ]
+            });
+            const not = new ContentFilterElement({
+                filterOperator: FilterOperator.Not,
+                filterOperands: [new ElementOperand({ index: 1 })]
+            });
+            should(whereClauseAcceptsOverflowEvent(new ContentFilter({ elements: [not, isAcked] }))).eql(true);
+            should(whereClauseAcceptsOverflowEvent(new ContentFilter({ elements: [isAcked] }))).eql(false);
         });
 
         /**

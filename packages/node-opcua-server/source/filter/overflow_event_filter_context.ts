@@ -80,5 +80,6 @@ export function whereClauseAcceptsOverflowEvent(whereClause: ContentFilter | nul
     if (!whereClause || !whereClause.elements || whereClause.elements.length === 0) {
         return true;
     }
-    return checkFilter(new OverflowEventFilterContext(), whereClause);
+    // a where clause that excludes some events (Not) does not exclude this one because it has not their fields
+    return checkFilter(new OverflowEventFilterContext(), whereClause, { nullIsFalse: true });
 }
