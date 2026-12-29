@@ -20,23 +20,31 @@ import { resolveOperand } from "./resolve_operand.js";
 
 const warningLog = make_warningLog("Filter");
 
+// The result of an element: null is the NULL of OPC UA Part 4 - 7.7 (an operand has no value)
+type FilterResult = boolean | null;
+
 // One evaluation of a ContentFilter against one event. An element may be referenced by several
 // ElementOperands (a shared reference is a valid acyclic graph), and its result does not change
 // during the evaluation: caching it keeps the cost linear in the filter size. Without the cache,
 // a chain of N elements of the form And(e[i+1], e[i+1]) costs 2^N evaluations.
 interface FilterEvaluation {
     contentFilter: ContentFilter;
-    results: Map<number, boolean>;
+    results: Map<number, FilterResult>;
 }
 
-function _coerceToBoolean(value: Variant | string | number | null): boolean {
-    if (value instanceof Variant) {
-        return !!value.value;
-    }
-    return !!value;
+const isNullVariant = (v: Variant): boolean =>
+    v.dataType === DataType.Null ||
+    v.value === null ||
+    v.value === undefined ||
+    // a text or a name that a binary message gives without its string
+    (v.dataType === DataType.LocalizedText && v.value.text === null) ||
+    (v.dataType === DataType.QualifiedName && v.value.name === null);
+
+function _coerceToBoolean(value: Variant | boolean): boolean {
+    return value instanceof Variant ? !!value.value : value;
 }
 // a value that is null, or that is not a scalar of its data type, gives NaN: no ordering is true for it
-function _coerceToCompareable(value: Variant): string | number {
+function _coerceToCompareable(value: Variant | boolean): string | number {
     if (value instanceof Variant) {
         switch (value.dataType) {
             case DataType.String:
@@ -69,33 +77,31 @@ function _coerceToCompareable(value: Variant): string | number {
     return "";
 }
 
-function _coerceToEqualable(value: Variant): Variant {
-    return value;
-}
-// TIn varies by call site: most coerce functions only ever see a Variant (from an
-// AttributeOperand/SimpleAttributeOperand/LiteralOperand), but an ElementOperand resolves
-// through checkFilterAtIndex and produces a boolean instead. Rather than force every coerce
-// function to declare a Variant | boolean | null param it mostly doesn't need, TIn is
-// inferred from whichever coerce function is actually passed, and the casts below make that
-// call-site contract explicit instead of silently typing the whole function `any`.
-function evaluateOperand<TIn, T>(
-    filterContext: FilterContext,
-    filter: FilterEvaluation,
-    operand: FilterOperand,
-    coerce: (value: TIn) => T
-): T {
-    if (operand instanceof AttributeOperand) {
-        return coerce(resolveOperand(filterContext, operand) as TIn);
-    } else if (operand instanceof SimpleAttributeOperand) {
-        return coerce(resolveOperand(filterContext, operand) as TIn);
-    } else if (operand instanceof LiteralOperand) {
-        return coerce(operand.value as TIn);
-    } else if (operand instanceof ElementOperand) {
-        const index = operand.index;
-        return coerce(checkFilterAtIndex(filterContext, filter, index) as TIn);
+/**
+ * The value of an operand: the result of the element for an ElementOperand, a Variant for the others.
+ * It is null when the operand has no value. An event field that gives a bad StatusCode in place of its
+ * value has none (Part 4 - 7.22.3).
+ */
+function evaluateOperand(filterContext: FilterContext, filter: FilterEvaluation, operand: FilterOperand): Variant | FilterResult {
+    if (operand instanceof ElementOperand) {
+        return checkFilterAtIndex(filterContext, filter, operand.index);
     }
-    // istanbul ignore
-    return coerce(null as TIn);
+    let value: Variant | null = null;
+    if (operand instanceof AttributeOperand || operand instanceof SimpleAttributeOperand) {
+        value = resolveOperand(filterContext, operand);
+        if (value?.dataType === DataType.StatusCode && (value.value as StatusCode | null)?.isNotGood()) {
+            return null;
+        }
+    } else if (operand instanceof LiteralOperand) {
+        value = operand.value;
+    }
+    return !value || isNullVariant(value) ? null : value;
+}
+
+// TRUE, FALSE or NULL for an operand of And, Or and Not
+function evaluateBoolean(filterContext: FilterContext, filter: FilterEvaluation, operand: FilterOperand): FilterResult {
+    const value = evaluateOperand(filterContext, filter, operand);
+    return value === null ? null : _coerceToBoolean(value);
 }
 
 function checkOfType(filterContext: FilterContext, ofType: ExtensionObject | null): boolean {
@@ -148,68 +154,57 @@ function checkOfType(filterContext: FilterContext, ofType: ExtensionObject | nul
     return filterContext.isSubtypeOf(sourceTypeDefinition, ofTypeNode);
 }
 
-function checkNot(filterContext: FilterContext, filter: FilterEvaluation, filteredOperands: FilterOperand[]): boolean {
-    const operandA = evaluateOperand(filterContext, filter, filteredOperands[0], _coerceToBoolean);
-    return !operandA;
+function checkNot(filterContext: FilterContext, filter: FilterEvaluation, filteredOperands: FilterOperand[]): FilterResult {
+    const operandA = evaluateBoolean(filterContext, filter, filteredOperands[0]);
+    return operandA === null ? null : !operandA;
 }
 
-function checkOr(filterContext: FilterContext, filter: FilterEvaluation, filteredOperands: FilterOperand[]): boolean {
-    const operandA = evaluateOperand(filterContext, filter, filteredOperands[0], _coerceToBoolean);
-    const operandB = evaluateOperand(filterContext, filter, filteredOperands[1], _coerceToBoolean);
-    return operandA || operandB;
+/**
+ * TRUE if operand[0] or operand[1] are TRUE; otherwise NULL if one of them is NULL (Part 4 - Table 124).
+ */
+function checkOr(filterContext: FilterContext, filter: FilterEvaluation, filteredOperands: FilterOperand[]): FilterResult {
+    const operandA = evaluateBoolean(filterContext, filter, filteredOperands[0]);
+    const operandB = evaluateBoolean(filterContext, filter, filteredOperands[1]);
+    if (operandA === true || operandB === true) {
+        return true;
+    }
+    return operandA === null || operandB === null ? null : false;
 }
 /**
- *
- * TRUE if operand[0] and operand[1] are TRUE.
- * The following restrictions apply to the operands:
- *  [0]: Any operand that resolves to a Boolean.
- *
- *   [1]: Any operand that resolves to a Boolean.
- * If any operand cannot be resolved to a Boolean it is considered a NULL. See below for a discussion on the handling of NULL.
+ * TRUE if operand[0] and operand[1] are TRUE; FALSE if one of them is FALSE; otherwise NULL (Part 4 - Table 123).
  */
-function checkAnd(filterContext: FilterContext, filter: FilterEvaluation, filteredOperands: FilterOperand[]): boolean {
-    const operandA = evaluateOperand(filterContext, filter, filteredOperands[0], _coerceToBoolean);
-    const operandB = evaluateOperand(filterContext, filter, filteredOperands[1], _coerceToBoolean);
-    return operandA && operandB;
-}
-function checkLessThan(filterContext: FilterContext, filter: FilterEvaluation, filteredOperands: FilterOperand[]): boolean {
-    const operandA = evaluateOperand(filterContext, filter, filteredOperands[0], _coerceToCompareable);
-    const operandB = evaluateOperand(filterContext, filter, filteredOperands[1], _coerceToCompareable);
-    return operandA < operandB;
+function checkAnd(filterContext: FilterContext, filter: FilterEvaluation, filteredOperands: FilterOperand[]): FilterResult {
+    const operandA = evaluateBoolean(filterContext, filter, filteredOperands[0]);
+    const operandB = evaluateBoolean(filterContext, filter, filteredOperands[1]);
+    if (operandA === false || operandB === false) {
+        return false;
+    }
+    return operandA === null || operandB === null ? null : true;
 }
 
-function checkLessThanOrEqual(filterContext: FilterContext, filter: FilterEvaluation, filteredOperands: FilterOperand[]): boolean {
-    const operandA = evaluateOperand(filterContext, filter, filteredOperands[0], _coerceToCompareable);
-    const operandB = evaluateOperand(filterContext, filter, filteredOperands[1], _coerceToCompareable);
-    return operandA <= operandB;
-}
+type Comparison = (a: Variant | boolean, b: Variant | boolean) => boolean;
 
-function checkGreaterThan(filterContext: FilterContext, filter: FilterEvaluation, filteredOperands: FilterOperand[]): boolean {
-    const operandA = evaluateOperand(filterContext, filter, filteredOperands[0], _coerceToCompareable);
-    const operandB = evaluateOperand(filterContext, filter, filteredOperands[1], _coerceToCompareable);
-    return operandA > operandB;
-}
+const isLessThan: Comparison = (a, b) => _coerceToCompareable(a) < _coerceToCompareable(b);
+const isLessThanOrEqual: Comparison = (a, b) => _coerceToCompareable(a) <= _coerceToCompareable(b);
 
-function checkGreaterThanOrEqual(
+/** an element that compares two operands is NULL when one of them has no value */
+function checkComparison(
     filterContext: FilterContext,
     filter: FilterEvaluation,
-    filteredOperands: FilterOperand[]
-): boolean {
-    const operandA = evaluateOperand(filterContext, filter, filteredOperands[0], _coerceToCompareable);
-    const operandB = evaluateOperand(filterContext, filter, filteredOperands[1], _coerceToCompareable);
-    return operandA >= operandB;
+    filteredOperands: FilterOperand[],
+    comparison: Comparison
+): FilterResult {
+    const operandA = evaluateOperand(filterContext, filter, filteredOperands[0]);
+    const operandB = evaluateOperand(filterContext, filter, filteredOperands[1]);
+    return operandA === null || operandB === null ? null : comparison(operandA, operandB);
 }
 
-const isNullValue = (v: Variant): boolean => v.value === null || v.value === undefined;
-
-// the operands come from the client and from the event: they can have two different data types, and a null value
-const isVariantEqual = (a: Variant | null, b: Variant | null): boolean => {
-    if (!a || !b) {
-        return false; // an operand that does not resolve
+// the operands come from the client and from the event: they can have two different data types
+const isEqual: Comparison = (a, b) => {
+    if (!(a instanceof Variant) || !(b instanceof Variant)) {
+        return false; // the result of another element
     }
     switch (a.dataType) {
-        case DataType.Null:
-            return b.dataType === DataType.Null;
         case DataType.Boolean:
             return a.value === b.value;
         case DataType.Byte:
@@ -224,23 +219,14 @@ const isVariantEqual = (a: Variant | null, b: Variant | null): boolean => {
         case DataType.String:
             return a.value === b.value;
         case DataType.NodeId:
-            if (isNullValue(a) || isNullValue(b)) {
-                return a.dataType === b.dataType && isNullValue(a) && isNullValue(b);
-            }
             return sameNodeId(a.value as NodeId, b.value as NodeId);
         case DataType.DateTime:
-            if (a.value instanceof Date && b.value instanceof Date) {
-                return a.value.getTime() === b.value.getTime();
-            }
-            return a.dataType === b.dataType && isNullValue(a) && isNullValue(b);
+            return a.value instanceof Date && b.value instanceof Date && a.value.getTime() === b.value.getTime();
         case DataType.Guid:
             return `${a.value || ""}`.toLowerCase() === `${b.value || ""}`.toLowerCase();
         case DataType.ByteString:
             if (b.dataType !== DataType.ByteString) {
                 return false;
-            }
-            if (isNullValue(a) || isNullValue(b)) {
-                return isNullValue(a) && isNullValue(b);
             }
             return a.value.toString("hex") === b.value.toString("hex");
         case DataType.XmlElement:
@@ -257,11 +243,6 @@ const isVariantEqual = (a: Variant | null, b: Variant | null): boolean => {
     }
 };
 
-function checkEquals(filterContext: FilterContext, filter: FilterEvaluation, filteredOperands: FilterOperand[]): boolean {
-    const operandA = evaluateOperand(filterContext, filter, filteredOperands[0], _coerceToEqualable);
-    const operandB = evaluateOperand(filterContext, filter, filteredOperands[1], _coerceToEqualable);
-    return isVariantEqual(operandA, operandB);
-}
 /**
  *
  * TRUE if operand[0] is greater or equal to operand[1] and less than or equal to operand[2].
@@ -274,11 +255,12 @@ function checkEquals(filterContext: FilterContext, filter: FilterEvaluation, fil
  * types, the particular result is FALSE. See the discussion on data type precedence in Table 123
  * for more information how to convert operands of different types.
  */
-function checkBetween(filterContext: FilterContext, filter: FilterEvaluation, filteredOperands: FilterOperand[]): boolean {
-    const operandA = evaluateOperand(filterContext, filter, filteredOperands[0], _coerceToCompareable);
-    const operandLow = evaluateOperand(filterContext, filter, filteredOperands[1], _coerceToCompareable);
-    const operandHigh = evaluateOperand(filterContext, filter, filteredOperands[2], _coerceToCompareable);
-    return operandA >= operandLow && operandA <= operandHigh;
+function checkBetween(filterContext: FilterContext, filter: FilterEvaluation, filteredOperands: FilterOperand[]): FilterResult {
+    const [operandA, operandLow, operandHigh] = filteredOperands.map((operand) => evaluateOperand(filterContext, filter, operand));
+    if (operandA === null || operandLow === null || operandHigh === null) {
+        return null;
+    }
+    return isLessThanOrEqual(operandLow, operandA) && isLessThanOrEqual(operandA, operandHigh);
 }
 
 /**
@@ -292,7 +274,7 @@ function checkBetween(filterContext: FilterContext, filter: FilterEvaluation, fi
  * (the OPC Foundation CTT creates it that way and fills the list with
  * ModifyMonitoredItems), not a malformed element.
  */
-function checkInList(context: FilterContext, filterOperands: FilterOperand[]): boolean {
+function checkInList(context: FilterContext, filterOperands: FilterOperand[]): FilterResult {
     if (filterOperands.length < 2) {
         return false;
     }
@@ -306,6 +288,9 @@ function checkInList(context: FilterContext, filterOperands: FilterOperand[]): b
     }
     /* c8 ignore stop */
     const value = resolveOperand(context, operand0);
+    if (isNullVariant(value)) {
+        return null;
+    }
 
     /* c8 ignore start */
     if (value.dataType !== DataType.NodeId) {
@@ -342,7 +327,7 @@ function checkInList(context: FilterContext, filterOperands: FilterOperand[]): b
     return false;
 }
 
-function checkFilterAtIndex(filterContext: FilterContext, filter: FilterEvaluation, index: number): boolean {
+function checkFilterAtIndex(filterContext: FilterContext, filter: FilterEvaluation, index: number): FilterResult {
     const cached = filter.results.get(index);
     if (cached !== undefined) {
         return cached;
@@ -352,7 +337,7 @@ function checkFilterAtIndex(filterContext: FilterContext, filter: FilterEvaluati
     return result;
 }
 
-function evaluateElementAtIndex(filterContext: FilterContext, filter: FilterEvaluation, index: number): boolean {
+function evaluateElementAtIndex(filterContext: FilterContext, filter: FilterEvaluation, index: number): FilterResult {
     const elements = filter.contentFilter.elements;
     if (!elements || elements.length === 0) {
         return true;
@@ -368,15 +353,15 @@ function evaluateElementAtIndex(filterContext: FilterContext, filter: FilterEval
 
     switch (element.filterOperator) {
         case FilterOperator.Equals:
-            return checkEquals(filterContext, filter, filterOperands);
+            return checkComparison(filterContext, filter, filterOperands, isEqual);
         case FilterOperator.LessThan:
-            return checkLessThan(filterContext, filter, filterOperands);
+            return checkComparison(filterContext, filter, filterOperands, isLessThan);
         case FilterOperator.LessThanOrEqual:
-            return checkLessThanOrEqual(filterContext, filter, filterOperands);
+            return checkComparison(filterContext, filter, filterOperands, isLessThanOrEqual);
         case FilterOperator.GreaterThan:
-            return checkGreaterThan(filterContext, filter, filterOperands);
+            return checkComparison(filterContext, filter, filterOperands, (a, b) => isLessThan(b, a));
         case FilterOperator.GreaterThanOrEqual:
-            return checkGreaterThanOrEqual(filterContext, filter, filterOperands);
+            return checkComparison(filterContext, filter, filterOperands, (a, b) => isLessThanOrEqual(b, a));
         case FilterOperator.Between:
             return checkBetween(filterContext, filter, filterOperands);
 
@@ -529,5 +514,6 @@ export function checkFilter(filterContext: FilterContext, contentFilter: Content
     if (validateContentFilter(contentFilter).isNot(StatusCodes.Good)) {
         return false;
     }
-    return checkFilterAtIndex(filterContext, { contentFilter, results: new Map() }, 0);
+    // a filter that is NULL after its evaluation counts as FALSE (Part 4 - 7.7)
+    return checkFilterAtIndex(filterContext, { contentFilter, results: new Map() }, 0) === true;
 }
