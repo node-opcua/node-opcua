@@ -311,25 +311,101 @@ export function t(test: UmbrellaTestContext): void {
 
         it("ZZ2F server should report BadNodeIdUnknown (and not crash) when a selectClause typeDefinitionId does not resolve", async () => {
             if (!client) throw new Error("client not initialized");
-            // a selectClause whose typeDefinitionId does not exist in the address space
-            const eventFilter = new EventFilter({
-                selectClauses: [
-                    {
-                        attributeId: AttributeIds.Value,
-                        browsePath: ["EventId"],
-                        typeDefinitionId: makeNodeId(123456, 9999)
-                    }
-                ]
+            const clause = (typeDefinitionId: NodeId) => ({
+                attributeId: AttributeIds.Value,
+                browsePath: ["EventId"],
+                typeDefinitionId
             });
-            await perform_operation_on_subscription(client, test.endpointUrl!, async (session, subscription) => {
-                const res = await (session as RawSession).createMonitoredItems(
-                    makeCreateRequest(subscription.subscriptionId, eventFilter)
+            const unknown = clause(makeNodeId(123456, 9999)); // a type that does not exist in the address space
+            const known = clause(resolveNodeId("BaseEventType"));
+            await perform_operation_on_subscription(client, test.endpointUrl!, async (_session, subscription) => {
+                const session = _session as RawSession;
+                const create = async (...selectClauses: (typeof known)[]) => {
+                    const request = makeCreateRequest(subscription.subscriptionId, new EventFilter({ selectClauses }));
+                    const result = (await session.createMonitoredItems(request)).results![0];
+                    return { ...result, clauses: (result.filterResult as EventFilterResult)?.selectClauseResults };
+                };
+                // one valid clause: the item is created, and the faulty select clause is reported per-clause
+                const created = await create(known, unknown);
+                should(created.statusCode).eql(StatusCodes.Good);
+                should(created.clauses).eql([StatusCodes.Good, StatusCodes.BadNodeIdUnknown]);
+
+                // no valid clause (Part 4 Table 143): refused, with the result of each clause
+                const refused = await create(unknown, unknown);
+                should(refused.statusCode).eql(StatusCodes.BadMonitoredItemFilterInvalid);
+                should(refused.clauses).eql([StatusCodes.BadNodeIdUnknown, StatusCodes.BadNodeIdUnknown]);
+
+                // the same for a modification
+                const modify = async (...selectClauses: (typeof known)[]) => {
+                    const request = new ModifyMonitoredItemsRequest({
+                        subscriptionId: subscription.subscriptionId,
+                        timestampsToReturn: TimestampsToReturn.Neither,
+                        itemsToModify: [
+                            new MonitoredItemModifyRequest({
+                                monitoredItemId: created.monitoredItemId,
+                                requestedParameters: {
+                                    samplingInterval: 0,
+                                    discardOldest: false,
+                                    queueSize: 1,
+                                    filter: new EventFilter({ selectClauses })
+                                }
+                            })
+                        ]
+                    });
+                    const result = (await session.modifyMonitoredItems(request)).results![0];
+                    return { ...result, clauses: (result.filterResult as EventFilterResult)?.selectClauseResults };
+                };
+                const modified = await modify(unknown, known);
+                should(modified.statusCode).eql(StatusCodes.Good);
+                should(modified.clauses).eql([StatusCodes.BadNodeIdUnknown, StatusCodes.Good]);
+                const notModified = await modify(unknown);
+                should(notModified.statusCode).eql(StatusCodes.BadMonitoredItemFilterInvalid);
+                should(notModified.clauses).eql([StatusCodes.BadNodeIdUnknown]);
+
+                // the client gives the results of a refused item
+                const item = (await subscription.monitor(
+                    { nodeId: resolveNodeId("Server"), attributeId: AttributeIds.EventNotifier },
+                    {
+                        samplingInterval: 0,
+                        discardOldest: false,
+                        queueSize: 1,
+                        filter: new EventFilter({ selectClauses: [unknown] })
+                    },
+                    TimestampsToReturn.Neither
+                )) as ClientMonitoredItem;
+                should(item.statusCode).eql(StatusCodes.BadMonitoredItemFilterInvalid);
+                should((item.filterResult as EventFilterResult).selectClauseResults).eql([StatusCodes.BadNodeIdUnknown]);
+
+                // ... and those of a modification, refused or not
+                const item2 = (await subscription.monitor(
+                    { nodeId: resolveNodeId("Server"), attributeId: AttributeIds.EventNotifier },
+                    {
+                        samplingInterval: 0,
+                        discardOldest: false,
+                        queueSize: 1,
+                        filter: new EventFilter({ selectClauses: [known] })
+                    },
+                    TimestampsToReturn.Neither
+                )) as ClientMonitoredItem;
+                const clausesOfItem2 = () => (item2.filterResult as EventFilterResult).selectClauseResults;
+                should(clausesOfItem2()).eql([StatusCodes.Good]);
+                const notAnEventType = clause(resolveNodeId("FolderType"));
+                const parameters = (...selectClauses: (typeof known)[]) => ({
+                    samplingInterval: 0,
+                    discardOldest: false,
+                    queueSize: 1,
+                    filter: new EventFilter({ selectClauses })
+                });
+                await should(item2.modify(parameters(notAnEventType), TimestampsToReturn.Neither)).be.rejectedWith(
+                    /BadMonitoredItemFilterInvalid/
                 );
-                res.responseHeader.serviceResult.should.eql(StatusCodes.Good);
-                // the monitored item is still created; the faulty select clause is reported per-clause
-                should(res.results?.[0].statusCode).eql(StatusCodes.Good);
-                const filterResult = res.results![0].filterResult as EventFilterResult;
-                should(filterResult.selectClauseResults?.[0]).eql(StatusCodes.BadNodeIdUnknown);
+                should(clausesOfItem2()).eql([StatusCodes.BadTypeDefinitionInvalid]);
+                await item2.modify(parameters(unknown, known, notAnEventType), TimestampsToReturn.Neither);
+                should(clausesOfItem2()).eql([
+                    StatusCodes.BadNodeIdUnknown,
+                    StatusCodes.Good,
+                    StatusCodes.BadTypeDefinitionInvalid
+                ]);
             });
         });
 

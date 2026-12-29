@@ -73,6 +73,7 @@ import {
     type CallMethodRequest,
     type CallMethodResultOptions,
     type MonitoredItemCreateRequest,
+    type MonitoredItemModifyRequest,
     PermissionType,
     ProgramDiagnosticDataType,
     type ReadRequestOptions,
@@ -2286,6 +2287,11 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
         _context: ISessionContext,
         _itemsToCreate: MonitoredItemCreateRequest[]
     ): Promise<void> | undefined {
+        return undefined;
+    }
+
+    /** before a ModifyMonitoredItems changes the items: as prepareMonitoredItems, for the new event filters */
+    public prepareItemsToModify(_itemsToModify: MonitoredItemModifyRequest[]): Promise<void> | undefined {
         return undefined;
     }
 

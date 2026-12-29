@@ -63,6 +63,7 @@ import {
 import { DataType, sameVariant, Variant } from "node-opcua-variant";
 import { canReceiveEvent } from "./audit_event_permissions.js";
 import { isRefreshBracketEvent } from "./condition_refresh_bracket.js";
+import { analyzeEventFilterResult, hasValidSelectClause } from "./event_filter_result.js";
 import { checkWhereClauseOnAdressSpace as checkWhereClauseOnAddressSpace } from "./filter/check_where_clause_on_address_space.js";
 import {
     overflowEventFieldValue,
@@ -997,7 +998,8 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
         const old_samplingInterval = this.samplingInterval;
         const old_exceptionBased = this._exceptionBased;
 
-        if (monitoringParameters && !monitoringParameters.filter && this.itemToMonitor.attributeId === AttributeIds.EventNotifier) {
+        const requestedFilter = monitoringParameters?.filter ?? null;
+        if (monitoringParameters && !requestedFilter && this.itemToMonitor.attributeId === AttributeIds.EventNotifier) {
             // a modification that gives no filter (a new queueSize, for example) keeps the current EventFilter
             monitoringParameters.filter = this.filter;
         }
@@ -1022,6 +1024,17 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
                     statusCode: statusCodeFilter
                 });
             }
+        }
+        // note : The DataChangeFilter does not have an associated result structure.
+        const filterResult =
+            requestedFilter instanceof EventFilter
+                ? analyzeEventFilterResult(this.node as unknown as BaseNode, requestedFilter)
+                : null;
+        if (!hasValidSelectClause(filterResult)) {
+            return new MonitoredItemModifyResult({
+                filterResult,
+                statusCode: StatusCodes.BadMonitoredItemFilterInvalid
+            });
         }
 
         this.timestampsToReturn = timestampsToReturn || this.timestampsToReturn;
@@ -1051,10 +1064,6 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
         this._adjust_queue_to_match_new_queue_size();
 
         this._adjustSampling(old_samplingInterval, old_exceptionBased);
-
-        // validate filter
-        // note : The DataChangeFilter does not have an associated result structure.
-        const filterResult = null; // new subscription_service.DataChangeFilter
 
         return new MonitoredItemModifyResult({
             filterResult,

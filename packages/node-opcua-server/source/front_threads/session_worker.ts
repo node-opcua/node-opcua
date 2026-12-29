@@ -30,6 +30,7 @@ import {
     type EventFilterResult,
     type MessageSecurityMode,
     type MonitoredItemCreateRequest,
+    type MonitoredItemModifyRequest,
     type ReadValueIdOptions
 } from "node-opcua-types";
 import type { Variant } from "node-opcua-variant";
@@ -606,6 +607,10 @@ class WorkerEngine extends RemoteEngine implements RemoteObjectHost {
         return Promise.all([this.#backend.prefetchNodes(context, items), this.#backend.prefetchEventFilters(itemsToCreate)])
             .then(() => this.#describeObjects(context, items))
             .then(() => undefined);
+    }
+
+    public override prepareItemsToModify(itemsToModify: MonitoredItemModifyRequest[]): Promise<void> | undefined {
+        return this.#backend.prefetchEventFilters(itemsToModify);
     }
 }
 

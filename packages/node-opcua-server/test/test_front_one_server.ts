@@ -22,6 +22,9 @@ import {
     CreateSessionRequest,
     CreateSubscriptionRequest,
     DataChangeNotification,
+    type EventFilterResult,
+    ModifyMonitoredItemsRequest,
+    type ModifyMonitoredItemsResponse,
     PublishRequest,
     type PublishResponse,
     StatusChangeNotification,
@@ -426,6 +429,57 @@ describe("FrontThreadEngine, one server: fronts give access to the engine's serv
         const end = Date.now() + 5000;
         while (!messages.includes("from the engine") && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 20));
         should(messages).containEql("from the engine");
+        await subscription.terminate();
+        await session.close();
+    });
+
+    it("gives the result of each select clause of an event item of a session worker, created or modified", async () => {
+        const session = await sessionOn(0);
+        const subscription = ClientSubscription.create(session, {
+            requestedPublishingInterval: 50,
+            requestedLifetimeCount: 600,
+            requestedMaxKeepAliveCount: 10,
+            publishingEnabled: true
+        });
+        await new Promise<void>((resolve) => subscription.once("started", () => resolve()));
+        const clausesOf = (result: { filterResult?: unknown }) =>
+            (result.filterResult as EventFilterResult | null)?.selectClauseResults?.map((statusCode) => statusCode.isGood());
+        const monitor = async (fields: string[]) =>
+            (await subscription.monitor(
+                { nodeId: "ns=0;i=2253", attributeId: AttributeIds.EventNotifier },
+                { queueSize: 10, filter: constructEventFilter(fields) },
+                TimestampsToReturn.Both
+            )) as ClientMonitoredItem;
+        const refused = await monitor(["NoSuchField"]);
+        should(refused.statusCode).eql(StatusCodes.BadMonitoredItemFilterInvalid);
+        should(clausesOf(refused)).eql([false]);
+        const item = await monitor(["Message", "NoSuchField"]);
+        should(item.statusCode).eql(StatusCodes.Good);
+        should(clausesOf(item)).eql([true, false]);
+
+        const rawSession = session as unknown as {
+            modifyMonitoredItems(request: ModifyMonitoredItemsRequest): Promise<ModifyMonitoredItemsResponse>;
+        };
+        const modify = async (fields: string[]) => {
+            const request = new ModifyMonitoredItemsRequest({
+                subscriptionId: subscription.subscriptionId,
+                timestampsToReturn: TimestampsToReturn.Both,
+                itemsToModify: [
+                    {
+                        monitoredItemId: item.monitoredItemId as number,
+                        requestedParameters: { queueSize: 10, filter: constructEventFilter(fields) }
+                    }
+                ]
+            });
+            const response = await rawSession.modifyMonitoredItems(request);
+            return (response.results ?? [])[0];
+        };
+        const notModified = await modify(["NoSuchField"]);
+        should(notModified.statusCode).eql(StatusCodes.BadMonitoredItemFilterInvalid);
+        should(clausesOf(notModified)).eql([false]);
+        const modified = await modify(["NoSuchField", "Message"]);
+        should(modified.statusCode).eql(StatusCodes.Good);
+        should(clausesOf(modified)).eql([false, true]);
         await subscription.terminate();
         await session.close();
     });

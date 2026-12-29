@@ -30,7 +30,13 @@ import { NodeId, type NodeIdLike, resolveNodeId } from "node-opcua-nodeid";
 import type { NumericRange } from "node-opcua-numeric-range";
 import { type EventFilter, EventFilter as EventFilterClass } from "node-opcua-service-filter";
 import { coerceStatusCode, type StatusCode, StatusCodes } from "node-opcua-status-code";
-import { EventFieldList, EventFilterResult, type MonitoredItemCreateRequest, type ReadValueIdOptions } from "node-opcua-types";
+import {
+    EventFieldList,
+    EventFilterResult,
+    type MonitoredItemCreateRequest,
+    type MonitoredItemModifyRequest,
+    type ReadValueIdOptions
+} from "node-opcua-types";
 import { DataType, encodedVariant, Variant, VariantArrayType } from "node-opcua-variant";
 import type { EventItemIdentity } from "../monitorable_node.js";
 import { FrontMonitoredNode, type FrontNodeHost } from "./front_node.js";
@@ -775,11 +781,11 @@ export class RemoteCompactBackend implements FrontNodeHost {
     }
 
     /** the EventFilters of the event items to create, checked by the engine before the items are */
-    public prefetchEventFilters(itemsToCreate: MonitoredItemCreateRequest[]): Promise<void> | undefined {
+    public prefetchEventFilters(items: (MonitoredItemCreateRequest | MonitoredItemModifyRequest)[]): Promise<void> | undefined {
         const filters: EventFilter[] = [];
-        for (const item of itemsToCreate) {
+        for (const item of items) {
             const filter = item.requestedParameters?.filter;
-            if (item.itemToMonitor.attributeId === AttributeIds.EventNotifier && filter instanceof EventFilterClass) {
+            if (filter instanceof EventFilterClass) {
                 filters.push(filter);
             }
         }

@@ -318,13 +318,14 @@ export class ClientMonitoredItemImpl extends EventEmitter implements ClientMonit
      */
     public _applyResult(monitoredItemResult: MonitoredItemCreateResult): void {
         this.statusCode = monitoredItemResult.statusCode;
+        // also for an item that is refused: it tells which select clauses are not valid
+        this.filterResult = monitoredItemResult.filterResult || undefined;
 
         if (monitoredItemResult.statusCode.isGood()) {
             this.result = monitoredItemResult;
             this.monitoredItemId = monitoredItemResult.monitoredItemId;
             this.monitoringParameters.samplingInterval = monitoredItemResult.revisedSamplingInterval;
             this.monitoringParameters.queueSize = monitoredItemResult.revisedQueueSize;
-            this.filterResult = monitoredItemResult.filterResult || undefined;
         }
 
         // some PublishRequest with DataNotificationChange might have been sent by the server, before the monitored

@@ -11,7 +11,6 @@ import {
     SessionContext,
     type UAMethod,
     type UAObject,
-    type UAObjectType,
     type UAVariable
 } from "node-opcua-address-space";
 import { assert } from "node-opcua-assert";
@@ -25,7 +24,7 @@ import { NodeId } from "node-opcua-nodeid";
 import type { NumericRange } from "node-opcua-numeric-range";
 import { ObjectRegistry } from "node-opcua-object-registry";
 import { type MessageSecurityMode, SequenceNumberGenerator } from "node-opcua-secure-channel";
-import { checkSelectClauses, EventFilter } from "node-opcua-service-filter";
+import { EventFilter } from "node-opcua-service-filter";
 import {
     AggregateFilter,
     DataChangeFilter,
@@ -40,16 +39,10 @@ import {
     StatusChangeNotification
 } from "node-opcua-service-subscription";
 import { type StatusCode, StatusCodes } from "node-opcua-status-code";
-import {
-    AggregateFilterResult,
-    ContentFilterResult,
-    EventFieldList,
-    EventFilterResult,
-    type MonitoringFilter
-} from "node-opcua-types";
+import { AggregateFilterResult, EventFieldList, EventFilterResult, type MonitoringFilter } from "node-opcua-types";
+import { analyzeEventFilterResult, hasValidSelectClause } from "./event_filter_result.js";
 import { type IServerSidePublishEngine, TransferredSubscription } from "./i_server_side_publish_engine.js";
-import type { CompactMonitorableNode, INodeFinder, MonitorableNode } from "./monitorable_node.js";
-
+import type { INodeFinder, MonitorableNode } from "./monitorable_node.js";
 import { MonitoredItem, type MonitoredItemOptions, type QueueItem } from "./monitored_item.js";
 import { Queue } from "./queue.js";
 import type { ServerSession } from "./server_session.js";
@@ -160,29 +153,6 @@ function t(d: Date): string {
 
 function _getSequenceNumbers(arr: NotificationMessage[]): number[] {
     return arr.map((notificationMessage) => notificationMessage.sequenceNumber);
-}
-
-function analyzeEventFilterResult(node: BaseNode, eventFilter: EventFilter): EventFilterResult {
-    /* c8 ignore start */
-    if (!(eventFilter instanceof EventFilter)) {
-        throw new Error("Internal Error");
-    }
-    /* c8 ignore stop */
-
-    // a node of a session worker: the engine, where the event types are, checked the filter
-    const checked = (node as Pick<CompactMonitorableNode, "analyzeEventFilter">).analyzeEventFilter?.(eventFilter);
-    if (checked) {
-        return checked;
-    }
-    const selectClauseResults = checkSelectClauses(node as UAObjectType, eventFilter.selectClauses || []);
-
-    const whereClauseResult = new ContentFilterResult();
-
-    return new EventFilterResult({
-        selectClauseDiagnosticInfos: [],
-        selectClauseResults,
-        whereClauseResult
-    });
 }
 
 function analyzeDataChangeFilterResult(_node: BaseNode, dataChangeFilter: DataChangeFilter): null {
@@ -1198,6 +1168,16 @@ export class Subscription extends EventEmitter {
         if (statusCodeFilter !== StatusCodes.Good) {
             return handle_error(statusCodeFilter);
         }
+        const filterResult = _process_filter(node, filter);
+        if (filterResult instanceof EventFilterResult && !hasValidSelectClause(filterResult)) {
+            return {
+                createResult: new MonitoredItemCreateResult({
+                    filterResult,
+                    statusCode: StatusCodes.BadMonitoredItemFilterInvalid
+                }),
+                monitoredItemCreateRequest
+            };
+        }
 
         // do we have enough room for new monitored items ?
         if (this.monitoredItemCount >= this.serverCapabilities.maxMonitoredItemsPerSubscription) {
@@ -1208,7 +1188,13 @@ export class Subscription extends EventEmitter {
             return handle_error(StatusCodes.BadTooManyMonitoredItems);
         }
 
-        const createResult = this._createMonitoredItemStep2(timestampsToReturn, monitoredItemCreateRequest, node, monitoredItemId);
+        const createResult = this._createMonitoredItemStep2(
+            timestampsToReturn,
+            monitoredItemCreateRequest,
+            node,
+            filterResult,
+            monitoredItemId
+        );
 
         assert(createResult.statusCode.isGood());
 
@@ -2272,6 +2258,7 @@ export class Subscription extends EventEmitter {
         timestampsToReturn: TimestampsToReturn,
         monitoredItemCreateRequest: MonitoredItemCreateRequest,
         node: BaseNode,
+        filterResult: EventFilterResult | AggregateFilterResult | null,
         givenMonitoredItemId?: number
     ): MonitoredItemCreateResult {
         // note : most of the parameter inconsistencies shall have been handled by the caller
@@ -2309,8 +2296,6 @@ export class Subscription extends EventEmitter {
         this.globalCounter.totalMonitoredItemCount += 1;
 
         assert(monitoredItem.clientHandle !== 4294967295);
-
-        const filterResult = _process_filter(node, requestedParameters.filter);
 
         const monitoredItemCreateResult = new MonitoredItemCreateResult({
             filterResult,

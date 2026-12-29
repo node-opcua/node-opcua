@@ -1,14 +1,17 @@
 import { type CompactAddressSpace, SessionContext } from "node-opcua-address-space";
 import { AttributeIds, NodeClass } from "node-opcua-data-model";
 import { DataValue } from "node-opcua-data-value";
+import type { NodeId } from "node-opcua-nodeid";
 import { nodesets } from "node-opcua-nodesets";
+import { constructEventFilter } from "node-opcua-service-filter";
 import { TimestampsToReturn } from "node-opcua-service-read";
 import {
     DataChangeFilter,
     DataChangeTrigger,
     DeadbandType,
     MonitoredItemCreateRequest,
-    MonitoringMode
+    MonitoringMode,
+    MonitoringParameters
 } from "node-opcua-service-subscription";
 import { StatusCodes } from "node-opcua-status-code";
 import { DataType, Variant } from "node-opcua-variant";
@@ -29,6 +32,7 @@ describe("ServerEngine with a compact address space: monitored items on compact 
     let ns: number;
     let session: ServerSession;
     let subscription: Subscription;
+    let plantNodeId: NodeId;
     let speed: CompactVariable;
     let onChange: CompactVariable;
 
@@ -38,6 +42,7 @@ describe("ServerEngine with a compact address space: monitored items on compact 
             compact = engine.compactAddressSpace as CompactAddressSpace;
             ns = engine.registerCompactNamespace("urn:test:compact:plant");
             const plant = compact.addFolder(compact.findNode("ns=0;i=85") as never, "Plant");
+            plantNodeId = plant.nodeId;
             speed = compact.addVariable({
                 nodeId: `ns=${ns};s=Speed`,
                 browseName: "Speed",
@@ -247,6 +252,20 @@ describe("ServerEngine with a compact address space: monitored items on compact 
         });
         should((await monitor(`ns=${ns};s=Speed`, 100, filter)).result.statusCode).eql(StatusCodes.Good);
         should((await monitor(`ns=${ns};s=Text`, 100, filter)).result.statusCode).eql(StatusCodes.BadFilterNotAllowed);
+    });
+
+    it("accepts an EventFilter on a compact Object, for a creation and a modification", async () => {
+        const filter = constructEventFilter(["Message"]);
+        const request = new MonitoredItemCreateRequest({
+            itemToMonitor: { nodeId: plantNodeId, attributeId: AttributeIds.EventNotifier },
+            monitoringMode: MonitoringMode.Reporting,
+            requestedParameters: { clientHandle: 1, samplingInterval: 0, queueSize: 10, discardOldest: true, filter }
+        });
+        const created = await subscription.createMonitoredItem(engine.nodeFinder, TimestampsToReturn.Both, request);
+        should(created.statusCode).eql(StatusCodes.Good);
+        const parameters = new MonitoringParameters({ clientHandle: 1, samplingInterval: 0, queueSize: 10, filter });
+        const modified = subscription.getMonitoredItem(created.monitoredItemId)?.modify(TimestampsToReturn.Both, parameters);
+        should(modified?.statusCode).eql(StatusCodes.Good);
     });
 
     it("answers BadNodeIdUnknown for a node that is in neither space", async () => {

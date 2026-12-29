@@ -33,6 +33,7 @@ import {
     type CallMethodResultOptions,
     EndpointDescription,
     MessageSecurityMode,
+    type MonitoredItemModifyRequest,
     ReadRequest,
     type ReadRequestOptions,
     type ReadValueIdOptions,
@@ -550,6 +551,10 @@ export class RemoteEngine extends EventEmitter implements IServerEngineForServer
     }
 
     public prepareMonitoredItems(): Promise<void> | undefined {
+        return undefined;
+    }
+
+    public prepareItemsToModify(_itemsToModify: MonitoredItemModifyRequest[]): Promise<void> | undefined {
         return undefined;
     }
 

@@ -15,6 +15,7 @@ import {
     ContentFilter,
     ElementOperand,
     type EventFieldList,
+    type EventFilterResult,
     FilterOperator,
     LiteralOperand,
     MonitoringParameters,
@@ -125,6 +126,23 @@ describe("The EventFilter of an event item", function (this: Mocha.Suite) {
         should(modify(item, new EventFilter({ selectClauses: [] })).statusCode).eql(StatusCodes.BadMonitoredItemFilterInvalid);
         should(item.filter).equal(filter);
         should(item.queueSize).eql(100);
+    });
+
+    it("EIF09 - a modification needs one valid select clause, and gives the result of each clause", async () => {
+        const filter = new EventFilter({ selectClauses: [select("Message")] });
+        const item = await makeItem(filter);
+        const refused = modify(item, new EventFilter({ selectClauses: [select("NoSuchField")] }));
+        should(refused.statusCode).eql(StatusCodes.BadMonitoredItemFilterInvalid);
+        should((refused.filterResult as EventFilterResult).selectClauseResults?.map((s) => s.isGood())).eql([false]);
+        should(item.filter).equal(filter);
+        should(item.queueSize).eql(100);
+
+        const accepted = modify(item, new EventFilter({ selectClauses: [select("Message"), select("NoSuchField")] }));
+        should(accepted.statusCode).eql(StatusCodes.Good);
+        should((accepted.filterResult as EventFilterResult).selectClauseResults?.map((s) => s.isGood())).eql([true, false]);
+        should(modify(item, null).filterResult).eql(null); // no new filter, so no result
+        raise("event 1");
+        should(received(item)).eql(["event 1"]);
     });
 
     it("EIF04 - an item that cannot process an event does not keep it from the next item", async () => {
