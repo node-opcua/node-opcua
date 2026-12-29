@@ -10,7 +10,7 @@ import { NodeId, NodeIdType } from "node-opcua-nodeid";
 import type { NumericRange } from "node-opcua-numeric-range";
 import { StatusCodes } from "node-opcua-status-code";
 import type { StructureField } from "node-opcua-types";
-import { lowerFirstLetter } from "node-opcua-utils";
+import { lowerFirstLetter, setOwnProperty } from "node-opcua-utils";
 import { DataType, VariantArrayType, type VariantLike } from "node-opcua-variant";
 import { resolveChildAccessor } from "./base_node_impl.js";
 import { IndexIterator } from "./idx_iterator.js";
@@ -225,6 +225,8 @@ export function setExtensionObjectPartialValue(
     function _update_extension_object(extObject: Record<string, unknown>, partialObject1: Record<string, unknown>) {
         const keys = Object.keys(partialObject1);
         for (const prop of keys) {
+            // a member that the structure inherits is not one of its fields
+            if (prop in extObject && !Object.hasOwn(extObject, prop)) continue;
             if (_shouldRecurseIntoExisting(extObject[prop]) && _shouldRecurseIntoNew(partialObject1[prop])) {
                 _update_extension_object(
                     extObject[prop] as Record<string, unknown>,
@@ -855,61 +857,50 @@ export function _bindExtensionObjectArrayOrMatrix(
     return uaVariable.$$extensionObjectArray;
 }
 
-export function getElement(path: string | string[], data: Record<string, unknown>): unknown {
-    if (typeof path === "string") {
-        path = path.split(".");
+/** a new array: the path of the caller stays as it is */
+function splitPath(path: string | string[]): string[] {
+    return typeof path === "string" ? path.split(".") : [...path];
+}
+
+function getField(data: Record<string, unknown>, name: string): unknown {
+    if (data === null || typeof data !== "object" || !Object.hasOwn(data, name)) {
+        throw new Error(`invalid path: ${name} is not a field`);
     }
-    let a: Record<string, unknown> = data;
-    for (const e of path) {
-        a = a[e] as Record<string, unknown>;
+    return data[name];
+}
+
+export function getElement(path: string | string[], data: Record<string, unknown>): unknown {
+    let a: unknown = data;
+    for (const e of splitPath(path)) {
+        a = getField(a as Record<string, unknown>, e);
     }
     return a;
 }
 export function setElement(path: string | string[], data: Record<string, unknown>, value: unknown): void {
-    if (typeof path === "string") {
-        path = path.split(".");
-    }
-    const last = path.pop();
+    const names = splitPath(path);
+    const last = names.pop();
     if (last === undefined) {
         return;
     }
-    let a: Record<string, unknown> = data;
-    for (const e of path) {
-        a = a[e] as Record<string, unknown>;
-    }
-    a[last] = value;
+    setOwnProperty(getElement(names, data) as Record<string, unknown>, last, value);
 }
 export function incrementElement(path: string | string[], data: Record<string, unknown>): void {
     const value = getElement(path, data) as number;
     setElement(path, data, value + 1);
 }
+/** an object that holds only the field at the end of the path, with its current value */
 export function extractPartialData(path: string | string[], extensionObject: ExtensionObject) {
-    let name: string;
-    if (typeof path === "string") {
-        path = path.split(".");
-    }
-    let i: number;
-    // read partial value
+    const names = splitPath(path);
+    const value = getElement(names, extensionObject as unknown as Record<string, unknown>);
+    const last = names.pop() as string;
     const partialData: Record<string, unknown> = {};
-    let p: Record<string, unknown> = partialData;
-    for (i = 0; i < path.length - 1; i++) {
-        name = path[i];
-        p[name] = {};
-        p = p[name] as Record<string, unknown>;
+    let p = partialData;
+    for (const name of names) {
+        const child: Record<string, unknown> = {};
+        setOwnProperty(p, name, child);
+        p = child;
     }
-    name = path[path.length - 1];
-    p[name] = 0;
-
-    let c1: Record<string, unknown> = partialData;
-    let c2: Record<string, unknown> = extensionObject as unknown as Record<string, unknown>;
-
-    for (i = 0; i < path.length - 1; i++) {
-        name = path[i];
-        c1 = partialData[name] as Record<string, unknown>;
-        c2 = (extensionObject as unknown as Record<string, unknown>)[name] as Record<string, unknown>;
-    }
-    name = path[path.length - 1];
-    c1[name] = c2[name];
+    setOwnProperty(p, last, value);
     return partialData;
 }
 
