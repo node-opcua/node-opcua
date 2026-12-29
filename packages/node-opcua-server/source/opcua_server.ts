@@ -4990,6 +4990,11 @@ export abstract class OPCUAServerCore<
 
                 const itemsToModify = request.itemsToModify; // MonitoredItemModifyRequest
 
+                const preparing = this.engine.prepareItemsToModify(itemsToModify);
+                if (preparing) {
+                    await preparing;
+                }
+
                 function modifyMonitoredItem(item: MonitoredItemModifyRequest) {
                     const monitoredItemId = item.monitoredItemId;
                     const monitoredItem = subscription.getMonitoredItem(monitoredItemId);

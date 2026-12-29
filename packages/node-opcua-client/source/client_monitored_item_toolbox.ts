@@ -7,6 +7,7 @@ import { assert } from "node-opcua-assert";
 import type { UInt32 } from "node-opcua-basic-types";
 import type { TimestampsToReturn } from "node-opcua-data-value";
 import { checkDebugFlag, make_debugLog } from "node-opcua-debug";
+import type { ExtensionObject } from "node-opcua-extension-object";
 import {
     CreateMonitoredItemsRequest,
     type CreateMonitoredItemsResponse,
@@ -194,6 +195,13 @@ export namespace ClientMonitoredItemToolbox {
             assert(response.results.length === monitoredItems.length);
 
             const res = response.results[0];
+            if (parameters.filter) {
+                // also for a modification that is refused: it tells which select clauses are not valid
+                for (const [i, monitoredItem] of monitoredItems.entries()) {
+                    (monitoredItem as { filterResult?: ExtensionObject }).filterResult =
+                        response.results[i].filterResult || undefined;
+                }
+            }
 
             /* c8 ignore start */
             if (response.results.length === 1 && res.statusCode.isNotGood()) {

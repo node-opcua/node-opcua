@@ -45,6 +45,7 @@ export interface IServerEngineForServer
         | "deleteOrphanSubscription"
         | "transferSubscription"
         | "prepareMonitoredItems"
+        | "prepareItemsToModify"
         | "monitoredItemsReady"
         | "nodeFinder"
         // services on the address space

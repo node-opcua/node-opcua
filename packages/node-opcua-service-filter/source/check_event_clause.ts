@@ -27,17 +27,18 @@ export function checkSelectClause(parentNode: BaseNode, selectClause: SimpleAttr
         return StatusCodes.Good;
     }
     /* c8 ignore stop */
-    const eventTypeNode = addressSpace.findEventType(selectClause.typeDefinitionId);
+    const eventTypeNode = addressSpace.findNode(selectClause.typeDefinitionId) as UAObjectType | null;
 
     // the typeDefinitionId must reference an existing node ...
     if (!eventTypeNode) {
         return StatusCodes.BadNodeIdUnknown;
     }
-    // ... and that node must be an ObjectType (an EventType)
-    if (eventTypeNode.nodeClass !== NodeClass.ObjectType) {
+    // ... and that node must be BaseEventType or a subtype of it (OPC 10000-4 Table 145)
+    const baseEventType = addressSpace.findObjectType("BaseEventType");
+    if (eventTypeNode.nodeClass !== NodeClass.ObjectType || !baseEventType || !eventTypeNode.isSubtypeOf(baseEventType)) {
         /* c8 ignore next */
         doDebug && debugLog(" checkSelectClause", eventTypeNode.toString());
-        return StatusCodes.BadTypeMismatch;
+        return StatusCodes.BadTypeDefinitionInvalid;
     }
 
     // OPC 10000-4 7.4.4.5: an empty browsePath does not mean "nothing to do" here - it denotes the
