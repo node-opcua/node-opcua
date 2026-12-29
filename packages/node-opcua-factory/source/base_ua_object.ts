@@ -7,7 +7,7 @@ import { AttributeIds } from "node-opcua-basic-types";
 import { type BinaryStream, BinaryStreamSizeCalculator, type OutputBinaryStream } from "node-opcua-binary-stream";
 import { hexDump, make_errorLog } from "node-opcua-debug";
 import { NodeId } from "node-opcua-nodeid";
-import { isNullOrUndefined } from "node-opcua-utils";
+import { isNullOrUndefined, setOwnProperty } from "node-opcua-utils";
 import type { DataTypeFactory } from "./datatype_factory.js";
 import { getBuiltInEnumeration, hasBuiltInEnumeration } from "./enumerations.js";
 import { getStructureTypeConstructor } from "./get_standard_data_type_factory.js";
@@ -29,6 +29,33 @@ const errorLog = make_errorLog("base_ua_object");
 
 function r(str: string, length = 30) {
     return `${str}                                `.substring(0, length);
+}
+
+/**
+ * Read the member `name` of `obj`. A getter of its class counts as a member.
+ *
+ * A name that every object inherits ("__proto__", "toString") counts only when `obj` has it as an own property.
+ *
+ * @internal
+ */
+export function getFieldByName(obj: object, name: string): unknown {
+    if (name in Object.prototype && !Object.hasOwn(obj, name)) {
+        return undefined;
+    }
+    return (obj as Record<string, unknown>)[name];
+}
+
+/**
+ * Store `value` as the own property `name` of a plain object.
+ *
+ * In a plain object, only "__proto__" needs setOwnProperty. The assignment is faster for all other names.
+ */
+function setPojoMember(pojo: Record<string, unknown>, name: string, value: unknown): void {
+    if (name === "__proto__") {
+        setOwnProperty(pojo, name, value);
+    } else {
+        pojo[name] = value; // check-proto-pollution: ok - "__proto__" is handled above
+    }
 }
 
 function _findFieldSchema(typeDictionary: DataTypeFactory, field: StructuredTypeField, value: unknown): IStructuredTypeSchema {
@@ -178,7 +205,7 @@ function _exploreObject(self: BaseUAObject, field: StructuredTypeField, data: Ex
 
     const padding = data.padding;
 
-    let value = (self as unknown as Record<string, unknown>)[fieldName] as {
+    let value = getFieldByName(self, fieldName) as {
         toString(...args: unknown[]): string;
     };
 
@@ -436,7 +463,7 @@ function json_ify(t: BuiltInTypeDefinition, value: unknown, _fieldType: FieldTyp
 function _JSONify(self: BaseUAObject, schema: IStructuredTypeSchema, pojo: Record<string, unknown>) {
     /* jshint validthis: true */
     for (const field of schema.fields) {
-        const fieldValue = (self as unknown as Record<string, unknown>)[field.name];
+        const fieldValue = getFieldByName(self, field.name);
         if (fieldValue === null || fieldValue === undefined) {
             continue;
         }
@@ -445,18 +472,26 @@ function _JSONify(self: BaseUAObject, schema: IStructuredTypeSchema, pojo: Recor
             const enumeration = getBuiltInEnumeration(field.fieldType);
             assert(enumeration !== null);
             if (field.isArray) {
-                pojo[field.name] = (fieldValue as unknown[]).map((value) => enumeration.enumValues[String(value)]);
+                setPojoMember(
+                    pojo,
+                    field.name,
+                    (fieldValue as unknown[]).map((value) => enumeration.enumValues[String(value)])
+                );
             } else {
-                pojo[field.name] = enumeration.enumValues[String(fieldValue)];
+                setPojoMember(pojo, field.name, enumeration.enumValues[String(fieldValue)]);
             }
             continue;
         }
         const t = field.schema as BuiltInTypeDefinition; // getBuiltInType(field.fieldType);
 
         if (field.isArray) {
-            pojo[field.name] = (fieldValue as unknown[]).map((value) => json_ify(t, value, field));
+            setPojoMember(
+                pojo,
+                field.name,
+                (fieldValue as unknown[]).map((value) => json_ify(t, value, field))
+            );
         } else {
-            pojo[field.name] = json_ify(t, fieldValue, field);
+            setPojoMember(pojo, field.name, json_ify(t, fieldValue, field));
         }
     }
 }
@@ -597,7 +632,7 @@ export class BaseUAObject {
     }
 
     public clone(): IBaseUAObject {
-        const self = this as unknown as Record<string, unknown> & {
+        const self = this as unknown as {
             schema: IStructuredTypeSchema;
             constructor: new (options?: Record<string, unknown>) => BaseUAObject;
         };
@@ -614,14 +649,14 @@ export class BaseUAObject {
             schema,
             params,
             (_: IBaseUAObject, field: StructuredTypeField, data: Record<string, unknown>) => {
-                const value = self[field.name];
+                const value = getFieldByName(this, field.name);
                 if (value === null || value === undefined) {
                     return;
                 }
                 if (field.isArray) {
-                    data[field.name] = [...(value as unknown[])];
+                    setPojoMember(data, field.name, [...(value as unknown[])]);
                 } else {
-                    data[field.name] = value;
+                    setPojoMember(data, field.name, value);
                 }
             }
         );

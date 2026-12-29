@@ -12,6 +12,7 @@ import {
     type DataTypeFactory,
     FieldCategory,
     type FieldType,
+    getFieldByName,
     type IBaseUAObject,
     type IStructuredTypeSchema,
     initialize_field,
@@ -386,7 +387,8 @@ interface InitializeFieldOptions {
 }
 
 function getFieldValue(field: FieldType, options: Record<string, unknown>) {
-    return options[field.name] !== undefined ? options[field.name] : options[field.originalName];
+    const value = getFieldByName(options, field.name);
+    return value !== undefined ? value : getFieldByName(options, field.originalName);
 }
 
 function initializeFields(
@@ -702,9 +704,10 @@ class UnionBaseClass extends BaseUAObject {
             }
             /* c8 ignore stop */
 
-            if (options[switchFieldName] !== undefined) {
+            const switchOption = getFieldByName(options, switchFieldName);
+            if (switchOption !== undefined) {
                 // then options[switchFieldName] must equal
-                if (options[switchFieldName] !== field.switchValue) {
+                if (switchOption !== field.switchValue) {
                     continue;
                 }
             } else {
@@ -714,7 +717,7 @@ class UnionBaseClass extends BaseUAObject {
                 }
             }
             uniqueFieldHasBeenFound = true;
-            self[switchFieldName] = field.switchValue;
+            setOwnProperty(self, switchFieldName, field.switchValue);
 
             switch (field.category) {
                 case FieldCategory.complex: {
@@ -724,11 +727,15 @@ class UnionBaseClass extends BaseUAObject {
                     }
                     // getOrCreateConstructor(field.fieldType, factory) || BaseUAObject;
                     if (field.isArray) {
-                        self[name] = ((value as unknown[]) || []).map((x: unknown) =>
-                            Constructor ? new Constructor(x as Record<string, unknown>) : null
+                        setOwnProperty(
+                            self,
+                            name,
+                            ((value as unknown[]) || []).map((x: unknown) =>
+                                Constructor ? new Constructor(x as Record<string, unknown>) : null
+                            )
                         );
                     } else {
-                        self[name] = Constructor ? new Constructor(value as Record<string, unknown>) : null;
+                        setOwnProperty(self, name, Constructor ? new Constructor(value as Record<string, unknown>) : null);
                     }
                     // xx processStructuredType(fieldSchema);
                     break;
@@ -736,9 +743,9 @@ class UnionBaseClass extends BaseUAObject {
                 case FieldCategory.enumeration:
                 case FieldCategory.basic:
                     if (field.isArray) {
-                        self[name] = initialize_field_array(field, value);
+                        setOwnProperty(self, name, initialize_field_array(field, value));
                     } else {
-                        self[name] = initialize_field(field, value);
+                        setOwnProperty(self, name, initialize_field(field, value));
                     }
                     break;
             }
@@ -755,7 +762,7 @@ class UnionBaseClass extends BaseUAObject {
                     (value !== null || switchValue !== 0)
             );
             if (!hasValue && (switchValue === undefined || switchValue === 0)) {
-                self[switchFieldName] = 0x00;
+                setOwnProperty(self, switchFieldName, 0x00);
                 return;
             }
             const r = schema.fields
@@ -764,7 +771,7 @@ class UnionBaseClass extends BaseUAObject {
                 .join(" , ");
             // it is possible also that the switchfield value do not correspond to a valid field
             const foundFieldForSwitchValue = schema.fields.findIndex(
-                (f) => f.switchValue !== undefined && f.switchValue === options[switchFieldName]
+                (f) => f.switchValue !== undefined && f.switchValue === getFieldByName(options, switchFieldName)
             );
             if (foundFieldForSwitchValue) {
                 // throw new Error(this.schema.name + ": cannot find field with value "
@@ -813,7 +820,7 @@ class UnionBaseClass extends BaseUAObject {
         const switchValue = stream.readUInt32();
         const switchFieldName = this.schema.fields[0].name;
 
-        self[switchFieldName] = switchValue;
+        setOwnProperty(self, switchFieldName, switchValue);
 
         for (const field of this.schema.fields) {
             if (field.switchValue === undefined || field.switchValue !== switchValue) {
