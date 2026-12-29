@@ -1,6 +1,7 @@
 import chalk from "chalk";
 import {
     AttributeIds,
+    type ClientMonitoredItem,
     type ClientSession,
     type ClientSessionRawSubscriptionService,
     ContentFilter,
@@ -117,6 +118,20 @@ export function t(test: UmbrellaTestContext): void {
                 res.responseHeader.serviceResult.should.eql(StatusCodes.Good);
                 should(res.results?.[0].statusCode).eql(StatusCodes.Good);
                 should(res.results![0].filterResult).eql(null, "no filter result expected");
+            });
+        });
+
+        it("ZY3 the client sends no filter for an event item that has none, and an EventFilter needs a select clause", async () => {
+            if (!client) throw new Error("client not initialized");
+            await perform_operation_on_subscription(client, test.endpointUrl!, async (_session, subscription) => {
+                const readValue = { nodeId: resolveNodeId("Server"), attributeId: AttributeIds.EventNotifier };
+                const parameters = { samplingInterval: 0, discardOldest: false, queueSize: 1 };
+                const item = await subscription.monitor(readValue, parameters, TimestampsToReturn.Neither);
+                should((item as ClientMonitoredItem).monitoringParameters.filter ?? null).eql(null);
+                should(item.statusCode).eql(StatusCodes.Good);
+                const noClause = { ...parameters, filter: new EventFilter({ selectClauses: [] }) };
+                const refused = await subscription.monitor(readValue, noClause, TimestampsToReturn.Neither);
+                should((refused as ClientMonitoredItem).statusCode).eql(StatusCodes.BadMonitoredItemFilterInvalid);
             });
         });
 

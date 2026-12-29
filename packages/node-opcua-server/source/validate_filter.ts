@@ -98,6 +98,11 @@ function __countWhereClauseParameters(whereClause: ContentFilter): number {
 }
 
 function __validateEventFilter(filter: EventFilter, options?: ValidateFilterOptions): StatusCode {
+    if (!filter.selectClauses || filter.selectClauses.length === 0) {
+        // OPC UA Part 4 - Table 143: "At least one valid clause shall be specified"
+        return StatusCodes.BadMonitoredItemFilterInvalid;
+    }
+
     // Enforce the ServerCapabilities limits on the size of the filter (OPC UA Part 5). This bounds the
     // amount of work the filter can require and the depth of the whereClause evaluation.
     const maxSelectClauseParameters = options?.maxSelectClauseParameters;
