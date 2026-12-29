@@ -10,8 +10,17 @@ import { EventFilter } from "node-opcua-service-filter";
 import { TimestampsToReturn } from "node-opcua-service-read";
 import { MonitoringMode } from "node-opcua-service-subscription";
 import { StatusCodes } from "node-opcua-status-code";
-import { AggregateFilter, type EventFieldList, MonitoringParameters, SimpleAttributeOperand } from "node-opcua-types";
-import { DataType } from "node-opcua-variant";
+import {
+    AggregateFilter,
+    ContentFilter,
+    ElementOperand,
+    type EventFieldList,
+    FilterOperator,
+    LiteralOperand,
+    MonitoringParameters,
+    SimpleAttributeOperand
+} from "node-opcua-types";
+import { DataType, Variant, type VariantOptions } from "node-opcua-variant";
 import should from "should";
 
 import { EventWatches } from "../source/front_threads/event_watches.js";
@@ -137,6 +146,34 @@ describe("The EventFilter of an event item", function (this: Mocha.Suite) {
         raise("event 3");
         should(received(item)).eql(["event 3"]);
         should(received(next)).eql(["event 1", "event 2", "event 3"]);
+    });
+
+    it("EIF08 - a where clause converts a field to a subtype of a built-in data type", async () => {
+        const literal = (dataType: DataType, value: unknown) =>
+            new LiteralOperand({ value: new Variant({ dataType, value } as VariantOptions) });
+        const whereSeverity = (dataTypeName: string, expected: LiteralOperand) =>
+            new EventFilter({
+                selectClauses: [select("Message")],
+                whereClause: new ContentFilter({
+                    elements: [
+                        { filterOperator: FilterOperator.Equals, filterOperands: [new ElementOperand({ index: 1 }), expected] },
+                        {
+                            filterOperator: FilterOperator.Cast,
+                            filterOperands: [select("Severity"), literal(DataType.NodeId, resolveNodeId(dataTypeName))]
+                        }
+                    ]
+                })
+            });
+        const asDuration = await makeItem(whereSeverity("Duration", literal(DataType.Double, 7)));
+        const asEnumeration = await makeItem(whereSeverity("ServerState", literal(DataType.Int32, 7)));
+        const asNumber = await makeItem(whereSeverity("Number", literal(DataType.Int32, 7))); // abstract: NULL
+        serverObject.raiseEvent("BaseEventType", {
+            message: { dataType: DataType.LocalizedText, value: { text: "event 1" } },
+            severity: { dataType: DataType.UInt16, value: 7 }
+        });
+        should(received(asDuration)).eql(["event 1"]);
+        should(received(asEnumeration)).eql(["event 1"]);
+        should(received(asNumber)).eql([]);
     });
 
     it("EIF05 - the same for an item of a session worker", () => {
