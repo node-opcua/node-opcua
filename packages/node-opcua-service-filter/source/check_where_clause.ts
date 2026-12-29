@@ -17,12 +17,15 @@ import {
 import { DataType, Variant, VariantArrayType } from "node-opcua-variant";
 //
 import type { FilterContext } from "./filter_context.js";
+import { bitwise, castVariant, isNotZero, matchLike, toImplicitString } from "./filter_operators.js";
 import { resolveOperand } from "./resolve_operand.js";
 
 const warningLog = make_warningLog("Filter");
 
 // The result of an element: null is the NULL of OPC UA Part 4 - 7.7 (an operand has no value)
 type FilterResult = boolean | null;
+// Cast, BitwiseAnd and BitwiseOr give a value; the other operators give TRUE, FALSE or NULL
+type ElementResult = Variant | FilterResult;
 
 // One evaluation of a ContentFilter against one event. An element may be referenced by several
 // ElementOperands (a shared reference is a valid acyclic graph), and its result does not change
@@ -30,7 +33,7 @@ type FilterResult = boolean | null;
 // a chain of N elements of the form And(e[i+1], e[i+1]) costs 2^N evaluations.
 interface FilterEvaluation {
     contentFilter: ContentFilter;
-    results: Map<number, FilterResult>;
+    results: Map<number, ElementResult>;
     nullIsFalse: boolean;
 }
 
@@ -48,7 +51,7 @@ function toScalar(v: Variant): Variant {
 }
 
 function _coerceToBoolean(value: Variant | boolean): boolean {
-    return value instanceof Variant ? !!value.value : value;
+    return value instanceof Variant ? isNotZero(value) : value;
 }
 // The value of a Variant in a form that JavaScript can compare, and its family: two values are comparable when
 // they have the same family, or when Part 4 - Table 121 gives an implicit conversion between their families.
@@ -156,16 +159,21 @@ function compareVariants(variantA: Variant, variantB: Variant): number {
 /**
  * The value of an operand: the result of the element for an ElementOperand, a Variant for the others.
  * It is null when the operand has no value. An event field that gives a bad StatusCode in place of its
- * value has none (Part 4 - 7.22.3).
+ * value has none (Part 4 - 7.22.3); only a Cast reads this StatusCode (Part 4 - 7.7.3).
  */
-function evaluateOperand(filterContext: FilterContext, filter: FilterEvaluation, operand: FilterOperand): Variant | FilterResult {
+function evaluateOperand(
+    filterContext: FilterContext,
+    filter: FilterEvaluation,
+    operand: FilterOperand,
+    keepStatusCode = false
+): ElementResult {
     if (operand instanceof ElementOperand) {
         return checkFilterAtIndex(filterContext, filter, operand.index);
     }
     let value: Variant | null = null;
     if (operand instanceof AttributeOperand || operand instanceof SimpleAttributeOperand) {
         value = resolveOperand(filterContext, operand);
-        if (value?.dataType === DataType.StatusCode && (value.value as StatusCode | null)?.isNotGood()) {
+        if (!keepStatusCode && value?.dataType === DataType.StatusCode && (value.value as StatusCode | null)?.isNotGood()) {
             return null;
         }
     } else if (operand instanceof LiteralOperand) {
@@ -382,18 +390,57 @@ function checkInList(context: FilterContext, filterOperands: FilterOperand[]): F
     return false;
 }
 
-function checkFilterAtIndex(filterContext: FilterContext, filter: FilterEvaluation, index: number): FilterResult {
+// TRUE if the operand is a null value, or a StatusCode in place of the value
+function checkIsNull(filterContext: FilterContext, filter: FilterEvaluation, filteredOperands: FilterOperand[]): FilterResult {
+    return evaluateOperand(filterContext, filter, filteredOperands[0]) === null;
+}
+
+// TRUE if operand[0] matches the pattern of operand[1]; FALSE if one of them does not convert to a String
+function checkLike(filterContext: FilterContext, filter: FilterEvaluation, filteredOperands: FilterOperand[]): FilterResult {
+    const operandA = evaluateOperand(filterContext, filter, filteredOperands[0]);
+    const operandB = evaluateOperand(filterContext, filter, filteredOperands[1]);
+    if (operandA === null || operandB === null) {
+        return null;
+    }
+    const text = toImplicitString(toVariant(operandA));
+    const pattern = toImplicitString(toVariant(operandB));
+    return text === null || pattern === null ? false : matchLike(text, pattern);
+}
+
+function evaluateCast(filterContext: FilterContext, filter: FilterEvaluation, filteredOperands: FilterOperand[]): Variant | null {
+    const value = evaluateOperand(filterContext, filter, filteredOperands[0], true);
+    const dataType = evaluateOperand(filterContext, filter, filteredOperands[1]);
+    return value === null || dataType === null ? null : castVariant(filterContext, toVariant(value), toVariant(dataType));
+}
+
+function evaluateBitwise(
+    filterContext: FilterContext,
+    filter: FilterEvaluation,
+    filteredOperands: FilterOperand[],
+    operation: (a: bigint, b: bigint) => bigint
+): Variant | null {
+    const operandA = evaluateOperand(filterContext, filter, filteredOperands[0]);
+    const operandB = evaluateOperand(filterContext, filter, filteredOperands[1]);
+    return operandA === null || operandB === null ? null : bitwise(toVariant(operandA), toVariant(operandB), operation);
+}
+
+const givesValue = (operator: FilterOperator | undefined): boolean =>
+    operator === FilterOperator.Cast || operator === FilterOperator.BitwiseAnd || operator === FilterOperator.BitwiseOr;
+
+function checkFilterAtIndex(filterContext: FilterContext, filter: FilterEvaluation, index: number): ElementResult {
     const cached = filter.results.get(index);
     if (cached !== undefined) {
         return cached;
     }
     const evaluated = evaluateElementAtIndex(filterContext, filter, index);
-    const result = evaluated === null && filter.nullIsFalse ? false : evaluated;
+    // the element that uses a missing value is the one that is FALSE
+    const isFalse = evaluated === null && filter.nullIsFalse && !givesValue(filter.contentFilter.elements?.[index]?.filterOperator);
+    const result = isFalse ? false : evaluated;
     filter.results.set(index, result);
     return result;
 }
 
-function evaluateElementAtIndex(filterContext: FilterContext, filter: FilterEvaluation, index: number): FilterResult {
+function evaluateElementAtIndex(filterContext: FilterContext, filter: FilterEvaluation, index: number): ElementResult {
     const elements = filter.contentFilter.elements;
     if (!elements || elements.length === 0) {
         return true;
@@ -432,6 +479,17 @@ function evaluateElementAtIndex(filterContext: FilterContext, filter: FilterEval
             return checkOfType(filterContext, element.filterOperands?.[0] ?? null);
         case FilterOperator.InList:
             return checkInList(filterContext, filterOperands);
+
+        case FilterOperator.IsNull:
+            return checkIsNull(filterContext, filter, filterOperands);
+        case FilterOperator.Like:
+            return checkLike(filterContext, filter, filterOperands);
+        case FilterOperator.Cast:
+            return evaluateCast(filterContext, filter, filterOperands);
+        case FilterOperator.BitwiseAnd:
+            return evaluateBitwise(filterContext, filter, filterOperands, (a, b) => a & b);
+        case FilterOperator.BitwiseOr:
+            return evaluateBitwise(filterContext, filter, filterOperands, (a, b) => a | b);
         default:
             // from Spec  OPC Unified Architecture, Part 4 133 Release 1.04
             //  Any basic FilterOperator in Table 119 may be used in the whereClause, however, only the
@@ -580,5 +638,6 @@ export function checkFilter(filterContext: FilterContext, contentFilter: Content
     }
     const evaluation = { contentFilter, results: new Map(), nullIsFalse: options?.nullIsFalse ?? false };
     // a filter that is NULL after its evaluation counts as FALSE (Part 4 - 7.7)
-    return checkFilterAtIndex(filterContext, evaluation, 0) === true;
+    const result = checkFilterAtIndex(filterContext, evaluation, 0);
+    return result !== null && _coerceToBoolean(result);
 }
