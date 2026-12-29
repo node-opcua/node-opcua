@@ -1,7 +1,8 @@
+import { Int64ToBigInt, UInt64ToBigInt } from "node-opcua-basic-types";
 import { NodeClass } from "node-opcua-data-model";
 import { make_warningLog } from "node-opcua-debug";
 import type { ExtensionObject } from "node-opcua-extension-object";
-import { type NodeId, sameNodeId } from "node-opcua-nodeid";
+import { NodeId, sameNodeId } from "node-opcua-nodeid";
 import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 import {
     AttributeOperand,
@@ -43,38 +44,106 @@ const isNullVariant = (v: Variant): boolean =>
 function _coerceToBoolean(value: Variant | boolean): boolean {
     return value instanceof Variant ? !!value.value : value;
 }
-// a value that is null, or that is not a scalar of its data type, gives NaN: no ordering is true for it
-function _coerceToCompareable(value: Variant | boolean): string | number {
-    if (value instanceof Variant) {
-        switch (value.dataType) {
-            case DataType.String:
-                return value.value;
-            case DataType.Byte:
-            case DataType.SByte:
-            case DataType.Int16:
-            case DataType.Int32:
-            case DataType.UInt16:
-            case DataType.UInt32:
-                return value.value;
-            case DataType.Double:
-                return value.value;
-            case DataType.DateTime:
-                return value.value instanceof Date ? value.value.getTime() : Number.NaN;
-            case DataType.Guid:
-                return typeof value.value === "string" ? value.value.toLowerCase() : Number.NaN;
-            case DataType.ByteString:
-                return value.value ? value.value.toString("hex") : Number.NaN;
-            case DataType.XmlElement:
-                return value.value;
-            case DataType.LocalizedText:
-                return value.value?.text ?? Number.NaN;
-            case DataType.QualifiedName:
-                return value.value?.name ?? Number.NaN; // not sure about this one
-            default:
-                return "";
+// The value of a Variant in a form that JavaScript can compare, and its family: two values are comparable when
+// they have the same family, or when Part 4 - Table 121 gives an implicit conversion between their families.
+type ComparableFamily = "number" | "boolean" | "string" | "text" | "date" | "guid" | "bytes" | "xml";
+interface Comparable {
+    family: ComparableFamily;
+    value: string | number | bigint;
+}
+
+function toComparable({ dataType, value }: Variant): Comparable | null {
+    switch (dataType) {
+        case DataType.Boolean:
+            return typeof value === "boolean" ? { family: "boolean", value: Number(value) } : null;
+        case DataType.SByte:
+        case DataType.Byte:
+        case DataType.Int16:
+        case DataType.UInt16:
+        case DataType.Int32:
+        case DataType.UInt32:
+        case DataType.Float:
+        case DataType.Double:
+            return typeof value === "number" ? { family: "number", value } : null;
+        case DataType.Int64:
+        case DataType.UInt64: {
+            if (typeof value === "number") {
+                return { family: "number", value };
+            }
+            const isPair = Array.isArray(value) && value.length === 2 && value.every((v) => typeof v === "number");
+            if (!isPair) {
+                return null; // an array of 64 bits integers
+            }
+            return { family: "number", value: dataType === DataType.Int64 ? Int64ToBigInt(value) : UInt64ToBigInt(value) };
+        }
+        case DataType.String:
+            return typeof value === "string" ? { family: "string", value } : null;
+        case DataType.LocalizedText:
+            return typeof value.text === "string" ? { family: "text", value: value.text } : null;
+        case DataType.QualifiedName:
+            return typeof value.name === "string" ? { family: "text", value: value.name } : null;
+        case DataType.DateTime:
+            return value instanceof Date ? { family: "date", value: value.getTime() } : null;
+        case DataType.Guid:
+            return typeof value === "string" ? { family: "guid", value: value.toLowerCase() } : null;
+        case DataType.ByteString:
+            return value instanceof Uint8Array ? { family: "bytes", value: Buffer.from(value).toString("hex") } : null;
+        case DataType.XmlElement:
+            return typeof value === "string" ? { family: "xml", value } : null;
+        default:
+            return null;
+    }
+}
+
+// a String as a value of the other family, or null when there is no conversion
+function convertString(text: string, family: ComparableFamily): string | number | null {
+    switch (family) {
+        case "string":
+        case "text":
+            return text;
+        case "guid":
+            return text.toLowerCase();
+        case "number":
+            return text.trim() === "" ? null : Number(text); // NaN is never less than, equal to or greater than a value
+        case "boolean": {
+            const lower = text.toLowerCase();
+            return lower === "true" || lower === "1" ? 1 : lower === "false" || lower === "0" ? 0 : null;
+        }
+        default:
+            return null;
+    }
+}
+
+const isNumeric = ({ family }: Comparable): boolean => family === "number" || family === "boolean";
+
+/** a negative number, 0 or a positive number as a is less than, equal to or greater than b; NaN when they do not compare */
+function compareVariants(variantA: Variant, variantB: Variant): number {
+    const a = toComparable(variantA);
+    const b = toComparable(variantB);
+    if (!a || !b) {
+        return Number.NaN;
+    }
+    let valueA: Comparable["value"] | null = a.value;
+    let valueB: Comparable["value"] | null = b.value;
+    if (a.family !== b.family && !(isNumeric(a) && isNumeric(b))) {
+        if (a.family === "string") {
+            valueA = convertString(a.value as string, b.family);
+        } else if (b.family === "string") {
+            valueB = convertString(b.value as string, a.family);
+        } else {
+            return Number.NaN;
         }
     }
-    return "";
+    if (valueA === null || valueB === null) {
+        return Number.NaN;
+    }
+    if (valueA < valueB) {
+        return -1;
+    }
+    if (valueA > valueB) {
+        return 1;
+    }
+    return valueA <= valueB ? 0 : Number.NaN;
 }
 
 /**
@@ -184,8 +253,24 @@ function checkAnd(filterContext: FilterContext, filter: FilterEvaluation, filter
 
 type Comparison = (a: Variant | boolean, b: Variant | boolean) => boolean;
 
-const isLessThan: Comparison = (a, b) => _coerceToCompareable(a) < _coerceToCompareable(b);
-const isLessThanOrEqual: Comparison = (a, b) => _coerceToCompareable(a) <= _coerceToCompareable(b);
+// the operands come from the client and from the event: they can have two different data types. The result of
+// another element (a boolean) is compared as a Boolean.
+const toVariant = (value: Variant | boolean): Variant =>
+    value instanceof Variant ? value : new Variant({ dataType: DataType.Boolean, value });
+const isLessThan: Comparison = (a, b) => compareVariants(toVariant(a), toVariant(b)) < 0;
+const isLessThanOrEqual: Comparison = (a, b) => compareVariants(toVariant(a), toVariant(b)) <= 0;
+const isEqual: Comparison = (operandA, operandB) => {
+    const a = toVariant(operandA);
+    const b = toVariant(operandB);
+    const isNodeId = ({ dataType }: Variant) => dataType === DataType.NodeId || dataType === DataType.ExpandedNodeId;
+    if (isNodeId(a) && isNodeId(b)) {
+        return a.value instanceof NodeId && b.value instanceof NodeId && sameNodeId(a.value, b.value);
+    }
+    if (a.dataType === DataType.QualifiedName && b.dataType === DataType.QualifiedName) {
+        return a.value.namespaceIndex === b.value.namespaceIndex && a.value.name === b.value.name;
+    }
+    return compareVariants(a, b) === 0;
+};
 
 /** an element that compares two operands is NULL when one of them has no value */
 function checkComparison(
@@ -198,50 +283,6 @@ function checkComparison(
     const operandB = evaluateOperand(filterContext, filter, filteredOperands[1]);
     return operandA === null || operandB === null ? null : comparison(operandA, operandB);
 }
-
-// the operands come from the client and from the event: they can have two different data types
-const isEqual: Comparison = (a, b) => {
-    if (!(a instanceof Variant) || !(b instanceof Variant)) {
-        return false; // the result of another element
-    }
-    switch (a.dataType) {
-        case DataType.Boolean:
-            return a.value === b.value;
-        case DataType.Byte:
-        case DataType.SByte:
-        case DataType.Int16:
-        case DataType.Int32:
-        case DataType.UInt16:
-        case DataType.UInt32:
-            return a.value === b.value;
-        case DataType.Double:
-            return a.value === b.value;
-        case DataType.String:
-            return a.value === b.value;
-        case DataType.NodeId:
-            return sameNodeId(a.value as NodeId, b.value as NodeId);
-        case DataType.DateTime:
-            return a.value instanceof Date && b.value instanceof Date && a.value.getTime() === b.value.getTime();
-        case DataType.Guid:
-            return `${a.value || ""}`.toLowerCase() === `${b.value || ""}`.toLowerCase();
-        case DataType.ByteString:
-            if (b.dataType !== DataType.ByteString) {
-                return false;
-            }
-            return a.value.toString("hex") === b.value.toString("hex");
-        case DataType.XmlElement:
-            return a.value === b.value;
-        case DataType.LocalizedText:
-            return a.value?.text === b.value?.text;
-        case DataType.QualifiedName:
-            return a.value?.namespaceIndex === b.value?.namespaceIndex && a.value?.name === b.value?.name;
-        case DataType.ExtensionObject:
-            console.log("isVariantEqual: Not implemented for DataType.ExtensionObject");
-            return false;
-        default:
-            return false; // not sure how to do
-    }
-};
 
 /**
  *

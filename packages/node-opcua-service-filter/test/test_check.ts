@@ -10,7 +10,7 @@ import {
     LiteralOperand,
     SimpleAttributeOperand
 } from "node-opcua-types";
-import { DataType, Variant, type VariantOptionsT } from "node-opcua-variant";
+import { DataType, Variant, VariantArrayType, type VariantOptionsT } from "node-opcua-variant";
 import should from "should";
 
 import { checkFilter, extractEventFieldsBase, ofType, validateContentFilter } from "../dist/index.js";
@@ -969,6 +969,56 @@ describe("Testing extract EventField", function (this: Mocha.Suite) {
             });
             should(resultOf(FilterOperator.Equals, field("Severity"), five)).eql(null);
             setSeverity({ dataType: DataType.UInt16, value: 6 });
+        });
+        const v = (dataType: DataType, value: unknown) =>
+            new Variant({ dataType, arrayType: VariantArrayType.Scalar, value } as VariantOptionsT<unknown, DataType>);
+        const compare = (a: Variant, b: Variant) =>
+            [FilterOperator.LessThan, FilterOperator.Equals, FilterOperator.GreaterThan].map((op) => evaluate(op, a, b));
+        const [less, equal, greater, none] = [
+            [true, false, false],
+            [false, true, false],
+            [false, false, true],
+            [false, false, false]
+        ];
+        it("compares the numeric data types by value", () => {
+            const types = [DataType.SByte, DataType.Byte, DataType.Int16, DataType.UInt16, DataType.Int32, DataType.UInt32];
+            const five = [...types, DataType.Float, DataType.Double].map((dataType) => v(dataType, 5));
+            five.push(v(DataType.Int64, [0, 5]), v(DataType.UInt64, [0, 5]));
+            for (const a of five) {
+                for (const b of five) {
+                    compare(a, b).should.eql(equal);
+                }
+                compare(a, v(DataType.Float, 5.5)).should.eql(less);
+                compare(a, v(DataType.Int64, [0xffffffff, 0xffffffff])).should.eql(greater); // -1
+                compare(a, v(DataType.UInt64, [0xffffffff, 0xffffffff])).should.eql(less);
+                compare(a, v(DataType.Double, Number.NaN)).should.eql(none);
+            }
+        });
+        it("applies the implicit conversions of Part 4 Table 121 to a String, a Boolean and a LocalizedText", () => {
+            const s = (text: string) => v(DataType.String, text);
+            compare(s("10"), v(DataType.Int32, 9)).should.eql(greater);
+            compare(s("10"), v(DataType.Int64, [0, 10])).should.eql(equal);
+            compare(s("ten"), v(DataType.Int32, 9)).should.eql(none);
+            compare(s(""), v(DataType.Int32, 0)).should.eql(none);
+            compare(s("TRUE"), T).should.eql(equal);
+            compare(T, v(DataType.Int32, 1)).should.eql(equal);
+            compare(s("text"), v(DataType.LocalizedText, { text: "text" })).should.eql(equal);
+            compare(s("Text"), s("text")).should.not.eql(equal); // case sensitive
+            compare(s(guid.toLowerCase()), v(DataType.Guid, guid)).should.eql(equal);
+        });
+        it("gives FALSE for two data types with no conversion between them", () => {
+            const pairs = [
+                [samples[5], samples[2]], // DateTime, Int32
+                [samples[8], samples[2]], // NodeId, Int32
+                [samples[7], samples[4]], // ByteString, String
+                [samples[9], samples[2]], // LocalizedText, Int32
+                [samples[6], samples[3]] // Guid, Double
+            ];
+            for (const [a, b] of pairs) {
+                compare(a, b).should.eql(none);
+                compare(b, a).should.eql(none);
+                should(resultOf(FilterOperator.LessThan, literal(a), literal(b))).eql(false);
+            }
         });
     });
 });
