@@ -534,6 +534,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
     private _holdSample = false;
     private _heldSample?: DataValue;
     private _on_opcua_event_received_callback: ((eventData: IEventData) => void) | null = null;
+    private _eventErrorReported = false;
     // what stops the events of a node that filters them itself (subscribeEvents)
     private _unsubscribeEvents: (() => void) | null = null;
     private _attribute_changed_callback: ((dataValue: DataValue, indexRange?: NumericRange | null) => void) | null = null;
@@ -995,6 +996,12 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
 
         const old_samplingInterval = this.samplingInterval;
         const old_exceptionBased = this._exceptionBased;
+
+        if (monitoringParameters && !monitoringParameters.filter && this.itemToMonitor.attributeId === AttributeIds.EventNotifier) {
+            // an event item always has an EventFilter: a modification that gives none (a new queueSize,
+            // for example) keeps the current one
+            monitoringParameters.filter = this.filter;
+        }
 
         // Validate the new filter before anything is changed: a refused modification leaves the
         // monitored item as it was, with its previous filter and parameters.
@@ -1511,6 +1518,21 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
         return scope.monitoredItemId === undefined || scope.monitoredItemId === this.monitoredItemId;
     }
 
+    /**
+     * The event listener of this item. An event goes to every item in turn, inside the call that raises
+     * it: an item that cannot process the event reports it here, and the next items get the event.
+     */
+    private _deliver_opcua_event(eventData: IEventData) {
+        try {
+            this._on_opcua_event(eventData);
+        } catch (err) {
+            if (!this._eventErrorReported) {
+                this._eventErrorReported = true; // once for each item: the next event can give the same error
+                errorLog(`MonitoredItem ${this.monitoredItemId}: cannot process an event:`, (err as Error).message);
+            }
+        }
+    }
+
     private _on_opcua_event(eventData: IEventData) {
         /* c8 ignore start */
         if (!this.filter || !(this.filter instanceof EventFilter)) {
@@ -1697,7 +1719,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
             }
             if (!this._on_opcua_event_received_callback) {
                 // we are monitoring OPCUA Event
-                this._on_opcua_event_received_callback = this._on_opcua_event.bind(this);
+                this._on_opcua_event_received_callback = this._deliver_opcua_event.bind(this);
                 if (this.node && this.node.nodeClass === NodeClass.Object) {
                     (this.node as unknown as EventEmitter).on("event", this._on_opcua_event_received_callback);
                 }

@@ -839,4 +839,81 @@ describe("Testing extract EventField", function (this: Mocha.Suite) {
             filterContext.getNodeClass = originalGetNodeClass;
         }
     });
+
+    describe("EV37 - checkFilter with operands of different data types, or null", () => {
+        const date = new Date(Date.UTC(2026, 0, 1));
+        const guid = "72962B91-FA75-4AE6-8D28-B404DC7DAF63";
+        const samples: Variant[] = [
+            new Variant(),
+            new Variant({ dataType: DataType.Boolean, value: true }),
+            new Variant({ dataType: DataType.Int32, value: 1 }),
+            new Variant({ dataType: DataType.Double, value: 1.5 }),
+            new Variant({ dataType: DataType.String, value: "text" }),
+            new Variant({ dataType: DataType.DateTime, value: date }),
+            new Variant({ dataType: DataType.Guid, value: guid }),
+            new Variant({ dataType: DataType.ByteString, value: Buffer.from("abc") }),
+            new Variant({ dataType: DataType.NodeId, value: resolveNodeId("i=85") }),
+            new Variant({ dataType: DataType.LocalizedText, value: { text: "text" } }),
+            new Variant({ dataType: DataType.QualifiedName, value: { name: "name" } })
+        ];
+        const nullTypes = [
+            DataType.String,
+            DataType.DateTime,
+            DataType.Guid,
+            DataType.ByteString,
+            DataType.NodeId,
+            DataType.LocalizedText,
+            DataType.QualifiedName
+        ];
+        const nulls = nullTypes.map((dataType) => {
+            const v = new Variant();
+            v.dataType = dataType;
+            v.value = null; // as a binary message or an event field can give it
+            return v;
+        });
+        const evaluate = (op: FilterOperator, ...values: Variant[]) =>
+            checkFilter(
+                filterContext,
+                new ContentFilter({
+                    elements: [{ filterOperator: op, filterOperands: values.map((value) => new LiteralOperand({ value })) }]
+                })
+            );
+
+        it("gives a boolean for each pair of operands", () => {
+            const all = [...samples, ...nulls];
+            for (const a of all) {
+                for (const b of all) {
+                    for (const op of [FilterOperator.Equals, FilterOperator.LessThan, FilterOperator.GreaterThanOrEqual]) {
+                        evaluate(op, a, b).should.be.a.Boolean();
+                    }
+                    evaluate(FilterOperator.Between, a, b, a).should.be.a.Boolean();
+                }
+            }
+        });
+        it("a value equals itself, and a DateTime, a Guid, a ByteString or a NodeId equals no other sample", () => {
+            for (const a of samples) {
+                evaluate(FilterOperator.Equals, a, a).should.eql(true);
+            }
+            for (const a of samples.slice(5, 9)) {
+                for (const b of [...samples, ...nulls].filter((v) => v !== a)) {
+                    evaluate(FilterOperator.Equals, a, b).should.eql(false);
+                }
+            }
+        });
+        it("compares an ElementOperand with a DateTime", () => {
+            const contentFilter = new ContentFilter({
+                elements: [
+                    {
+                        filterOperator: FilterOperator.Equals,
+                        filterOperands: [new LiteralOperand({ value: samples[5] }), new ElementOperand({ index: 1 })]
+                    },
+                    {
+                        filterOperator: FilterOperator.Equals,
+                        filterOperands: [new LiteralOperand({ value: samples[2] }), new LiteralOperand({ value: samples[2] })]
+                    }
+                ]
+            });
+            checkFilter(filterContext, contentFilter).should.eql(false);
+        });
+    });
 });

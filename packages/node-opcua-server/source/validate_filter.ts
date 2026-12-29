@@ -151,5 +151,10 @@ export function validateFilter(
         return __validateEventFilter(filter, options);
     }
 
+    if (itemToMonitor.attributeId === AttributeIds.EventNotifier) {
+        // the EventFilter tells which fields an event item delivers: there is no default for it
+        return StatusCodes.BadEventFilterInvalid;
+    }
+
     return StatusCodes.Good;
 }
