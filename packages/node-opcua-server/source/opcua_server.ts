@@ -442,8 +442,13 @@ function sameIdentityToken(token1?: UserIdentityToken, token2?: UserIdentityToke
             return false;
         }
         return true;
+    } else if (token1 instanceof X509IdentityToken) {
+        if (!(token2 instanceof X509IdentityToken) || !token2.certificateData) {
+            return false;
+        }
+        return Buffer.compare(token1.certificateData, token2.certificateData) === 0;
     }
-    assert(false, " Not implemented yet");
+    // other token types cannot be compared: consider the user as different
     return false;
 }
 /**
