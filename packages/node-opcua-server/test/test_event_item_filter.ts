@@ -105,7 +105,7 @@ describe("The EventFilter of an event item", function (this: Mocha.Suite) {
     it("EIF03 - a modification that gives a filter of another type changes nothing", async () => {
         const filter = new EventFilter({ selectClauses: [select("Message")] });
         const item = await makeItem(filter);
-        should(modify(item, new AggregateFilter({ processingInterval: 1000 })).statusCode).eql(StatusCodes.BadEventFilterInvalid);
+        should(modify(item, new AggregateFilter({ processingInterval: 1000 })).statusCode).eql(StatusCodes.BadFilterNotAllowed);
         should(item.filter).equal(filter);
         should(item.queueSize).eql(100);
     });
