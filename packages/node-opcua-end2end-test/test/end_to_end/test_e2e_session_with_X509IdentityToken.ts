@@ -1,7 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
-import { get_empty_nodeset_filename, OPCUACertificateManager, OPCUAClient, OPCUAServer } from "node-opcua";
-import { type UserIdentityInfoX509, UserTokenType } from "node-opcua-client";
+import {
+    AttributeIds,
+    get_empty_nodeset_filename,
+    OPCUACertificateManager,
+    OPCUAClient,
+    OPCUAServer,
+    type ServerSession,
+    StatusCodes,
+    type UserIdentityInfo
+} from "node-opcua";
+import { type ClientSession, type UserIdentityInfoX509, UserTokenType } from "node-opcua-client";
 import { coercePrivateKeyPem, readCertificateChain, readCertificateRevocationList, readPrivateKey } from "node-opcua-crypto";
 import should from "should";
 
@@ -34,6 +43,10 @@ async function startServer(): Promise<OPCUAServer> {
 
         serverCapabilities: {
             maxSessions: 10
+        },
+
+        userManager: {
+            isValidUser: (userName: string, password: string) => userName === "user1" && password === (() => "password1")()
         },
 
         nodeset_filename: empty_nodeset_filename,
@@ -216,5 +229,80 @@ describe("Testing Session with user certificate", () => {
             exceptionCaught = err as Error;
         }
         should(exceptionCaught).not.be.null();
+    });
+
+    describe("activating again a session opened with a user certificate", () => {
+        const certificateUser = (): UserIdentityInfoX509 => ({
+            certificateData: clientCertificate,
+            privateKey: privateKeyPem,
+            type: UserTokenType.Certificate
+        });
+
+        /**
+         * opens a session with the certificate, runs `action`, checks that the session can still read,
+         * and returns how many times the server has seen a change of user
+         */
+        async function countUserChanges(action: (session: ClientSession) => Promise<void>): Promise<number> {
+            if (!client) {
+                throw new Error("client is null");
+            }
+            let userChanges = 0;
+            server.once("session_activated", (serverSession: ServerSession) => {
+                const original = serverSession.invalidateValuesReadForPreviousUser.bind(serverSession);
+                serverSession.invalidateValuesReadForPreviousUser = () => {
+                    userChanges++;
+                    original();
+                };
+            });
+            const session = await client.createSession(certificateUser());
+            try {
+                await action(session);
+                const dataValue = await session.read({ nodeId: "i=84", attributeId: AttributeIds.BrowseName });
+                should(dataValue.statusCode).eql(StatusCodes.Good);
+            } finally {
+                await session.close();
+            }
+            return userChanges;
+        }
+
+        const changeUser = (userIdentity: UserIdentityInfo) =>
+            countUserChanges(async (session) => {
+                should(await session.changeUser(userIdentity)).eql(StatusCodes.Good);
+            });
+
+        it("should accept the same certificate, and see the same user", async () => {
+            should(await changeUser(certificateUser())).eql(0);
+        });
+
+        it("should accept another certificate, and see another user", async () => {
+            const otherCertificate = readCertificateChain(path.join(certificateFolder, "client_cert_3072.pem"))[0];
+            await server.userCertificateManager.trustCertificate(otherCertificate);
+            const otherUser: UserIdentityInfoX509 = {
+                certificateData: otherCertificate,
+                privateKey: coercePrivateKeyPem(readPrivateKey(path.join(certificateFolder, "client_key_3072.pem"))),
+                type: UserTokenType.Certificate
+            };
+            should(await changeUser(otherUser)).eql(1);
+        });
+
+        it("should accept a user name, and see another user", async () => {
+            const userIdentity = { type: UserTokenType.UserName, userName: "user1", password: (() => "password1")() } as const;
+            should(await changeUser(userIdentity)).eql(1);
+        });
+
+        it("should accept an anonymous user, and see another user", async () => {
+            should(await changeUser({ type: UserTokenType.Anonymous })).eql(1);
+        });
+
+        it("should move the session to another channel with the same certificate", async () => {
+            const otherClient = OPCUAClient.create({});
+            await otherClient.connect(endpointUrl);
+            try {
+                const userChanges = await countUserChanges((session) => otherClient.reactivateSession(session));
+                should(userChanges).eql(0);
+            } finally {
+                await otherClient.disconnect();
+            }
+        });
     });
 });
