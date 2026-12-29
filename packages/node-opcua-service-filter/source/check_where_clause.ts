@@ -33,13 +33,7 @@ interface FilterEvaluation {
     results: Map<number, FilterResult>;
 }
 
-const isNullVariant = (v: Variant): boolean =>
-    v.dataType === DataType.Null ||
-    v.value === null ||
-    v.value === undefined ||
-    // a text or a name that a binary message gives without its string
-    (v.dataType === DataType.LocalizedText && v.value.text === null) ||
-    (v.dataType === DataType.QualifiedName && v.value.name === null);
+const isNullVariant = (v: Variant): boolean => v.dataType === DataType.Null || v.value === null || v.value === undefined;
 
 function _coerceToBoolean(value: Variant | boolean): boolean {
     return value instanceof Variant ? !!value.value : value;
@@ -79,9 +73,10 @@ function toComparable({ dataType, value }: Variant): Comparable | null {
         case DataType.String:
             return typeof value === "string" ? { family: "string", value } : null;
         case DataType.LocalizedText:
-            return typeof value.text === "string" ? { family: "text", value: value.text } : null;
+            // LocalizedText and QualifiedName keep an empty string as null
+            return Array.isArray(value) ? null : { family: "text", value: value.text ?? "" };
         case DataType.QualifiedName:
-            return typeof value.name === "string" ? { family: "text", value: value.name } : null;
+            return Array.isArray(value) ? null : { family: "text", value: value.name ?? "" };
         case DataType.DateTime:
             return value instanceof Date ? { family: "date", value: value.getTime() } : null;
         case DataType.Guid:

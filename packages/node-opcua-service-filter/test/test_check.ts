@@ -1020,5 +1020,15 @@ describe("Testing extract EventField", function (this: Mocha.Suite) {
                 should(resultOf(FilterOperator.LessThan, literal(a), literal(b))).eql(false);
             }
         });
+        it("an empty LocalizedText or QualifiedName is a value, not a null operand", () => {
+            const empty = v(DataType.LocalizedText, { text: "" });
+            compare(empty, v(DataType.LocalizedText, { text: "" })).should.eql(equal);
+            compare(empty, v(DataType.String, "")).should.eql(equal);
+            compare(empty, samples[9]).should.eql(less);
+            should(resultOf(FilterOperator.Equals, literal(empty), literal(samples[9]))).eql(false);
+            const noName = v(DataType.QualifiedName, { name: "" });
+            compare(noName, v(DataType.QualifiedName, { name: "" })).should.eql(equal);
+            should(resultOf(FilterOperator.Equals, literal(noName), literal(samples[10]))).eql(false);
+        });
     });
 });
