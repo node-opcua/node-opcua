@@ -330,7 +330,7 @@ describe("Testing extract EventField", function (this: Mocha.Suite) {
         checkFilter(filterContext, contentFilter).should.eql(false);
     });
 
-    it("EV09 - checkFilter with (unsupported) Like operand", () => {
+    it("EV09 - checkFilter with a Like operator that has no operand", () => {
         filterContext.eventSource = filterContext.findNodeByName("RootFolder.Objects.Server.VariableWithAlarm.AlarmNode");
 
         const contentFilter = new ContentFilter({
@@ -1042,6 +1042,172 @@ describe("Testing extract EventField", function (this: Mocha.Suite) {
             should(resultOf(FilterOperator.Equals, literal(array(DataType.String, [null])), literal(samples[4]))).eql(null);
             compare(array(DataType.Int32, [5, 5]), five).should.eql(none);
             compare(array(DataType.Int32, []), five).should.eql(none);
+        });
+        const str = (value: string) => v(DataType.String, value);
+        const int = (value: number) => v(DataType.Int32, value);
+        const dataType = (name: string) => v(DataType.NodeId, resolveNodeId(name));
+
+        it("IsNull is TRUE for a null value, and for a StatusCode in place of the value of a field", () => {
+            filterContext.eventSource = filterContext.findNodeByName("RootFolder.Objects.Server.VariableWithAlarm.AlarmNode");
+            const field = (name: string) => new SimpleAttributeOperand({ attributeId: AttributeIds.Value, browsePath: [name] });
+            for (const n of [N, ...nulls]) {
+                should(resultOf(FilterOperator.IsNull, literal(n))).eql(true);
+            }
+            for (const a of samples.slice(1)) {
+                should(resultOf(FilterOperator.IsNull, literal(a))).eql(false);
+            }
+            should(resultOf(FilterOperator.IsNull, field("NoSuchField"))).eql(true);
+            should(resultOf(FilterOperator.IsNull, field("Severity"))).eql(false);
+            filterContext.setValue("RootFolder.Objects.Server.VariableWithAlarm.AlarmNode.Severity", {
+                dataType: DataType.StatusCode,
+                value: StatusCodes.BadWaitingForInitialData
+            });
+            should(resultOf(FilterOperator.IsNull, field("Severity"))).eql(true);
+            // a Cast is the only operator that reads this StatusCode
+            const elements = [
+                {
+                    filterOperator: FilterOperator.Equals,
+                    filterOperands: [
+                        new ElementOperand({ index: 1 }),
+                        literal(v(DataType.UInt32, StatusCodes.BadWaitingForInitialData.value))
+                    ]
+                },
+                { filterOperator: FilterOperator.Cast, filterOperands: [field("Severity"), literal(dataType("UInt32"))] }
+            ];
+            checkFilter(filterContext, new ContentFilter({ elements })).should.eql(true);
+            setSeverity({ dataType: DataType.UInt16, value: 6 });
+        });
+
+        it("Like matches the patterns of Part 4 Table 120", () => {
+            const like = (text: string, pattern: string) =>
+                resultOf(FilterOperator.Like, literal(str(text)), literal(str(pattern)));
+            const cases: [string, string[], string[]][] = [
+                ["main%", ["main", "mainland"], ["Main", "the main"]],
+                ["%en%", ["entail", "green", "content"], ["e n", ""]],
+                ["5[%]", ["5%"], ["5", "55"]],
+                ["_ould", ["would", "could", "\u{1F600}ould"], ["ould", "should"]],
+                ["5[_]", ["5_"], ["55"]],
+                ["\\\\\\%\\_", ["\\%_"], ["\\ab"]],
+                ["abc[13-68]", ["abc1", "abc3", "abc4", "abc5", "abc6", "abc8"], ["abc2", "abc7", "abc", "abc-"]],
+                ["xyz[c-f]", ["xyzc", "xyzf"], ["xyzb", "xyzg"]],
+                ["ABC[^13-5]", ["ABC2", "ABC6"], ["ABC1", "ABC3", "ABC4", "ABC5", "ABC"]],
+                ["Th[ia][ts]%", ["That is fine", "This is fine", "That as one"], ["Then at any"]],
+                ["a%b%c", ["abc", "a1b2b3c"], ["ab", "acb"]],
+                ["a.c*", ["a.c*"], ["abcc"]],
+                ["%", ["", "text", "two\nlines"], []],
+                ["", [""], ["a"]]
+            ];
+            for (const [pattern, matches, others] of cases) {
+                for (const text of matches) {
+                    should(like(text, pattern)).eql(true, `${text} like ${pattern}`);
+                }
+                for (const text of others) {
+                    should(like(text, pattern)).eql(false, `${text} not like ${pattern}`);
+                }
+            }
+            should(like("abc", "[abc")).eql(null); // the list is not closed
+            should(like("a".repeat(5000), `${"%a".repeat(2000)}b`)).not.eql(true); // and it answers at once
+        });
+        it("Like takes the operands that convert to a String without a Cast", () => {
+            const like = (a: Variant, pattern: string) => resultOf(FilterOperator.Like, literal(a), literal(str(pattern)));
+            should(like(samples[9], "te%")).eql(true); // LocalizedText
+            should(like(samples[10], "na%")).eql(true); // QualifiedName
+            should(like(samples[8], "i=85")).eql(true); // NodeId
+            should(like(v(DataType.NodeId, resolveNodeId("ns=2;s=Pump")), "ns=2;%Pump")).eql(true);
+            should(like(int(5), "5")).eql(false);
+            should(like(N, "%")).eql(null);
+        });
+
+        // the value of Cast(value, dataType) or of a bitwise operator, seen by the operator Equals
+        const elementEquals = (op: FilterOperator, a: Variant, b: Variant, expected: Variant) =>
+            checkFilter(
+                filterContext,
+                new ContentFilter({
+                    elements: [
+                        {
+                            filterOperator: FilterOperator.Equals,
+                            filterOperands: [new ElementOperand({ index: 1 }), literal(expected)]
+                        },
+                        { filterOperator: op, filterOperands: [literal(a), literal(b)] }
+                    ]
+                })
+            );
+        const isNullElement = (op: FilterOperator, a: Variant, b: Variant) =>
+            checkFilter(
+                filterContext,
+                new ContentFilter({
+                    elements: [
+                        { filterOperator: FilterOperator.IsNull, filterOperands: [new ElementOperand({ index: 1 })] },
+                        { filterOperator: op, filterOperands: [literal(a), literal(b)] }
+                    ]
+                })
+            );
+        it("Cast converts a value as in Part 4 Table 121", () => {
+            const guidBytes = Buffer.from("912b967275fae64a8d28b404dc7daf63", "hex");
+            const cases: [Variant, string, Variant][] = [
+                [v(DataType.Double, 1.5), "Int32", int(2)],
+                [v(DataType.Double, 200), "Byte", v(DataType.Byte, 200)],
+                [int(-1), "Int64", v(DataType.Int64, [0xffffffff, 0xffffffff])],
+                [v(DataType.Int64, [0, 7]), "UInt16", v(DataType.UInt16, 7)],
+                [int(3), "Boolean", T],
+                [v(DataType.UInt64, [0, 0]), "Boolean", F],
+                [T, "String", str("1")],
+                [int(12), "String", str("12")],
+                [str(" 12 "), "Int32", int(12)],
+                [str("1.5e1"), "Double", v(DataType.Double, 15)],
+                [str("9007199254740993"), "Int64", v(DataType.Int64, [0x200000, 1])],
+                [samples[5], "String", str("2026-01-01T00:00:00.000Z")],
+                [str("2026-01-01T00:00:00Z"), "DateTime", samples[5]],
+                [str(guid), "Guid", samples[6]],
+                [samples[6], "ByteString", v(DataType.ByteString, guidBytes)],
+                [v(DataType.ByteString, guidBytes), "Guid", samples[6]],
+                [str("i=85"), "NodeId", samples[8]],
+                [samples[8], "String", str("i=85")],
+                [samples[10], "String", str("name")],
+                [str("text"), "LocalizedText", samples[9]],
+                [v(DataType.StatusCode, StatusCodes.BadUserAccessDenied), "UInt16", v(DataType.UInt16, 0x801f)]
+            ];
+            for (const [a, type, expected] of cases) {
+                should(elementEquals(FilterOperator.Cast, a, dataType(type), expected)).eql(true, `${a.toString()} to ${type}`);
+            }
+        });
+        it("Cast is NULL when the value does not convert", () => {
+            const cases: [Variant, Variant][] = [
+                [int(-1), dataType("UInt32")],
+                [int(300), dataType("Byte")],
+                [v(DataType.Double, Number.NaN), dataType("Int32")],
+                [v(DataType.Double, 1e300), dataType("Float")],
+                [str("ten"), dataType("Int32")],
+                [str("yes"), dataType("Boolean")],
+                [str("not a date"), dataType("DateTime")],
+                [str("ns=1;g=bad"), dataType("NodeId")],
+                [samples[8], dataType("Int32")],
+                [N, dataType("Int32")],
+                [int(1), dataType("BaseObjectType")], // not a DataType
+                [int(1), dataType("Number")], // abstract
+                [int(1), int(6)]
+            ];
+            for (const [a, type] of cases) {
+                should(isNullElement(FilterOperator.Cast, a, type)).eql(true, `${a.toString()} to ${type.toString()}`);
+            }
+        });
+        it("BitwiseAnd and BitwiseOr give an integer of the size of the largest operand", () => {
+            const { BitwiseAnd, BitwiseOr } = FilterOperator;
+            elementEquals(BitwiseAnd, int(0b1100), int(0b0110), int(0b0100)).should.eql(true);
+            elementEquals(BitwiseOr, int(0b1100), int(0b0110), int(0b1110)).should.eql(true);
+            elementEquals(
+                BitwiseAnd,
+                v(DataType.SByte, -1),
+                v(DataType.UInt32, 0xffffffff),
+                v(DataType.UInt32, 0xffffffff)
+            ).should.eql(true);
+            elementEquals(BitwiseOr, v(DataType.Byte, 1), v(DataType.UInt64, [1, 0]), v(DataType.UInt64, [1, 1])).should.eql(true);
+            elementEquals(BitwiseAnd, v(DataType.Int64, [0xffffffff, 0xffffffff]), int(-2), int(-2)).should.eql(true);
+            isNullElement(BitwiseAnd, int(1), v(DataType.Double, 1)).should.eql(true);
+            isNullElement(BitwiseOr, int(1), N).should.eql(true);
+            // the result is a Boolean for And, Or, Not and for the filter itself
+            should(resultOf(BitwiseAnd, literal(int(6)), literal(int(2)))).eql(true);
+            should(resultOf(BitwiseAnd, literal(v(DataType.Int64, [0, 6])), literal(v(DataType.Int64, [0, 1])))).eql(false);
         });
     });
 });
