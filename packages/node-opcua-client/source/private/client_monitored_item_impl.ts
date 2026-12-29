@@ -8,7 +8,6 @@ import { AttributeIds } from "node-opcua-data-model";
 import { coerceTimestampsToReturn, type DataValue } from "node-opcua-data-value";
 import { checkDebugFlag, make_debugLog, make_warningLog } from "node-opcua-debug";
 import type { ExtensionObject } from "node-opcua-extension-object";
-import { EventFilter } from "node-opcua-service-filter";
 import { ReadValueId, type ReadValueIdOptions, TimestampsToReturn } from "node-opcua-service-read";
 import {
     type MonitoredItemCreateResult,
@@ -276,18 +275,11 @@ export class ClientMonitoredItemImpl extends EventEmitter implements ClientMonit
             // "A Client shall define a sampling interval of 0 if it subscribes for Events."
             // toDO
 
-            // note : the EventFilter is used when monitoring Events.
-            this.monitoringParameters.filter = this.monitoringParameters.filter || new EventFilter({});
-
+            // note : the EventFilter is used when monitoring Events. An item without one sends a null filter: an
+            // EventFilter has at least one select clause (part 4 7.22.3).
             const filter = this.monitoringParameters.filter;
 
-            /* c8 ignore start */
-            if (!filter) {
-                return { error: "Internal Error" };
-            }
-            /* c8 ignore stop */
-
-            if (filter.schema.name !== "EventFilter") {
+            if (filter && filter.schema.name !== "EventFilter") {
                 return {
                     error:
                         "Mismatch between attributeId and filter in monitoring parameters : " +

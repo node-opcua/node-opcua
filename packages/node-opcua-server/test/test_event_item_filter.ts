@@ -110,6 +110,14 @@ describe("The EventFilter of an event item", function (this: Mocha.Suite) {
         should(item.queueSize).eql(100);
     });
 
+    it("EIF07 - a modification that gives an EventFilter with no select clause changes nothing", async () => {
+        const filter = new EventFilter({ selectClauses: [select("Message")] });
+        const item = await makeItem(filter);
+        should(modify(item, new EventFilter({ selectClauses: [] })).statusCode).eql(StatusCodes.BadMonitoredItemFilterInvalid);
+        should(item.filter).equal(filter);
+        should(item.queueSize).eql(100);
+    });
+
     it("EIF04 - an item that cannot process an event does not keep it from the next item", async () => {
         await makeItem(new AggregateFilter({ processingInterval: 1000 })); // CreateMonitoredItems refuses this filter
         const next = await makeItem(new EventFilter({ selectClauses: [select("Message")] }));
