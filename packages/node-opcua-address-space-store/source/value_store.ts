@@ -16,6 +16,7 @@
 import { BinaryStream, BinaryStreamSizeCalculator } from "node-opcua-binary-stream";
 import { DataType, decodeVariant, encodeVariant, Variant, VariantArrayType, type VariantOptions } from "node-opcua-variant";
 import { bufferOf, type Column, ColumnSpace, type ColumnType } from "./columns.js";
+import { reloadSequence } from "./sequence_word.js";
 import { SharedHeap, type SharedHeapBuffers } from "./shared_heap.js";
 
 /**
@@ -482,7 +483,7 @@ export class ValueStore {
                 serverTimestamp: this.#serverTimestamp[i],
                 serverPicoseconds: this.#serverPicoseconds[i]
             };
-            if (!version || Atomics.load(version, i) === before) {
+            if (!version || reloadSequence(version, i) === before) {
                 // a claim taken over while its holder was descheduled leaves the heap slot empty until
                 // that holder writes the value again: wait briefly for the rewrite rather than read no
                 // value (a holder that ended mid-write never rewrites, and the wait then ends)
@@ -506,7 +507,7 @@ export class ValueStore {
         for (;;) {
             const before = this.#writtenVersion(i);
             const bytes = heap.copyIfLive(i);
-            if (Atomics.load(this.#version, i) === before) return bytes;
+            if (reloadSequence(this.#version, i) === before) return bytes;
         }
     }
 

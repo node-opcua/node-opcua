@@ -24,6 +24,7 @@
  * more. A larger reserve would compact less often, at the cost of memory that stays empty.
  */
 import { bufferOf, type ColumnSpace } from "./columns.js";
+import { reloadSequence } from "./sequence_word.js";
 
 const MIN_HEAP = 4096;
 const ALIGN = 8;
@@ -178,7 +179,7 @@ export class SharedHeap {
             const offset = this.#offset[i];
             const length = this.#length[i];
             const out = this.#bytes.slice(offset, offset + length);
-            if (Atomics.load(seq, i) === s1) return out;
+            if (reloadSequence(seq, i) === s1) return out;
         }
         return null;
     }
@@ -247,7 +248,7 @@ export class SharedHeap {
                 n = this.#length[i];
                 off = this.#offset[i];
                 bytes.set(this.#bytes.subarray(off, off + n), top);
-                if (Atomics.load(this.#seq, i) === s1) break;
+                if (reloadSequence(this.#seq, i) === s1) break;
                 n = -1;
             }
             if (n < 0) {
