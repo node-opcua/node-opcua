@@ -1,0 +1,101 @@
+rules:
+  - id: alloc-sized-by-decoded-count
+    mode: taint
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      This allocation is sized by a count or a length read from a BinaryStream
+      or a Buffer, and the value is not checked first. Call
+      stream.checkArrayLength(n), or compare n with a maximum and leave the
+      function when it is larger, before the allocation. The decoders in
+      node-opcua-basic-types/source/array.ts and node-opcua-variant do it.
+    metadata:
+      category: correctness
+      cwe: 'CWE-789: Memory Allocation with Excessive Size Value'
+      confidence: MEDIUM
+      references:
+        - https://cwe.mitre.org/data/definitions/789.html
+    paths:
+      exclude:
+        - '**/test/**'
+        - '**/test_long/**'
+        - '**/test_helpers/**'
+        - '**/benchmark/**'
+        - '**/bin/**'
+        - '**/_generated_/**'
+        - '**/dist/**'
+    pattern-sources:
+      - pattern-either:
+          - pattern: $S.readUInt32()
+          - pattern: $S.readInt32()
+          - pattern: $S.readInteger()
+          - pattern: $S.readUInt16()
+          - pattern: $S.readUInt32LE(...)
+          - pattern: $S.readInt32LE(...)
+          - pattern: $S.readUInt32BE(...)
+          - pattern: $S.readInt32BE(...)
+          - pattern: $S.readUInt16LE(...)
+          - pattern: $S.readUInt16BE(...)
+          - pattern: decodeUInt32(...)
+          - pattern: decodeInt32(...)
+          - pattern: decodeUInt16(...)
+    pattern-sanitizers:
+      # stream.checkArrayLength(n) throws when n is too large: n is bounded after it.
+      - by-side-effect: true
+        patterns:
+          - pattern: $S.checkArrayLength($X)
+          - focus-metavariable: $X
+      # if (n > MAX) { return / throw }: n is bounded after it. A test against a
+      # literal (n > 0) or a guard joined with && is not a bound.
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: if ($X > $MAX) return ...;
+              - pattern: if ($X > $MAX) throw $E;
+              - pattern: |
+                  if ($X > $MAX) {
+                    ...
+                    return ...;
+                  }
+              - pattern: |
+                  if ($X > $MAX) {
+                    ...
+                    throw $E;
+                  }
+              - pattern: if ($X >= $MAX) return ...;
+              - pattern: if ($X >= $MAX) throw $E;
+              - pattern: |
+                  if ($X >= $MAX) {
+                    ...
+                    return ...;
+                  }
+              - pattern: |
+                  if ($X >= $MAX) {
+                    ...
+                    throw $E;
+                  }
+          - metavariable-pattern:
+              metavariable: $MAX
+              patterns:
+                - pattern-not-regex: ^-?\d+$
+          - focus-metavariable: $X
+      # Math.min(n, MAX) returns a bounded value.
+      - pattern: Math.min(...)
+    pattern-sinks:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: Buffer.alloc($N, ...)
+                  - pattern: Buffer.allocUnsafe($N)
+                  - pattern: Buffer.allocUnsafeSlow($N)
+                  - pattern: new Array($N)
+                  - pattern: Array($N)
+                  - pattern: 'Array.from({ length: $N }, ...)'
+                  - pattern: new BinaryStream($N)
+              - focus-metavariable: $N
+          - patterns:
+              - pattern: new $TA($N)
+              - metavariable-regex:
+                  metavariable: $TA
+                  regex: ^(Int8|Uint8|Uint8Clamped|Int16|Uint16|Int32|Uint32|Float32|Float64|BigInt64|BigUint64)Array$|^ArrayBuffer$
+              - focus-metavariable: $N

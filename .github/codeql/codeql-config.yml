@@ -1,0 +1,34 @@
+name: node-opcua
+
+# security-extended: the default security queries plus their lower-precision
+# variants. security-and-quality would add about 100 maintainability queries
+# that overlap the Biome lint; add it later under its own category if wanted.
+queries:
+  - uses: security-extended
+
+# Code that does not ship: test harnesses, benchmarks, samples of generated
+# address spaces and the build tooling. paths-ignore applies to JS/TS sources.
+paths-ignore:
+  - '**/test/**'
+  - '**/test_long/**'
+  - '**/test_helpers/**'
+  - '**/test-fixtures/**'
+  - '**/test_fixtures/**'
+  - '**/benchmark/**'
+  - packages/playground/**
+  - packages/node-opcua-end2end-test/**
+  - packages/node-opcua-test-helpers/**
+  - packages/node-opcua-test-fixtures/**
+  - packages/node-opcua-benchmarker/**
+  - packages/node-opcua-alias-name-test/**
+  - packages/node-opcua-role-set-test/**
+  - packages/node-opcua-address-space-for-conformance-testing/**
+  - packages/node-opcua-nodeset-*/source/**
+  - packages/node-opcua-constants/source/opcua_node_ids.ts
+  - packages/node-opcua-status-code/source/_generated_*.ts
+  - packages/node-opcua-units/source/_generated_*.ts
+  - documentation/**
+  - code_gen/**
+  - tools/**
+  - fixtures/**
+  - .semgrep/**

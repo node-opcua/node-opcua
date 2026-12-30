@@ -1,0 +1,39 @@
+# Semgrep drops its built-in ignore list as soon as this file exists, so the
+# defaults (.gitignore, node_modules, build, dist, test, tests) are restated here.
+:include .gitignore
+node_modules/
+build/
+dist/
+*.min.js
+test/
+tests/
+
+# test harnesses and benchmarks
+test_long/
+test_helpers/
+test-fixtures/
+test_fixtures/
+benchmark/
+/packages/playground/
+/packages/node-opcua-end2end-test/
+/packages/node-opcua-test-helpers/
+/packages/node-opcua-test-fixtures/
+/packages/node-opcua-benchmarker/
+/packages/node-opcua-alias-name-test/
+/packages/node-opcua-role-set-test/
+/packages/node-opcua-address-space-for-conformance-testing/
+
+# generated code
+/packages/node-opcua-nodeset-*/source/
+/packages/node-opcua-constants/source/opcua_node_ids.ts
+/packages/node-opcua-status-code/source/_generated_*.ts
+/packages/node-opcua-units/source/_generated_*.ts
+
+# not shipped
+/documentation/
+/code_gen/
+/tools/
+/fixtures/
+
+# the rule fixtures in .semgrep/ are scanned by `semgrep --test` only
+/.semgrep/
