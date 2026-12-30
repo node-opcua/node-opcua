@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # The workflows pin each action to a commit SHA, with the release in a
+  # comment. Dependabot moves both together when a new release comes out.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - '*'

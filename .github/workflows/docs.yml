@@ -17,24 +17,28 @@ concurrency:
   group: docs
   cancel-in-progress: false
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # The pushes to node-opcua.github.io go through the deploy key, not the
+    # workflow token: the token only reads this repository.
+    permissions:
+      contents: read
     steps:
       - name: Checkout node-opcua
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: 'pnpm'
@@ -49,9 +53,11 @@ jobs:
 
       - name: Determine version
         id: version
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
         run: |
-          if [ -n "${{ github.event.inputs.version }}" ]; then
-            echo "version=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
+          if [ -n "$INPUT_VERSION" ]; then
+            echo "version=$INPUT_VERSION" >> "$GITHUB_OUTPUT"
           else
             VERSION=$(node -p "require('./lerna.json').version")
             echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -59,12 +65,16 @@ jobs:
           echo "Using version: $(cat "$GITHUB_OUTPUT" | grep version | cut -d= -f2)"
 
       - name: Generate TypeDoc
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           pnpx typedoc --options typedoc.json \
-            --out "docs-output/${{ steps.version.outputs.version }}"
+            --out "docs-output/$VERSION"
 
       - name: Copy to latest
-        run: cp -r "docs-output/${{ steps.version.outputs.version }}" docs-output/latest
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: cp -R "docs-output/$VERSION" docs-output/latest
 
       - name: Create version index page
         run: |
@@ -111,14 +121,15 @@ jobs:
           console.log('Canonical links injected into docs-output/latest/');
           "
       - name: Setup deploy key for clone
+        env:
+          DOCS_DEPLOY_KEY: ${{ secrets.DOCS_DEPLOY_KEY }}
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.DOCS_DEPLOY_KEY }}" > ~/.ssh/deploy_key
+          printf '%s\n' "$DOCS_DEPLOY_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
 
       - name: Inject deprecation banners into old versions
         run: |
-          NEW_VERSION="${{ steps.version.outputs.version }}"
           # Clone the live site to find existing version folders
           git clone --depth 1 \
             git@github.com:node-opcua/node-opcua.github.io.git \
@@ -208,7 +219,7 @@ jobs:
           GIT_SSH_COMMAND: "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no"
 
       - name: Deploy to GitHub Pages
-        uses: peaceiris/actions-gh-pages@v4
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
         with:
           deploy_key: ${{ secrets.DOCS_DEPLOY_KEY }}
           external_repository: node-opcua/node-opcua.github.io
