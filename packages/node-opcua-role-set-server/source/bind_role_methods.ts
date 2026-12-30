@@ -13,7 +13,7 @@
 import type { ISessionContext, UAMethod } from "node-opcua-address-space-base";
 import type { NodeId } from "node-opcua-nodeid";
 import { sameNodeId } from "node-opcua-nodeid";
-import { type IIdentityMappingStore, WellKnownRoleIds } from "node-opcua-role-set-common";
+import { type IIdentityMappingStore, MAX_X509_SUBJECT_CRITERIA_LENGTH, WellKnownRoleIds } from "node-opcua-role-set-common";
 import type { CallMethodResultOptions } from "node-opcua-service-call";
 import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 import { IdentityCriteriaType, IdentityMappingRuleType } from "node-opcua-types";
@@ -131,6 +131,12 @@ export function makeAddIdentityHandler(options: BindRoleMethodsOptions) {
             statusCode = StatusCodes.BadRequestNotAllowed;
         } else if (rule.criteriaType === IdentityCriteriaType.Application && !(rule.criteria ?? "").trim()) {
             // an Application rule names an ApplicationUri (§4.4.3): an empty one would match nothing
+            statusCode = StatusCodes.BadInvalidArgument;
+        } else if (
+            rule.criteriaType === IdentityCriteriaType.X509Subject &&
+            (rule.criteria ?? "").length > MAX_X509_SUBJECT_CRITERIA_LENGTH
+        ) {
+            // a criteria over MAX_X509_SUBJECT_CRITERIA_LENGTH characters matches no certificate
             statusCode = StatusCodes.BadInvalidArgument;
         } else {
             // duplicate rule is reported as Bad_AlreadyExists

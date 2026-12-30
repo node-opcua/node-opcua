@@ -1,6 +1,6 @@
 import type { ISessionContext, UAMethod } from "node-opcua-address-space-base";
 import { type NodeId, sameNodeId } from "node-opcua-nodeid";
-import { InMemoryIdentityMappingStore, WellKnownRoleIds } from "node-opcua-role-set-common";
+import { InMemoryIdentityMappingStore, MAX_X509_SUBJECT_CRITERIA_LENGTH, WellKnownRoleIds } from "node-opcua-role-set-common";
 import { StatusCodes } from "node-opcua-status-code";
 import { IdentityCriteriaType, IdentityMappingRuleType, MessageSecurityMode } from "node-opcua-types";
 import { DataType, Variant } from "node-opcua-variant";
@@ -90,6 +90,32 @@ describe("bind_role_methods — makeAddIdentityHandler", () => {
 
             const result = await handler.call(mockMethod, inputArgs, context);
             should(result.statusCode).equal(StatusCodes.BadInvalidArgument);
+        });
+    });
+
+    describe("X509Subject criteria length", () => {
+        it("should return BadInvalidArgument for a criteria longer than MAX_X509_SUBJECT_CRITERIA_LENGTH", async () => {
+            const store = new InMemoryIdentityMappingStore();
+            const handler = makeAddIdentityHandler({ store });
+            const context = makeContext([WellKnownRoleIds.SecurityAdmin]);
+            const mockMethod = makeMockMethod(WellKnownRoleIds.Observer);
+            const criteria = `CN="${"J".repeat(MAX_X509_SUBJECT_CRITERIA_LENGTH)}"`;
+            const inputArgs = makeRuleVariant(IdentityCriteriaType.X509Subject, criteria);
+
+            const result = await handler.call(mockMethod, inputArgs, context);
+            should(result.statusCode).equal(StatusCodes.BadInvalidArgument);
+            store.getIdentitiesForRole(WellKnownRoleIds.Observer).should.have.length(0);
+        });
+
+        it("should add an X509Subject criteria of normal length", async () => {
+            const store = new InMemoryIdentityMappingStore();
+            const handler = makeAddIdentityHandler({ store });
+            const context = makeContext([WellKnownRoleIds.SecurityAdmin]);
+            const mockMethod = makeMockMethod(WellKnownRoleIds.Observer);
+            const inputArgs = makeRuleVariant(IdentityCriteriaType.X509Subject, 'CN="Jane Doe"/O="ACME"');
+
+            const result = await handler.call(mockMethod, inputArgs, context);
+            should(result.statusCode).equal(StatusCodes.Good);
         });
     });
 

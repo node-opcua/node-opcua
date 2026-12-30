@@ -50,26 +50,38 @@ export class FileNodesetImageStore implements NodesetImageStore {
 
     public async get(key: string): Promise<Uint8Array | undefined> {
         const file = this.fileOf(key);
-        let stat: fs.Stats;
+        // the checks and the read use one open file, so they see the same file; a link is not followed,
+        // and O_NONBLOCK lets the open of a pipe return so that the check below refuses it
+        let handle: fs.promises.FileHandle;
         try {
-            stat = await fs.promises.stat(file);
+            const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0);
+            handle = await fs.promises.open(file, flags);
         } catch {
             return undefined;
         }
-        if (!stat.isFile()) {
-            return undefined;
-        }
-        // on POSIX an image another user could have written is not one to trust
-        if (process.platform !== "win32" && (stat.mode & 0o022) !== 0) {
-            debugLog("ignoring an image writable by others:", file);
-            return undefined;
-        }
         try {
-            const bytes = await fs.promises.readFile(file);
+            const stat = await handle.stat();
+            if (!stat.isFile()) {
+                return undefined;
+            }
+            // on POSIX the store reads only the images of the user that runs it, or of root
+            if (process.platform !== "win32") {
+                if ((stat.mode & 0o022) !== 0) {
+                    debugLog("ignoring an image writable by others:", file);
+                    return undefined;
+                }
+                if (typeof process.getuid === "function" && stat.uid !== process.getuid() && stat.uid !== 0) {
+                    debugLog("ignoring an image of another user:", file);
+                    return undefined;
+                }
+            }
+            const bytes = await handle.readFile();
             return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         } catch (err) {
             debugLog("cannot read", file, (err as Error).message);
             return undefined;
+        } finally {
+            await handle.close();
         }
     }
 

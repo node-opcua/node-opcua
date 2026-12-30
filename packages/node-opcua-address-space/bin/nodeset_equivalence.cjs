@@ -354,24 +354,27 @@ const sample = (items, n = 3) => [...items].slice(0, n).map((i) => JSON.stringif
 /**
  * where the intermediates go. A check that fails is a thing to diff, so A, B and the two
  * regenerated documents are always written somewhere and the place is always printed -- --dump
- * chooses it, and without one they land under the system temp directory
+ * chooses it, and without one they land in a new directory of their own under the system temp
+ * directory, made on the first write
  */
 function makeDump(dir) {
-    const target = dir ?? path.join(os.tmpdir(), "opcua-nodeset-live-equivalence");
-    let made = false;
+    let target = dir;
     const written = new Set();
     return {
-        dir: target,
+        get dir() {
+            return target ?? path.join(os.tmpdir(), "opcua-nodeset-live-equivalence-*");
+        },
         get used() {
             return written.size > 0;
         },
         write(base, suffix, content) {
-            if (!made) {
+            if (target === undefined) {
+                target = fs.mkdtempSync(path.join(os.tmpdir(), "opcua-nodeset-live-equivalence-"));
+            } else if (written.size === 0) {
                 fs.mkdirSync(target, { recursive: true });
-                made = true;
             }
             const file = path.join(target, `${base}.${suffix}`);
-            fs.writeFileSync(file, content);
+            fs.writeFileSync(file, content, dir === undefined ? { mode: 0o600 } : undefined);
             written.add(file);
         }
     };

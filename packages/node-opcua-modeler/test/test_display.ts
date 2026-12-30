@@ -34,6 +34,15 @@ describe("displayNodeElement", () => {
         should(array1.length).eql(array2.length);
         array1.should.eql(array2);
     });
+
+    it("encodes every '&', '<' and '>' of a BrowseName", () => {
+        const namespace = addressSpace.registerNamespace("urn:test-display-encode");
+        const folder = namespace.addFolder(addressSpace.rootFolder.objects, { browseName: "EncodeFolder" });
+        namespace.addObject({ browseName: "<A>&<B>&C", organizedBy: folder });
+        const text = removeDecoration(displayNodeElement(folder, { format: "markdown", recursive: false }));
+        text.should.match(/&lt;A&gt;&amp;&lt;B&gt;&amp;C/);
+        text.should.not.match(/&gt;<B>/);
+    });
 });
 const expected1 = `┌──────────────────────┬──────────────┬──────────────────────────┬───────────────┬──────────────────────────────────┬───────────────────────────────────────┬──────────────────────────────────────────────────────────────┐
 │ ReferenceType        │ NodeId       │ BrowseName               │ ModellingRule │ TypeDefinition                   │ DataType                              │ Value                                                        │

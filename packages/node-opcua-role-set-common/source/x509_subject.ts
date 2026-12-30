@@ -71,10 +71,20 @@ export function canonicalizeX509Subject(pairs: Array<[string, string]>): string 
         .join("/");
 }
 
+/**
+ * The longest `X509Subject` criteria this module reads. A distinguished name is far shorter; a
+ * longer criteria matches no certificate.
+ */
+export const MAX_X509_SUBJECT_CRITERIA_LENGTH = 4096;
+
 /** Parse a `CN="..."/O="..."` criteria String into ordered name/value pairs. */
 export function parseX509SubjectCriteria(criteria: string): Array<[string, string]> {
     const pairs: Array<[string, string]> = [];
-    const re = /([A-Za-z]+)\s*=\s*"((?:[^"])*)"/g;
+    if (criteria.length > MAX_X509_SUBJECT_CRITERIA_LENGTH) {
+        return pairs;
+    }
+    // the lookbehind starts a name only at the first letter of a run of letters
+    const re = /(?<![A-Za-z])([A-Za-z]+)\s*=\s*"([^"]*)"/g;
     for (const m of criteria.matchAll(re)) {
         pairs.push([m[1], m[2]]);
     }
@@ -125,7 +135,10 @@ export interface MatchX509SubjectOptions {
  */
 export function matchX509Subject(criteria: string, subject: X509SubjectName, options: MatchX509SubjectOptions = {}): boolean {
     const trimmed = (criteria ?? "").trim();
-    if (/[A-Za-z]+\s*=\s*"/.test(trimmed)) {
+    if (trimmed.length > MAX_X509_SUBJECT_CRITERIA_LENGTH) {
+        return false;
+    }
+    if (/(?<![A-Za-z])[A-Za-z]+\s*=\s*"/.test(trimmed)) {
         return (
             canonicalizeX509Subject(certificateSubjectPairs(subject)) === canonicalizeX509Subject(parseX509SubjectCriteria(trimmed))
         );

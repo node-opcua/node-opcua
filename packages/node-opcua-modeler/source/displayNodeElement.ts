@@ -40,7 +40,7 @@ export interface DisplayNodeOptions {
     recursive?: boolean; // default true
 }
 function encodeXML(s: string) {
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 interface Data {
     table: TableHelper;

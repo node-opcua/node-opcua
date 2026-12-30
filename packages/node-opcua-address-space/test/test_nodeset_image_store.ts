@@ -4,6 +4,7 @@
  * discarded and rebuilt; an edited document gets a fresh key; a source that holds an image is
  * replayed as such. The address space is the same on every path.
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -192,6 +193,32 @@ describe("Loading through an image store", function (this: Mocha.Suite) {
             should(await load([miniBytes], store)).eql(reference);
             const rebuilt = (await store.get(key)) as Uint8Array;
             should(rebuilt.length).be.greaterThan(100);
+        });
+
+        it("reads only a regular file of its own: not a link, a pipe or a file others can write", async function (this: Mocha.Context) {
+            if (process.platform === "win32") {
+                this.skip();
+            }
+            const store = new FileNodesetImageStore({ directory });
+            const bytes = new Uint8Array([1, 2, 3, 4]);
+            await store.put("1-own", bytes);
+            should(Array.from((await store.get("1-own")) as Uint8Array)).eql([1, 2, 3, 4]);
+
+            const outside = path.join(directory, "outside.bin");
+            fs.writeFileSync(outside, bytes, { mode: 0o600 });
+            fs.symlinkSync(outside, path.join(directory, "1-link.ndjson.gz"));
+            should(await store.get("1-link")).eql(undefined);
+
+            const shared = path.join(directory, "1-shared.ndjson.gz");
+            fs.writeFileSync(shared, bytes);
+            fs.chmodSync(shared, 0o666);
+            should(await store.get("1-shared")).eql(undefined);
+
+            fs.mkdirSync(path.join(directory, "1-dir.ndjson.gz"));
+            should(await store.get("1-dir")).eql(undefined);
+
+            execFileSync("mkfifo", [path.join(directory, "1-fifo.ndjson.gz")]);
+            should(await store.get("1-fifo")).eql(undefined);
         });
 
         it("is what imageStore: true selects in the Node.js generateAddressSpace", async () => {

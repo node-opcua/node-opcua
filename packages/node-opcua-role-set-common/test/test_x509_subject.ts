@@ -3,6 +3,7 @@ import should from "should";
 import {
     canonicalizeX509Subject,
     certificateSubjectPairs,
+    MAX_X509_SUBJECT_CRITERIA_LENGTH,
     matchX509Subject,
     parseX509SubjectCriteria,
     type X509SubjectName
@@ -24,6 +25,30 @@ describe("x509_subject — OPC 10000-18 §4.4.3 subject criteria (Table 10)", ()
 
         it("should tolerate whitespace around '='", () => {
             parseX509SubjectCriteria('CN = "Jane"').should.eql([["CN", "Jane"]]);
+        });
+
+        it("should start a name at the first letter of a run of letters", () => {
+            parseX509SubjectCriteria('xCN="Jane"/O="ACME"').should.eql([
+                ["xCN", "Jane"],
+                ["O", "ACME"]
+            ]);
+        });
+
+        it("should read a long run of letters in linear time", () => {
+            const criteria = "A".repeat(MAX_X509_SUBJECT_CRITERIA_LENGTH);
+            const start = process.hrtime.bigint();
+            for (let i = 0; i < 200; i++) {
+                parseX509SubjectCriteria(criteria).should.have.length(0);
+                matchX509Subject(criteria, { commonName: "A" }).should.eql(false);
+            }
+            const ms = Number(process.hrtime.bigint() - start) / 1e6;
+            ms.should.be.below(500);
+        });
+
+        it("should not read a criteria longer than MAX_X509_SUBJECT_CRITERIA_LENGTH", () => {
+            const long = `CN="${"J".repeat(MAX_X509_SUBJECT_CRITERIA_LENGTH)}"`;
+            parseX509SubjectCriteria(long).should.have.length(0);
+            matchX509Subject(long, { commonName: "J".repeat(MAX_X509_SUBJECT_CRITERIA_LENGTH) }).should.eql(false);
         });
 
         it("should return empty for a plain (non-DN) string", () => {

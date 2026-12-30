@@ -123,5 +123,15 @@ describe("JSON-LD export", function (this: Mocha.Suite) {
         should(prefixOfNamespace("http://opcfoundation.org/UA/")).eql("opcua");
         should(prefixOfNamespace("http://opcfoundation.org/UA/DI/")).eql("di");
         should(prefixOfNamespace("urn:example:Widget")).eql("widget");
+        should(prefixOfNamespace("http://example.com/Model#/")).eql("model");
+        should(prefixOfNamespace("///")).eql("ns");
+    });
+
+    it("RDF-8 abbreviates a long namespace uri in linear time", () => {
+        const start = process.hrtime.bigint();
+        should(prefixOfNamespace(`http://a/${"/".repeat(100_000)}x`)).eql("x");
+        should(prefixOfNamespace(`http://a/x${"/#".repeat(50_000)}`)).eql("x");
+        const ms = Number(process.hrtime.bigint() - start) / 1e6;
+        should(ms).be.below(500);
     });
 });
