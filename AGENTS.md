@@ -216,6 +216,19 @@ If a test fails with `EADDRINUSE`, find the process that has the port before you
 `lsof -nP -iTCP:<port> -sTCP:LISTEN` (macOS, Linux) or `netstat -ano | findstr :<port>` (Windows). Then run
 the file alone. If it passes alone, two processes used the port. Do not change the port to hide this.
 
+## Lint
+
+Before you commit, run `pnpm run lint` (`biome check .`). It must show no error. An unused variable or
+import is an error, also in a `.js`, `.cjs` or `.mjs` file. `npx biome check --write <files>` fixes the
+format and the order of the imports. Remove an unused name yourself.
+
+Before you push, run `pnpm run lint:pr` (`tools/ci-checks.mjs --base origin/master`). It runs `biome` and the
+other checks of the CI lint job.
+
+The pre-push hook `.husky/pre-push` runs `pnpm run lint`, and the push stops if it fails. `pnpm install`
+installs the hook. Do not use `git push --no-verify` to push a change that does not pass. Use it only for
+work in progress, and run the lint before the pull request is ready.
+
 ## Pull request message
 
 Write these four parts, then stop:
