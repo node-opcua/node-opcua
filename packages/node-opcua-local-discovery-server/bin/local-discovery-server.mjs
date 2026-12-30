@@ -14,11 +14,6 @@ import commandLineArgs from "command-line-args";
 
 const configFolder = paths.config;
 const pkiFolder = path.join(configFolder, "PKI");
-const serverCertificateManager = new OPCUACertificateManager({
-    automaticallyAcceptUnknownCertificate: true,
-    rootFolder: pkiFolder,
-    name: "PKI"
-});
 const debugLog = make_debugLog("LDS");
 
 async function getIpAddresses() {
@@ -48,23 +43,29 @@ async function getIpAddresses() {
     return ipAddresses;
 }
 
-// `--tolerant` and `--force` default to true/false and both had a yargs `--no-x` form.
-// command-line-args has no negation, so they take an optional value instead: `--tolerant false`.
-const flag = () => (value) => (value === null || value === undefined ? true : value !== "false" && value !== "0");
+// `--tolerant` and `--force` take an optional value: `--tolerant`, `--tolerant true` or `--tolerant false`.
+const flag = (name) => (value) => {
+    if (/^(true|1)$/i.test(value)) return true;
+    if (/^(false|0)$/i.test(value)) return false;
+    console.error(`--${name} takes true or false, not "${value}"`);
+    process.exit(1);
+};
+// command-line-args gives null, and does not call the type function, for an option without a value
+const isOn = (value) => value === null || value === true;
 
 const argv = commandLineArgs([
     { name: "port", alias: "p", type: Number, defaultValue: 4840, description: "port to listen to (default: 4840)" },
     {
         name: "tolerant",
         alias: "t",
-        type: flag(),
-        defaultValue: true,
+        type: flag("tolerant"),
+        defaultValue: false,
         description: "automatically accept unknown registering server certificate"
     },
     {
         name: "force",
         alias: "f",
-        type: flag(),
+        type: flag("force"),
         defaultValue: false,
         description: "force recreation of LDS self-signed certification (taking into account alternateHostname) "
     },
@@ -74,9 +75,16 @@ const argv = commandLineArgs([
 ]);
 
 const port = argv.port;
-const automaticallyAcceptUnknownCertificate = argv.tolerant;
-const force = argv.force;
+const automaticallyAcceptUnknownCertificate = isOn(argv.tolerant);
+const force = isOn(argv.force);
 const applicationName = argv.applicationName;
+
+const serverCertificateManager = new OPCUACertificateManager({
+    automaticallyAcceptUnknownCertificate,
+    rootFolder: pkiFolder,
+    name: "PKI"
+});
+
 console.log("port                                    ", port);
 console.log("automatically accept unknown certificate", automaticallyAcceptUnknownCertificate);
 console.log("applicationName                         ", applicationName);

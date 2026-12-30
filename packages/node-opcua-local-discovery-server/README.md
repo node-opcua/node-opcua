@@ -22,7 +22,7 @@ $npx node-opcua-local-discovery-server --help
 | --alternateHostname |         |       |         | alternate compute name used when certificate is created (see note)                |
 | --force             | boolean | -f    | false   | force the creation of the certificate (overwrite existing certificate) (see note) |
 | --port              | number  | -p    | 4840    | the LDS tcp listening port                                                        |
-| --tolerant          | boolean | -t    | true    | if set, the LDS will automatically accept as valid any new server certificate     |
+| --tolerant          | boolean | -t    | false   | if set, the LDS automatically accepts the certificate of any server               |
 
 notes!
 
@@ -30,12 +30,10 @@ notes!
 
 -   `alternateHostname` must be set appropriately when certificate is created.
 
--   it is recommended to use `--tolerant false` in production environment for extra security
-
--   if `--tolerant false` is set to false, your server may fail to register itself to the LDS,as LDS will reject the connection because the certificate is not known. You will have to make sure that your server certificate file existing the trusted folder ( and is not present in the rejected folder of the lds pki).
--   the LDS display in the console the location of the `trusted` certificate folders,
--   you can manually move rejected certificate file from the rejected folder to the trusted/cert folder to trust them.
--   if `--tolerant true` or not specified, then the LDS accept secure connection from any server, unless server certificate appears in the `rejected` folder already.
+-   by default, the LDS accepts the registration of a server only when the certificate of this server, or of the authority that signs it, is in the `trusted/certs` folder of the LDS. The certificate of a new server goes to the `rejected` folder.
+-   the LDS displays the location of the `trusted` and `rejected` folders in the console.
+-   to let a new server register, move its certificate file from the `rejected` folder to the `trusted/certs` folder. On a local disk, the LDS sees the file after a few seconds. With a folder that you mount in a Docker container, or a network folder, start the LDS again after you move the file.
+-   use `--tolerant` on a test network only: the LDS then accepts the certificate of any server and adds it to the `trusted/certs` folder. These certificates stay in the folder when you start the LDS without `--tolerant`: remove the ones that you do not know.
 
 ```
 #  docker run sterfive/lds:latest --help
