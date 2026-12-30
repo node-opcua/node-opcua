@@ -188,10 +188,24 @@ export class SharedHeap {
     /** room for node indexes below `nodes` */
     public resize(nodes: number): void {
         const space = this.#space;
+        // a writer whose claim was taken over may still move its slot. It moves the length, the offset, then the
+        // capacity: copied in the reverse order, a new capacity never stands over an old offset
+        this.#seq = space.resized(this.#seq, nodes, Int32Array);
+        this.#capacity = space.resized(this.#capacity, nodes, Int32Array);
         this.#offset = space.resized(this.#offset, nodes, Int32Array);
         this.#length = space.resized(this.#length, nodes, Int32Array);
-        this.#capacity = space.resized(this.#capacity, nodes, Int32Array);
-        this.#seq = space.resized(this.#seq, nodes, Int32Array);
+        const seq = this.#seq;
+        for (let i = 0; i < nodes; i++) {
+            const odd = (seq[i] & 1) !== 0;
+            if (!odd && this.#length[i] <= this.#capacity[i]) continue;
+            // the bytes may be half written, or the length is not the one of this slot. As in #compact, the slot is
+            // left out: the next write takes a new one. A length of 0 stays: the owner keeps that value itself
+            leaveSlot(this.#state, this.#capacity[i]);
+            this.#capacity[i] = 0; // check-proto-pollution: ok - typed array, node index
+            if (this.#length[i] > 0) this.#length[i] = RELEASED; // check-proto-pollution: ok - typed array, node index
+            // even: that writer moves the word of the former column only, and no reader waits on this one
+            if (odd) seq[i] += 1;
+        }
     }
 
     /** the bytes in use, garbage included */
