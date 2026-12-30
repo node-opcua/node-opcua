@@ -490,13 +490,19 @@ export class RemoteCompactBackend implements FrontNodeHost {
         return reader.canServe(i) ? i : -1;
     }
 
-    /** the Value of the node at index `i` (inPlaceIndex), as one item of a Read */
-    public readAt(i: number, context: ISessionContext | null, maxAge: number, timestampsToReturn?: TimestampsToReturn): DataValue {
+    /**
+     * the Value of the node at index `i` (inPlaceIndex), as one item of a Read. Null when the engine is to
+     * read it: the value changed kind (or the columns moved) since inPlaceIndex() was asked, or its write
+     * does not end
+     */
+    public readAt(
+        i: number,
+        context: ISessionContext | null,
+        maxAge: number,
+        timestampsToReturn?: TimestampsToReturn
+    ): DataValue | null {
         const v = this.#value;
-        if (this.#reader.readValue(i, v) !== SharedReadStatus.Good) {
-            // the value changed kind (or the columns moved) since inPlaceIndex() was asked
-            return new DataValue({ statusCode: StatusCodes.BadResourceUnavailable });
-        }
+        if (this.#reader.readValue(i, v) !== SharedReadStatus.Good) return null;
         const ts = timestampsToReturn ?? TimestampsToReturn.Source;
         return this.#inPlaceDataValueOf(v, context, maxAge, ts) ?? this.#dataValueOf(v, context, maxAge, ts);
     }

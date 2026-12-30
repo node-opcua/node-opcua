@@ -14,7 +14,8 @@
  *
  * What is not in shared columns is answered NotShared, and the caller asks the owner: structures,
  * Variables bound to a getter, and every NodeId a reader cannot place after the owner reallocated
- * a column (see isCurrent).
+ * a column (see isCurrent). So is a value whose write does not end (see READ_PATIENCE_MS): the owner
+ * releases one that a thread left held.
  */
 import { NodeClass } from "node-opcua-data-model";
 import { type NodeId, NodeIdType } from "node-opcua-nodeid";
@@ -38,6 +39,14 @@ const DELETED = 4;
 const CURRENT_READ = 1;
 const CURRENT_WRITE = 2;
 
+/**
+ * how long a read waits for one write to end, in ms, before it leaves the value to the owner. A write holds a
+ * value for well under a microsecond, a compaction of the heap for some milliseconds
+ */
+const READ_PATIENCE_MS = 10;
+/** how long after it gave up on a write a reader has no patience for another one, in ms */
+const HASTE_MS = 100;
+
 /** what a read of a value from another thread ends with */
 export enum SharedReadStatus {
     /** the fields of `out` hold the value */
@@ -46,7 +55,7 @@ export enum SharedReadStatus {
     NotFound = 1,
     /** not a Variable, or its access level does not let it be read */
     NotReadable = 2,
-    /** a value this side cannot read (an object, nothing yet, a binding): ask the owner */
+    /** a value this side cannot read (an object, nothing yet, a binding, a write that does not end): ask the owner */
     NotShared = 3
 }
 
@@ -449,7 +458,27 @@ export class SharedStoreReader {
         return releaseClaim(version, i, claimed) ? claimed + 1 : -1;
     }
 
-    /** the Value of node `i` into `out`, under the node's seqlock */
+    // when a read last gave up on a write. For a while the next ones do so after some microseconds: a Read of
+    // many held values, or of one many times, holds this thread for READ_PATIENCE_MS in all
+    #gaveUpAt = Number.NEGATIVE_INFINITY;
+
+    /** true once the word of value `i` in `sequence`, found at `odd`, stays there for longer than a write takes */
+    #isHeld(sequence: Int32Array | Uint32Array, i: number, odd: number): boolean {
+        let since = 0;
+        for (let spins = 1; Atomics.load(sequence, i) === odd; spins++) {
+            // the clock is read now and then only: most writes end before the first time
+            if ((spins & 1023) !== 0) continue;
+            const now = performance.now();
+            if (since === 0) since = now;
+            if (now - since > READ_PATIENCE_MS || now - this.#gaveUpAt < HASTE_MS) {
+                this.#gaveUpAt = now;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** the Value of node `i` into `out`, under the node's seqlock; NotShared when a write of it does not end */
     public readValue(i: number, out: SharedValue): SharedReadStatus {
         if (i === NO_NODE || (this.#flags[i] & DELETED) !== 0) {
             return SharedReadStatus.NotFound;
@@ -463,14 +492,18 @@ export class SharedStoreReader {
         const version = this.#version;
         for (;;) {
             const before = Atomics.load(version, i);
-            if ((before & 1) !== 0) continue; // a write is in progress
+            if ((before & 1) !== 0) {
+                // a write is in progress
+                if (this.#isHeld(version, i, before)) return SharedReadStatus.NotShared;
+                continue;
+            }
             const kind = this.#valueKind[i] as ValueKind;
             if (kind === ValueKind.Object) {
                 const s1 = Atomics.load(this.#heapSeq, i);
                 if ((s1 & 1) !== 0) {
                     // the slot is being written; on stale buffers (the owner compacted) it may stay
                     // odd forever on this view: ask the owner instead of waiting
-                    if (!this.isCurrent()) return SharedReadStatus.NotShared;
+                    if (!this.isCurrent() || this.#isHeld(this.#heapSeq, i, s1)) return SharedReadStatus.NotShared;
                     continue;
                 }
                 const length = this.#heapLength[i];

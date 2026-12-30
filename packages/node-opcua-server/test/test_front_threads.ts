@@ -1,3 +1,4 @@
+import { Worker } from "node:worker_threads";
 import {
     ClientMonitoredItem,
     type ClientSession,
@@ -873,6 +874,152 @@ describe("FrontThreadEngine: an engine thread and front threads on one port", fu
             await until(() => sampled.values.some((v) => !v.statusCode.isGood()), "the sampled item told");
             await changes.item.terminate();
             await sampled.item.terminate();
+        });
+    });
+
+    describe("a value whose write does not end", () => {
+        const held = () => `ns=${ns};s=Name`;
+        const versionOf = () => ({
+            version: new Uint32Array(engine.addressSpace.store.shareForReaders().values.version),
+            i: engine.addressSpace.store.find(resolveNodeId(held()))
+        });
+        const read = (session: ClientSession, nodeId: string) => session.read({ nodeId, attributeId: AttributeIds.Value });
+        /** the answer, or an error when the front gives none: the client would wait much longer */
+        const answered = <T>(answer: Promise<T>): Promise<T> =>
+            Promise.race([
+                answer,
+                pause(5000).then(() => {
+                    throw new Error("the front does not answer");
+                })
+            ]);
+
+        it("asks the engine for a value that another thread holds for longer than a write takes", async () => {
+            await write(sessions[0], held(), new Variant({ dataType: DataType.String, value: "whole" }));
+            const { version, i } = versionOf();
+            // a thread that holds the value until the engine is asked for it, then releases it as it was
+            const asked = new Int32Array(new SharedArrayBuffer(4));
+            const holder = new Worker(
+                `const { workerData: { version, i, asked }, parentPort } = require("node:worker_threads");
+                const claimed = Atomics.add(version, i, 1) + 1;
+                parentPort.postMessage("held");
+                Atomics.wait(asked, 0, 0, 10000);
+                setTimeout(() => Atomics.compareExchange(version, i, claimed, claimed + 1), 20);`,
+                { eval: true, workerData: { version, i, asked } }
+            );
+            const ended = new Promise((resolve) => holder.once("exit", resolve));
+            await new Promise((resolve) => holder.once("message", resolve));
+            let count = engine.serviceRequests.read;
+            const before = count;
+            // counted when the request arrives, before the engine reads: this thread then waits for the holder
+            Object.defineProperty(engine.serviceRequests, "read", {
+                configurable: true,
+                enumerable: true,
+                get: () => count,
+                set: (value: number) => {
+                    count = value;
+                    Atomics.store(asked, 0, 1);
+                    Atomics.notify(asked, 0);
+                }
+            });
+            try {
+                // a Read of two items: one is answered in place, the other one by the engine
+                const [name, byte] = await answered(
+                    sessions[0].read([
+                        { nodeId: held(), attributeId: AttributeIds.Value },
+                        { nodeId: `ns=${ns};s=TypeByte`, attributeId: AttributeIds.Value }
+                    ])
+                );
+                should(name.statusCode).eql(StatusCodes.Good);
+                should(name.value.value).eql("whole");
+                should(byte.statusCode).eql(StatusCodes.Good);
+                should(byte.value.value).eql(200);
+                should(count).eql(before + 1);
+            } finally {
+                Object.defineProperty(engine.serviceRequests, "read", {
+                    configurable: true,
+                    enumerable: true,
+                    writable: true,
+                    value: count
+                });
+                await ended;
+            }
+        });
+
+        it("reads a value in place after the engine answered the other items: a Read sees the Write sent before it", async () => {
+            const level = `ns=${ns};s=TypeDouble`;
+            for (let n = 1; n <= 20; n++) {
+                const value = (v: number) => new DataValue({ value: new Variant({ dataType: DataType.Double, value: v }) });
+                // the second item is the engine's to refuse, so the engine applies the whole Write
+                const writing = sessions[0].write([
+                    { nodeId: level, attributeId: AttributeIds.Value, value: value(n) },
+                    { nodeId: `ns=${hardenedNs};s=Hardened`, attributeId: AttributeIds.Value, value: value(9) }
+                ]);
+                const reading = sessions[0].read([
+                    { nodeId: level, attributeId: AttributeIds.Value },
+                    { nodeId: `ns=${ns};s=Counter`, attributeId: AttributeIds.Value }
+                ]);
+                should((await writing)[0]).eql(StatusCodes.Good);
+                should((await reading)[0].value.value).eql(n);
+            }
+        });
+
+        it("asks the engine for a text that the Write sent before the Read made too long to be read in place", async () => {
+            const value = (text: string) => new DataValue({ value: new Variant({ dataType: DataType.String, value: text }) });
+            for (let n = 0; n < 10; n++) {
+                await write(sessions[0], held(), new Variant({ dataType: DataType.String, value: `short ${n}` }));
+                const long = `${n}`.padEnd(100000, "x");
+                const writing = sessions[0].write({ nodeId: held(), attributeId: AttributeIds.Value, value: value(long) });
+                const reading = sessions[0].read([
+                    { nodeId: held(), attributeId: AttributeIds.Value },
+                    { nodeId: `ns=${ns};s=Counter`, attributeId: AttributeIds.Value }
+                ]);
+                should(await writing).eql(StatusCodes.Good);
+                const [text, counter] = await reading;
+                should(text.statusCode).eql(StatusCodes.Good);
+                should(text.value.value === long).eql(true, "the text of the Write sent before");
+                should(counter.statusCode).eql(StatusCodes.Good);
+            }
+            await write(sessions[0], held(), new Variant({ dataType: DataType.String, value: "short again" }));
+        });
+
+        it("reports a held value to an item that listens to its changes, then the next value", async () => {
+            const { version, i } = versionOf();
+            Atomics.add(version, i, 1); // never released
+            const subscription = await sessions[0].createSubscription2({
+                requestedPublishingInterval: 20,
+                requestedLifetimeCount: 1000,
+                requestedMaxKeepAliveCount: 10,
+                publishingEnabled: true
+            });
+            const { values } = await monitor(
+                subscription,
+                { nodeId: held(), attributeId: AttributeIds.Value },
+                { samplingInterval: 0, queueSize: 10, discardOldest: true }
+            );
+            await until(() => values.length >= 1, "the initial value");
+            should(values[0].statusCode).eql(StatusCodes.BadResourceUnavailable);
+            await write(sessions[0], held(), new Variant({ dataType: DataType.String, value: "after" }));
+            await until(() => values.some((v) => v.value.value === "after"), "the value written next");
+            await subscription.terminate();
+        });
+
+        it("answers every client, and the value again after the next write, when a thread left the value held", async () => {
+            const { version, i } = versionOf();
+            Atomics.add(version, i, 1); // never released
+            const items = Array.from({ length: 200 }, () => ({ nodeId: held(), attributeId: AttributeIds.Value }));
+            // and an item that only the engine reads: the held value beside it changes nothing for it
+            const getter = { nodeId: `ns=${ns};s=Counter`, attributeId: AttributeIds.Value };
+            const values = await answered(sessions[0].read([...items, getter]));
+            should(values.pop()?.statusCode).eql(StatusCodes.Good);
+            for (const value of values) should(value.statusCode).eql(StatusCodes.BadResourceUnavailable);
+            should(version[i] & 1).eql(0, "the engine released the value");
+            for (const session of sessions) {
+                should((await answered(read(session, `ns=${ns};s=TypeByte`))).value.value).eql(200);
+            }
+            await write(sessions[0], held(), new Variant({ dataType: DataType.String, value: "written again" }));
+            for (const session of sessions) {
+                should((await answered(read(session, held()))).value.value).eql("written again");
+            }
         });
     });
 });

@@ -11,6 +11,7 @@ import type { MessagePort } from "node:worker_threads";
 import type { EventTypeLike, RaiseEventData, UAObjectType } from "node-opcua-address-space";
 import { BinaryStream, BinaryStreamSizeCalculator } from "node-opcua-binary-stream";
 import { AttributeIds } from "node-opcua-data-model";
+import type { DataValue } from "node-opcua-data-value";
 import type { BaseUAObject } from "node-opcua-factory";
 import { NodeId } from "node-opcua-nodeid";
 import {
@@ -94,8 +95,15 @@ export class FrontOPCUAServer extends OPCUAServerCore<RemoteEngine> {
                 const i = backend.inPlaceIndex({ nodeId, attributeId: AttributeIds.Value });
                 return i < 0 ? null : i;
             },
-            read: (context, items, maxAge, timestampsToReturn) =>
-                items.map((i) => backend.readAt(i, context, maxAge, timestampsToReturn))
+            read: (context, items, maxAge, timestampsToReturn) => {
+                const values = new Array<DataValue>(items.length);
+                for (let k = 0; k < items.length; k++) {
+                    const value = backend.readAt(items[k], context, maxAge, timestampsToReturn);
+                    if (value === null) return null;
+                    values[k] = value;
+                }
+                return values;
+            }
         };
         const writeHost: LeanWriteHost = {
             getSession: host.getSession,

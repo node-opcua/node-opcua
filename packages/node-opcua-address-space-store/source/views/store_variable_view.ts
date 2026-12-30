@@ -271,12 +271,16 @@ export class StoreVariableView extends StoreNodeView implements IApplicationVari
             // a scalar, or nothing yet: there is no array to write into
             return StatusCodes.BadTypeMismatch.value;
         }
-        const stored = values.get(this.index).value as {
-            dataType: DataType;
-            arrayType?: VariantArrayType;
-            dimensions?: number[] | null;
-            value: unknown;
-        };
+        const stored = values.get(this.index).value as
+            | {
+                  dataType: DataType;
+                  arrayType?: VariantArrayType;
+                  dimensions?: number[] | null;
+                  value: unknown;
+              }
+            | undefined;
+        // lost with the thread that wrote it: there is no array to write into until the next whole write
+        if (!stored) return StatusCodes.BadResourceUnavailable.value;
         const storedArrayType = stored.arrayType ?? VariantArrayType.Scalar;
         if (variant.arrayType === VariantArrayType.Array && storedArrayType === VariantArrayType.Array) {
             const result = indexRange.set_values(stored.value as never, variant.value as never);

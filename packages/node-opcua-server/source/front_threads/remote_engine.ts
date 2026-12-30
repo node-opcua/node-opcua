@@ -133,10 +133,10 @@ export class RemoteEngine extends EventEmitter implements IServerEngineForServer
     // the sessions taken from another front, until their ActivateSession is answered here
     readonly #taken = new Set<string>();
     readonly #workerOf = new Map<string, Promise<number>>();
-    // the store index of each item of a Read (prepareRead), until readSync reads them
+    // the values of a Read whose items were all read in place (prepareRead), until readSync takes them
     #inPlaceRead: ReadRequestOptions | null = null;
-    #inPlace = new Int32Array(128);
-    // what prepareRead fetched from the engine for the items of a Read, until readSync takes it
+    #inPlaceValues: DataValue[] | null = null;
+    // the values of the items of a Read that the engine reads in part (prepareRead), until readSync takes them
     readonly #fetched = new WeakMap<object, DataValue>();
     // the activity of the sessions in this turn, sent to the engine at its end
     #seen = new Set<string>();
@@ -574,54 +574,71 @@ export class RemoteEngine extends EventEmitter implements IServerEngineForServer
 
     public prepareRead(context: ISessionContext, readRequest: ReadRequestOptions, callback: (err?: Error | null) => void): void {
         const nodesToRead = (readRequest.nodesToRead ?? []) as ReadValueIdOptions[];
-        // the node of each item in the shared store, found once for readSync; -1 for those the engine reads.
-        // Kept for the Read prepared last: readSync follows at once unless the engine reads some items
-        if (this.#inPlace.length < nodesToRead.length) this.#inPlace = new Int32Array(nodesToRead.length);
-        const indexes = this.#inPlace;
-        let remoteCount = 0;
+        const maxAge = readRequest.maxAge ?? 0;
+        const timestampsToReturn = readRequest.timestampsToReturn;
+        const backend = this.#backend;
+        // the values read in place, kept for readSync, which follows at once unless the engine reads some items
+        const values = new Array<DataValue>(nodesToRead.length);
+        const remote: ReadValueIdOptions[] = [];
         for (let k = 0; k < nodesToRead.length; k++) {
-            indexes[k] = this.#backend.inPlaceIndex(nodesToRead[k]);
-            if (indexes[k] < 0) remoteCount++;
+            const i = backend.inPlaceIndex(nodesToRead[k]);
+            const value = i < 0 ? null : backend.readAt(i, context, maxAge, timestampsToReturn);
+            if (value === null) remote.push(nodesToRead[k]);
+            else values[k] = value;
         }
-        this.#inPlaceRead = readRequest;
-        if (remoteCount === 0) {
+        if (remote.length === 0) {
+            this.#inPlaceRead = readRequest;
+            this.#inPlaceValues = values;
             callback();
             return;
         }
-        const remote = nodesToRead.filter((_nodeToRead, k) => indexes[k] < 0);
-        // another Read may be prepared before the engine answers: this one finds its nodes again in readSync
-        this.#inPlaceRead = null;
-        const request = new ReadRequest({
-            nodesToRead: remote,
-            maxAge: readRequest.maxAge ?? 0,
-            timestampsToReturn: readRequest.timestampsToReturn ?? TimestampsToReturn.Source
-        });
-        this.#service<Uint8Array>("read", context, encodeStructure(request))
-            .then((bytes) => {
-                // the values go into the Read response as the engine encoded them
-                const values = encodedDataValuesOf(bytes);
-                for (let k = 0; k < remote.length; k++) this.#fetched.set(remote[k], values[k]);
-                callback();
-            })
-            .catch((err: Error) => callback(err));
+        const askEngine = async (items: ReadValueIdOptions[]): Promise<void> => {
+            const request = new ReadRequest({
+                nodesToRead: items,
+                maxAge,
+                timestampsToReturn: timestampsToReturn ?? TimestampsToReturn.Source
+            });
+            // the values go into the Read response as the engine encoded them
+            const fetched = encodedDataValuesOf(await this.#service<Uint8Array>("read", context, encodeStructure(request)));
+            for (let k = 0; k < items.length; k++) this.#fetched.set(items[k], fetched[k]);
+        };
+        const readAll = async (): Promise<void> => {
+            await askEngine(remote);
+            // the others again: a value read before the answer may be older than a write that the engine applied
+            // meanwhile. One that is no longer in place (a long text, a heap that moved) is the engine's to read
+            const moved: ReadValueIdOptions[] = [];
+            for (let k = 0; k < nodesToRead.length; k++) {
+                if (!values[k]) continue;
+                const i = backend.inPlaceIndex(nodesToRead[k]);
+                const value = i < 0 ? null : backend.readAt(i, context, maxAge, timestampsToReturn);
+                if (value === null) moved.push(nodesToRead[k]);
+                else this.#fetched.set(nodesToRead[k], value);
+            }
+            if (moved.length > 0) await askEngine(moved);
+        };
+        readAll().then(
+            () => callback(),
+            (err: Error) => callback(err)
+        );
     }
 
     public readSync(context: ISessionContext, readRequest: ReadRequestOptions): DataValue[] {
+        const inPlaceValues = this.#inPlaceRead === readRequest ? this.#inPlaceValues : null;
+        this.#inPlaceRead = null;
+        this.#inPlaceValues = null;
+        if (inPlaceValues) return inPlaceValues;
         const nodesToRead = (readRequest.nodesToRead ?? []) as ReadValueIdOptions[];
         const maxAge = readRequest.maxAge ?? 0;
-        const indexes = this.#inPlaceRead === readRequest ? this.#inPlace : undefined;
-        this.#inPlaceRead = null;
         const backend = this.#backend;
-        return nodesToRead.map((nodeToRead, k) => {
+        return nodesToRead.map((nodeToRead) => {
             const fetched = this.#fetched.get(nodeToRead);
             if (fetched) {
                 this.#fetched.delete(nodeToRead);
                 return fetched;
             }
-            const i = indexes ? indexes[k] : backend.inPlaceIndex(nodeToRead);
-            return i >= 0
-                ? backend.readAt(i, context, maxAge, readRequest.timestampsToReturn)
-                : new DataValue({ statusCode: StatusCodes.BadResourceUnavailable });
+            const i = backend.inPlaceIndex(nodeToRead);
+            const value = i < 0 ? null : backend.readAt(i, context, maxAge, readRequest.timestampsToReturn);
+            return value ?? new DataValue({ statusCode: StatusCodes.BadResourceUnavailable });
         });
     }
 

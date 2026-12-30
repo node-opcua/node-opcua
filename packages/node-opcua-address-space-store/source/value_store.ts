@@ -506,9 +506,19 @@ export class ValueStore {
                 // a claim taken over while its holder was descheduled leaves the heap slot empty until
                 // that holder writes the value again: wait briefly for the rewrite rather than read no
                 // value (a holder that ended mid-write never rewrites, and the wait then ends)
-                if (version && withObject && kind === ValueKind.Object && value === undefined && bytes === null) {
+                // One marked BadResourceUnavailable already says so: no wait, at each read of it
+                if (
+                    version &&
+                    withObject &&
+                    kind === ValueKind.Object &&
+                    value === undefined &&
+                    bytes === null &&
+                    stored.statusCode !== BAD_RESOURCE_UNAVAILABLE
+                ) {
                     if (emptySince === 0) emptySince = Date.now();
                     if (Date.now() - emptySince < EMPTY_SLOT_WAIT_MS) continue;
+                    // never a Good status over a value that is not there
+                    if (this.#markLost(i)) continue;
                 }
                 break;
             }
@@ -517,6 +527,23 @@ export class ValueStore {
         // a value kept as bytes only: decoded from the copy, an array must not alias the heap
         if (bytes) stored.value = decodeVariant(new BinaryStream(Buffer.from(bytes)));
         return stored;
+    }
+
+    /**
+     * value `i` has no bytes, and no object of the owner stands for them: the thread that wrote it ended in
+     * the slot, and its claim was released since. As in #settleWriters: the slot is released, and the value is
+     * BadResourceUnavailable until the next write. False when the owner keeps the value itself, an empty one
+     */
+    #markLost(i: number): boolean {
+        if (this.#objects.has(i)) return false;
+        const claimed = this.#begin(i);
+        // written meanwhile: whole again
+        if (this.#kind[i] === ValueKind.Object && !this.#objects.has(i) && !this.#heap?.copyIfLive(i)) {
+            this.#statusCode[i] = BAD_RESOURCE_UNAVAILABLE; // check-proto-pollution: ok - a typed array, a numeric index
+            this.#heap?.release(i);
+        }
+        this.#end(i, claimed);
+        return true;
     }
 
     /** a copy of the encoding of value `i` in the shared heap; null when it has none */

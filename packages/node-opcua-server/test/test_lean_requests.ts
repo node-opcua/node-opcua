@@ -40,7 +40,16 @@ describe("leanRead: a Read of Values answered from the bytes of the request", ()
         ["ns=2;i=1002", 12]
     ]);
 
-    function setup(options: { status?: string; otherChannel?: boolean; noSession?: boolean; maxNodesPerRead?: number } = {}) {
+    function setup(
+        options: {
+            status?: string;
+            otherChannel?: boolean;
+            noSession?: boolean;
+            maxNodesPerRead?: number;
+            /** the item the host leaves to the normal path once it is read */
+            left?: number;
+        } = {}
+    ) {
         const sent: {
             response: ReadResponse;
             message: { requestId: number; request: { requestHeader: { requestHandle: number } } };
@@ -71,10 +80,12 @@ describe("leanRead: a Read of Values answered from the bytes of the request", ()
                 return store.get(nodeId.toString()) ?? null;
             },
             read: (_context: unknown, items: number[], maxAge: number, timestampsToReturn: number) =>
-                items.map((i) => {
-                    readAtCalls.push({ i, maxAge, timestampsToReturn });
-                    return new DataValue({ value: { dataType: DataType.Int32, value: i } });
-                })
+                items.includes(options.left ?? -1)
+                    ? null
+                    : items.map((i) => {
+                          readAtCalls.push({ i, maxAge, timestampsToReturn });
+                          return new DataValue({ value: { dataType: DataType.Int32, value: i } });
+                      })
         };
         const run = (request: ReadRequest | WriteRequest) => runBody(bodyOf(request), request);
         const runBody = ({ body, offset }: { body: Buffer; offset: number }, request: ReadRequest | WriteRequest) => {
@@ -113,6 +124,13 @@ describe("leanRead: a Read of Values answered from the bytes of the request", ()
             { i: 12, maxAge: 100, timestampsToReturn: TimestampsToReturn.Both }
         ]);
         should(counters).eql({ keepAlive: 1, total: 1, read: ["Read"], itemOf: 2 });
+    });
+
+    it("leaves the request to the normal path, which counts it, when the host cannot read an item at once", () => {
+        const { run, sent, counters } = setup({ left: 12 });
+        should(run(read([value("ns=2;i=1001"), value("ns=2;i=1002")]))).eql(false);
+        should(sent.length).eql(0);
+        should(counters).eql({ keepAlive: 0, total: 0, read: [], itemOf: 2 });
     });
 
     const fallbacks: [string, () => ReadRequest | WriteRequest, Parameters<typeof setup>[0]?][] = [
