@@ -119,8 +119,6 @@ const userManager = {
     }
 };
 
-const keySize = argv.keySize;
-
 const productUri = argv.applicationName || "NodeOPCUASample-Simple-Server";
 
 const paths = envPaths(productUri);
@@ -377,7 +375,7 @@ const paths = envPaths(productUri);
             }
         });
 
-        const m3x3 = namespace.addVariable({
+        namespace.addVariable({
             organizedBy: addressSpace.rootFolder.objects,
             nodeId: "s=Matrix",
             browseName: "Matrix",
@@ -396,7 +394,7 @@ const paths = envPaths(productUri);
             }
         });
 
-        const xyz = namespace.addVariable({
+        namespace.addVariable({
             organizedBy: addressSpace.rootFolder.objects,
             nodeId: "s=Position",
             browseName: "Position",
@@ -495,19 +493,10 @@ const paths = envPaths(productUri);
     function t(d) {
         return w(d.getHours(), 2) + ":" + w(d.getMinutes(), 2) + ":" + w(d.getSeconds(), 2) + ":" + w(d.getMilliseconds(), 3);
     }
-    function indent(str, nb) {
-        const spacer = "                                             ".slice(0, nb);
-        return str
-            .split("\n")
-            .map(function(s) {
-                return spacer + s;
-            })
-            .join("\n");
-    }
     function isIn(obj, arr) {
         try {
             return arr.findIndex((a) => a === obj.constructor.name.replace(/Response|Request/, "")) >= 0;
-        } catch (err) {
+        } catch {
             return true;
         }
     }

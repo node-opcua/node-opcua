@@ -17,7 +17,7 @@ In this section, we create a very simple server.
 const { 
     OPCUAServer,
     DataType,
-    Variant,VariantArrayType,
+    VariantArrayType,
     StatusCodes,
     makeAccessLevelFlag 
 } = require("node-opcua");

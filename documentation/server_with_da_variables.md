@@ -64,7 +64,7 @@ console.log("Server is now listening ... ( press CTRL+C to stop)");
 
 let fakeValue = 1.0;
 
-const analogItem = namespace.addAnalogDataItem({
+namespace.addAnalogDataItem({
 
     componentOf: myDevice,
 

@@ -1,4 +1,3 @@
-import assert from "node:assert";
 import type { IAddressSpace } from "node-opcua-address-space-base";
 import { coerceInt64 } from "node-opcua-basic-types";
 import { Range } from "node-opcua-data-access";

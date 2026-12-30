@@ -42,7 +42,7 @@ const { OPCUAServer, Variant, DataType, DataValue, StatusCodes } = require("node
     addressSpace.registerShutdownTask(() => { clearInterval(timerId); });
 
 
-    const uaVariable2 = namespace.addVariable({
+    namespace.addVariable({
         componentOf: device,
         nodeId: "ns=1;b=1020FFAA", // some opaque NodeId in namespace 4
         browseName: "MyVariable2",
@@ -73,7 +73,7 @@ const { OPCUAServer, Variant, DataType, DataValue, StatusCodes } = require("node
         }
     });
 
-    const uaVariable3 = namespace.addVariable({
+    namespace.addVariable({
         componentOf: device,
         nodeId: "s=process_name", // a string nodeID
         browseName: "ProcessName",

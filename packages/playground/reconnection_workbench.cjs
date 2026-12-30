@@ -507,7 +507,7 @@ async function mainServer() {
 }
 async function mainClient() {
     try {
-        const { client, session } = await createClient();
+        const { client } = await createClient();
 
         //   await client.disconnect();
 

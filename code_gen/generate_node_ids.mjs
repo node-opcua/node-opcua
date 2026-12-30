@@ -17,13 +17,12 @@ fs.createReadStream(path.join(dataFolder, "/NodeIds.csv")).pipe(parser);
 
 // eslint-disable-next-line max-statements, complexity
 function convert(data) {
-    let name, id, type, codeName, value, typeName;
+    let name, id, type, codeName, typeName;
     const metaMap = {};
 
     data.forEach(function (row) {
 
         codeName = row[0];
-        value = row[1];
         type = row[2];
 
         if (!Object.prototype.hasOwnProperty.call(metaMap, type)) {

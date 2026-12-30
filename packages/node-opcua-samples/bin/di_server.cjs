@@ -78,10 +78,7 @@ function buildAddressSpace(server) {
     const deviceSet = rootFolder.objects.deviceSet;
     assert(deviceSet.browseName.toString() === "2:DeviceSet");
 
-    const baseObjectType = addressSpace.findObjectType("BaseObjectType");
-
     const nsDI = addressSpace.getNamespaceIndex("http://opcfoundation.org/UA/DI/");
-    const topologyElementType = addressSpace.findObjectType("TopologyElementType", nsDI);
 
     const nsADI = addressSpace.getNamespaceIndex("http://opcfoundation.org/UA/ADI/");
 
@@ -89,8 +86,6 @@ function buildAddressSpace(server) {
     assert(spectrometerDeviceType.browseName.toString() === "3:SpectrometerDeviceType");
 
     const analyserChannelType = addressSpace.findObjectType("AnalyserChannelType", nsADI);
-    const accessorySlotType = addressSpace.findObjectType("AccessorySlotType", nsADI);
-    const functionalGroupType = addressSpace.findObjectType("FunctionalGroupType", nsADI);
 
     const checkFunctionAlarmType = addressSpace.findEventType("CheckFunctionAlarmType", nsDI);
     console.log("checkFunctionAlarmType = ", checkFunctionAlarmType.toString());
@@ -127,8 +122,8 @@ function buildAddressSpace(server) {
         return channel;
     }
     // add channel 1
-    const channel1 = createChannel({ browseName: "Channel1", componentOf: mySpectrometer });
-    const channel2 = createChannel({ browseName: "Channel2", componentOf: mySpectrometer });
+    createChannel({ browseName: "Channel1", componentOf: mySpectrometer });
+    createChannel({ browseName: "Channel2", componentOf: mySpectrometer });
 
     console.log(mySpectrometer.toString());
 
@@ -141,7 +136,7 @@ function buildAddressSpace(server) {
     //------------------------------------------------------------------------------
     // Add a view
     //------------------------------------------------------------------------------
-    const view = namespace.addView({
+    namespace.addView({
         organizedBy: rootFolder.views,
         browseName: "MyView"
     });

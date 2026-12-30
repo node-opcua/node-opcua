@@ -1,4 +1,4 @@
-import { OPCUAClient, OPCUAServer, AttributeIds, TimestampsToReturn} from "node-opcua";
+import { OPCUAClient, OPCUAServer, AttributeIds} from "node-opcua";
 
 async function startServer() {
 

@@ -2,7 +2,6 @@
 
 /// issues: #237 #288
 const path = require("path");
-const fs = require("fs");
 const { hostname } = require("os");
 // .default: chalk 6 is ESM-only, so require() hands back the module namespace
 // object rather than the instance, and every chalk.<style>() would be undefined.
@@ -85,9 +84,6 @@ async function runServer() {
     await stopServer();
 }
 
-function getTick() {
-    return Date.now();
-}
 const certificateFolder = path.join(__dirname, "../packages/node-opcua-samples/certificates");
 const certificateFile = path.join(certificateFolder, "client_selfsigned_cert_2048.pem");
 const privateKeyFile = path.join(certificateFolder, "client_key_2048.pem");
@@ -164,8 +160,6 @@ async function runClient() {
             );
         });
 
-        const t = getTick();
-
         console.log("started subscription :", subscription.subscriptionId);
 
         console.log(" revised parameters ");
@@ -191,7 +185,6 @@ async function runClient() {
 
         subscription
             .on("keepalive", function () {
-                const t1 = getTick();
                 console.log(
                     chalk.cyan("keepalive "),
                     chalk.cyan(" pending request on server = "),

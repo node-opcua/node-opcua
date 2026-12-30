@@ -1,8 +1,6 @@
 "use strict"
 const {
     OPCUAClient,
-    MessageSecurityMode,
-    SecurityPolicy,
     ClientMonitoredItem,
     AttributeIds,
     TimestampsToReturn,

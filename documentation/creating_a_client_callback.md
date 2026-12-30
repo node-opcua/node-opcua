@@ -46,7 +46,7 @@ The script will be organised around the following four steps:
 ### declaration
 
 ```javascript
-const { OPCUAClient, makeBrowsePath, AttributeIds, resolveNodeId, TimestampsToReturn} = require("node-opcua");
+const { OPCUAClient, AttributeIds, resolveNodeId, TimestampsToReturn} = require("node-opcua");
 const async = require("async");
 ```
 
@@ -246,7 +246,8 @@ the_session.read({nodeId: "ns=1;s=free_memory", attributeId: AttributeIds.Value}
 
 ### finding the nodeId of a node by Browse name
 
-If the `nodeId` is unkown it may be obtained through browsing for it.
+If the `nodeId` is unkown it may be obtained through browsing for it,
+with `makeBrowsePath` (to be added to the `require("node-opcua")` declaration).
 
 ```javascript
 const browsePath = [

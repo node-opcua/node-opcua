@@ -46,6 +46,7 @@ const endpointUrl = "opc.tcp://opcuademo.sterfive.com:26543";
             }
 
             const datavalue = await session.read({ nodeId: "ns=1;s=free_memory", attributeId: AttributeIds.Value });
+            console.log(" free memory =", datavalue.toString());
 
             const maxAge = 0;
             const nodeToRead = {

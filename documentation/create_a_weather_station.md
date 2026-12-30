@@ -131,6 +131,7 @@ const city = "London";
 
     try  {
         const data = await getCityWeather(city);
+        console.log(" useful data =", extractUsefulData(data));
         console.log("data = data",data);
         console.log(" city =",city);
         console.log(" time =",data.dt); // unix epoc ( nb of second since 1/1/1970

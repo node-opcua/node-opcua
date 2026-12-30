@@ -40,49 +40,10 @@ const parser = csv.parse({
 
 fs.createReadStream(path.join(dataFolder, "/StatusCode.csv")).pipe(parser);
 
-function parseStatusCodeXML_not_used_anymore() {
-
-    const xmlFile = import.meta.dirname + "/UA_StatusCodes.xml";
-
-    const parser = new xml.Parser();
-
-    const obj = {};
-    const outFile = fs.createWriteStream(import.meta.dirname + "/../packages/node-opcua-constants/source/raw_status_codes.ts");
-    outFile.write(`
-/**
- * @module node-opcua-constants
- */
-// this file has been automatically generated
-
-export interface IStatusCodeDescription {
-        name: string;
-        value: number;
-        description: string | undefined;
-    }
-`);
-
-    outFile.write(" export const StatusCodes: any = { \n");
-
-    outFile.write("  Good: { name:'Good', value: 0, description:'No Error' }\n");
-
-
-    const sep = ",";
-
-    code_list.forEach(function (obj) {
-        const s = sprintf("%1s %40s: { name: %40s , value: %6s  ,description: \"%s\"}\n",
-          sep, obj.name, "\"" + obj.name + "\"", "0x" + obj.value.toString(16), obj.description);
-        outFile.write(s);
-    });
-    outFile.write("};\n");
-}
-
 function parseStatusCodeXML2() {
 
-    const xmlFile = import.meta.dirname + "/UA_StatusCodes.xml";
+    new xml.Parser();
 
-    const parser = new xml.Parser();
-
-    const obj = {};
     const outFile = fs.createWriteStream(import.meta.dirname + "/../packages/node-opcua-status-code/source/_generated_status_codes.ts");
     outFile.write(`
 /**

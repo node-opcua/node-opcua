@@ -1,4 +1,4 @@
-const { OPCUAClient, UserTokenType, AttributeIds, StatusCodes, ClientSecureChannelLayer } = require("node-opcua");
+const { OPCUAClient, UserTokenType, ClientSecureChannelLayer } = require("node-opcua");
 // .default: chalk 6 is ESM-only, so require() hands back the module namespace
 // object rather than the instance, and every chalk.<style>() would be undefined.
 const chalk = require("chalk").default;
@@ -7,10 +7,6 @@ const chalk = require("chalk").default;
 const endpointUrl = "opc.tcp://opcuademo.sterfive.com:26543";
 const userName = "";
 const password = "";
-
-function publishTopic(topic, dataValue) {
-    console.log("publishTopic", topic, dataValue);
-}
 
 const userIdentity =
     userName && password
@@ -22,44 +18,6 @@ const userIdentity =
         : {
               type: UserTokenType.Anonymous
           };
-
-const currentTimeNode = {
-    attributeId: AttributeIds.Value,
-    nodeId: "ns=0;i=2258"
-};
-
-/**
- * @type {import("node-opcua").ClientSession} session
- */
-async function keepAliveRead(session) {
-    if (session && !session.isReconnecting) {
-        try {
-            const dataValue = await session.read(currentTimeNode);
-            if (dataValue && dataValue.statusCode === StatusCodes.Good) {
-                console.debug(chalk.green("OPC UA keepalive/watchdog, server currentTime: ") + chalk.cyan(dataValue.value.value));
-                const keepAliveTime = dataValue.value.value.toISOString();
-                publishTopic("WATCHDOG", keepAliveTime);
-                console.debug(
-                    chalk.green("Writer published, topic: ") +
-                        chalk.cyan("WATCHDOG") +
-                        chalk.green(" value: ") +
-                        chalk.cyan(keepAliveTime)
-                );
-            } else {
-                console.error(chalk.red("OPC UA keepalive/watchdog error!"));
-                console.error(
-                    chalk.red("OPC UA Failed to read currentTime, statuscode: ") +
-                        chalk.cyan(dataValue.statusCode) +
-                        " " +
-                        chalk.cyan(dataValue.statusCode.description)
-                );
-            }
-        } catch (err) {
-            console.error(chalk.red("EXCEPTION caught err.message=", err.message));
-        }
-    }
-    setTimeout(keepAliveRead, 500, session); // 30s interval
-}
 
 (async () => {
     ClientSecureChannelLayer.defaultTransportTimeout = 10000;
@@ -116,7 +74,6 @@ async function keepAliveRead(session) {
         console.log(session.sessionId.toString(), "session timeout = ", session.timeout);
 
         console.info(chalk.yellow("Session created, sessionId: ") + chalk.cyan(session.sessionId.toString()));
-        //    keepAliveRead(session);
     } catch (err) {
         console.error(chalk.red("Cannot create session, error: " + err.message));
     }

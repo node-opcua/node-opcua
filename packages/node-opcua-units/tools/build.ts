@@ -156,7 +156,6 @@ async function main() {
 
     {
         w("// Automatically generated file, do not modify");
-        w(`import { EUInformation } from "node-opcua-types";`);
         w(`import { makeEUInformation }  from "node-opcua-data-access";`);
         w(`export const categorizedUnits = { `);
         for (const [keyS, sector] of Object.entries(units)) {
@@ -202,7 +201,6 @@ async function main() {
             units[a(e.Name)] = e;
         }
         w("// Automatically generated file, do not modify");
-        w(`import { EUInformation } from "node-opcua-types";`);
         w(`import { makeEUInformation }  from "node-opcua-data-access";`);
         w(`export const allUnits  =  { `);
         for (const [keyU, u] of Object.entries(units).sort(([a], [b]) => (a > b ? 1 : a < b ? -1 : 0))) {

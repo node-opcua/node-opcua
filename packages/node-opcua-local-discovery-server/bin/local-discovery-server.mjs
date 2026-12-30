@@ -4,7 +4,7 @@ import path from "path";
 import fs from "fs";
 
 import { assert, OPCUACertificateManager, OPCUADiscoveryServer, extractFullyQualifiedDomainName, makeApplicationUrn } from "node-opcua";
-import { input, select } from "@inquirer/prompts";
+import { select } from "@inquirer/prompts";
 import envPaths from "env-paths";
 import { make_debugLog } from "node-opcua-debug";
 
@@ -47,7 +47,6 @@ async function getIpAddresses() {
     }
     return ipAddresses;
 }
-const applicationUri = "";
 
 // `--tolerant` and `--force` default to true/false and both had a yargs `--no-x` form.
 // command-line-args has no negation, so they take an optional value instead: `--tolerant false`.
@@ -141,13 +140,6 @@ console.log("applicationName                         ", applicationName);
         console.log("rejected Folder ", discoveryServer.serverCertificateManager.rejectedFolder);
         console.log("trusted  Folder ", discoveryServer.serverCertificateManager.trustedFolder);
 
-
-        const commandPrompt = {
-            type: 'list',
-            name: 'direction',
-            message: 'select a command?',
-            choices: ['list servers', 'shutdown'],
-        };
 
         while (true) {
             const answer = await select({

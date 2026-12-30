@@ -8,8 +8,6 @@ const argv = commandLineArgs([
     { name: "discoveryServerURI", alias: "d", type: String, defaultValue: "opc.tcp://localhost:4840" }
 ]);
 
-const capabilities = argv.capabilities || "LDS";
-
 const discovery_server_endpointUrl = argv.discoveryServerURI || "opc.tcp://localhost:4840";
 
 opcua.findServersOnNetwork(discovery_server_endpointUrl, function (err, servers) {

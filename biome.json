@@ -11,7 +11,8 @@
         "lineEnding": "lf",
         "indentStyle": "space",
         "indentWidth": 4,
-        "lineWidth": 132
+        "lineWidth": 132,
+        "includes": ["**/*.ts"]
     },
     "javascript": {
         "formatter": {
@@ -24,6 +25,9 @@
             "packages/**/*.ts",
             "packages_extra/**/*.ts",
             "tools/**/*.ts",
+            "**/*.js",
+            "**/*.cjs",
+            "**/*.mjs",
             "!packages/node-opcua-nodeset-*",
             "!packages/node-opcua-constants/source/opcua_node_ids.ts",
             "!**/_generated_*.ts",
@@ -37,7 +41,8 @@
             "source": {
                 "organizeImports": "on"
             }
-        }
+        },
+        "includes": ["**/*.ts"]
     },
     "linter": {
         "enabled": true,
@@ -47,6 +52,10 @@
                     "level": "error",
                     "fix": "safe"
                 }
+            },
+            "correctness": {
+                "noUnusedVariables": "error",
+                "noUnusedImports": "error"
             }
         }
     },
@@ -57,6 +66,18 @@
                 "rules": {
                     "style": {
                         "noNonNullAssertion": "off"
+                    }
+                }
+            }
+        },
+        {
+            "includes": ["**/*.js", "**/*.cjs", "**/*.mjs"],
+            "linter": {
+                "rules": {
+                    "preset": "none",
+                    "correctness": {
+                        "noUnusedVariables": "error",
+                        "noUnusedImports": "error"
                     }
                 }
             }

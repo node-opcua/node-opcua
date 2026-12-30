@@ -25,8 +25,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     console.log(server.getEndpointUrl());
 
     const namespace = addressSpace.getOwnNamespace();
-    let counter = 0;
-    const myHistoricalSetPointVar = namespace.addVariable({
+    namespace.addVariable({
         browseName: "MyHistoricalSetPoint0",
         nodeId: "s=MyHistoricalSetPoint0",
         organizedBy: resolveNodeId("ObjectsFolder"),

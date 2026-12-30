@@ -105,7 +105,7 @@ require("net")
             ta_server.add(data);
             try {
                 socket.write(data);
-            } catch (err) {
+            } catch {
                 /** */
             }
         });

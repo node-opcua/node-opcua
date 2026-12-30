@@ -4,14 +4,7 @@ import { type INodeId, NodeId, NodeIdType } from "node-opcua-nodeid";
 import { EnumDefinition, StructureDefinition, type StructureField } from "node-opcua-types";
 import { lowerFirstLetter, setOwnProperty } from "node-opcua-utils";
 import { DataType, VariantArrayType, type VariantOptions } from "node-opcua-variant";
-import {
-    type IReaderState,
-    ReaderState,
-    type ReaderStateParser,
-    type ReaderStateParserLike,
-    type Xml2Json,
-    type XmlAttributes
-} from "node-opcua-xml2json";
+import { type IReaderState, ReaderState, type ReaderStateParser, type ReaderStateParserLike } from "node-opcua-xml2json";
 import { decodeHeldStructures } from "./held_values.js";
 import { makeBuiltInTypeReader, textReader } from "./parsers/built_in_type_parsers.js";
 import { makeDimensionsReader, makeVariantElementReader, matchesDimensions } from "./parsers/variant_parser.js";

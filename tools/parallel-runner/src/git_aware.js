@@ -143,7 +143,7 @@ function findRepoRoot(startDir = process.cwd()) {
             { cwd: startDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }
         ).trim();
         return repoRoot || null;
-    } catch (err) {
+    } catch {
         return null;
     }
 }

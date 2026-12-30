@@ -32,7 +32,7 @@ function computeFileHash(filePath) {
             .update(stat.mtimeMs.toString())
             .update(stat.size.toString())
             .digest("hex");
-    } catch (err) {
+    } catch {
         return "";
     }
 }
@@ -181,7 +181,7 @@ class TestResultCache {
         this.cache = emptyCache();
         try {
             fs.unlinkSync(this.cacheFile);
-        } catch (err) {
+        } catch {
             // Ignore if file doesn't exist
         }
     }
@@ -332,7 +332,7 @@ class TestResultCache {
         this.cache = emptyCache();
         try {
             fs.unlinkSync(this.cacheFile);
-        } catch (err) {
+        } catch {
             // Ignore
         }
         this.save();
