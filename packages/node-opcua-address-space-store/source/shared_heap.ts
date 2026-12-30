@@ -93,7 +93,8 @@ export class SharedHeap {
     #capacity: Int32Array;
     /** the sequence word of each slot, odd while it is written: the slot's own seqlock */
     #seq: Int32Array;
-    readonly #state: Int32Array;
+    /** the counters of the current #bytes: new ones with each new buffer, a late writer counts on its own */
+    #state: Int32Array;
     /**
      * called before a compaction, with the node the owner is writing: the writers of other threads
      * are to be done with the current buffers (see ValueStore)
@@ -219,7 +220,10 @@ export class SharedHeap {
         this.beforeCompact?.(writing);
         const space = this.#space;
         const nodes = this.#offset.length;
-        const live = Atomics.load(this.#state, TOP) - Atomics.load(this.#state, GARBAGE);
+        // what the slots may take in the new buffer: of their capacity, which a length that a late writer moves
+        // meanwhile never exceeds. The slot being written is left out, here and below: its value comes next
+        let live = 0;
+        for (let i = 0; i < nodes; i++) if (i !== writing && this.#capacity[i] !== 0) live += slotFor(this.#capacity[i]);
         const wanted = Math.ceil((live + need) * (1 + RESERVE));
         const size = Math.max(MIN_HEAP, Math.ceil(wanted / STEP) * STEP);
         const bytes = space.allocate(Uint8Array, size);
@@ -233,8 +237,8 @@ export class SharedHeap {
         for (let i = 0; i < nodes; i++) if ((seq[i] & 1) !== 0) seq[i] += 1;
         let top = 0;
         for (let i = 0; i < nodes; i++) {
-            if (this.#capacity[i] === 0) {
-                // no bytes to copy: released, or kept by the owner
+            if (i === writing || this.#capacity[i] === 0) {
+                // no bytes to copy: written next, released, or kept by the owner
                 length[i] = this.#length[i]; // check-proto-pollution: ok - typed array, node index
                 continue;
             }
@@ -246,6 +250,7 @@ export class SharedHeap {
                 const s1 = Atomics.load(this.#seq, i);
                 if ((s1 & 1) !== 0) continue;
                 n = this.#length[i];
+                if (n < 0) break; // released
                 off = this.#offset[i];
                 bytes.set(this.#bytes.subarray(off, off + n), top);
                 if (reloadSequence(this.#seq, i) === s1) break;
@@ -267,8 +272,8 @@ export class SharedHeap {
         this.#length = length;
         this.#capacity = capacity;
         this.#seq = seq;
+        this.#state = space.allocate(Int32Array, 2);
         Atomics.store(this.#state, TOP, top);
-        Atomics.store(this.#state, GARBAGE, 0);
         space.relayout();
     }
 }
