@@ -10,9 +10,13 @@ import { EncodedResponse } from "../source/front_threads/encoded_response.js";
 import {
     decodeDataValues,
     decodeMessageBody,
+    decodeMonitoredValues,
     decodeStructures,
+    decodeStructuresWith,
     encodeDataValues,
+    encodedDataValuesOf,
     encodeMessageBody,
+    encodeMonitoredValues,
     encodeStructures,
     transferablesOf
 } from "../source/front_threads/protocol.js";
@@ -66,6 +70,48 @@ describe("the messages between the engine and the front threads", () => {
         const transfer = transferablesOf([large, small, null, 42, "text"]);
         should(transfer.length).eql(1);
         should(transfer[0]).equal(large.buffer);
+    });
+});
+
+describe("the count in front of the items of a message between threads", () => {
+    /** the bytes of `encode`, with their leading count replaced by one larger than the bytes that follow it */
+    function withCount(bytes: Uint8Array, count: number): Uint8Array {
+        const copy = new Uint8Array(bytes);
+        new DataView(copy.buffer).setUint32(0, count, true);
+        return copy;
+    }
+    const writeValue = new WriteValue({ nodeId: "ns=1;i=1", attributeId: AttributeIds.Value });
+    const dataValue = new DataValue({ value: new Variant({ dataType: DataType.Int32, value: 1 }) });
+    const decoders: [string, () => void][] = [
+        ["decodeStructures", () => decodeStructures(withCount(encodeStructures([writeValue]), 1000), WriteValue.prototype)],
+        [
+            "decodeStructuresWith",
+            () => decodeStructuresWith(withCount(encodeStructures([writeValue]), 1000), () => new WriteValue())
+        ],
+        ["decodeDataValues", () => decodeDataValues(withCount(encodeDataValues([dataValue]), 1000))],
+        ["decodeMonitoredValues", () => decodeMonitoredValues(withCount(encodeMonitoredValues([dataValue]), 1000))]
+    ];
+    for (const [name, decode] of decoders) {
+        it(`${name} refuses a count that the bytes after it cannot hold, before it decodes an item`, () => {
+            should(decode).throw(/exceeds the \d+ bytes remaining in the stream/);
+        });
+    }
+    it("encodedDataValuesOf refuses a count that the bytes after it cannot hold, before it reads an item", () => {
+        should(() => encodedDataValuesOf(withCount(encodeDataValues([dataValue]), 1000))).throw(
+            /encodedDataValuesOf: 1000 values cannot fit in \d+ bytes/
+        );
+    });
+    it("decodeMonitoredValues refuses a value length that the bytes after it cannot hold", () => {
+        const bytes = new Uint8Array(encodeMonitoredValues([dataValue]));
+        // the count (4 bytes), then the DataValue without its value (its encoding mask only), then the length
+        new DataView(bytes.buffer).setUint32(5, 1000, true);
+        should(() => decodeMonitoredValues(bytes)).throw(/a value of 1000 bytes exceeds the \d+ bytes remaining/);
+    });
+    it("still decodes the items when the count is right", () => {
+        should(decodeStructures(encodeStructures([writeValue, writeValue]), WriteValue.prototype).length).eql(2);
+        should(decodeDataValues(encodeDataValues([dataValue])).length).eql(1);
+        should(decodeMonitoredValues(encodeMonitoredValues([dataValue])).length).eql(1);
+        should(encodedDataValuesOf(encodeDataValues([dataValue, dataValue])).length).eql(2);
     });
 });
 

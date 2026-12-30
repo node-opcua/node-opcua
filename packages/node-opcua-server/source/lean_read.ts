@@ -49,6 +49,7 @@ export function leanRead<T>(
         const count = stream.readInteger();
         if (!(maxAge >= 0) || timestampsToReturn > 3 || count <= 0) return false;
         if (host.maxNodesPerRead > 0 && count > host.maxNodesPerRead) return false;
+        stream.checkArrayLength(count);
 
         const items: T[] = new Array(count);
         for (let k = 0; k < count; k++) {

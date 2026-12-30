@@ -579,6 +579,7 @@ export class BaseUAObject {
                 if (nb === 0xffffffff) {
                     nb = 0;
                 }
+                stream.checkArrayLength(nb);
                 options.name = field.name + [];
 
                 tracer.trace("start_array", field.name, nb, cursorBefore, stream.length);
