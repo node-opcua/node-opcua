@@ -67,6 +67,9 @@ complete picture, and a reader finds a file's port by looking at the top of it.
 - a derivation from a declared port (`port + 1`, `TEST_PORT + 1`, `1 + BASE_PORT`) is resolved to
   the port it binds, so it can collide.
 
+It cannot see a port that the code under test derives. A `FrontThreadEngine` with `fronts: 2` listens on
+the port and on the next one, except on Linux: declare both ports in the test file.
+
 ## What it reports
 
 | kind | meaning | fails build |
