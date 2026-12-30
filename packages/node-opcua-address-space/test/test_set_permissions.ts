@@ -10,11 +10,13 @@ import { resolveNodeId } from "node-opcua-nodeid";
 import { StatusCodes } from "node-opcua-status-code";
 import {
     type CallMethodResultOptions,
+    HistoryData,
+    HistoryReadResult,
     PermissionType,
     ReadRawModifiedDetails,
     type RolePermissionTypeOptions
 } from "node-opcua-types";
-import { DataType, type Variant } from "node-opcua-variant";
+import { DataType, Variant } from "node-opcua-variant";
 import should from "should";
 import {
     type AddressSpace,
@@ -325,6 +327,56 @@ describe("Method#setPermissions & checkPermission", () => {
         {
             const r = await uaVariable.historyRead(context, historyReadDetails, indexRange, dataEncoding, { continuationPoint });
             r.statusCode.should.eql(StatusCodes.BadUserAccessDenied);
+        }
+    });
+
+    it("checkPermission-ReadHistory with a historyRead function given by the application", async () => {
+        const context = makeMockSessionContext({ continuationPointManager: new ContinuationPointManager() });
+
+        let calls = 0;
+        const uaVariable = addressSpace.getOwnNamespace().addVariable({
+            browseName: "VariableForTestReadHistoryBound",
+            dataType: "Double",
+            historizing: true,
+            accessLevel: AccessLevelFlag.CurrentRead | AccessLevelFlag.HistoryRead,
+            value: {
+                get: () => new Variant({ dataType: DataType.Double, value: 42 }),
+                historyRead: (_context, _details, _indexRange, _dataEncoding, _continuationData, callback) => {
+                    calls++;
+                    callback(
+                        null,
+                        new HistoryReadResult({ statusCode: StatusCodes.Good, historyData: new HistoryData({ dataValues: [] }) })
+                    );
+                }
+            }
+        });
+        uaVariable.setRolePermissions([{ roleId: WellKnownRoles.Engineer, permissions: PermissionType.ReadHistory }]);
+
+        const historyReadDetails = new ReadRawModifiedDetails({
+            startTime: date_add(new Date(), { seconds: -10 }),
+            endTime: date_add(new Date(), { seconds: 10 }),
+            isReadModified: false,
+            numValuesPerNode: 10,
+            returnBounds: false
+        });
+
+        context.getCurrentUserRoles = () => makeRoles([WellKnownRoles.Anonymous]);
+        {
+            const r = await uaVariable.historyRead(context, historyReadDetails, null, null, { continuationPoint: null });
+            r.statusCode.should.eql(StatusCodes.BadUserAccessDenied);
+            calls.should.eql(0, "the function of the application must not run for this user");
+        }
+        context.getCurrentUserRoles = () => makeRoles([WellKnownRoles.AuthenticatedUser, WellKnownRoles.Engineer]);
+        {
+            const r = await uaVariable.historyRead(context, historyReadDetails, null, null, { continuationPoint: null });
+            r.statusCode.should.eql(StatusCodes.Good);
+            calls.should.eql(1);
+        }
+        uaVariable.setRolePermissions([{ roleId: WellKnownRoles.Engineer, permissions: PermissionType.Browse }]);
+        {
+            const r = await uaVariable.historyRead(context, historyReadDetails, null, null, { continuationPoint: null });
+            r.statusCode.should.eql(StatusCodes.BadUserAccessDenied);
+            calls.should.eql(1);
         }
     });
 
