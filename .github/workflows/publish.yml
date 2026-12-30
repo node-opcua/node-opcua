@@ -22,23 +22,25 @@ concurrency:
   group: publish
   cancel-in-progress: false
 
-permissions:
-  id-token: write  # OIDC token for provenance + npm trusted publishing
-  contents: read   # actions/checkout
+permissions: {}
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 120  # an outage of the transparency log can take many publish attempts
+    permissions:
+      id-token: write  # OIDC token for provenance + npm trusted publishing
+      contents: read   # actions/checkout
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0  # lerna inspects history to decide what's publishable
+          persist-credentials: false  # from-package publishes to npm and pushes nothing
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           registry-url: 'https://registry.npmjs.org'
