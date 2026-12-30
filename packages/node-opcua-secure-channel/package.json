@@ -38,7 +38,7 @@
         "node-opcua-utils": "2.190.0"
     },
     "devDependencies": {
-        "@peculiar/x509": "3.1.0",
+        "@peculiar/x509": "3.1.1",
         "asn1js": "4.1.0",
         "diagnostics_channel": "1.1.0",
         "node-opcua-buffer-utils": "2.190.0",
