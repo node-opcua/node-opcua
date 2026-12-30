@@ -60,6 +60,7 @@ export { WellKnownRoleIds, WellKnownRoles } from "./well_known_role_ids.js";
 export {
     canonicalizeX509Subject,
     certificateSubjectPairs,
+    MAX_X509_SUBJECT_CRITERIA_LENGTH,
     type MatchX509SubjectOptions,
     matchX509Subject,
     parseX509SubjectCriteria,

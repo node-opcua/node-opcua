@@ -98,12 +98,7 @@ export function prefixOfNamespace(uri: string): string {
     if (uri === OPCUA_NAMESPACE) {
         return "opcua";
     }
-    const segment =
-        uri
-            .replace(/[/#]+$/, "")
-            .split(/[/:#]/)
-            .filter(Boolean)
-            .pop() ?? "ns";
+    const segment = uri.split(/[/:#]/).filter(Boolean).pop() ?? "ns";
     return segment.toLowerCase();
 }
 

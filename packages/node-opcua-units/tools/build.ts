@@ -48,7 +48,16 @@ function resolveUnit(code: string, fallbackSymbol: string, fallbackDescription: 
 const j = (s: string) => s.replace(/ /gm, "_");
 
 const a = (s: string) =>
-    (s ? s.replace("U+00a0", "").replace(" ", " ").replace(/"/gm, '\\"').replace(/'/gm, "").replace(/\n|\r/gm, " ") : "").trim();
+    (s
+        ? s
+              .replace("U+00a0", "")
+              .replace(" ", " ")
+              .replace(/\\/g, "\\\\")
+              .replace(/"/gm, '\\"')
+              .replace(/'/gm, "")
+              .replace(/\n|\r/gm, " ")
+        : ""
+    ).trim();
 
 const makeU = (s: string) => {
     const r = a(s.replace(/ /gm, "_").replace("_[", "[").replace("_(", "(")).replace(/_-_/gm, "-");
