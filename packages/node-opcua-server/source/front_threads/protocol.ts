@@ -193,6 +193,7 @@ export function encodeStructures(values: Encodable[]): Uint8Array {
 export function decodeStructures<T extends { decode(stream: BinaryStream): void }>(bytes: Uint8Array, prototype: T): T[] {
     const stream = new BinaryStream(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
     const count = stream.readUInt32();
+    stream.checkArrayLength(count);
     const values: T[] = new Array(count);
     for (let i = 0; i < count; i++) {
         const value = Object.create(prototype) as T;
@@ -209,6 +210,7 @@ export function decodeStructures<T extends { decode(stream: BinaryStream): void 
 export function decodeStructuresWith<T extends { decode(stream: BinaryStream): void }>(bytes: Uint8Array, make: () => T): T[] {
     const stream = new BinaryStream(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
     const count = stream.readUInt32();
+    stream.checkArrayLength(count);
     const values: T[] = new Array(count);
     for (let i = 0; i < count; i++) {
         const value = make();
@@ -282,10 +284,16 @@ export function decodeMonitoredValues(bytes: Uint8Array): DataValue[] {
     const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const stream = new BinaryStream(buffer);
     const count = stream.readUInt32();
+    stream.checkArrayLength(count);
     const values: DataValue[] = new Array(count);
     for (let i = 0; i < count; i++) {
         const dataValue = decodeDataValue(stream);
         const length = stream.readUInt32();
+        if (length > buffer.length - stream.length) {
+            throw new Error(
+                `decodeMonitoredValues: a value of ${length} bytes exceeds the ${buffer.length - stream.length} bytes remaining`
+            );
+        }
         if (length > 0) {
             // a copy: the message's buffer is not kept with the value
             dataValue.value = encodedVariant(new Uint8Array(buffer.subarray(stream.length, stream.length + length)));
@@ -299,6 +307,7 @@ export function decodeMonitoredValues(bytes: Uint8Array): DataValue[] {
 export function decodeDataValues(bytes: Uint8Array): DataValue[] {
     const stream = new BinaryStream(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
     const count = stream.readUInt32();
+    stream.checkArrayLength(count);
     const values: DataValue[] = new Array(count);
     for (let i = 0; i < count; i++) {
         stream.readUInt32();
@@ -314,6 +323,10 @@ export function decodeDataValues(bytes: Uint8Array): DataValue[] {
 export function encodedDataValuesOf(bytes: Uint8Array): DataValue[] {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const count = view.getUint32(0, true);
+    // each value has at least its 4-byte length
+    if (count > (bytes.byteLength - 4) / 4) {
+        throw new Error(`encodedDataValuesOf: ${count} values cannot fit in ${bytes.byteLength} bytes`);
+    }
     const values: DataValue[] = new Array(count);
     let offset = 4;
     for (let i = 0; i < count; i++) {

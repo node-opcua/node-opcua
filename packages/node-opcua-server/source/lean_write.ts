@@ -51,6 +51,7 @@ export function leanWrite(
         const count = stream.readInteger();
         if (count <= 0) return false;
         if (host.maxNodesPerWrite > 0 && count > host.maxNodesPerWrite) return false;
+        stream.checkArrayLength(count);
         // a copy: the body may be a view into a buffer the transport reuses
         pending = host.write(header.session.sessionContext, new Uint8Array(body.subarray(start)), count);
         if (!pending) return false;

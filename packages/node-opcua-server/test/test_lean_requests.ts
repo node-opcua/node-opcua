@@ -22,6 +22,17 @@ function bodyOf(request: ReadRequest | WriteRequest): { body: Buffer; offset: nu
     return { body: Buffer.from(stream.buffer.subarray(0, stream.length)), offset };
 }
 
+/**
+ * the body of `withItems`, with its item count replaced by `count`: the count is the last Int32 of the
+ * body of the same request with no items
+ */
+function withItemCount(withItems: ReadRequest | WriteRequest, withoutItems: ReadRequest | WriteRequest, count: number) {
+    const { body, offset } = bodyOf(withItems);
+    const countAt = bodyOf(withoutItems).body.length - 4;
+    body.writeInt32LE(count, countAt);
+    return { body, offset };
+}
+
 describe("leanRead: a Read of Values answered from the bytes of the request", () => {
     const token = new NodeId(NodeIdType.BYTESTRING, Buffer.alloc(32, 7), 1);
     const store = new Map<string, number>([
@@ -40,7 +51,7 @@ describe("leanRead: a Read of Values answered from the bytes of the request", ()
                 sent.push({ response, message });
             }
         };
-        const counters = { keepAlive: 0, total: 0, read: [] as string[] };
+        const counters = { keepAlive: 0, total: 0, read: [] as string[], itemOf: 0 };
         const session = {
             status: options.status ?? "active",
             channel: options.otherChannel ? {} : channel,
@@ -55,15 +66,18 @@ describe("leanRead: a Read of Values answered from the bytes of the request", ()
             getSession: (authenticationToken: NodeId) =>
                 !options.noSession && authenticationToken.toString() === token.toString() ? session : null,
             maxNodesPerRead: options.maxNodesPerRead ?? 0,
-            itemOf: (nodeId: NodeId) => store.get(nodeId.toString()) ?? null,
+            itemOf: (nodeId: NodeId) => {
+                counters.itemOf++;
+                return store.get(nodeId.toString()) ?? null;
+            },
             read: (_context: unknown, items: number[], maxAge: number, timestampsToReturn: number) =>
                 items.map((i) => {
                     readAtCalls.push({ i, maxAge, timestampsToReturn });
                     return new DataValue({ value: { dataType: DataType.Int32, value: i } });
                 })
         };
-        const run = (request: ReadRequest | WriteRequest) => {
-            const { body, offset } = bodyOf(request);
+        const run = (request: ReadRequest | WriteRequest) => runBody(bodyOf(request), request);
+        const runBody = ({ body, offset }: { body: Buffer; offset: number }, request: ReadRequest | WriteRequest) => {
             return leanRead(
                 host as unknown as LeanReadArgs[0],
                 channel as unknown as LeanReadArgs[1],
@@ -74,7 +88,7 @@ describe("leanRead: a Read of Values answered from the bytes of the request", ()
                 {} as LeanReadArgs[6]
             );
         };
-        return { run, sent, counters, readAtCalls };
+        return { run, runBody, sent, counters, readAtCalls };
     }
 
     const read = (nodesToRead: ReadValueIdOptions[], more: Partial<ConstructorParameters<typeof ReadRequest>[0]> = {}) =>
@@ -98,7 +112,7 @@ describe("leanRead: a Read of Values answered from the bytes of the request", ()
             { i: 11, maxAge: 100, timestampsToReturn: TimestampsToReturn.Both },
             { i: 12, maxAge: 100, timestampsToReturn: TimestampsToReturn.Both }
         ]);
-        should(counters).eql({ keepAlive: 1, total: 1, read: ["Read"] });
+        should(counters).eql({ keepAlive: 1, total: 1, read: ["Read"], itemOf: 2 });
     });
 
     const fallbacks: [string, () => ReadRequest | WriteRequest, Parameters<typeof setup>[0]?][] = [
@@ -120,7 +134,16 @@ describe("leanRead: a Read of Values answered from the bytes of the request", ()
             const { run, sent, counters } = setup(options);
             should(run(request())).eql(false);
             should(sent.length).eql(0);
-            should(counters).eql({ keepAlive: 0, total: 0, read: [] });
+            should(counters).eql({ keepAlive: 0, total: 0, read: [], itemOf: counters.itemOf });
+        });
+    }
+
+    for (const maxNodesPerRead of [0, 0x7fffffff]) {
+        it(`leaves to the normal path, before it reads an item, a count larger than the bytes after it (maxNodesPerRead ${maxNodesPerRead})`, () => {
+            const { runBody, sent, counters } = setup({ maxNodesPerRead });
+            should(runBody(withItemCount(read([value("ns=2;i=1001")]), read([]), 1000), read([]))).eql(false);
+            should(sent.length).eql(0);
+            should(counters).eql({ keepAlive: 0, total: 0, read: [], itemOf: 0 });
         });
     }
 });
@@ -153,8 +176,8 @@ describe("leanWrite: a Write answered from the bytes of the request", () => {
                 return new Promise<StatusCode[]>((resolve) => settle.push(resolve));
             }
         };
-        const run = (request: WriteRequest | ReadRequest) => {
-            const { body, offset } = bodyOf(request);
+        const run = (request: WriteRequest | ReadRequest) => runBody(bodyOf(request), request);
+        const runBody = ({ body, offset }: { body: Buffer; offset: number }, request: ReadRequest | WriteRequest) => {
             return leanWrite(
                 host as unknown as LeanWriteArgs[0],
                 channel as unknown as LeanWriteArgs[1],
@@ -165,7 +188,7 @@ describe("leanWrite: a Write answered from the bytes of the request", () => {
                 {} as LeanWriteArgs[6]
             );
         };
-        return { run, sent, written, settle };
+        return { run, runBody, sent, written, settle };
     }
     const writeRequest = (count: number) =>
         new WriteRequest({
@@ -200,6 +223,14 @@ describe("leanWrite: a Write answered from the bytes of the request", () => {
         it(`leaves to the normal path a request with ${what}`, () => {
             const { run, written } = setup(options);
             should(run(request())).eql(false);
+            should(written.length).eql(0);
+        });
+    }
+
+    for (const maxNodesPerWrite of [0, 0x7fffffff]) {
+        it(`leaves to the normal path a count larger than the bytes after it (maxNodesPerWrite ${maxNodesPerWrite})`, () => {
+            const { runBody, written } = setup({ maxNodesPerWrite });
+            should(runBody(withItemCount(writeRequest(1), writeRequest(0), 1000), writeRequest(0))).eql(false);
             should(written.length).eql(0);
         });
     }
