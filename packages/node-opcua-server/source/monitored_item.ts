@@ -570,7 +570,9 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
 
         this._minSupportedSampleRate = options.minSupportedSampleRate ?? MonitoredItem.minimumSamplingInterval;
         this._samplingId = undefined;
-        this.clientHandle = 0; // invalid
+        // the clientHandle is a client-supplied IntegerId: at creation every UInt32 value is kept
+        // as given (OPC 10000-4 7.21).
+        this.clientHandle = options.clientHandle;
         this.filter = null;
         this._set_parameters(options);
 
@@ -1827,7 +1829,8 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
 
     private _set_parameters(monitoredParameters: MonitoringParameters) {
         _validate_parameters(monitoredParameters);
-        // only change clientHandle if it is valid (0<X<MAX)
+        // a modification that does not repeat the clientHandle keeps the current one: such a
+        // request carries 0, or 4294967295 (the default of MonitoringParameters in node-opcua).
         if (monitoredParameters.clientHandle !== 0 && monitoredParameters.clientHandle !== 4294967295) {
             this.clientHandle = monitoredParameters.clientHandle;
         }
@@ -2021,10 +2024,6 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
     }
 
     private _makeDataChangeNotification(dataValue: DataValue): MonitoredItemNotification {
-        if (this.clientHandle === -1 || this.clientHandle === 4294967295) {
-            /* c8 ignore next */
-            doDebug && debugLog("Invalid client handle");
-        }
         const attributeId = this.itemToMonitor.attributeId;
         // if dataFilter is specified ....
         if (this.filter && this.filter instanceof DataChangeFilter) {

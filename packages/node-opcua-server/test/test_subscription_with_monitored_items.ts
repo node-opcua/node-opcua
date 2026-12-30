@@ -553,6 +553,95 @@ describe("SM1 - Subscriptions and MonitoredItems", function (this: ITestContext)
         }
     }
 
+    // OPC 10000-4 7.21 (MonitoringParameters): the clientHandle is a client-supplied IntegerId,
+    // so every UInt32 value is returned as it was given.
+    for (const clientHandle of [0, 1, 0x7fffffff, 0xfffffffe, 0xffffffff]) {
+        it(`SM1-5b a notification carries the requested clientHandle ${clientHandle}`, async () => {
+            unfreeze_data_source();
+            const publishEngine = new ServerSidePublishEngine();
+            const subscription = makeSubscription({
+                publishingInterval: 500,
+                maxKeepAliveCount: 20,
+                publishEngine: publishEngine,
+                publishingEnabled: true,
+                id: 1000,
+                globalCounter: { totalMonitoredItemCount: 0 },
+                serverCapabilities: { maxMonitoredItems: 10000, maxMonitoredItemsPerSubscription: 1000 }
+            });
+            publishEngine.add_subscription(subscription);
+            subscription.on("monitoredItem", (monitoredItem) => {
+                monitoredItem.samplingFunc = install_spying_samplingFunc();
+            });
+            const spy_notification_event = sinon.spy();
+            subscription.on("notification", spy_notification_event);
+
+            simulate_client_adding_publish_request(subscription.publishEngine);
+            simulate_client_adding_publish_request(subscription.publishEngine);
+
+            const createResult = await subscription.createMonitoredItem(
+                addressSpace,
+                TimestampsToReturn.Both,
+                new MonitoredItemCreateRequest({
+                    itemToMonitor: { nodeId: someVariableNode },
+                    monitoringMode: MonitoringMode.Reporting,
+                    requestedParameters: { clientHandle, queueSize: 10, samplingInterval: 100 }
+                })
+            );
+            createResult.statusCode.should.eql(StatusCodes.Good);
+
+            const monitoredItem = subscription.getMonitoredItem(createResult.monitoredItemId)!;
+            monitoredItem.clientHandle.should.eql(clientHandle);
+            Array.from(subscription.getMonitoredItems().clientHandles).should.eql([clientHandle]);
+
+            test.clock.tick(subscription.publishingInterval * 2);
+
+            spy_notification_event.callCount.should.be.greaterThan(0);
+            const dataChange = spy_notification_event.getCall(0).args[0].notificationData[0] as DataChangeNotification;
+            const handles = (dataChange.monitoredItems as MonitoredItemNotification[]).map((n) => n.clientHandle);
+            handles.length.should.be.greaterThan(0);
+            for (const handle of handles) {
+                handle.should.eql(clientHandle);
+            }
+
+            subscription.terminate();
+            subscription.dispose();
+            publishEngine.shutdown();
+            publishEngine.dispose();
+        });
+    }
+
+    // a modification that does not repeat the clientHandle (0, or the 4294967295 default of
+    // MonitoringParameters) keeps the current one
+    for (const [clientHandle, expected] of [
+        [0, 123],
+        [7, 7],
+        [0xffffffff, 123]
+    ]) {
+        it(`SM1-5c a modification with clientHandle ${clientHandle} gives the handle ${expected}`, async () => {
+            await on_subscription(async (subscription) => {
+                const createResult = await subscription.createMonitoredItem(
+                    addressSpace,
+                    TimestampsToReturn.Both,
+                    new MonitoredItemCreateRequest({
+                        itemToMonitor: { nodeId: someVariableNode },
+                        monitoringMode: MonitoringMode.Reporting,
+                        requestedParameters: { clientHandle: 123, queueSize: 10, samplingInterval: 100 }
+                    })
+                );
+                createResult.statusCode.should.eql(StatusCodes.Good);
+                const monitoredItem = subscription.getMonitoredItem(createResult.monitoredItemId)!;
+                monitoredItem.clientHandle.should.eql(123);
+
+                const modifyResult = monitoredItem.modify(
+                    null,
+                    new MonitoringParameters({ clientHandle, queueSize: 10, samplingInterval: 100 })
+                );
+                modifyResult.statusCode.should.eql(StatusCodes.Good);
+                monitoredItem.clientHandle.should.eql(expected);
+            });
+        });
+    }
+
     it("SM1-6 should return BadMonitoredItemFilterUnsupported if filter is DataChangeFilter PercentDeadBand and variable has no EURange", async () => {
         const not_a_analogItemNode = someVariableNode;
 
