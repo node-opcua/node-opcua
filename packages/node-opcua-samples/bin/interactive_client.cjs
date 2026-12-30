@@ -471,13 +471,13 @@ function process_line(line) {
         case "fs":
         case "FindServers":
             apply_command(cmd, function(callback) {
-                client.findServers({}, function(err, data) {
-                    const { servers } = data;
+                client.findServers({}, function(err, servers) {
                     if (err) {
                         log(err.message);
+                        return callback(err);
                     }
                     log(treeify.asTree(servers, true));
-                    callback(err);
+                    callback();
                 });
             });
             break;

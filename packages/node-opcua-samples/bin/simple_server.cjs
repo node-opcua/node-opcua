@@ -52,7 +52,7 @@ const argv = commandLineArgs([
         description: "the maximum number of concurrent subscriptions per session"
     },
     { name: "silent", type: Boolean, defaultValue: false, description: "no trace" },
-    { name: "keySize", alias: "k", type: Number, defaultValue: 2048, description: "certificate keySize [1024|2048|3072|4096]" },
+    { name: "keySize", alias: "k", type: Number, defaultValue: 2048, description: "the RSA key size of the server certificate [2048|3072|4096]" },
     { name: "applicationName", alias: "n", type: String, defaultValue: "NodeOPCUA-Server", description: "the application name" }
 ]);
 
@@ -140,10 +140,12 @@ const paths = envPaths(productUri);
     });
     await userCertificateManager.initialize();
 
+    // keySize applies only when the PKI folder has no private key yet.
     const serverCertificateManager = new OPCUACertificateManager({
         automaticallyAcceptUnknownCertificate: true,
         name: "PKI",
-        rootFolder: pkiFolder
+        rootFolder: pkiFolder,
+        keySize: argv.keySize
     });
 
     await serverCertificateManager.initialize();
