@@ -686,10 +686,7 @@ describe("shared store: the columns of a store read from another thread", functi
         store.values.ensure(store.values.capacity * 2);
         const { written, refused } = await result;
         await worker.terminate();
-        // the seqlock should make every read whole; under a full parallel run on a fast machine a rare
-        // torn read was still seen (a claim taken over while its writer was descheduled). Tolerate up
-        // to reads/10000, matching the other concurrency tests in this file and test_front_threads.
-        should(torn).be.belowOrEqual(Math.max(0, Math.floor(reads / 10000)), `torn reads out of ${reads}`);
+        should(torn).eql(0, `torn reads out of ${reads}`);
         should(reads).be.above(1000);
         should(written).be.above(1000);
         should(refused).eql(1, "the worker stopped writing once the columns moved");
@@ -737,11 +734,69 @@ describe("shared store: the columns of a store read from another thread", functi
         clearInterval(writing);
         await worker.terminate();
         should(reads).be.above(10000);
-        // the seqlock should make every read whole; under a full parallel run on a fast machine a rare
-        // torn read was still seen (a claim taken over while its writer was descheduled). Tolerate up
-        // to reads/10000, matching the other concurrency tests in this file and test_front_threads.
-        should(torn).be.belowOrEqual(Math.max(0, Math.floor(reads / 10000)), `torn reads out of ${reads}`);
+        should(torn).eql(0, `torn reads out of ${reads}`);
     });
+
+    // one Variable and a writer that never pauses: most reads meet a write, so a field read that completes
+    // after the second load of the version word shows here (issue 2034, on ARM64)
+    for (const [name, payload] of [
+        ["a number", 0],
+        ["a string", 200]
+    ] as const) {
+        it(`reads ${name} whole from a worker thread while the owner writes the same Variable without a pause`, async () => {
+            const store = build(1);
+            const i = store.find(numeric(1000));
+            // write n puts n into both timestamps, and into the number or into every character of the string
+            const write = (n: number) => {
+                if (payload === 0) store.values.setScalar(i, DataType.Double, n, 0, n, n);
+                else {
+                    const value = String.fromCharCode(48 + (n % 64)).repeat(payload);
+                    store.values.setObject(i, DataType.String, { dataType: DataType.String, value }, 0, n, n);
+                }
+            };
+            write(0);
+            const dist = pathToFileURL(path.join(here, "../dist/index.js")).href;
+            const code = `
+                const { workerData, parentPort } = require("node:worker_threads");
+                import(workerData.dist).then(({ SharedStoreReader, SharedReadStatus }) => {
+                    const { descriptor, i, payload, stop } = workerData;
+                    const reader = new SharedStoreReader(descriptor);
+                    const out = {};
+                    let reads = 0, torn = 0;
+                    parentPort.postMessage("ready");
+                    const end = Date.now() + 1000;
+                    while (Date.now() < end) {
+                        for (let k = 0; k < 1000; k++) {
+                            if (reader.readValue(i, out) !== SharedReadStatus.Good) continue;
+                            reads++;
+                            const n = out.sourceTimestamp;
+                            let whole = out.serverTimestamp === n;
+                            if (payload === 0) whole = whole && out.value === n;
+                            // the encoding byte and the length come before the characters
+                            else for (let c = 5; c < 5 + payload; c++) whole = whole && out.encoded[c] === 48 + (n % 64);
+                            if (!whole) torn++;
+                        }
+                    }
+                    Atomics.store(stop, 0, 1);
+                    parentPort.postMessage({ reads, torn });
+                });`;
+            const stop = new Int32Array(new SharedArrayBuffer(4));
+            const workerData = { dist, descriptor: store.shareForReaders(), i, payload, stop };
+            const worker = new Worker(code, { eval: true, workerData });
+            const result = new Promise<{ reads: number; torn: number }>((resolve, reject) => {
+                worker.on("message", (message) => message !== "ready" && resolve(message));
+                worker.on("error", reject);
+            });
+            await new Promise((resolve) => worker.once("message", resolve));
+            const giveUp = Date.now() + 10000;
+            let n = 0;
+            while (Atomics.load(stop, 0) === 0 && Date.now() < giveUp) for (let k = 0; k < 1000; k++) write(++n);
+            const { reads, torn } = await result;
+            await worker.terminate();
+            should(torn).eql(0, `torn reads out of ${reads}`);
+            should(reads).be.above(100);
+        });
+    }
 
     it("reads strings and arrays as their binary encoding, and leaves a structure to the owner", () => {
         const store = build(3);
@@ -895,10 +950,7 @@ describe("shared store: the columns of a store read from another thread", functi
         clearInterval(writing);
         await worker.terminate();
         should(reads).be.above(1000);
-        // the seqlock should make every read whole; under a full parallel run on a fast machine a rare
-        // torn read was still seen (a claim taken over while its writer was descheduled). Tolerate up
-        // to reads/10000, matching the other concurrency tests in this file and test_front_threads.
-        should(torn).be.belowOrEqual(Math.max(0, Math.floor(reads / 10000)), `torn reads out of ${reads}`);
+        should(torn).eql(0, `torn reads out of ${reads}`);
         // the heap was compacted while the worker read: from then on, the owner answers
         should(stale).be.above(0);
         should(refused).be.above(0);

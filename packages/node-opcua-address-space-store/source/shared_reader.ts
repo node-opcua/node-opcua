@@ -6,8 +6,8 @@
  * writer; this side never writes.
  *
  * A value is read under its seqlock: the version word is even and unchanged across the reads
- * of the fields, else the read is retried. The version is read with Atomics.load, which is what
- * keeps the field reads between the two version reads under the memory model.
+ * of the fields, else the read is retried. The first version read is an Atomics.load, which keeps
+ * the field reads after it; the second one is reloadSequence, which keeps them before it.
  *
  * A value kept as an object (a string, an array) is read as the bytes of its binary encoding,
  * copied out of the shared heap under the same seqlock: the caller decodes them.
@@ -28,6 +28,7 @@ import {
 import { ACCEPTED_TYPES_KNOWN } from "./data_type_resolver.js";
 import { NO_NODE, NodeIdIndex } from "./node_id_index.js";
 import { BOUND, HISTORIZING, INHERITED_ACCESS_RESTRICTIONS, OWN_ROLE_PERMISSIONS, WATCHED } from "./node_store.js";
+import { reloadSequence } from "./sequence_word.js";
 import { beginSlotWrite, endSlotWrite, leaveSlot, RELEASED, slotFor, takeSlot } from "./shared_heap.js";
 import { claimValue, releaseClaim, type ScalarColumns, ValueKind, writeScalarFields, writeValueFields } from "./value_store.js";
 
@@ -479,7 +480,7 @@ export class SharedStoreReader {
                 const offset = this.#heapOffset[i];
                 // a copy: the slot may be written again once the version is checked
                 out.encoded = this.#heapBytes.slice(offset, offset + length);
-                if (Atomics.load(this.#heapSeq, i) !== s1) continue; // written meanwhile: read again
+                if (reloadSequence(this.#heapSeq, i) !== s1) continue; // written meanwhile: read again
             } else if (kind === ValueKind.Number || kind === ValueKind.Boolean) {
                 out.encoded = null;
             } else {
@@ -498,7 +499,7 @@ export class SharedStoreReader {
             if (out.encoded !== null && Atomics.load(this.#layout, 0) !== this.#layoutSeen) {
                 return SharedReadStatus.NotShared;
             }
-            if (Atomics.load(version, i) === before) {
+            if (reloadSequence(version, i) === before) {
                 out.version = before;
                 return SharedReadStatus.Good;
             }
