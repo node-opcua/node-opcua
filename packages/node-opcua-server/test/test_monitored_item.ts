@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { type IAddressSpace, type ISessionContext, SessionContext } from "node-opcua-address-space";
 import { AttributeIds, LocalizedText, NodeClass, QualifiedName, type QualifiedNameOptions } from "node-opcua-data-model";
 import { DataValue } from "node-opcua-data-value";
+import { messageLogger } from "node-opcua-debug";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import { coerceNodeId, makeNodeId, type NodeId } from "node-opcua-nodeid";
 import { TimestampsToReturn } from "node-opcua-service-read";
@@ -367,6 +368,147 @@ describe("Server Side MonitoredItem", () => {
         });
         return spy_samplingEventCall;
     }
+
+    describe("an error raised while a value is recorded outside a service call", () => {
+        let logged: string[];
+        let recordValue: sinon.SinonStub;
+        const onErrorMessage = (...args: unknown[]) => {
+            logged.push(String(args[0]));
+        };
+        beforeEach(() => {
+            logged = [];
+            messageLogger.on("errorMessage", onErrorMessage);
+        });
+        afterEach(() => {
+            recordValue?.restore();
+            messageLogger.removeListener("errorMessage", onErrorMessage);
+        });
+        function failOnce(monitoredItem: ReturnType<typeof createMonitoredItem>) {
+            recordValue = sinon.stub(monitoredItem, "recordValue");
+            recordValue.onFirstCall().throws(new Error("cannot compare the two values"));
+            recordValue.callThrough();
+        }
+        function verifyLogged() {
+            logged.length.should.eql(1);
+            const text = logged[0];
+            text.should.match(/MonitoredItem 50/);
+            text.should.match(/ns=0;i=32/);
+            text.should.match(/cannot compare the two values/);
+        }
+
+        it("in a sampling pass: the error is logged, and the next sample is recorded", function (this: Mocha.Context) {
+            const monitoredItem = createMonitoredItem({
+                clientHandle: 1,
+                samplingInterval: 100,
+                discardOldest: true,
+                queueSize: 100,
+                monitoredItemId: 50
+            });
+            monitoredItem.$subscription = fakeSubscription;
+            monitoredItem.setNode(fakeNode);
+            monitoredItem.samplingFunc = install_spying_samplingFunc();
+            monitoredItem.setMonitoringMode(MonitoringMode.Reporting);
+            this.clock.tick(10);
+            const before = monitoredItem.queue.length;
+
+            failOnce(monitoredItem);
+            this.clock.tick(monitoredItem.samplingInterval);
+            verifyLogged();
+            monitoredItem.queue.length.should.eql(before);
+
+            // control: the item continues
+            this.clock.tick(monitoredItem.samplingInterval);
+            monitoredItem.queue.length.should.eql(before + 1);
+            logged.length.should.eql(1);
+
+            monitoredItem.terminate();
+            monitoredItem.dispose();
+        });
+
+        it("an error that comes again at each sample is logged once for the item, and again when its message changes", function (this: Mocha.Context) {
+            const monitoredItem = createMonitoredItem({
+                clientHandle: 1,
+                samplingInterval: 100,
+                discardOldest: true,
+                queueSize: 100,
+                monitoredItemId: 50
+            });
+            monitoredItem.$subscription = fakeSubscription;
+            monitoredItem.setNode(fakeNode);
+            monitoredItem.samplingFunc = install_spying_samplingFunc();
+            monitoredItem.setMonitoringMode(MonitoringMode.Reporting);
+            this.clock.tick(10);
+
+            recordValue = sinon.stub(monitoredItem, "recordValue");
+            recordValue.throws(new Error("cannot compare the two values"));
+            this.clock.tick(monitoredItem.samplingInterval * 5);
+            recordValue.callCount.should.be.aboveOrEqual(5);
+            verifyLogged();
+
+            recordValue.throws(new Error("another error"));
+            this.clock.tick(monitoredItem.samplingInterval * 3);
+            logged.length.should.eql(2);
+            logged[1].should.match(/another error/);
+
+            monitoredItem.terminate();
+            monitoredItem.dispose();
+        });
+
+        it("at a change of the node (samplingInterval 0): the error is logged, and the next change is recorded", function (this: Mocha.Context) {
+            const monitoredItem = createMonitoredItem({
+                clientHandle: 1,
+                samplingInterval: 0,
+                minSupportedSampleRate: 0,
+                discardOldest: true,
+                queueSize: 100,
+                monitoredItemId: 50
+            });
+            monitoredItem.$subscription = fakeSubscription;
+            monitoredItem.setNode(fakeNode);
+            monitoredItem.setMonitoringMode(MonitoringMode.Reporting);
+            this.clock.tick(1);
+            const before = monitoredItem.queue.length;
+
+            failOnce(monitoredItem);
+            fakeNode.emit("value_changed", new DataValue({ value: { dataType: DataType.UInt32, value: 1 } }));
+            verifyLogged();
+            monitoredItem.queue.length.should.eql(before);
+
+            fakeNode.emit("value_changed", new DataValue({ value: { dataType: DataType.UInt32, value: 2 } }));
+            monitoredItem.queue.length.should.eql(before + 1);
+            logged.length.should.eql(1);
+
+            monitoredItem.terminate();
+            monitoredItem.dispose();
+        });
+
+        it("in the callback of the first read: the error is logged, and the item starts to sample", function (this: Mocha.Context) {
+            const monitoredItem = createMonitoredItem({
+                clientHandle: 1,
+                samplingInterval: 100,
+                discardOldest: true,
+                queueSize: 100,
+                monitoredItemId: 50
+            });
+            monitoredItem.$subscription = fakeSubscription;
+            monitoredItem.setNode(fakeNode);
+            monitoredItem.samplingFunc = install_spying_samplingFunc();
+
+            failOnce(monitoredItem);
+            monitoredItem.setMonitoringMode(MonitoringMode.Reporting);
+            // the first read of the fake node answers in a setImmediate
+            this.clock.tick(10);
+            verifyLogged();
+            monitoredItem.queue.length.should.eql(0);
+
+            this.clock.tick(monitoredItem.samplingInterval);
+            monitoredItem.queue.length.should.eql(1);
+            logged.length.should.eql(1);
+
+            monitoredItem.terminate();
+            monitoredItem.dispose();
+        });
+    });
 
     it("a MonitoredItem should trigger a read event according to sampling interval", function (this: Mocha.Context) {
         const monitoredItem = createMonitoredItem({
