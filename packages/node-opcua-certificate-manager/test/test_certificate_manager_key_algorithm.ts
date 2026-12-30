@@ -14,6 +14,20 @@ function privateKeyOf(certificateManager: OPCUACertificateManager): crypto.KeyOb
     return crypto.createPrivateKey(fs.readFileSync(certificateManager.privateKey, "utf-8"));
 }
 
+/** What to keep of a certificate that does not verify. It never contains the private key. */
+function describeVerification(certificate: crypto.X509Certificate, privateKey: crypto.KeyObject): string {
+    const publicKey = crypto.createPublicKey(privateKey);
+    return [
+        "the self-signed certificate does not verify with the public key of the store",
+        `node ${process.version}, openssl ${process.versions.openssl}, ${process.platform} ${process.arch}`,
+        `second verify: ${certificate.verify(publicKey)}`,
+        `verify with the key of the certificate: ${certificate.verify(certificate.publicKey)}`,
+        `the private key matches the certificate: ${certificate.checkPrivateKey(privateKey)}`,
+        certificate.toString(),
+        publicKey.export({ type: "spki", format: "pem" })
+    ].join("\n");
+}
+
 describe("OPCUACertificateManager: the keyAlgorithm option", function (this: Mocha.Suite) {
     this.timeout(60000);
 
@@ -82,7 +96,9 @@ describe("OPCUACertificateManager: the keyAlgorithm option", function (this: Moc
             });
             const certificate = new crypto.X509Certificate(fs.readFileSync(certificateFile, "utf-8"));
             should(certificate.publicKey.asymmetricKeyDetails?.namedCurve).eql(namedCurve);
-            should(certificate.verify(crypto.createPublicKey(privateKey))).eql(true);
+            if (!certificate.verify(crypto.createPublicKey(privateKey))) {
+                throw new Error(describeVerification(certificate, privateKey));
+            }
         });
     }
 
