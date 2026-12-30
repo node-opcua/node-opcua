@@ -508,10 +508,15 @@ export class NumericRange implements NumericalRange1 {
             return { matrix, statusCode: StatusCodes.BadTypeMismatch };
         }
 
-        assert(dimensions.length === 2);
+        if (dimensions.length !== 2) {
+            // as for a read: a range with two parts has no data in a matrix with another number of dimensions
+            return { matrix, statusCode: StatusCodes.BadIndexRangeNoData };
+        }
         const nbRows = dimensions[0];
         const nbCols = dimensions[1];
-        assert(sourceToAlter.matrix.length === nbRows * nbCols);
+        if (sourceToAlter.matrix.length !== nbRows * nbCols) {
+            return { matrix, statusCode: StatusCodes.BadIndexRangeNoData };
+        }
         const [rowStart, rowEnd] = self.value[0];
         const [colStart, colEnd] = self.value[1];
 
@@ -717,13 +722,28 @@ function extract_matrix_range<U, T extends ArrayLike<U>>(
     assert(dimension, "expecting dimension to know the shape of the matrix represented by the flat array");
 
     //
-    const rowLow = rowRange[0];
-    const rowHigh = rowRange[1];
-    const colLow = colRange[0];
-    const colHigh = colRange[1];
-
-    const _nbRow = dimension[0];
+    if (dimension.length !== 2) {
+        // a range with two parts selects in two dimensions: a matrix with another number of dimensions has no such data
+        return {
+            array: null,
+            statusCode: StatusCodes.BadIndexRangeNoData
+        };
+    }
+    const nbRow = dimension[0];
     const nbCol = dimension[1];
+
+    const rowLow = rowRange[0];
+    const colLow = colRange[0];
+    if (rowLow >= nbRow || colLow >= nbCol) {
+        // no element of the matrix is in the range
+        return {
+            array: null,
+            statusCode: StatusCodes.BadIndexRangeNoData
+        };
+    }
+    // the high indexes stop at the last row and the last column, as for a one-dimensional array
+    const rowHigh = Math.min(rowRange[1], nbRow - 1);
+    const colHigh = Math.min(colRange[1], nbCol - 1);
 
     const nbRowDest = rowHigh - rowLow + 1;
     const nbColDest = colHigh - colLow + 1;

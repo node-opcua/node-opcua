@@ -599,6 +599,104 @@ describe("Testing numerical range", () => {
         return buff;
     }
 
+    describe("a range with two parts that goes past the rows or the columns of a matrix", () => {
+        const matrix2x3 = () => new Float64Array([1, 2, 3, 4, 5, 6]);
+
+        it("M1 - control: a range inside the matrix", () => {
+            const r = new NumericRange("0:1,0:1").extract_values(matrix2x3(), [2, 3]);
+            r.statusCode.should.eql(StatusCodes.Good);
+            should(r.dimensions).eql([2, 2]);
+            should(Array.from(extracted(r))).eql([1, 2, 4, 5]);
+        });
+        it("M2 - the high indexes stop at the last row and the last column", () => {
+            const r = new NumericRange("0:3,0:3").extract_values(matrix2x3(), [2, 3]);
+            r.statusCode.should.eql(StatusCodes.Good);
+            should(r.dimensions).eql([2, 3]);
+            should(Array.from(extracted(r))).eql([1, 2, 3, 4, 5, 6]);
+            should(r.array instanceof Float64Array).eql(true);
+        });
+        it("M3 - a part of the last row and the last column", () => {
+            const r = new NumericRange("1:5,1:5").extract_values(matrix2x3(), [2, 3]);
+            r.statusCode.should.eql(StatusCodes.Good);
+            should(r.dimensions).eql([1, 2]);
+            should(Array.from(extracted(r))).eql([5, 6]);
+        });
+        it("M4 - the result has at most the elements of the matrix", () => {
+            const r = new NumericRange("0:999,0:999").extract_values(matrix2x3(), [2, 3]);
+            r.statusCode.should.eql(StatusCodes.Good);
+            should(r.dimensions).eql([2, 3]);
+            extracted(r).length.should.eql(6);
+        });
+        it("M5 - a first row or a first column after the matrix gives BadIndexRangeNoData", () => {
+            new NumericRange("2:3,0:1").extract_values(matrix2x3(), [2, 3]).statusCode.should.eql(StatusCodes.BadIndexRangeNoData);
+            new NumericRange("0:1,3:4").extract_values(matrix2x3(), [2, 3]).statusCode.should.eql(StatusCodes.BadIndexRangeNoData);
+            new NumericRange("5,5").extract_values(matrix2x3(), [2, 3]).statusCode.should.eql(StatusCodes.BadIndexRangeNoData);
+        });
+        it("M7 - a matrix with one dimension or with three dimensions has no data for a range with two parts", () => {
+            for (const [array, dimensions] of [
+                [[true], [1]],
+                [["a"], [1]],
+                [new Float64Array([1]), [1]],
+                [
+                    ["a", "b", "c", "d", "e", "f", "g", "h"],
+                    [2, 2, 2]
+                ],
+                [new Float64Array(8), [2, 2, 2]],
+                [[true], []]
+            ] as [boolean[] | string[] | Float64Array, number[]][]) {
+                const r = new NumericRange("0:1,0:1").extract_values(array as string[], dimensions);
+                r.statusCode.should.eql(StatusCodes.BadIndexRangeNoData);
+                should(r.array).eql(null);
+            }
+        });
+        it("M8 - writing with a range of two parts into a matrix with one or three dimensions changes nothing", () => {
+            const one = ["a"];
+            const r1 = new NumericRange("0:1,0:1").set_values_matrix({ matrix: one as never, dimensions: [1] }, [
+                "w",
+                "x",
+                "y",
+                "z"
+            ] as never);
+            r1.statusCode.should.eql(StatusCodes.BadIndexRangeNoData);
+            one.should.eql(["a"]);
+            const three = ["a", "b", "c", "d", "e", "f", "g", "h"];
+            const r3 = new NumericRange("0:1,0:1").set_values_matrix({ matrix: three as never, dimensions: [2, 2, 2] }, [
+                "w",
+                "x",
+                "y",
+                "z"
+            ] as never);
+            r3.statusCode.should.eql(StatusCodes.BadIndexRangeNoData);
+            three.should.eql(["a", "b", "c", "d", "e", "f", "g", "h"]);
+            // a matrix whose number of elements does not match its dimensions
+            const r4 = new NumericRange("0:1,0:1").set_values_matrix({ matrix: ["a"] as never, dimensions: [2, 2] }, [
+                "w",
+                "x",
+                "y",
+                "z"
+            ] as never);
+            r4.statusCode.should.eql(StatusCodes.BadIndexRangeNoData);
+            // control: two dimensions
+            const two = ["a", "b", "c", "d", "e", "f"];
+            const r2 = new NumericRange("0:1,0:1").set_values_matrix({ matrix: two as never, dimensions: [2, 3] }, [
+                "w",
+                "x",
+                "y",
+                "z"
+            ] as never);
+            r2.statusCode.should.eql(StatusCodes.Good);
+            two.should.eql(["w", "x", "c", "y", "z", "f"]);
+        });
+        it("M6 - a matrix of Strings and a matrix of Booleans get no empty element", () => {
+            const strings = new NumericRange("0:2,0:2").extract_values(["a", "b", "c", "d"], [2, 2]);
+            should(strings.dimensions).eql([2, 2]);
+            should(strings.array).eql(["a", "b", "c", "d"]);
+            const booleans = new NumericRange("0:1,0:1").extract_values([true], [1, 1]);
+            should(booleans.dimensions).eql([1, 1]);
+            should(booleans.array).eql([true]);
+        });
+    });
+
     describe("extracting ranges from a typed array", () => {
         function test(name: string, createArray: (values: number[]) => NumericArrayLike) {
             const array = createArray([0, 1, 2, 3, 4, 5]);
