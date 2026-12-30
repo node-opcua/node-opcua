@@ -18,7 +18,7 @@ import {
     type SharedValue,
     ValueKind
 } from "../source/index.js";
-import { beginSlotWrite, endSlotWrite, takeSlot } from "../source/shared_heap.js";
+import { beginSlotWrite, endSlotWrite, RELEASED, takeSlot } from "../source/shared_heap.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const numeric = (i: number) => new NodeId(NodeIdType.NUMERIC, i, 1);
@@ -965,6 +965,99 @@ describe("shared store: the columns of a store read from another thread", functi
         should(store.values.get(i).value).eql(5);
         should(store.values.get(i).statusCode).eql(0);
     });
+
+    it("leaves no slot marked as being written when the columns grow under a late writer", () => {
+        const store = build(2);
+        const i = store.find(numeric(1000));
+        store.values.setObject(i, DataType.String, { dataType: DataType.String, value: "x" }, 0, 10, 20);
+        const { version, heap } = store.shareForReaders().values;
+        const versions = new Uint32Array(version);
+        const slots = new Int32Array(heap.seq);
+        // a writer in writeBytes: it holds the value and saw the old layout, then it is descheduled
+        const claimed = claimValue(versions, i);
+        let writing = 0;
+        store.space.onRelayout = () => {
+            // the owner has taken the claim over and copies the columns: the writer goes on
+            if (writing === 0) writing = beginSlotWrite(slots, i);
+        };
+        store.values.ensure(store.values.capacity * 2);
+        store.space.onRelayout = null;
+        should(writing % 2).eql(1, "the slot was marked while the columns moved");
+        // the writer sees that its claim is gone, and ends its slot write on the old column only
+        endSlotWrite(slots, i, writing);
+        should(releaseClaim(versions, i, claimed)).eql(false, "the claim was taken over");
+        should(new Int32Array(store.shareForReaders().values.heap.seq)[i] % 2).eql(0, "the slot is not held");
+        // the next write makes the value whole again
+        store.values.setObject(i, DataType.String, { dataType: DataType.String, value: "y" }, 0, 10, 20);
+        const out = fresh();
+        should(new SharedStoreReader(store.shareForReaders()).readValue(i, out)).eql(SharedReadStatus.Good);
+        should(decoded(out).value).eql("y");
+    });
+
+    it("gives no half-written string once the columns grow, when its claim was taken over by a change of the timestamps", () => {
+        const store = buildStrings(2, "AAAAAAAA");
+        const i = store.find(numeric(1000));
+        const { version, heap } = store.shareForReaders().values;
+        const slots = new Int32Array(heap.seq);
+        // a writer in writeBytes, descheduled halfway through the copy of its bytes
+        claimValue(new Uint32Array(version), i);
+        const writing = beginSlotWrite(slots, i);
+        const offset = new Int32Array(heap.offset)[i];
+        const bytes = new Uint8Array(heap.bytes);
+        bytes.set(encodedString("BBBBBBBB").subarray(0, 9), offset);
+        // the owner takes the claim over, and does not touch the slot
+        store.values.touch(i, 30, 40);
+        store.values.ensure(store.values.capacity * 2);
+        should(new Int32Array(store.shareForReaders().values.heap.seq)[i] % 2).eql(0, "the slot is not held");
+        const out = fresh();
+        should(new SharedStoreReader(store.shareForReaders()).readValue(i, out)).eql(SharedReadStatus.NotShared);
+        should(store.values.get(i).statusCode).eql(StatusCodes.BadResourceUnavailable.value);
+        // the next write takes another slot: the bytes that the writer still stores go nowhere
+        store.values.setObject(i, DataType.String, { dataType: DataType.String, value: "CCCCCCCC" }, 0, 50, 60);
+        bytes.set(encodedString("BBBBBBBB"), offset);
+        endSlotWrite(slots, i, writing);
+        should(new SharedStoreReader(store.shareForReaders()).readValue(i, out)).eql(SharedReadStatus.Good);
+        should(decoded(out).value).eql("CCCCCCCC");
+    });
+
+    for (const column of ["seq", "capacity", "offset", "length"] as const) {
+        it(`keeps the value of another node when a late writer moves its slot after the copy of the ${column} column`, () => {
+            const store = buildStrings(3, "AAAAAAAA");
+            const i = store.find(numeric(1000));
+            const other = store.find(numeric(1001));
+            const { version, heap } = store.shareForReaders().values;
+            const versions = new Uint32Array(version);
+            const slots = new Int32Array(heap.seq);
+            // a slot released already: the writer below finds the same length and capacity after its claim is taken over
+            claimValue(versions, i);
+            store.values.releaseAbandoned();
+            should(new Int32Array(heap.length)[i]).eql(RELEASED);
+            should(new Int32Array(heap.capacity)[i]).eql(0);
+            // the writer of a longer string in writeBytes: descheduled before it takes its new slot
+            claimValue(versions, i);
+            const writing = beginSlotWrite(slots, i);
+            const resized = store.space.resized.bind(store.space);
+            let moved = 0;
+            store.space.resized = ((former: Int32Array, count: number, type: never) => {
+                const copy = resized(former, count, type);
+                if ((former as { buffer: unknown }).buffer === heap[column]) {
+                    // the owner has taken the claim over: the writer goes on, then sees it
+                    moved++;
+                    new Int32Array(heap.offset)[i] = takeSlot(new Int32Array(heap.state), new Uint8Array(heap.bytes), 112);
+                    new Int32Array(heap.capacity)[i] = 112;
+                    endSlotWrite(slots, i, writing);
+                }
+                return copy;
+            }) as typeof store.space.resized;
+            store.values.ensure(store.values.capacity * 2);
+            store.space.resized = resized;
+            should(moved).eql(1, "the writer moved its slot during the copy");
+            store.values.setObject(i, DataType.String, { dataType: DataType.String, value: "B".repeat(90) }, 0, 10, 20);
+            const text = (node: number) => (store.values.get(node).value as { value: string }).value;
+            should(store.values.encodedCopy(other)).eql(encodedString("AAAAAAAA"), "the bytes of the other node");
+            should(text(i)).eql("B".repeat(90));
+        });
+    }
 
     it("loads where the global SharedArrayBuffer does not exist", async () => {
         const dist = pathToFileURL(path.join(here, "../dist/index.js")).href;
