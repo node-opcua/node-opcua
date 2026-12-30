@@ -50,6 +50,8 @@ describe("the options of the local discovery server program", function (this: Mo
         fs.mkdirSync(home, { recursive: true });
         const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home };
         env.XDG_CONFIG_HOME = path.join(home, "config");
+        // the parallel runner sets this variable for the servers of its own process; the program watches its folders by default
+        delete env.OPCUA_PKI_DISABLE_FILE_WATCHERS;
         output = "";
         const child = spawn(process.execPath, [program, "--port", String(port), "--hostname", "localhost", ...args], { env });
         lds = child;
@@ -112,13 +114,11 @@ describe("the options of the local discovery server program", function (this: Mo
         let result = "";
         const end = Date.now() + 30_000;
         while (result !== "Good" && Date.now() < end) {
+            await new Promise((resolve) => setTimeout(resolve, 1000));
             result = await openSecuredChannel();
-            if (result !== "Good") {
-                // a refusal moves the file back when the program did not see it yet
-                const back = path.join(folder("rejected"), file);
-                if (fs.existsSync(back)) fs.renameSync(back, path.join(folder("trusted"), file));
-                await new Promise((resolve) => setTimeout(resolve, 1000));
-            }
+            // a refusal moves the file back when the program did not see it yet
+            const back = path.join(folder("rejected"), file);
+            if (result !== "Good" && fs.existsSync(back)) fs.renameSync(back, path.join(folder("trusted"), file));
         }
         result.should.eql("Good");
     });
