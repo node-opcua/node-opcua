@@ -3,7 +3,7 @@
     "type": "module",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
-    "version": "2.193.0",
+    "version": "2.199.0",
     "description": "pure nodejs OPCUA SDK - module date-time",
     "scripts": {
         "build": "tsc -b",
@@ -16,7 +16,7 @@
     },
     "dependencies": {
         "node-opcua-assert": "2.190.0",
-        "node-opcua-binary-stream": "2.190.0",
+        "node-opcua-binary-stream": "2.199.0",
         "node-opcua-utils": "2.190.0"
     },
     "devDependencies": {

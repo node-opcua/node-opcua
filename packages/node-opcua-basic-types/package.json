@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-basic-types",
     "type": "module",
-    "version": "2.193.0",
+    "version": "2.199.0",
     "description": "pure nodejs OPCUA SDK - module basic-types",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
@@ -17,12 +17,12 @@
     },
     "dependencies": {
         "node-opcua-assert": "2.190.0",
-        "node-opcua-binary-stream": "2.190.0",
+        "node-opcua-binary-stream": "2.199.0",
         "node-opcua-buffer-utils": "2.190.0",
-        "node-opcua-date-time": "2.193.0",
+        "node-opcua-date-time": "2.199.0",
         "node-opcua-guid": "2.190.0",
         "node-opcua-nodeid": "2.190.0",
-        "node-opcua-status-code": "2.190.0"
+        "node-opcua-status-code": "2.199.0"
     },
     "devDependencies": {
         "node-opcua-benchmarker": "2.190.0",

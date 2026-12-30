@@ -1,3 +1,101 @@
+## Release 2.199.0
+
+  - **breaking** LDS docker image: it runs as the user `node`. Mount `/home/node/.config` in place of `/root/.config`, and on linux
+    give the host folder to uid 1000. The encrypted RoleSet archive sets its GCM tag length to 16 bytes: a shorter tag is refused on
+    every Node.js version. (#2067)
+  - **behaviour change** secure-channel: a client no longer loses the connection when a server answers a
+    security token renewal with the token it already has: it keeps the current token and its keys,
+    retries before the token expires, and closes the channel at expiry so that it can reconnect. (#2022)
+  - **behaviour change** server: the compact store derives UserAccessLevel for the session's roles, serves AccessLevelEx, and a stale view answers BadNodeIdUnknown while setValueFromSource, bindVariable, bindMethod, deleteNode and installHistoricalDataNode throw on it (a second delete through the same view used to be a silent no-op);
+    data-model: access-level enum bits take their OPC 10000-3 Table 40/42 values. (#2028)
+  - **behaviour change** secure-channel: a request with an undecodable body on an established channel now receives a
+    `ServiceFault` instead of being dropped. Malformed input returns `BadDecodingError`; limit violations return
+    `BadEncodingLimitsExceeded`. (#2030)
+  - **behaviour change** server: the `ClientCertificate` of `SessionSecurityDiagnostics` is the certificate that the client sent
+    in CreateSession. A session on a channel with SecurityMode None showed null before (issue #1293). (#2031)
+  - **behaviour change** server: the compact address space (experimental, optional, off by default, warns at start)
+    applies an empty `DefaultRolePermissions` of a namespace as a policy that grants nothing, as the node objects do. (#2033)
+  - **behaviour change** server: a session opened with a user certificate can be activated again, with
+    the same user or another one, and can move to another channel. (#2035)
+  - **behaviour change** server: an event item with a filter that is not an EventFilter is answered
+    `BadFilterNotAllowed`, an EventFilter with no select clause `BadMonitoredItemFilterInvalid`, and a modification that
+    gives no filter keeps the current one. The client sends no empty EventFilter. (#2037)
+  - **behaviour change** service-filter: a where clause follows Part 4 for null operands (`Not` of an absent field is
+    not true) and for operands of two data types. It evaluates `IsNull`, `Like`, `Cast`, `BitwiseAnd` and `BitwiseOr`,
+    and `InList` compares any data type. (#2037)
+  - **behaviour change** enum: an item can have any name, for example `get`. An item whose name is also a member of
+    the class `Enum` is read with `get(name)`, not as a property. (#2039)
+  - **behaviour change** client-proxy: a child with the name of a member of the proxy object (for example `On`) no longer
+    replaces it. Reach it through `$methods`, `$properties`, `$components` or `$organizes`. (#2041)
+  - **behaviour change** server: an EventQueueOverflowEventType event does not go through the where clause of the
+    item (Part 4 7.22.3), so a client that selects its own event types also receives it. (#2042)
+  - **behaviour change** server: an EventFilter with no valid select clause (a field that an event type declares) is
+    answered `BadMonitoredItemFilterInvalid`, with the result of each clause. ModifyMonitoredItems gives these results
+    too, and the client keeps them in `filterResult`. (#2043)
+  - **behaviour change** address-space: `setValueFromSource` with a source timestamp sets the server timestamp from the
+    server clock. Before, the two timestamps were equal. (#2047)
+  - **behaviour change** role-set: AddIdentity answers `BadInvalidArgument` for an `X509Subject` criteria over 4096 characters.
+    address-space: `FileNodesetImageStore` reads only a regular file of its user or of root, and follows no link. modeler:
+    `displayNodeElement` encodes every `&`, `<` and `>`. `opcua-nodeset-live equivalence` uses a new temp directory. (#2050)
+  - **behaviour change** server: CreateMonitoredItems and ModifyMonitoredItems answer `BadDeadbandFilterInvalid` for a
+    `deadbandType`, and `BadMonitoredItemFilterInvalid` for a `trigger`, that OPC UA Part 4, 7.22.2 does not define. (#2051)
+  - **behaviour change** alarm-condition: `fieldsToJson()` skips a nested field with the name of a member of the variant that
+    holds it, for example `ActiveState.Value`. Before, the field replaced this member. (#2052)
+  - **behaviour change** address-space: a HistoryRead of a Variable with a `historyRead` function from
+    `bindVariable()` now answers `BadUserAccessDenied`, as the built-in historian does, when the user does not
+    hold ReadHistory. (#2057)
+  - **behaviour change** numeric-range: a range with two parts selects a part of each element only on an array of Strings or ByteStrings, and
+    the parts go into a new array. Another value, such as a single String, gives `BadIndexRangeNoData`. (#2059)
+  - **behaviour change** numeric-range: a range with two parts on a matrix gives the rows and the columns of the matrix that are in the range,
+    as for a one-dimensional array. A range that starts after the last row or the last column, or a matrix that does not have two dimensions,
+    gives `BadIndexRangeNoData`, for a read and for a write. (#2060)
+  - **behaviour change** local-discovery-server: `--tolerant` is now `false` by default, and `--tolerant false` is applied: move the
+    certificate of a new server from the `rejected` folder to `trusted/certs`, or start with `--tolerant`. Look also at the files that an
+    earlier version added to `trusted/certs`, and remove the ones that you do not know. The options take `true` or `false` only. (#2062)
+  - **behaviour change** server: a monitored item on the Value attribute with a filter that is not a monitoring filter is
+    answered `BadMonitoredItemFilterInvalid`, in CreateMonitoredItems and in ModifyMonitoredItems. The other items of the
+    request are not affected. (#2064)
+  - **behaviour change** server: HistoryRead gives the history of a Variable whose asynchronous getter reports an error,
+    as Read already answers in this case. (#2066)
+  - client: after a connection loss, the server keeps no monitored item that the client does not know.
+    `monitor()` and `terminate()` called during the loss, and requests or replies lost in it, are settled
+    after the repair. (#2023)
+  - client: a second connection loss while a subscription is created again no longer leaves monitored items
+    without values. The next repair creates the subscription and all its items again, and a warning reports
+    the interrupted attempt. (#2024, #2025)
+  - address-space: a browse that needs no continuation point now returns its references when the session has reached
+    its browse continuation point limit, instead of `BadNoContinuationPoints`. (#2029)
+  - address-space: a historian that answers a raw HistoryRead after the session is closed no longer stops the
+    server with `Cannot read properties of null (reading 'registerHistoryReadRaw')` (#2032)
+  - address-space: a partial update of a bound structure uses the fields of the structure only, and
+    `incrementExtensionObjectPartial` reports a path that is not made of fields. (#2036)
+  - client: `connect()` ends with `BadCertificateInvalid` when the endpoint of the server has no certificate, or one that is not DER.
+    A client that reconnects tries again. (#2038)
+  - schemas: a dynamic union accepts the same field names as a dynamic structure, also in `clone()` and `toJSON()`. (#2040)
+  - service-filter: `Equals` and `InList` compare arrays element by element and take null and empty values of one data
+    type as equal, and `Cast` converts each element of an array (Part 4 7.7). (#2044)
+  - address-space-store: a value read from the shared store (experimental) and its timestamps come from
+    one write on ARM64 too. (#2046)
+  - server: the lean Read and Write, and the messages between the engine and the front threads, check each item count
+    against the bytes that follow it before they decode the items. `decodeDebug` does the same for each array field. (#2048)
+  - address-space-store: the shared store (experimental) keeps its strings when they grow in place, and a
+    value stays free to read and write after each write of the engine. (#2049)
+  - address-space-store: with the shared store (experimental), a front thread asks the engine for a value that it
+    cannot read in place, and a text that was never written whole reads as `BadResourceUnavailable`. (#2053)
+  - samples: `interactive_client` starts again; a syntax error stopped it at load. lint: biome now also lints the `.js`,
+    `.cjs` and `.mjs` files, and an unused variable or import is an error. (#2055)
+  - samples: `findServersOnNetwork --capabilities` now filters the servers, `simple_server --keySize` now sets the
+    key size of a new server certificate, and `client_example --history` now reads the history of the monitored node.
+    The FindServers command of `interactive_client` now shows the servers, and logs the error when the call fails. (#2056)
+  - server: an error raised while a monitored item records a value outside a service call is logged with the item and the node, and the item
+    continues with the next value. (#2058)
+  - server: a monitored item with a deadband compares two values that have no distance (no value, NaN, Infinity, a scalar and an array) for
+    being different. A percent deadband whose EURange is not finite counts each change of the value. (#2061)
+  - server: a monitored item keeps the client handle 4294967295 when a client gives it at creation; its
+    notifications had the handle 0. (#2063)
+  - address-space-store: a text in the shared store (experimental) stays whole when the store grows during a write from
+    another thread. (#2068)
+
 ## Release 2.198.5
 
   - address-space-store: with front threads, a String or array Variable no longer reads as `null` for a

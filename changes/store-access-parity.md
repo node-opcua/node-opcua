@@ -1,2 +1,0 @@
-**behaviour change** server: the compact store derives UserAccessLevel for the session's roles, serves AccessLevelEx, and a stale view answers BadNodeIdUnknown while setValueFromSource, bindVariable, bindMethod, deleteNode and installHistoricalDataNode throw on it (a second delete through the same view used to be a silent no-op);
-data-model: access-level enum bits take their OPC 10000-3 Table 40/42 values. (#2028)

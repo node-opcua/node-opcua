@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-enum",
     "type": "module",
-    "version": "2.190.0",
+    "version": "2.199.0",
     "description": "pure nodejs OPCUA SDK - module enum",
     "scripts": {
         "build": "tsc -b",

@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-binary-stream",
     "type": "module",
-    "version": "2.190.0",
+    "version": "2.199.0",
     "description": "pure nodejs OPCUA SDK - module binary-stream",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
