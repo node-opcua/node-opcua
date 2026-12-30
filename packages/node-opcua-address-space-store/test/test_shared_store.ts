@@ -17,6 +17,7 @@ import {
     type SharedValue,
     ValueKind
 } from "../source/index.js";
+import { beginSlotWrite, endSlotWrite, takeSlot } from "../source/shared_heap.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const numeric = (i: number) => new NodeId(NodeIdType.NUMERIC, i, 1);
@@ -964,6 +965,165 @@ describe("shared store: the columns of a store read from another thread", functi
             const stored = store.values.get(i);
             should([stored.value, stored.sourceTimestamp, stored.serverTimestamp]).eql([3, 3, 3]);
         }
+    });
+
+    it("compacts the heap again after a writer of the former buffers has counted its slot", () => {
+        const store = build(3);
+        const [i, own, large] = [0, 1, 2].map((k) => store.find(numeric(1000 + k)));
+        const set = (node: number, length: number) =>
+            store.values.setObject(node, DataType.String, { dataType: DataType.String, value: "o".repeat(length) }, 0, 1, 1);
+        // each round leaves the slot of the last one as garbage: the heap fills, and is compacted
+        const compact = () => {
+            const layout = Atomics.load(store.space.layout, 0);
+            for (let n = 0; n < 50 && Atomics.load(store.space.layout, 0) === layout; n++) {
+                store.values.clear(own);
+                set(own, 20000);
+            }
+            should(Atomics.load(store.space.layout, 0)).not.eql(layout, "the heap was compacted");
+        };
+        set(i, 10);
+        set(large, 50000);
+        const descriptor = store.shareForReaders();
+        const reader = new SharedStoreReader(descriptor);
+        const generation = reader.generation(i);
+        const state = descriptor.values.heap.state;
+        // the writer stops just after it took a new slot; the owner takes its claim over and compacts the heap
+        const compareExchange = Atomics.compareExchange;
+        let stopped = false;
+        (Atomics as { compareExchange: unknown }).compareExchange = (words: Int32Array, k: number, from: number, to: number) => {
+            const found = compareExchange(words, k, from, to);
+            if (!stopped && words.buffer === state && found === from) {
+                stopped = true;
+                compact();
+            }
+            return found;
+        };
+        try {
+            should(reader.writeBytes(i, generation, DataType.String, encodedString("w".repeat(60000)), 0, 5, 5)).eql(-1);
+        } finally {
+            (Atomics as { compareExchange: unknown }).compareExchange = compareExchange;
+        }
+        should(stopped).eql(true);
+        // the writer of the former buffers counts on the former counters only
+        const former = new Int32Array(state);
+        const used = store.values.heapSize;
+        takeSlot(former, new Uint8Array(former[0] + 8), 8);
+        should(store.values.heapSize).eql(used);
+        for (let round = 0; round < 5; round++) compact();
+        should((store.values.get(large).value as { value: string }).value).eql("o".repeat(50000));
+        for (const node of [i, own, large]) should(store.values.version(node) % 2).eql(0, "no value left held");
+    });
+
+    /** the owner compacts the heap in `write`: `action` runs once the size of the new buffer is known */
+    const duringCompaction = (store: CompactStore, write: () => void, action: () => void): void => {
+        const space = store.space;
+        const allocate = space.allocate;
+        let done = false;
+        space.allocate = function (this: typeof space, ...args: unknown[]) {
+            if (!done) {
+                done = true;
+                action();
+            }
+            return (allocate as (...a: unknown[]) => unknown).apply(this, args);
+        } as typeof space.allocate;
+        try {
+            write();
+        } finally {
+            space.allocate = allocate;
+        }
+        should(done).eql(true, "the heap was compacted");
+    };
+
+    it("compacts the heap whole while a late writer makes a value longer in its slot", () => {
+        const store = build(3);
+        const [i, own, other] = [0, 1, 2].map((k) => store.find(numeric(1000 + k)));
+        const set = (node: number, length: number) =>
+            store.values.setObject(node, DataType.String, { dataType: DataType.String, value: "o".repeat(length) }, 0, 1, 1);
+        set(i, 55000);
+        set(i, 3);
+        set(other, 20000);
+        const heap = store.shareForReaders().values.heap;
+        const bytes = new Uint8Array(heap.bytes);
+        should(takeSlot(new Int32Array(heap.state), bytes, bytes.length - store.values.heapSize)).be.above(0);
+        const length = new Int32Array(heap.length);
+        duringCompaction(
+            store,
+            () => set(own, 100),
+            () => {
+                should(Atomics.compareExchange(length, i, 8, 54005)).eql(8);
+            }
+        );
+        should(store.values.encodedLength(i)).eql(54005);
+        should((store.values.get(other).value as { value: string }).value).eql("o".repeat(20000));
+        should((store.values.get(own).value as { value: string }).value).eql("o".repeat(100));
+    });
+
+    it("compacts the heap for its own value while another thread, which took the claim over, ends its write", () => {
+        const store = build(32);
+        const [i, other, ...fillers] = Array.from({ length: 32 }, (_, k) => store.find(numeric(1000 + k)));
+        const set = (node: number, length: number, statusCode = 0) =>
+            store.values.setObject(
+                node,
+                DataType.String,
+                { dataType: DataType.String, value: "o".repeat(length) },
+                statusCode,
+                1,
+                1
+            );
+        set(i, 3);
+        set(other, 100);
+        // a heap with more free room than the whole buffer that the compaction makes
+        const free = () => store.shareForReaders().values.heap.bytes.byteLength - store.values.heapSize;
+        for (let k = 0; k < fillers.length && free() <= 65536; k++) set(fillers[k], 60000);
+        for (const filler of fillers) store.values.clear(filler);
+        const values = store.shareForReaders().values;
+        const version = new Uint32Array(values.version);
+        const heap = values.heap;
+        const bytes = new Uint8Array(heap.bytes);
+        const room = bytes.length - store.values.heapSize;
+        should(room).be.above(65536);
+        // the steps of writeBytes: the claim and the slot first, the rest once the owner compacts the heap
+        let claimed = 0;
+        let offset = -1;
+        const status = stoppedAt(0, () => {
+            claimed = claimValue(version, i);
+            offset = takeSlot(new Int32Array(heap.state), bytes, room);
+        });
+        duringCompaction(
+            store,
+            () => set(i, 1000, status),
+            () => {
+                const seq = new Int32Array(heap.seq);
+                const writing = beginSlotWrite(seq, i);
+                new Int32Array(heap.offset)[i] = offset;
+                new Int32Array(heap.capacity)[i] = room;
+                new Int32Array(heap.length)[i] = room;
+                endSlotWrite(seq, i, writing);
+                should(releaseClaim(version, i, claimed)).eql(true);
+            }
+        );
+        should(store.values.version(i) % 2).eql(0, "no value left held");
+        should((store.values.get(i).value as { value: string }).value).eql("o".repeat(1000), "the later write");
+        should((store.values.get(other).value as { value: string }).value).eql("o".repeat(100));
+    });
+
+    it("compacts a heap of strings that grew to the size of their slots", () => {
+        const nodes = 12000;
+        const store = build(nodes + 1);
+        const index = Array.from({ length: nodes }, (_, k) => store.find(numeric(1000 + k)));
+        const own = store.find(numeric(1000 + nodes));
+        const set = (node: number, value: string) =>
+            store.values.setObject(node, DataType.String, { dataType: DataType.String, value }, 0, 1, 1);
+        // 7 bytes take a slot of 8, 8 bytes stay in it, and a new slot for 8 bytes has room to grow: 16
+        for (const node of index) set(node, "ab");
+        for (const node of index) set(node, "abc");
+        const layout = Atomics.load(store.space.layout, 0);
+        for (let n = 0; n < 50 && Atomics.load(store.space.layout, 0) === layout; n++) {
+            store.values.clear(own);
+            set(own, "o".repeat(5000));
+        }
+        should(Atomics.load(store.space.layout, 0)).not.eql(layout, "the heap was compacted");
+        for (const node of index) should((store.values.get(node).value as { value: string }).value).eql("abc");
     });
 
     it("compacts the heap into new buffers: a reader holding the old ones leaves the strings to the owner", () => {
