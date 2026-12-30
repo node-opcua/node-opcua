@@ -40,7 +40,7 @@ import {
     requestHandleNotSetValue,
     type SignatureData
 } from "node-opcua-secure-channel";
-import { BrowseDescription, BrowseRequest, BrowseResponse, BrowseResult } from "node-opcua-service-browse";
+import { BrowseDescription, BrowseRequest, BrowseResponse, type BrowseResult } from "node-opcua-service-browse";
 import { CallMethodRequest, type CallMethodResult, CallRequest, CallResponse } from "node-opcua-service-call";
 import type { EndpointDescription } from "node-opcua-service-endpoints";
 import {
@@ -143,6 +143,7 @@ import { ClientSidePublishEngine } from "./client_publish_engine.js";
 import { ClientSubscriptionImpl } from "./client_subscription_impl.js";
 import type { IClientBase } from "./i_private_client.js";
 import { repair_client_session } from "./reconnection/reconnection.js";
+import { resultCountMismatch } from "./result_count_mismatch.js";
 
 const helpAPIChange = process.env.DEBUG?.match(/API/);
 const debugLog = make_debugLog("client_session_impl");
@@ -513,7 +514,9 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
             for (const r of results) {
                 r.references = r.references || /* c8 ignore next */ [];
             }
-            assert(results[0] instanceof BrowseResult);
+            if (results.length !== nodesToBrowse.length) {
+                return callback(resultCountMismatch("Browse", nodesToBrowse.length, results.length));
+            }
             return callback(null, isArray ? results : results[0]);
         });
     }
@@ -563,7 +566,9 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
             for (const r of results) {
                 r.references = r.references || [];
             }
-            assert(results[0] instanceof BrowseResult);
+            if (results.length !== continuationPoints.length) {
+                return callback(resultCountMismatch("BrowseNext", continuationPoints.length, results.length));
+            }
             return callback(null, isArray ? results : results[0]);
         });
     }
@@ -648,7 +653,9 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
             }
             /* c8 ignore stop */
 
-            assert(nodes.length === response.results.length);
+            if (nodes.length !== response.results.length) {
+                return callback(resultCountMismatch("Read", nodes.length, response.results.length));
+            }
 
             callback(null, isArray ? response.results : response.results[0]);
         });
@@ -787,7 +794,9 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
             }
             /* c8 ignore stop */
             response.results = response.results || [];
-            assert(nodes.length === response.results.length);
+            if (nodes.length !== response.results.length) {
+                return cb(resultCountMismatch("HistoryRead", nodes.length, response.results.length));
+            }
             cb(null, isArray ? response.results : response.results[0]);
         });
     }
@@ -969,7 +978,9 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
 
             response.results = response.results || /* c8 ignore next */ [];
 
-            assert(nodesToRead.length === response.results.length);
+            if (nodesToRead.length !== response.results.length) {
+                return callback(resultCountMismatch("HistoryRead", nodesToRead.length, response.results.length));
+            }
 
             callback(null, isArray ? response.results : response.results[0]);
         });
@@ -1110,7 +1121,9 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
             }
             /* c8 ignore stop */
             response.results = response.results || /* c8 ignore next */ [];
-            assert(nodesToWrite.length === response.results.length);
+            if (nodesToWrite.length !== response.results.length) {
+                return callback(resultCountMismatch("Write", nodesToWrite.length, response.results.length));
+            }
             callback(null, isArray ? response.results : response.results[0]);
         });
     }

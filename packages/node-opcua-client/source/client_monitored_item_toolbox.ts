@@ -26,6 +26,7 @@ import type { ClientSubscription } from "./client_subscription.js";
 import type { ClientMonitoredItemImpl } from "./private/client_monitored_item_impl.js";
 import type { ClientSessionImpl } from "./private/client_session_impl.js";
 import type { ClientSubscriptionImpl } from "./private/client_subscription_impl.js";
+import { resultCountMismatch } from "./private/result_count_mismatch.js";
 
 const debugLog = make_debugLog("client_monitored_item_toolbox");
 const doDebug = checkDebugFlag("client_monitored_item_toolbox");
@@ -136,6 +137,9 @@ export namespace ClientMonitoredItemToolbox {
                 /* c8 ignore stop */
 
                 response.results = response.results || [];
+                if (response.results.length !== monitoredItems.length) {
+                    return onError(resultCountMismatch("CreateMonitoredItems", monitoredItems.length, response.results.length));
+                }
 
                 for (let i = 0; i < response.results.length; i++) {
                     const monitoredItemResult = response.results[i];
@@ -191,8 +195,10 @@ export namespace ClientMonitoredItemToolbox {
             }
 
             response.results = response.results || [];
-
-            assert(response.results.length === monitoredItems.length);
+            if (response.results.length !== monitoredItems.length) {
+                callback(resultCountMismatch("ModifyMonitoredItems", monitoredItems.length, response.results.length));
+                return;
+            }
 
             const res = response.results[0];
             if (parameters.filter) {
