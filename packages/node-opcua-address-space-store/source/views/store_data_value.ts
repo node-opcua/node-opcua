@@ -29,12 +29,20 @@ export function valueDataValue(values: ValueStore, i: number, written?: unknown)
     // columns went through when the value was stored; same for the DataValue
     const variant = new Variant(null);
     if (kind === ValueKind.Object) {
-        const o = (written ?? stored.value) as {
-            dataType: DataType;
-            arrayType?: VariantArrayType;
-            dimensions?: number[] | null;
-            value: unknown;
-        };
+        const o = (written ?? stored.value) as
+            | {
+                  dataType: DataType;
+                  arrayType?: VariantArrayType;
+                  dimensions?: number[] | null;
+                  value: unknown;
+              }
+            | undefined;
+        if (!o) {
+            // a thread ended while it wrote the value: there is none until the next write (see ValueStore.get)
+            return new DataValue({
+                statusCode: stored.statusCode === 0 ? StatusCodes.BadResourceUnavailable : coerceStatusCode(stored.statusCode)
+            });
+        }
         variant.dataType = o.dataType;
         variant.arrayType = o.arrayType ?? 0;
         variant.dimensions = o.dimensions ?? null;

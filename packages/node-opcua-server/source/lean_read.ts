@@ -25,8 +25,8 @@ export interface LeanReadHost<T> extends LeanSessions {
     readonly maxNodesPerRead: number;
     /** what read() takes for the Value of this node; null for a node left to the normal path */
     itemOf(nodeId: NodeId): T | null;
-    /** the Values of the items, in their order */
-    read(context: ISessionContext, items: T[], maxAge: number, timestampsToReturn: TimestampsToReturn): DataValue[];
+    /** the Values of the items, in their order; null to leave the request to the normal path */
+    read(context: ISessionContext, items: T[], maxAge: number, timestampsToReturn: TimestampsToReturn): DataValue[] | null;
 }
 
 export function leanRead<T>(
@@ -65,9 +65,11 @@ export function leanRead<T>(
         if (stream.length !== body.length) return false;
 
         const session = header.session;
+        const results = host.read(session.sessionContext, items, maxAge, timestampsToReturn as TimestampsToReturn);
+        // the normal path counts the request itself
+        if (results === null) return false;
         session.keepAlive?.();
         session.incrementTotalRequestCount();
-        const results = host.read(session.sessionContext, items, maxAge, timestampsToReturn as TimestampsToReturn);
         const response = new ReadResponse(null);
         response.results = results;
         session.incrementRequestTotalCounter("Read");

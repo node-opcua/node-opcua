@@ -4,6 +4,7 @@ import { Worker } from "node:worker_threads";
 import { BinaryStream } from "node-opcua-binary-stream";
 import { LocalizedText, NodeClass } from "node-opcua-data-model";
 import { NodeId, NodeIdType } from "node-opcua-nodeid";
+import { StatusCodes } from "node-opcua-status-code";
 import { DataType, decodeVariant, VariantArrayType } from "node-opcua-variant";
 import should from "should";
 import {
@@ -298,6 +299,98 @@ describe("shared store: the columns of a store read from another thread", functi
         should(store.values.statusCode(i)).eql(0x80040000);
         should(store.values.releaseAbandoned(5)).eql(0);
     });
+
+    for (const [what, hold] of [
+        [
+            "a value",
+            (d: ReturnType<CompactStore["shareForReaders"]>, i: number) => Atomics.add(new Uint32Array(d.values.version), i, 1)
+        ],
+        [
+            "the slot of a string",
+            (d: ReturnType<CompactStore["shareForReaders"]>, i: number) => {
+                if (!d.values.heap) throw new Error("no heap");
+                beginSlotWrite(new Int32Array(d.values.heap.seq), i);
+            }
+        ]
+    ] as const) {
+        it(`leaves ${what} whose write does not end to the owner, and waits one time for it`, async () => {
+            const store = build(2);
+            const [i, other] = [store.find(numeric(1000)), store.find(numeric(1001))];
+            store.values.setObject(i, DataType.String, { dataType: DataType.String, value: "whole" }, 0, 1, 1);
+            store.values.setScalar(other, DataType.Double, 7, 0, 1, 1);
+            const descriptor = store.shareForReaders();
+            hold(descriptor, i);
+            const dist = pathToFileURL(path.join(here, "../dist/index.js")).href;
+            // in a worker: a reader that never gives up would stop this test too
+            const code = `
+                const { workerData, parentPort } = require("node:worker_threads");
+                import(workerData.dist).then(({ SharedStoreReader }) => {
+                    const reader = new SharedStoreReader(workerData.descriptor);
+                    const out = {};
+                    const first = reader.readValue(workerData.i, out);
+                    const start = performance.now();
+                    const next = Array.from({ length: 1000 }, () => reader.readValue(workerData.i, out));
+                    const elapsed = performance.now() - start;
+                    parentPort.postMessage({ first, next: [...new Set(next)], elapsed, other: reader.readValue(workerData.other, out) });
+                });`;
+            const worker = new Worker(code, { eval: true, workerData: { dist, descriptor, i, other } });
+            let timer: NodeJS.Timeout | undefined;
+            const result = await new Promise<{ first: number; next: number[]; elapsed: number; other: number } | null>(
+                (resolve, reject) => {
+                    worker.once("message", resolve);
+                    worker.once("error", reject);
+                    timer = setTimeout(() => resolve(null), 5000);
+                }
+            );
+            clearTimeout(timer);
+            await worker.terminate();
+            should.exist(result, "the reader waits for ever");
+            should(result?.first).eql(SharedReadStatus.NotShared);
+            should(result?.next).eql([SharedReadStatus.NotShared]);
+            should(result?.elapsed).be.below(2000, "1000 reads of the value, 10 s if each one waited");
+            should(result?.other).eql(SharedReadStatus.Good);
+        });
+    }
+
+    for (const [when, then] of [
+        ["when it is read", () => undefined],
+        [
+            "after a compaction of the heap",
+            (store: CompactStore) => {
+                // the slots of the others move until the heap is full
+                const other = store.find(numeric(1001));
+                const size = store.values.heapSize;
+                for (let n = 100; store.values.heapSize >= size && n < 60000; n += 1000) {
+                    const before = store.values.heapSize;
+                    store.values.setObject(other, DataType.String, { dataType: DataType.String, value: "x".repeat(n) }, 0, 1, 1);
+                    if (store.values.heapSize < before) break;
+                }
+            }
+        ]
+    ] as const) {
+        it(`gives a string that a thread left half written as BadResourceUnavailable, not as an empty value, ${when}`, () => {
+            const store = buildStrings(3, "whole");
+            const i = store.find(numeric(1000));
+            const { heap } = store.shareForReaders().values;
+            if (!heap) throw new Error("no heap");
+            // the writer ended in the slot, and a refresh of the timestamps released its claim
+            beginSlotWrite(new Int32Array(heap.seq), i);
+            store.values.touch(i, 3000, 3000);
+            then(store);
+            for (let k = 0; k < 2; k++) {
+                const lost = store.values.get(i);
+                should(lost.value).eql(undefined);
+                should(lost.statusCode).eql(StatusCodes.BadResourceUnavailable.value);
+            }
+            should(store.values.get(store.find(numeric(1002))).statusCode).eql(0, "the other values stay as they are");
+            // the next write, from this thread or another one, makes it whole again
+            const reader = new SharedStoreReader(store.shareForReaders());
+            should(reader.writeBytes(i, reader.generation(i), DataType.String, encodedString("again"), 0, 4000, 4000)).be.above(0);
+            const again = store.values.get(i);
+            should(again.statusCode).eql(0);
+            should((again.value as { value: string }).value).eql("again");
+        });
+    }
 
     it("takes over a claim held longer than a write can take, and the former holder's release then fails", () => {
         const store = build(4);
