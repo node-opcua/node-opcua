@@ -10,7 +10,7 @@ import { make_warningLog } from "node-opcua-debug";
 import type { ExtensionObject } from "node-opcua-extension-object";
 import { type INodeId, NodeId, NodeIdType } from "node-opcua-nodeid";
 import { type ContentFilter, DataChangeFilter, EventFilter, validateContentFilter } from "node-opcua-service-filter";
-import { DeadbandType } from "node-opcua-service-subscription";
+import { DataChangeTrigger, DeadbandType } from "node-opcua-service-subscription";
 import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 import type { ReadValueIdOptions } from "node-opcua-types";
 
@@ -52,6 +52,22 @@ function __validateDataChangeFilter(filter: DataChangeFilter, itemToMonitor: Rea
     assert(itemToMonitor.attributeId === AttributeIds.Value);
     if (node.nodeClass !== NodeClass.Variable) {
         return StatusCodes.BadNodeIdInvalid;
+    }
+
+    if (
+        filter.trigger !== DataChangeTrigger.Status &&
+        filter.trigger !== DataChangeTrigger.StatusValue &&
+        filter.trigger !== DataChangeTrigger.StatusValueTimestamp
+    ) {
+        // a trigger that is not one of the three that OPC UA Part 4 - 7.22.2 defines
+        return StatusCodes.BadMonitoredItemFilterInvalid;
+    }
+    if (
+        filter.deadbandType !== DeadbandType.None &&
+        filter.deadbandType !== DeadbandType.Absolute &&
+        filter.deadbandType !== DeadbandType.Percent
+    ) {
+        return StatusCodes.BadDeadbandFilterInvalid;
     }
 
     if (filter.deadbandType !== DeadbandType.None) {

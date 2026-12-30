@@ -217,12 +217,9 @@ function valueHasChanged(
         case DeadbandType.Absolute:
             // AbsoluteDeadband
             return isOutsideDeadbandAbsolute(oldDataValue.value, newDataValue.value, deadbandValue);
-        default: {
+        case DeadbandType.Percent: {
             // Percent_2    PercentDeadband (This type is specified in Part 8).
-            assert(deadbandType === DeadbandType.Percent);
-
-            // The range of the deadbandValue is from 0.0 to 100.0 Percent.
-            assert(deadbandValue >= 0 && deadbandValue <= 100);
+            // The range of the deadbandValue is from 0.0 to 100.0 Percent (validateFilter refuses any other value).
 
             // DeadbandType = PercentDeadband
             // For this type of deadband the deadbandValue is defined as the percentage of the EURange. That is,
@@ -256,6 +253,9 @@ function valueHasChanged(
             }
             return true;
         }
+        default:
+            // validateFilter refuses any other deadband type
+            return isOutsideDeadbandNone(oldDataValue.value, newDataValue.value);
     }
 }
 
@@ -330,7 +330,7 @@ function apply_dataChange_filter(this: MonitoredItem, newDataValue: DataValue, o
             //
             //              If the DataChangeFilter is not applied to the monitored item, STATUS_VALUE_1
             //              is the default reporting behavior
-            assert(trigger === DataChangeTrigger.StatusValueTimestamp);
+            //              (validateFilter refuses a trigger that is none of the three)
             // OPC 10000-4 (1.05) 7.22.2, DataChangeTrigger STATUS_VALUE_TIMESTAMP_2:
             //   "If a Deadband filter is specified, this trigger has the same behaviour as STATUS_VALUE_1."
             // So the SourceTimestamp is only a trigger when no Deadband is in effect.

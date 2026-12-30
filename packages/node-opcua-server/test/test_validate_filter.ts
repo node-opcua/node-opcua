@@ -1,6 +1,6 @@
 import "should";
 import type { BaseNode } from "node-opcua-address-space";
-import { AttributeIds } from "node-opcua-data-model";
+import { AttributeIds, NodeClass } from "node-opcua-data-model";
 import { resolveNodeId } from "node-opcua-nodeid";
 import {
     ContentFilter,
@@ -10,6 +10,7 @@ import {
     ofType,
     SimpleAttributeOperand
 } from "node-opcua-service-filter";
+import { DataChangeFilter, DataChangeTrigger, DeadbandType } from "node-opcua-service-subscription";
 import { StatusCodes } from "node-opcua-status-code";
 import { AggregateFilter, type ReadValueIdOptions } from "node-opcua-types";
 
@@ -244,5 +245,35 @@ describe("validateFilter - EventFilter whereClause conformance (OPC UA Part 4 - 
         );
         const noList = new EventFilter({ selectClauses: null });
         validateFilter(noList, onEventNotifier, dummyNode).should.eql(StatusCodes.BadMonitoredItemFilterInvalid);
+    });
+});
+
+describe("validateFilter - DataChangeFilter values (OPC UA Part 4 - 7.22.2)", () => {
+    const onValue: ReadValueIdOptions = { attributeId: AttributeIds.Value };
+    // a numeric Variable with no EURange
+    const doubleVariable = {
+        nodeClass: NodeClass.Variable,
+        dataType: resolveNodeId("Double"),
+        getChildByName: () => null
+    } as unknown as BaseNode;
+
+    it("VF16 - accepts the three triggers and the absolute deadband", () => {
+        for (const trigger of [DataChangeTrigger.Status, DataChangeTrigger.StatusValue, DataChangeTrigger.StatusValueTimestamp]) {
+            const filter = new DataChangeFilter({ trigger, deadbandType: DeadbandType.Absolute, deadbandValue: 1 });
+            validateFilter(filter, onValue, doubleVariable).should.eql(StatusCodes.Good);
+        }
+    });
+
+    it("VF17 - a trigger that is none of the three gets BadMonitoredItemFilterInvalid", () => {
+        // the value that the decoder gives to a trigger outside 0..2
+        const filter = new DataChangeFilter({ trigger: DataChangeTrigger.StatusValue, deadbandType: DeadbandType.None });
+        filter.trigger = DataChangeTrigger.Invalid;
+        validateFilter(filter, onValue, doubleVariable).should.eql(StatusCodes.BadMonitoredItemFilterInvalid);
+    });
+
+    it("VF18 - a deadband type that is none of None, Absolute, Percent gets BadDeadbandFilterInvalid", () => {
+        const filter = new DataChangeFilter({ trigger: DataChangeTrigger.StatusValue, deadbandType: DeadbandType.None });
+        filter.deadbandType = 9 as DeadbandType;
+        validateFilter(filter, onValue, doubleVariable).should.eql(StatusCodes.BadDeadbandFilterInvalid);
     });
 });
