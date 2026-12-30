@@ -5,16 +5,20 @@ import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import { NodeId } from "node-opcua-nodeid";
 import type { Response } from "node-opcua-secure-channel";
 import { BrowseNextResponse, BrowseResponse, BrowseResult } from "node-opcua-service-browse";
+import { CallMethodResult, CallResponse } from "node-opcua-service-call";
 import { HistoryReadResponse, HistoryReadResult } from "node-opcua-service-history";
 import { ReadResponse } from "node-opcua-service-read";
+import { RegisterNodesResponse } from "node-opcua-service-register-node";
 import {
     CreateMonitoredItemsResponse,
     CreateSubscriptionResponse,
     ModifyMonitoredItemsResponse,
     MonitoredItemCreateResult,
-    MonitoredItemModifyResult
+    MonitoredItemModifyResult,
+    SetMonitoringModeResponse,
+    SetPublishingModeResponse
 } from "node-opcua-service-subscription";
-import { BrowsePathResult } from "node-opcua-service-translate-browse-path";
+import { BrowsePath, BrowsePathResult, TranslateBrowsePathsToNodeIdsResponse } from "node-opcua-service-translate-browse-path";
 import { WriteResponse } from "node-opcua-service-write";
 import { StatusCodes } from "node-opcua-status-code";
 import { DataType } from "node-opcua-variant";
@@ -69,6 +73,9 @@ async function outcomeOf(promise: Promise<unknown>): Promise<Error | "resolved" 
 describe("ClientSession - a response with a result count that does not match the request", () => {
     const nodeId = "ns=1;s=SomeNode";
     const writeValue = { nodeId, attributeId: 13, value: { value: { dataType: DataType.Double, value: 1 } } };
+    const readValueId = () => ({ nodeId, attributeId: 13 });
+    const methodToCall = { objectId: "i=2253", methodId: "i=11492", inputArguments: [] };
+    const browsePath = () => new BrowsePath({ startingNode: "i=84", relativePath: { elements: [] } });
     const cases: { what: string; response: Response; call: (session: ClientSessionImpl) => Promise<unknown> }[] = [
         {
             what: "browse, no result",
@@ -96,6 +103,21 @@ describe("ClientSession - a response with a result count that does not match the
             call: (session) => session.readVariableValue([nodeId])
         },
         {
+            what: "read, one result for two nodes",
+            response: new ReadResponse({ results: [{}] }) as unknown as Response,
+            call: (session) => session.read([readValueId(), readValueId()])
+        },
+        {
+            what: "read, two results for one node",
+            response: new ReadResponse({ results: [{}, {}] }) as unknown as Response,
+            call: (session) => session.read([readValueId()])
+        },
+        {
+            what: "read, no result for a single node",
+            response: new ReadResponse({ results: [] }) as unknown as Response,
+            call: (session) => session.read(readValueId())
+        },
+        {
             what: "readHistoryValue, no result",
             response: new HistoryReadResponse({ results: [] }) as unknown as Response,
             call: (session) => session.readHistoryValue(nodeId, new Date(0), new Date())
@@ -116,6 +138,46 @@ describe("ClientSession - a response with a result count that does not match the
             what: "write, two results for one value",
             response: new WriteResponse({ results: [StatusCodes.Good, StatusCodes.Good] }) as unknown as Response,
             call: (session) => session.write([writeValue])
+        },
+        {
+            what: "call, no result for a single method",
+            response: new CallResponse({ results: [] }) as unknown as Response,
+            call: (session) => session.call(methodToCall)
+        },
+        {
+            what: "call, one result for two methods",
+            response: new CallResponse({ results: [new CallMethodResult({})] }) as unknown as Response,
+            call: (session) => session.call([methodToCall, methodToCall])
+        },
+        {
+            what: "callWithDiagnostics, one result for two methods",
+            response: new CallResponse({ results: [new CallMethodResult({})] }) as unknown as Response,
+            call: (session) => session.callWithDiagnostics([methodToCall, methodToCall], 0)
+        },
+        {
+            what: "translateBrowsePath, no result for a single path",
+            response: new TranslateBrowsePathsToNodeIdsResponse({ results: [] }) as unknown as Response,
+            call: (session) => session.translateBrowsePath(browsePath())
+        },
+        {
+            what: "translateBrowsePath, one result for two paths",
+            response: new TranslateBrowsePathsToNodeIdsResponse({ results: [new BrowsePathResult({})] }) as unknown as Response,
+            call: (session) => session.translateBrowsePath([browsePath(), browsePath()])
+        },
+        {
+            what: "registerNodes, one node for two nodes",
+            response: new RegisterNodesResponse({ registeredNodeIds: ["i=1"] }) as unknown as Response,
+            call: (session) => session.registerNodes(["i=1", "i=2"])
+        },
+        {
+            what: "setPublishingMode, no result for a single subscription",
+            response: new SetPublishingModeResponse({ results: [] }) as unknown as Response,
+            call: (session) => session.setPublishingMode(true, 1)
+        },
+        {
+            what: "setPublishingMode, one result for two subscriptions",
+            response: new SetPublishingModeResponse({ results: [StatusCodes.Good] }) as unknown as Response,
+            call: (session) => session.setPublishingMode(true, [1, 2])
         }
     ];
     for (const { what, response, call } of cases) {
@@ -130,6 +192,17 @@ describe("ClientSession - a response with a result count that does not match the
         const session = makeSession(new WriteResponse({ results: [StatusCodes.Good] }) as unknown as Response);
         const statusCode = await session.write(writeValue);
         should(statusCode).eql(StatusCodes.Good);
+    });
+
+    it("read still gives the values when the count matches", async () => {
+        const one = await makeSession(new ReadResponse({ results: [{}] }) as unknown as Response).read(readValueId());
+        should(one).not.be.instanceOf(Array);
+        should(one.statusCode).eql(StatusCodes.Good);
+        const two = await makeSession(new ReadResponse({ results: [{}, {}] }) as unknown as Response).read([
+            readValueId(),
+            readValueId()
+        ]);
+        two.length.should.eql(2);
     });
 });
 
@@ -222,6 +295,29 @@ describe("ClientSubscription and its items - a response that the client cannot u
             );
         });
         should(await outcomeOf(promise)).eql("resolved");
+    });
+
+    it("setMonitoringMode gives an error, and keeps the mode of the item, when the response has no result", async () => {
+        const session = {
+            setMonitoringMode: (_request: unknown, callback: (err: Error | null, r?: SetMonitoringModeResponse) => void) =>
+                later(callback, new SetMonitoringModeResponse({ results: [] }))
+        };
+        let mode: unknown = "unchanged";
+        const item = {
+            monitoredItemId: 5,
+            internalSetMonitoringMode: (m: unknown) => {
+                mode = m;
+            }
+        } as never;
+        const promise = new Promise((resolve, reject) => {
+            ClientMonitoredItemToolbox._toolbox_setMonitoringMode(fakeSubscription(session), [item], 2, (err) =>
+                err ? reject(err) : resolve(undefined)
+            );
+        });
+        const outcome = await outcomeOf(promise);
+        should(outcome).be.instanceOf(Error);
+        (outcome as Error).message.should.match(/0 result\(s\) for 1 operation\(s\)/);
+        should(mode).eql("unchanged");
     });
 
     it("monitor gives an error when the response has more results than items", async () => {

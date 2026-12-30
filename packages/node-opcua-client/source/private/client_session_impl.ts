@@ -1357,11 +1357,16 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
             }
             /* c8 ignore stop */
 
+            const results = response.results || /* c8 ignore next */ [];
+            response.results = results;
+            if (nodesToRead.length !== results.length) {
+                return callback(resultCountMismatch("Read", nodesToRead.length, results.length));
+            }
+
             // perform ExtensionObject resolution
-            promoteOpaqueStructure(this, response.results || [])
+            promoteOpaqueStructure(this, results)
                 .then(() => {
-                    response.results = response.results || /* c8 ignore next */ [];
-                    callback(null, isArray ? response.results : response.results[0]);
+                    callback(null, isArray ? results : results[0]);
                 })
                 .catch((err) => {
                     callback(err);
@@ -1552,6 +1557,9 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
                 }
                 /* c8 ignore stop */
                 response.results = response.results || /* c8 ignore next */ [];
+                if (subscriptionIds.length !== response.results.length) {
+                    return callback(resultCountMismatch("SetPublishingMode", subscriptionIds.length, response.results.length));
+                }
                 callback(err, isArray ? response.results : response.results[0]);
             }
         );
@@ -1590,6 +1598,9 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
             }
             /* c8 ignore stop */
             response.results = response.results || /* c8 ignore next */ [];
+            if (browsePaths.length !== response.results.length) {
+                return callback(resultCountMismatch("TranslateBrowsePathsToNodeIds", browsePaths.length, response.results.length));
+            }
 
             callback(null, isArray ? response.results : response.results[0]);
         });
@@ -1958,6 +1969,9 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
             /* c8 ignore stop */
             const results: CallMethodResult[] = response.results || [];
             response.results = results;
+            if (methodsToCall.length !== results.length) {
+                return callback(resultCountMismatch("Call", methodsToCall.length, results.length));
+            }
 
             promoteOpaqueStructureForCall(this, results)
                 .then(() => {
@@ -1985,6 +1999,9 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         }
         /* c8 ignore stop */
         const results: CallMethodResult[] = response.results || [];
+        if (methodsToCall.length !== results.length) {
+            throw resultCountMismatch("Call", methodsToCall.length, results.length);
+        }
         await promoteOpaqueStructureForCall(this, results);
         const diagnosticInfos = (response.diagnosticInfos || []).map((d) => d ?? new DiagnosticInfo());
         const stringTable = response.responseHeader.stringTable || [];
@@ -2111,6 +2128,9 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
             /* c8 ignore stop */
 
             response.registeredNodeIds = response.registeredNodeIds || /* c8 ignore next */ [];
+            if (nodesToRegister.length !== response.registeredNodeIds.length) {
+                return callback(resultCountMismatch("RegisterNodes", nodesToRegister.length, response.registeredNodeIds.length));
+            }
 
             callback(null, response.registeredNodeIds);
         });
