@@ -18,7 +18,7 @@ import { DataType, VariantArrayType } from "node-opcua-variant";
 import should from "should";
 import { OPCUAServer } from "../dist/index.js";
 
-const port = 5904;
+const port = 5910;
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function until(predicate: () => boolean, what: string, timeout = 5000): Promise<void> {
