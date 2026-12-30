@@ -88,4 +88,51 @@ describe("test DeadBand Checker", () => {
         isOutsideDeadbandPercent(v(2), v(0), 0, r(-200, 200)).should.eql(true);
         isOutsideDeadbandPercent(v(2), v(2.1), 0, r(-200, 200)).should.eql(true);
     });
+
+    describe("values that have no distance are compared for being different", () => {
+        const noValue = () => new Variant({ dataType: DataType.Null });
+        const array = (value: number[]) => new Variant({ arrayType: VariantArrayType.Array, dataType: DataType.Double, value });
+
+        it("ND-1 control: two numbers are compared with the deadband", () => {
+            isOutsideDeadbandAbsolute(v(10), v(12), 5).should.eql(false);
+            isOutsideDeadbandAbsolute(v(10), v(20), 5).should.eql(true);
+            isOutsideDeadbandAbsolute(array([1, 2]), array([1, 3]), 5).should.eql(false);
+            isOutsideDeadbandAbsolute(array([1, 2]), array([1, 30]), 5).should.eql(true);
+        });
+        it("ND-2 two samples with no value are the same value", () => {
+            isOutsideDeadbandAbsolute(noValue(), noValue(), 5).should.eql(false);
+        });
+        it("ND-3 a number and no value are two values", () => {
+            isOutsideDeadbandAbsolute(v(10), noValue(), 5).should.eql(true);
+            isOutsideDeadbandAbsolute(noValue(), v(10), 5).should.eql(true);
+        });
+        it("ND-4 NaN: a change from or to a number, no change from NaN to NaN", () => {
+            isOutsideDeadbandAbsolute(v(10), v(Number.NaN), 5).should.eql(true);
+            isOutsideDeadbandAbsolute(v(Number.NaN), v(10), 5).should.eql(true);
+            isOutsideDeadbandAbsolute(v(Number.NaN), v(Number.NaN), 5).should.eql(false);
+        });
+        it("ND-5 Infinity: a change from or to a number, no change from Infinity to Infinity", () => {
+            isOutsideDeadbandAbsolute(v(10), v(Number.POSITIVE_INFINITY), 5).should.eql(true);
+            isOutsideDeadbandAbsolute(v(Number.POSITIVE_INFINITY), v(Number.POSITIVE_INFINITY), 5).should.eql(false);
+            isOutsideDeadbandAbsolute(v(Number.POSITIVE_INFINITY), v(Number.NEGATIVE_INFINITY), 5).should.eql(true);
+        });
+        it("ND-6 an array with NaN in an element", () => {
+            isOutsideDeadbandAbsolute(array([1, Number.NaN]), array([1, Number.NaN]), 5).should.eql(false);
+            isOutsideDeadbandAbsolute(array([1, 2]), array([1, Number.NaN]), 5).should.eql(true);
+        });
+        it("ND-7 a scalar that becomes an array is a change", () => {
+            isOutsideDeadbandAbsolute(v(1), array([1]), 5).should.eql(true);
+            isOutsideDeadbandAbsolute(array([1]), v(1), 5).should.eql(true);
+        });
+        it("ND-8 a percent deadband without a finite range counts each change of the value", () => {
+            for (const range of [r(Number.NaN, 100), r(0, Number.POSITIVE_INFINITY), null, undefined]) {
+                isOutsideDeadbandPercent(v(10), v(11), 50, range).should.eql(true);
+                isOutsideDeadbandPercent(v(10), v(10), 50, range).should.eql(false);
+            }
+        });
+        it("ND-9 control: a percent deadband with a finite range", () => {
+            isOutsideDeadbandPercent(v(10), v(11), 50, r(0, 100)).should.eql(false);
+            isOutsideDeadbandPercent(v(10), v(70), 50, r(0, 100)).should.eql(true);
+        });
+    });
 });

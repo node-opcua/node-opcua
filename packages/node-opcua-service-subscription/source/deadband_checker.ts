@@ -20,16 +20,22 @@ export interface PseudoRange {
 }
 
 /**
+ * for two values that have no distance: no value, NaN, Infinity, or a value that is not a number
+ * @returns true if the two values are not the same value
+ */
+function _isAnotherValue(value1: unknown, value2: unknown): boolean {
+    return !Object.is(value1 ?? null, value2 ?? null);
+}
+
+/**
  * @returns true if the difference between value1 and value2 is greater than absoluteDeadband
  */
 function _isOutsideDeadbandScalar(value1: NumberType, value2: NumberType, dataType: DataType, absoluteDeadband: number): boolean {
     let diff: number;
     if (dataType === DataType.UInt64 || dataType === DataType.Int64) {
-        /* c8 ignore start */
         if (!(Array.isArray(value1) && Array.isArray(value2))) {
-            throw new Error("Invalid");
+            return _isAnotherValue(value1, value2);
         }
-        /* c8 ignore stop */
         const h1 = value1[0]; // high
         const h2 = value2[0];
         if (h1 !== h2) {
@@ -39,22 +45,32 @@ function _isOutsideDeadbandScalar(value1: NumberType, value2: NumberType, dataTy
             }
         }
         diff = value1[1] - value2[1];
-        assert(typeof diff === "number" && Number.isFinite(diff));
+        if (!Number.isFinite(diff)) {
+            return _isAnotherValue(value1[1], value2[1]);
+        }
         return Math.abs(diff) > absoluteDeadband;
     }
-    /* c8 ignore start */
     if (!(typeof value1 === "number" && typeof value2 === "number")) {
-        throw new Error(
-            `Invalid value in _isOutsideDeadbandScalar > expecting number only but got ${typeof value1} ${typeof value2}`
-        );
+        return _isAnotherValue(value1, value2);
     }
-    /* c8 ignore stop */
     diff = value2 - value1;
-    assert(typeof diff === "number" && Number.isFinite(diff));
+    if (!Number.isFinite(diff)) {
+        return _isAnotherValue(value1, value2);
+    }
     return Math.abs(diff) > absoluteDeadband;
 }
 function isOutsideDeadbandVariant(v1: Variant, v2: Variant, absoluteDeadBand: number): boolean {
-    assert(Number.isFinite(absoluteDeadBand));
+    if (!Number.isFinite(absoluteDeadBand)) {
+        // no usable deadband (for example an EURange that is not finite): each change of the value counts
+        absoluteDeadBand = 0;
+    }
+    if (!v1 || !v2) {
+        return v1 !== v2;
+    }
+    if (v1.arrayType !== v2.arrayType) {
+        // for example from a scalar to an array
+        return true;
+    }
 
     if (v1.arrayType === VariantArrayType.Array || v1.arrayType === VariantArrayType.Matrix) {
         // If the Value of the MonitoredItem is an array, then the deadband calculation logic shall be applied to
@@ -62,6 +78,9 @@ function isOutsideDeadbandVariant(v1: Variant, v2: Variant, absoluteDeadBand: nu
         // deadband checking is necessary and the entire array shall be returned.
         if (v1.dataType !== v2.dataType) {
             return true;
+        }
+        if (!v1.value || !v2.value) {
+            return !!v1.value !== !!v2.value;
         }
         if (v1.value.length !== v2.value.length) {
             return true;
@@ -150,7 +169,7 @@ export function isOutsideDeadbandPercent(
     variant1: Variant,
     variant2: Variant,
     deadbandValuePercent: number,
-    range: PseudoRange
+    range: PseudoRange | null | undefined
 ): boolean {
     // DeadbandType = PercentDeadband
     // For this type of deadband the deadbandValue is defined as the percentage of the EURange. That is,
@@ -165,7 +184,8 @@ export function isOutsideDeadbandPercent(
     // The range of the deadbandValue is from 0.0 to 100.0 Percent.
     assert(deadbandValuePercent >= 0 && deadbandValuePercent <= 100);
 
-    const valueRange = Math.abs(range.high - range.low);
+    // without a range, the deadband is not a number: isOutsideDeadbandVariant then counts each change
+    const valueRange = range ? Math.abs(range.high - range.low) : Number.NaN;
     const deadBandValueAbsolute = (deadbandValuePercent / 100.0) * valueRange;
 
     // if (isOnEdgeOfRange(variant1, variant2, range, deadBandValueAbsolute)) {

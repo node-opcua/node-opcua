@@ -15,7 +15,7 @@ import {
 } from "node-opcua-service-subscription";
 import { StatusCode, StatusCodes } from "node-opcua-status-code";
 import { type MonitoredItemNotification, Range } from "node-opcua-types";
-import { DataType, Variant, type VariantOptions } from "node-opcua-variant";
+import { DataType, Variant, VariantArrayType, type VariantOptions } from "node-opcua-variant";
 import should from "should";
 import sinon from "sinon";
 
@@ -1433,6 +1433,90 @@ describe("MonitoredItem with DataChangeFilter", () => {
         monitoredItem.queue.length.should.eql(5);
         q(monitoredItem).should.eql([48, 49, 49, 59, 10]);
         f(monitoredItem).should.eql([o, X, o, o, o]);
+    });
+
+    it("DeadbandType.Absolute - values that have no distance are compared for being different", () => {
+        monitoredItem = createMonitoredItem({
+            clientHandle: 1,
+            samplingInterval: 100,
+            discardOldest: true,
+            queueSize: 100,
+            filter: new DataChangeFilter({
+                trigger: DataChangeTrigger.StatusValue,
+                deadbandType: DeadbandType.Absolute,
+                deadbandValue: 8
+            }),
+            monitoredItemId: 50
+        });
+        monitoredItem.$subscription = fakeSubscription;
+        monitoredItem.setNode(fakeNode);
+        const item = monitoredItem;
+
+        const record = (dataValue: DataValue) => {
+            fakeNode.dataValue = dataValue;
+            item.recordValue(dataValue);
+            return item.queue.length;
+        };
+        const noValue = () => new DataValue({ statusCode: StatusCodes.BadNoCommunication });
+        const double = (value: number) => new DataValue({ value: { dataType: "Double", value } });
+
+        // a source that gives a bad status and no value
+        record(noValue()).should.eql(1);
+        record(noValue()).should.eql(1);
+        // a number: the status changes
+        record(double(1)).should.eql(2);
+        // NaN and Infinity
+        record(double(Number.NaN)).should.eql(3);
+        record(double(Number.NaN)).should.eql(3);
+        record(double(Number.POSITIVE_INFINITY)).should.eql(4);
+        record(double(Number.POSITIVE_INFINITY)).should.eql(4);
+        // control: numbers are compared with the deadband
+        record(double(5)).should.eql(5);
+        record(double(6)).should.eql(5);
+        record(double(20)).should.eql(6);
+        // a scalar that becomes an array
+        record(new DataValue({ value: { dataType: "Double", arrayType: VariantArrayType.Array, value: [20] } })).should.eql(7);
+    });
+
+    it("DeadbandType.Percent - an EURange that is not finite, or that has no value, counts each change of the value", () => {
+        const euRange = fakeNode._euRange;
+        try {
+            for (const value of [
+                new Range({ low: Number.NaN, high: 100 }),
+                new Range({ low: 0, high: Number.POSITIVE_INFINITY }),
+                null
+            ]) {
+                fakeNode._euRange = {
+                    nodeClass: NodeClass.Variable,
+                    readValue: () =>
+                        new DataValue({ value: new Variant({ dataType: value ? DataType.ExtensionObject : DataType.Null, value }) })
+                };
+                monitoredItem = createMonitoredItem({
+                    clientHandle: 1,
+                    samplingInterval: 100,
+                    discardOldest: true,
+                    queueSize: 100,
+                    filter: new DataChangeFilter({
+                        trigger: DataChangeTrigger.StatusValue,
+                        deadbandType: DeadbandType.Percent,
+                        deadbandValue: 20
+                    }),
+                    monitoredItemId: 50
+                });
+                monitoredItem.$subscription = fakeSubscription;
+                monitoredItem.setNode(fakeNode);
+
+                writeValue(48);
+                writeValue(49);
+                writeValue(49);
+                q(monitoredItem).should.eql([48, 49]);
+                monitoredItem.terminate();
+                monitoredItem.dispose();
+                monitoredItem = undefined;
+            }
+        } finally {
+            fakeNode._euRange = euRange;
+        }
     });
 
     it("DeadbandType.Percent - should detect status change & value change when dataChangeFilter trigger is DataChangeTrigger.StatusValue and deadband is 20%", () => {

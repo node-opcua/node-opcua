@@ -246,7 +246,7 @@ function valueHasChanged(
                     oldDataValue.value,
                     newDataValue.value,
                     deadbandValue,
-                    rangeVariant.value as PseudoRange
+                    rangeVariant?.value as PseudoRange | null
                 );
             } else {
                 errorLog("EURange is not of type Variable");
