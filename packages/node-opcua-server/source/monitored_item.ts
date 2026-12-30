@@ -534,6 +534,8 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
     private _heldSample?: DataValue;
     private _on_opcua_event_received_callback: ((eventData: IEventData) => void) | null = null;
     private _eventErrorReported = false;
+    /** the message of the last error logged by {@link _record_outside_service} */
+    private _recordErrorReported?: string;
     // what stops the events of a node that filters them itself (subscribeEvents)
     private _unsubscribeEvents: (() => void) | null = null;
     private _attribute_changed_callback: ((dataValue: DataValue, indexRange?: NumericRange | null) => void) | null = null;
@@ -1358,7 +1360,28 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
 
     private _on_value_changed(dataValue: DataValue, indexRange?: NumericRange | null) {
         assert(dataValue instanceof DataValue);
-        this.recordValue(dataValue, false, indexRange ?? undefined);
+        this._record_outside_service(dataValue, false, indexRange ?? undefined);
+    }
+
+    /**
+     * records a value outside a service call: in a sampling pass, at a change of the node, or in the callback of
+     * the first read. No caller handles an error raised there, so the error is logged with the item and the node,
+     * and the item continues with the next value. The next sample can give the same error: an error is logged
+     * once for each item, and again only when its message changes.
+     */
+    private _record_outside_service(dataValue: DataValue, skipChangeTest: boolean, indexRange?: NumericRange): void {
+        try {
+            this.recordValue(dataValue, skipChangeTest, indexRange);
+        } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            if (this._recordErrorReported !== message) {
+                this._recordErrorReported = message;
+                errorLog(
+                    `MonitoredItem ${this.monitoredItemId} (node ${this.node?.nodeId.toString()}): cannot record a value:`,
+                    err instanceof Error ? (err.stack ?? err.message) : err
+                );
+            }
+        }
     }
 
     /**
@@ -1781,7 +1804,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
                         warningLog(err.message);
                     }
                     if (!err && dataValue) {
-                        this.recordValue(dataValue.clone(), true);
+                        this._record_outside_service(dataValue.clone(), true);
                     }
                 });
             }
@@ -1792,7 +1815,7 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
                         warningLog(err.message);
                     }
                     if (!err && dataValue) {
-                        this.recordValue(dataValue, true);
+                        this._record_outside_service(dataValue, true);
                     }
                     this._set_timer();
                 });
