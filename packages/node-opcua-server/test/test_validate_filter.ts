@@ -12,7 +12,7 @@ import {
 } from "node-opcua-service-filter";
 import { DataChangeFilter, DataChangeTrigger, DeadbandType } from "node-opcua-service-subscription";
 import { StatusCodes } from "node-opcua-status-code";
-import { AggregateFilter, type ReadValueIdOptions } from "node-opcua-types";
+import { AggregateFilter, ReadValueId, type ReadValueIdOptions } from "node-opcua-types";
 
 import { defaultServerCapabilities } from "../source/server_capabilities.js";
 import { validateFilter } from "../source/validate_filter.js";
@@ -245,6 +245,13 @@ describe("validateFilter - EventFilter whereClause conformance (OPC UA Part 4 - 
         );
         const noList = new EventFilter({ selectClauses: null });
         validateFilter(noList, onEventNotifier, dummyNode).should.eql(StatusCodes.BadMonitoredItemFilterInvalid);
+    });
+
+    it("VF19 - a structure that is not a MonitoringFilter gets BadMonitoredItemFilterInvalid on a Value item", () => {
+        const notAFilter = new ReadValueId({ nodeId: "i=84" });
+        validateFilter(notAFilter, { attributeId: AttributeIds.Value }, dummyNode).should.eql(
+            StatusCodes.BadMonitoredItemFilterInvalid
+        );
     });
 });
 
