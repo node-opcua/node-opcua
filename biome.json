@@ -1,5 +1,5 @@
 {
-    "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+    "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
     "vcs": {
         "enabled": true,
         "clientKind": "git",
@@ -28,6 +28,7 @@
             "**/*.js",
             "**/*.cjs",
             "**/*.mjs",
+            "!!.claude/worktrees",
             "!packages/node-opcua-nodeset-*",
             "!packages/node-opcua-constants/source/opcua_node_ids.ts",
             "!**/_generated_*.ts",
