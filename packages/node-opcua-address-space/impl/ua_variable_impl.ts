@@ -1847,6 +1847,13 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
             return;
         }
 
+        // The ReadHistory permission and the HistoryRead bit of UserAccessLevel apply to every historian:
+        // the built-in one and a historyRead function that the application gives in bindVariable().
+        if (!this.canUserReadHistory(context)) {
+            callback?.(null, new HistoryReadResult({ statusCode: StatusCodes.BadUserAccessDenied }));
+            return;
+        }
+
         this._historyRead(
             context,
             historyReadDetails,
