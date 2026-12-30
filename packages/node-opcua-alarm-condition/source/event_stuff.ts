@@ -1,9 +1,12 @@
 import { make_warningLog } from "node-opcua-debug";
 import type { NodeId } from "node-opcua-nodeid";
-import { lowerFirstLetter } from "node-opcua-utils";
-import type { Variant } from "node-opcua-variant";
+import { lowerFirstLetter, setOwnProperty } from "node-opcua-utils";
+import { Variant } from "node-opcua-variant";
 
 const warningLog = make_warningLog("event_stuff");
+
+/** has every member of a Variant: a nested field cannot use one of these names */
+const variantMembers = new Variant();
 
 export interface TVariant<T> extends Variant {
     value: T;
@@ -23,32 +26,44 @@ export interface EventStuff {
 }
 
 /**
+ * Convert the fields of an event to an object: the value of `ActiveState` goes to `activeState`,
+ * and the value of `ActiveState.Id` to `activeState.id`, a property of the variant of `ActiveState`.
+ *
+ * A nested field with the name of a member of the variant, for example `ActiveState.Value`, is skipped.
+ *
  * @private
  */
 export function fieldsToJson(fields: string[], eventFields: Variant[], flat?: boolean): EventStuff {
-    function setProperty(_data: Record<string, unknown>, fieldName: string, value: Variant) {
-        let name: string;
+    function setProperty(data: Record<string, unknown>, fieldName: string, value: Variant) {
         if (!fieldName || value === null || value === undefined) {
             return;
         }
-        if (!flat) {
-            const f = fieldName.split(".");
-            if (f.length === 1) {
-                fieldName = lowerFirstLetter(fieldName);
-                _data[fieldName] = value;
-            } else {
-                for (let i = 0; i < f.length - 1; i++) {
-                    name = lowerFirstLetter(f[i]);
-                    _data[name] = _data[name] || Object.create(null);
-                    _data = _data[name] as Record<string, unknown>;
-                }
-                name = lowerFirstLetter(f[f.length - 1]);
-                _data[name] = value;
-            }
-        } else {
-            const name = fieldName.split(".").map(lowerFirstLetter).join(".");
-            _data[name] = value;
+        const names = fieldName.split(".").map(lowerFirstLetter);
+        if (flat) {
+            setOwnProperty(data, names.join("."), value);
+            return;
         }
+        const lastName = names.pop() as string;
+        let target = data;
+        for (const name of names) {
+            if (!canHold(target, name)) {
+                return;
+            }
+            if (!Object.hasOwn(target, name)) {
+                setOwnProperty(target, name, Object.create(null));
+            }
+            target = target[name] as Record<string, unknown>;
+        }
+        if (canHold(target, lastName)) {
+            setOwnProperty(target, lastName, value);
+        }
+    }
+    /** a level without a prototype was made here and takes every name, a variant keeps its own members */
+    function canHold(target: unknown, name: string): boolean {
+        if (target === null || typeof target !== "object") {
+            return false;
+        }
+        return Object.getPrototypeOf(target) === null || !(name in variantMembers);
     }
     if (fields.length > eventFields.length) {
         warningLog("warning fields.length !==  eventFields.length", fields.length, eventFields.length);
