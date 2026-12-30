@@ -245,10 +245,14 @@ export namespace ClientMonitoredItemToolbox {
                 callback(new Error("internal error"));
                 return;
             }
+            response.results = response.results || [];
+            if (monitoredItems.length !== response.results.length) {
+                callback(resultCountMismatch("SetMonitoringMode", monitoredItems.length, response.results.length));
+                return;
+            }
             monitoredItems.forEach((monitoredItem) => {
                 monitoredItem.internalSetMonitoringMode(monitoringMode);
             });
-            response.results = response.results || [];
             callback(null, response.results);
         });
     }
