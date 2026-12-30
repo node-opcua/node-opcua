@@ -1,5 +1,6 @@
 import { FieldCategory, type IStructuredTypeSchema, initialize_field } from "node-opcua-factory";
 import should from "should";
+import sinon from "sinon";
 import * as types from "../dist/index.js";
 
 /**
@@ -41,6 +42,16 @@ function optionsFor(schema: IStructuredTypeSchema, options: Record<string, unkno
 
 describe("GCF - generated constructors give a basic field the value initialize_field gives", () => {
     const all = generatedTypes();
+
+    // node-opcua-service-secure-channel sets the default of some DateTime fields to the current time, and a
+    // comparison reads it twice. It is loaded when the whole suite runs in one process.
+    let clock: sinon.SinonFakeTimers;
+    before(() => {
+        clock = sinon.useFakeTimers({ now: Date.now(), toFake: ["Date"] });
+    });
+    after(() => {
+        clock.restore();
+    });
 
     it("GCF-0 finds the generated types", () => {
         should(all.length).be.greaterThan(300);
