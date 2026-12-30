@@ -38,6 +38,7 @@ describe("Write - nodes written in order, synchronous ones without a promise eac
                     dataType: DataType.Int32,
                     accessLevel: "CurrentRead | CurrentWrite",
                     userAccessLevel: "CurrentRead | CurrentWrite",
+                    minimumSamplingInterval: 100,
                     value: value as Variant
                 });
             plain = add("WP_Plain", new Variant({ dataType: DataType.Int32, value: 0 }));

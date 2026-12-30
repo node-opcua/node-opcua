@@ -37,6 +37,7 @@ describe("OPCUAServer: a Write of Variables bound to synchronous setters", funct
                 browseName: `Setter${k}`,
                 organizedBy: addressSpace.rootFolder.objects,
                 dataType: "Double",
+                minimumSamplingInterval: 100,
                 value: {
                     get: () => new Variant({ dataType: DataType.Double, value: 0 }),
                     set: (value: Variant) => {
