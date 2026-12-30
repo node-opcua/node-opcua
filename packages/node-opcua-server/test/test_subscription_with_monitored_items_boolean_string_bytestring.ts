@@ -11,9 +11,11 @@ import {
     DataChangeTrigger,
     DeadbandType,
     MonitoredItemCreateRequest,
-    MonitoringMode
+    MonitoringMode,
+    MonitoringParameters
 } from "node-opcua-service-subscription";
 import { StatusCodes } from "node-opcua-status-code";
+import { ReadValueId } from "node-opcua-types";
 import { DataType } from "node-opcua-variant";
 import sinon from "sinon";
 
@@ -460,6 +462,53 @@ describe("Subscriptions and MonitoredItems", function (this: Mocha.Suite) {
 
         const statusCode = await test_with_nodeId("ns=1;s=Static_LocalizedText");
         statusCode.should.eql(StatusCodes.BadFilterNotAllowed);
+
+        subscription.terminate();
+        subscription.dispose();
+    });
+
+    it("SM4-9 a structure that is not a MonitoringFilter refuses its item only, in creation and in modification", async () => {
+        const subscription = makeSubscription({
+            publishingInterval: 1000,
+            maxKeepAliveCount: 20,
+            publishEngine: fake_publish_engine,
+            globalCounter: { totalMonitoredItemCount: 0 },
+            serverCapabilities: { maxMonitoredItems: 10000, maxMonitoredItemsPerSubscription: 1000 }
+        });
+        subscription.on("monitoredItem", (monitoredItem) => {
+            monitoredItem.samplingFunc = install_spying_samplingFunc();
+        });
+
+        const notAFilter = () => new ReadValueId({ nodeId: "i=84" });
+        const itemsToCreate = [null, notAFilter(), null].map(
+            (filter) =>
+                new MonitoredItemCreateRequest({
+                    itemToMonitor: { nodeId: "ns=1;s=Static_String", attributeId: AttributeIds.Value },
+                    monitoringMode: MonitoringMode.Reporting,
+                    requestedParameters: { queueSize: 10, samplingInterval: 100, filter }
+                })
+        );
+
+        // the three items of one CreateMonitoredItems request
+        const results = [];
+        for (const itemToCreate of itemsToCreate) {
+            results.push(await subscription.createMonitoredItem(addressSpace, TimestampsToReturn.Both, itemToCreate));
+        }
+        results
+            .map((result) => result.statusCode)
+            .should.eql([StatusCodes.Good, StatusCodes.BadMonitoredItemFilterInvalid, StatusCodes.Good]);
+        subscription.monitoredItemCount.should.eql(2);
+
+        const monitoredItem = subscription.getMonitoredItem(results[0].monitoredItemId);
+        if (!monitoredItem) {
+            throw new Error("expecting the first monitored item");
+        }
+        const modifyResult = monitoredItem.modify(
+            null,
+            new MonitoringParameters({ queueSize: 10, samplingInterval: 100, filter: notAFilter() })
+        );
+        modifyResult.statusCode.should.eql(StatusCodes.BadMonitoredItemFilterInvalid);
+        (monitoredItem.filter === null).should.eql(true);
 
         subscription.terminate();
         subscription.dispose();

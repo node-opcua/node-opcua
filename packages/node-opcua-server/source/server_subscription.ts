@@ -178,8 +178,8 @@ function _process_filter(node: BaseNode, filter: MonitoringFilter | null): Event
     } else if (filter instanceof AggregateFilter) {
         return analyzeAggregateFilterResult(node, filter);
     }
-    /* c8 ignore next */
-    throw new Error("invalid filter");
+    // validateFilter refuses any other structure before this point
+    return null;
 }
 
 /**

@@ -12,7 +12,7 @@ import { type INodeId, NodeId, NodeIdType } from "node-opcua-nodeid";
 import { type ContentFilter, DataChangeFilter, EventFilter, validateContentFilter } from "node-opcua-service-filter";
 import { DataChangeTrigger, DeadbandType } from "node-opcua-service-subscription";
 import { type StatusCode, StatusCodes } from "node-opcua-status-code";
-import type { ReadValueIdOptions } from "node-opcua-types";
+import { AggregateFilter, type ReadValueIdOptions } from "node-opcua-types";
 
 const warningLog = make_warningLog("validate_filter");
 
@@ -175,6 +175,11 @@ export function validateFilter(
     if (filter && itemToMonitor.attributeId === AttributeIds.EventNotifier) {
         // a filter of another type; an event item with no filter can get its EventFilter later
         return StatusCodes.BadFilterNotAllowed;
+    }
+
+    if (filter && !(filter instanceof AggregateFilter)) {
+        // a structure that is not a MonitoringFilter (OPC UA Part 4 - 7.22)
+        return StatusCodes.BadMonitoredItemFilterInvalid;
     }
 
     return StatusCodes.Good;
