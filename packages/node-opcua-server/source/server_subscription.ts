@@ -2198,7 +2198,6 @@ export class Subscription extends EventEmitter {
             }
             const notification = this._pending_notifications.shift()?.notification;
             if (notification instanceof MonitoredItemNotification) {
-                assert(notification.clientHandle !== 4294967295);
                 dataChangeNotifications.monitoredItems?.push(notification);
                 hasMonitoredItemNotification = 1;
             } else if (notification instanceof EventFieldList) {
@@ -2294,8 +2293,6 @@ export class Subscription extends EventEmitter {
 
         this.monitoredItems.set(monitoredItemId, monitoredItem);
         this.globalCounter.totalMonitoredItemCount += 1;
-
-        assert(monitoredItem.clientHandle !== 4294967295);
 
         const monitoredItemCreateResult = new MonitoredItemCreateResult({
             filterResult,
