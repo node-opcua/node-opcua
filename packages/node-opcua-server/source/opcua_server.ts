@@ -4644,13 +4644,12 @@ export abstract class OPCUAServerCore<
 
                 const context = session.sessionContext;
 
-                // ask for a refresh of asynchronous variables
+                // ask for a refresh of asynchronous variables. As for a Read, a refresh that reports an error
+                // leaves a Bad value in its Variable: the history is read all the same
                 this.engine.refreshValues(
                     request.nodesToRead,
                     0,
-                    (err?: Error | null) => {
-                        assert(!err, " error not handled here , fix me"); // TODO
-
+                    (_err?: Error | null) => {
                         this.engine
                             .historyRead(context, request)
                             .then((results: HistoryReadResult[]) => {
