@@ -10,7 +10,12 @@
 
 // each thread that loads this module has its own word, so the threads do not compete for it. It is
 // in the middle of 256 bytes, away from other data on a cache line of 128 bytes
-const ownWord = new Int32Array(new SharedArrayBuffer(256), 128, 1);
+// Without the global SharedArrayBuffer there is no shared store: the module loads, and the word is not used
+const ownWord = new Int32Array(
+    typeof SharedArrayBuffer === "undefined" ? new ArrayBuffer(256) : new SharedArrayBuffer(256),
+    128,
+    1
+);
 
 /** load the sequence word `i` again, after every plain read made before this call */
 export function reloadSequence(words: Int32Array | Uint32Array, i: number): number {

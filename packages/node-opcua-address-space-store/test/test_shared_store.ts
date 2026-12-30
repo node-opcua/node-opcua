@@ -852,6 +852,44 @@ describe("shared store: the columns of a store read from another thread", functi
         should([...(decoded(out).value as Float64Array)]).eql([1, 2, 3]);
     });
 
+    it("leaves no value held when another thread claims it on the old columns while they grow", () => {
+        const store = build(2);
+        const i = store.find(numeric(1000));
+        store.values.setScalar(i, DataType.Double, 5, 0, 10, 20);
+        const old = new Uint32Array(store.shareForReaders().values.version);
+        // the first column moved, the version column not yet: a writer that saw the old layout claims the value,
+        // sees that the layout moved, and releases it, but only after the version column was copied
+        let claimed = 0;
+        store.space.onRelayout = () => {
+            if (claimed === 0) claimed = claimValue(old, i);
+        };
+        store.values.ensure(store.values.capacity * 2);
+        store.space.onRelayout = null;
+        should(claimed % 2).eql(1, "the value was claimed while the columns moved");
+        releaseClaim(old, i, claimed);
+        should(store.values.version(i) % 2).eql(0, "no value left held");
+        should(store.values.get(i).value).eql(5);
+        should(store.values.get(i).statusCode).eql(0);
+    });
+
+    it("loads where the global SharedArrayBuffer does not exist", async () => {
+        const dist = pathToFileURL(path.join(here, "../dist/index.js")).href;
+        const code = `
+            const { workerData, parentPort } = require("node:worker_threads");
+            delete globalThis.SharedArrayBuffer;
+            import(workerData.dist).then(
+                ({ CompactStore }) => parentPort.postMessage(typeof CompactStore),
+                (err) => parentPort.postMessage(err.message)
+            );`;
+        const worker = new Worker(code, { eval: true, workerData: { dist } });
+        const loaded = await new Promise((resolve, reject) => {
+            worker.on("message", resolve);
+            worker.on("error", reject);
+        });
+        await worker.terminate();
+        should(loaded).eql("function");
+    });
+
     it("compacts the heap into new buffers: a reader holding the old ones leaves the strings to the owner", () => {
         const nodes = 50;
         const store = build(nodes);
