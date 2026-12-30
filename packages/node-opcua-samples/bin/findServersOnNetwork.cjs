@@ -10,13 +10,24 @@ const argv = commandLineArgs([
 
 const discovery_server_endpointUrl = argv.discoveryServerURI || "opc.tcp://localhost:4840";
 
-opcua.findServersOnNetwork(discovery_server_endpointUrl, function (err, servers) {
-    if(err) {
-        console.log("Error : ", err.message);
-        return;
-    }
+// --capabilities takes a comma-separated list, for example "DA,HD". An empty value finds all the servers.
+const serverCapabilityFilter = (argv.capabilities || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
 
-    for (const s of servers) {
-        console.log(s.toString());
+async function main() {
+    const client = opcua.OPCUAClient.create({ connectionStrategy: { maxRetry: 3 } });
+    try {
+        await client.connect(discovery_server_endpointUrl);
+        const servers = await client.findServersOnNetwork({ serverCapabilityFilter });
+        for (const s of servers) {
+            console.log(s.toString());
+        }
+    } catch (err) {
+        console.log("Error : ", err.message);
+    } finally {
+        await client.disconnect();
     }
-});
+}
+main();

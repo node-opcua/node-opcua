@@ -455,19 +455,23 @@ async function main() {
     );
 
     // -----------------------------------------------------------------------------------------------------------------
-    // Testing if server implements QueryFirst
+    // History read of the monitored node, over the last 10 minutes
     // -----------------------------------------------------------------------------------------------------------------
-    try {
-        console.log(" ----------------------------------------------------------  Testing QueryFirst");
-        console.log(
-            " -----------------------------------------------------------------------------------------------------------------"
-        );
-    } catch (err) {
-        console.log(" Server is not supporting queryFirst err=", err.message);
-    }
-    // create Read
     if (doHistory) {
         console.log(" ---------------------------------------------------------- History Read------------------------");
+        const end = new Date();
+        const start = new Date(end.getTime() - 10 * 60 * 1000);
+        try {
+            const historyReadResult = await session.readHistoryValue(monitored_node, start, end);
+            console.log(" status   :", historyReadResult.statusCode.toString());
+            const dataValues = historyReadResult.historyData?.dataValues || [];
+            console.log(" values   :", dataValues.length);
+            for (const dataValue of dataValues) {
+                console.log("   ", dataValue.sourceTimestamp?.toISOString(), dataValue.value.toString());
+            }
+        } catch (err) {
+            console.log(" History read failed err=", err.message);
+        }
         console.log(
             " -----------------------------------------------------------------------------------------------------------------"
         );
