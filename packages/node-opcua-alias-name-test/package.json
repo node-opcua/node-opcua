@@ -28,7 +28,7 @@
         "node-opcua-status-code": "2.190.0",
         "node-opcua-types": "2.198.3",
         "node-opcua-variant": "2.198.3",
-        "tsx": "^4.23.16"
+        "tsx": "^4.23.18"
     },
     "author": "Etienne Rossignon",
     "license": "MIT",

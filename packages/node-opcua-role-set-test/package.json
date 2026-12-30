@@ -27,7 +27,7 @@
         "node-opcua-test-helpers": "2.189.0",
         "node-opcua-types": "2.198.3",
         "node-opcua-variant": "2.198.3",
-        "tsx": "^4.23.16"
+        "tsx": "^4.23.18"
     },
     "author": "Etienne Rossignon",
     "license": "MIT",
