@@ -90,6 +90,18 @@ describe("RoleSet consolidated archive", () => {
             await writeArchive(filePath, sampleArchive, { secret });
             await readArchive(filePath, { secret: "wrong" }).should.be.rejectedWith(/cannot decrypt/);
         });
+
+        // Node.js before 26 accepts these GCM tag lengths when the decipher does not set `authTagLength`
+        for (const length of [4, 8, 12]) {
+            it(`refuses an envelope whose tag is cut to ${length} bytes`, async () => {
+                await writeArchive(filePath, sampleArchive, { secret });
+                const envelope = JSON.parse(await fs.readFile(filePath, "utf8"));
+                envelope.tag = Buffer.from(envelope.tag, "base64").subarray(0, length).toString("base64");
+                await fs.writeFile(filePath, JSON.stringify(envelope), "utf8");
+
+                await readArchive(filePath, { secret }).should.be.rejectedWith(/cannot decrypt/);
+            });
+        }
     });
 
     it("rejects an archive written by a newer format version", async () => {

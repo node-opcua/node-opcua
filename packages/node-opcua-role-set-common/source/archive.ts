@@ -84,11 +84,14 @@ interface EncryptedEnvelope {
     data: string; // base64 ciphertext of the JSON archive
 }
 
+/** the length of the GCM tag in the envelope: a tag of another length is refused on every Node.js version */
+const authTagLength = 16;
+
 function encrypt(plaintext: string, secret: string): EncryptedEnvelope {
     const salt = randomBytes(16);
     const iv = randomBytes(12);
     const key = scryptSync(secret, salt, 32);
-    const cipher = createCipheriv("aes-256-gcm", key, iv);
+    const cipher = createCipheriv("aes-256-gcm", key, iv, { authTagLength });
     const enc = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
     return {
         version: ROLE_SET_ARCHIVE_VERSION,
@@ -103,7 +106,7 @@ function encrypt(plaintext: string, secret: string): EncryptedEnvelope {
 
 function decrypt(env: EncryptedEnvelope, secret: string): string {
     const key = scryptSync(secret, Buffer.from(env.salt, "base64"), 32);
-    const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(env.iv, "base64"));
+    const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(env.iv, "base64"), { authTagLength });
     decipher.setAuthTag(Buffer.from(env.tag, "base64"));
     return Buffer.concat([decipher.update(Buffer.from(env.data, "base64")), decipher.final()]).toString("utf8");
 }
