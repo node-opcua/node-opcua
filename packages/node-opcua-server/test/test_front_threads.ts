@@ -20,9 +20,18 @@ import { DataType, Variant, VariantArrayType, type VariantLike } from "node-opcu
 import should from "should";
 import { FrontThreadEngine } from "../dist/index.js";
 
-const port = 5826;
+// two fronts: where the platform has no SO_REUSEPORT, the second one listens on the port after the first.
+// Both are declared, so that no other test file takes the second one (see tools/check-test-ports)
+const port = 5911;
+const secondFrontPort = 5912;
 // the engine started with the default number of fronts
 const defaultFrontsPort = 5828;
+
+/** the fronts listen on the ports declared for them: on the first one only, where they share it */
+function shouldListenOn(engine: FrontThreadEngine, ports: number[]): void {
+    const listening = [...new Set(engine.endpointUrls.map((url) => Number(new URL(url).port)))];
+    should(listening).eql(listening.length === 1 ? ports.slice(0, 1) : ports);
+}
 
 async function until(predicate: () => boolean, what: string, timeout = 5000): Promise<void> {
     const end = Date.now() + timeout;
@@ -182,6 +191,7 @@ describe("FrontThreadEngine: an engine thread and front threads on one port", fu
             serverModule: new URL("./fixtures/front_threads_server_options.mjs", import.meta.url),
             serverModuleData: { port }
         });
+        shouldListenOn(engine, [port, secondFrontPort]);
         // several connections: the kernel spreads them over the fronts
         for (let k = 0; k < 4; k++) {
             const client = OPCUAClient.create({ endpointMustExist: false, connectionStrategy: { maxRetry: 0 } });
@@ -1042,8 +1052,9 @@ describe("FrontThreadEngine: the number of fronts", function () {
     });
 });
 
-// the port of the concurrent in-place writes below
-const concurrentWritesPort = 5850;
+// the ports of the concurrent in-place writes below
+const concurrentWritesPort = 5913;
+const concurrentWritesSecondPort = 5914;
 
 describe("FrontThreadEngine: many connections write the same compact Variables in place while the columns grow", function () {
     this.timeout(120000);
@@ -1096,6 +1107,7 @@ describe("FrontThreadEngine: many connections write the same compact Variables i
             serverModule: new URL("./fixtures/front_threads_server_options.mjs", import.meta.url),
             serverModuleData: { port: concurrentWritesPort }
         });
+        shouldListenOn(engine, [concurrentWritesPort, concurrentWritesSecondPort]);
         // the clients go round the endpoints: one per front elsewhere than Linux, spread by the kernel there
         for (let k = 0; k < 2 * WRITERS_PER_FRONT; k++) {
             const client = OPCUAClient.create({ endpointMustExist: false, connectionStrategy: { maxRetry: 0 } });
