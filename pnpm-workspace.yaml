@@ -26,6 +26,13 @@ linkWorkspacePackages: true
 allowBuilds:
   esbuild: false
 
+# refuse a version whose publish evidence (trusted publisher, provenance) is weaker than
+# the evidence of a version published before it
+trustPolicy: no-downgrade
+trustPolicyExclude:
+  # published by hand by its maintainer in 2024, without the provenance of 4.0.1 (node-opcua-pki needs it)
+  - chokidar@4.0.3
+
 minimumReleaseAgeExclude:
   - '@biomejs/biome@2.4.16 || 2.5.15'
   - '@biomejs/cli-darwin-arm64@2.4.16 || 2.5.15'
