@@ -1,7 +1,6 @@
 /**
  * @module node-opcua-client
  */
-import { assert } from "node-opcua-assert";
 import { ObjectIds } from "node-opcua-constants";
 import { AttributeIds } from "node-opcua-data-model";
 import type { DataValue } from "node-opcua-data-value";
@@ -55,11 +54,11 @@ export function readHistoryServerCapabilities(
             return callback(new Error(`StatusCode = ${result.statusCode.toString()}`));
         }
 
-        result.targets = result.targets || [];
-
-        const historyServerCapabilitiesNodeId = result.targets[0].targetId;
+        const historyServerCapabilitiesNodeId = result.targets?.[0]?.targetId;
         // (should be ns=0;i=11192)
-        assert(historyServerCapabilitiesNodeId.toString() === "ns=0;i=11192");
+        if (historyServerCapabilitiesNodeId?.toString() !== "ns=0;i=11192") {
+            return callback(new Error("readHistoryServerCapabilities: the server did not give the HistoryServerCapabilities node"));
+        }
 
         // -------------------------
         const properties = [

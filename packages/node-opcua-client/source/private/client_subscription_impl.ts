@@ -1176,8 +1176,20 @@ export function __create_subscription(subscription: ClientSubscriptionImpl, call
 
         subscription.timeoutHint = Math.min((subscription.maxKeepAliveCount + 10) * subscription.publishingInterval * 2, 0x7ffff);
 
-        displayKeepAliveWarning(subscription.session.timeout, subscription.maxKeepAliveCount, subscription.publishingInterval);
-        ClientSubscription.ignoreNextWarning = false;
+        try {
+            displayKeepAliveWarning(subscription.session.timeout, subscription.maxKeepAliveCount, subscription.publishingInterval);
+        } catch (err) {
+            // the revised parameters are refused: the caller gets the reason
+            return callback(err as Error);
+        } finally {
+            ClientSubscription.ignoreNextWarning = false;
+        }
+        if (!Number.isFinite(subscription.subscriptionId) || !Number.isFinite(subscription.timeoutHint)) {
+            return callback(new Error("CreateSubscription: the response has no usable subscriptionId or publishing interval"));
+        }
+        if (Object.hasOwn(subscription.publishEngine.subscriptionMap, subscription.subscriptionId)) {
+            return callback(new Error("CreateSubscription: the response has the subscriptionId of another subscription"));
+        }
 
         /* c8 ignore start */
         if (doDebug) {
