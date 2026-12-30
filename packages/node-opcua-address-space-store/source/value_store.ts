@@ -119,8 +119,12 @@ export function claimValue(version: Uint32Array, i: number, patience = CLAIM_PAT
     for (;;) {
         const current = Atomics.load(version, i);
         if ((current & 1) === 0) {
-            if (Atomics.compareExchange(version, i, current, current + 1) === current) return current + 1;
-            continue;
+            const claimed = current + 1;
+            if (Atomics.compareExchange(version, i, current, claimed) !== current) continue;
+            // the load keeps the plain field writes of the caller after the odd version: on ARM64 without
+            // the LSE instructions, compareExchange alone lets a later write become visible before its own
+            if (Atomics.load(version, i) === claimed) return claimed;
+            continue; // taken over already: claim it again
         }
         if (current !== held) {
             // another holder, or the same one again: its own patience
@@ -614,6 +618,12 @@ export class ValueStore {
         this.#sourcePicoseconds = resized(this.#sourcePicoseconds, n, Uint16Array);
         this.#serverPicoseconds = resized(this.#serverPicoseconds, n, Uint16Array);
         this.#version = resized(this.#version, n, Uint32Array);
+        if (space.shared) {
+            // a writer that saw the old layout may claim a value until the copy, and it releases it on the old
+            // column only: even here, so that nobody waits for that claim. It writes no field (see writeScalar)
+            const version = this.#version;
+            for (let i = 0; i < version.length; i++) if ((version[i] & 1) !== 0) version[i] += 1;
+        }
         this.#heap?.resize(n);
         this.#gatherScalarColumns();
     }
