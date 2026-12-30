@@ -53,15 +53,27 @@ Options:
 
 #### under linux
 
+The LDS runs as the user `node` (uid 1000) of the image. This user must own the folder that you mount:
+
 ```
-$ docker run -d -p 4840:4840 -v /temp/lds-config:/root/.config -e HOSTNAME=`hostname --fqdn` sterfive/lds:latest
+$ mkdir -p /temp/lds-config && sudo chown -R 1000:1000 /temp/lds-config
+$ docker run -d -p 4840:4840 -v /temp/lds-config:/home/node/.config -e HOSTNAME=`hostname --fqdn` sterfive/lds:latest
 ```
 
 #### on windows
 
 ```
-$ docker run -d -p 4840:4840 -v C:\temp\lds-config:/root/.config -e HOSTNAME=%COMPUTERNAME% sterfive/lds:latest
+$ docker run -d -p 4840:4840 -v C:\temp\lds-config:/home/node/.config -e HOSTNAME=%COMPUTERNAME% sterfive/lds:latest
 ```
+
+#### from an image that runs as root
+
+An older image runs as `root` and keeps its files in `/root/.config`. To keep the certificate and the `trusted` folder of the LDS:
+
+1. on linux, change the owner of the folder on the host: `sudo chown -R 1000:1000 /temp/lds-config`;
+2. mount the folder on `/home/node/.config` in place of `/root/.config`.
+
+If you do not change the mount, the LDS makes a new certificate and starts with an empty `trusted` folder.
 
 ### interactively
 
