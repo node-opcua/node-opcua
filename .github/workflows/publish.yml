@@ -60,7 +60,9 @@ jobs:
       - name: Install dependencies
         # --ignore-scripts: skip esbuild's transitive postinstall so pnpm 11
         # doesn't fail with ERR_PNPM_IGNORED_BUILDS. Build runs explicitly below.
-        run: pnpm recursive install --no-frozen-lockfile --ignore-scripts
+        # --frozen-lockfile: a release uses the versions of the committed lockfile, and stops
+        # here if the lockfile does not agree with the manifests.
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Build
         # build:all = generate:types + tsc. Needed because _generated_opcua_types.ts
