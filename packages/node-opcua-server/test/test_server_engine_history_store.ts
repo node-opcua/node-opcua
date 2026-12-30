@@ -61,6 +61,7 @@ describe("ServerEngine with the historyStore option", () => {
             browseName: "HistorizedVar",
             nodeId: "s=HistorizedVar",
             dataType: "Double",
+            minimumSamplingInterval: 100,
             value: {
                 get: () =>
                     new Variant({
