@@ -819,7 +819,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
     }
     /**
      * setValueFromSource is used to let the device sets the variable values
-     * this method also records the current time as sourceTimestamp and serverTimestamp.
+     * this method also records the current time as serverTimestamp, and as sourceTimestamp when none is given.
 .     *
     * The method will raise an exception if the value is not compatible with the dataType and expected dimension
     *
@@ -833,13 +833,13 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
             statusCode = statusCode || StatusCodes.Good;
             const variant1 = Variant.coerce(variant);
             this.verifyVariantCompatibility(variant1);
-            const now = coerceClock(sourceTimestamp, 0);
+            const now = getCurrentClock();
 
             const dataValue = new DataValue(null);
             dataValue.serverPicoseconds = now.picoseconds;
             dataValue.serverTimestamp = now.timestamp;
-            dataValue.sourcePicoseconds = now.picoseconds;
-            dataValue.sourceTimestamp = now.timestamp;
+            dataValue.sourcePicoseconds = sourceTimestamp ? 0 : now.picoseconds;
+            dataValue.sourceTimestamp = sourceTimestamp ?? now.timestamp;
             dataValue.statusCode = statusCode;
             dataValue.value = variant1;
 

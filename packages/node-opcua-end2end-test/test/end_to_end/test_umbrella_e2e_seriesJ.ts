@@ -8,6 +8,7 @@ import { t as tE2eIssue146 } from "./u_test_e2e_issue_146.js";
 import { t as tE2eIssue205BetterSessionNames } from "./u_test_e2e_issue_205_betterSessionNames.js";
 import { t as tE2eIssue214StatusValueTimestamp } from "./u_test_e2e_issue_214_StatusValueTimestamp.js";
 import { t as tE2eIssue957 } from "./u_test_e2e_issue_957.js";
+import { t as tE2eIssue1386SourceClock } from "./u_test_e2e_issue_1386_source_clock.js";
 import { t as tE2eMultipleDisconnection } from "./u_test_e2e_multiple_disconnection.js";
 import { t as tE2eReadWrite } from "./u_test_e2e_read_write.js";
 import { t as tE2eTranslateBrowsePath } from "./u_test_e2e_translateBrowsePath.js";
@@ -35,5 +36,6 @@ describe("testing Client - Umbrella-J", function (this: Mocha.Context) {
     tE2eIssue146(test);
     tE2eReadWrite(test);
     tE2eIssue957(test);
+    tE2eIssue1386SourceClock(test);
     tE2eMultipleDisconnection(test);
 });
