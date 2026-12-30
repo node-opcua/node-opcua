@@ -54,8 +54,6 @@ for (const pkgName of localPackages) {
             for (const depName in deps) {
                 if (localPackages.has(depName)) {
                     // Check if it is alrea dy a file: reference
-                    const newValue1 = "*";
-                    const newValue2 = `file:../${depName}`;
                     /* new value3 is the actual version of the dependent module,(localphack) */
                     const newValue3 = findModuleVersion(depName);
                     const newValue = newValue3;

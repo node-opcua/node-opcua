@@ -3,8 +3,6 @@
 import {
     OPCUAClient,
     AttributeIds,
-    DataType,
-    Variant,
     readNamespaceArray,
     resolveNodeId,
     getExtraDataTypeManager,

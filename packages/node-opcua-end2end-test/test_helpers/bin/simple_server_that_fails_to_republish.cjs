@@ -48,7 +48,7 @@ const port = parseInt(argv.port) || 26555;
 
         const myDevices = namespace.addFolder(rootFolder.objects, { browseName: "MyDevices" });
 
-        const variable0 = namespace.addVariable({
+        namespace.addVariable({
             organizedBy: myDevices,
             browseName: "Counter",
             nodeId: "ns=1;s=MyCounter",

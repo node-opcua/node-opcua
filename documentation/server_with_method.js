@@ -1,4 +1,4 @@
-const { OPCUAServer, DataType, Variant, VariantArrayType, StatusCodes, makeAccessLevelFlag } = require("node-opcua");
+const { OPCUAServer, DataType, VariantArrayType, StatusCodes, makeAccessLevelFlag } = require("node-opcua");
 
 (async () => {
     try {

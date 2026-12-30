@@ -18,7 +18,7 @@ const { OPCUAServer, standardUnits, DataType, Variant } = require("node-opcua");
 
         let fakeValue = 1.0;
 
-        const analogItem = namespace.addAnalogDataItem({
+        namespace.addAnalogDataItem({
             componentOf: myDevice,
 
             browseName: "TemperatureSensor",

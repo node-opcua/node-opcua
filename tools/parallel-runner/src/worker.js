@@ -12,10 +12,6 @@ const { Mocha } = require("mocha");
 
 const { runtests } = require("./mocha_runner.js");
 
-if (isMainThread) {
-    return;
-}
-
 const {
     EVENT_RUN_BEGIN,
     EVENT_RUN_END,
@@ -140,31 +136,34 @@ class ParallelMochaReporter {
 }
 
 let g_file = "";
-console.log = (...args) => {
-    try {
-        const line = util.format.apply(null, ["L       ", t(), ...args]);
-        parentPort.postMessage({ type: "LOG", file: g_file, page: undefined, line });
-    } catch (err) {
-        console.log(err);
-    }
-};
-console.warn = (...args) => {
-    try {
-        const line = util.format.apply(null, ["W       ", t(), ...args]);
-        parentPort.postMessage({ type: "LOG", file: g_file, page: undefined, line });
-    } catch (err) {
-        console.log(err);
-    }
-};
+/** send the console of the worker to the main thread, tagged with the test file */
+function captureConsole() {
+    console.log = (...args) => {
+        try {
+            const line = util.format.apply(null, ["L       ", t(), ...args]);
+            parentPort.postMessage({ type: "LOG", file: g_file, page: undefined, line });
+        } catch (err) {
+            console.log(err);
+        }
+    };
+    console.warn = (...args) => {
+        try {
+            const line = util.format.apply(null, ["W       ", t(), ...args]);
+            parentPort.postMessage({ type: "LOG", file: g_file, page: undefined, line });
+        } catch (err) {
+            console.log(err);
+        }
+    };
 
-console.error = (...args) => {
-    try {
-        const line = util.format.apply(null, ["E       ", t(), ...args]);
-        parentPort.postMessage({ type: "LOG", file: g_file, page: undefined, line });
-    } catch (_err) {
-        /* parent gone, nothing useful to do */
-    }
-};
+    console.error = (...args) => {
+        try {
+            const line = util.format.apply(null, ["E       ", t(), ...args]);
+            parentPort.postMessage({ type: "LOG", file: g_file, page: undefined, line });
+        } catch (_err) {
+            /* parent gone, nothing useful to do */
+        }
+    };
+}
 
 async function workerThread() {
     const { page: _page, selectedTests, g } = workerData;
@@ -210,7 +209,9 @@ async function workerThread() {
 
 module.exports.workerThread = workerThread;
 
-// This file is the worker entry (cli.js spawns new Worker("src/worker.js")).
-// In the main thread the guard at the top of the file already returned, so
-// reaching this line means we are inside a worker: run immediately.
-workerThread();
+// This file is the worker entry (cli.js spawns new Worker("src/worker.js")): inside a worker, run
+// immediately; in the main thread, only export.
+if (!isMainThread) {
+    captureConsole();
+    workerThread();
+}

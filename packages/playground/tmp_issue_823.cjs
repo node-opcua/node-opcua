@@ -1,8 +1,5 @@
 const {
     OPCUAClient,
-    ClientMonitoredItem,
-    resolveNodeId,
-    DataType,
     AttributeIds,
     TimestampsToReturn,
 } = require("node-opcua");
@@ -33,7 +30,6 @@ const nodeId = "i=2258"; // Server_ServerStatus_CurrentTime";
         console.log('connected !');
 
         // step 2 : createSession
-        const userIdentity = {}; // anonymous
         const session = await client.createSession();
         console.log('created session !');
 

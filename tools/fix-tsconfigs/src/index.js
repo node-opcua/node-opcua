@@ -2,7 +2,6 @@
 import fs from 'fs';
 import path from 'path';
 import JSON5 from 'json5';
-import { fileURLToPath } from 'url';
 
 // Function to scan directories and process files
 function scanDirectories(rootDir, callback) {

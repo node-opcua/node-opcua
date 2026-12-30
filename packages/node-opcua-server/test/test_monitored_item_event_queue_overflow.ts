@@ -66,7 +66,6 @@ import {
     ElementOperand,
     EventFieldList,
     FilterOperator,
-    MonitoringParameters,
     type SimpleAttributeOperand,
     SimpleAttributeOperand as SimpleAttributeOperandClass,
     type SubscriptionDiagnosticsDataType

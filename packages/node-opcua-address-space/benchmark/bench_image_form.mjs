@@ -38,7 +38,6 @@ async function bench(name, images) {
 }
 
 // interleaved, so a busy stretch does not land on one form only
-const results = { gzip: Number.POSITIVE_INFINITY, plain: Number.POSITIVE_INFINITY };
 const out = [];
 for (let round = 0; round < 3; round++) {
     out.push(await bench("gzip", gz));

@@ -1,5 +1,4 @@
 const { OPCUAServer, nodesets } = require("node-opcua");
-const { constructNodesetFilename } = require("../node-opcua-nodesets/dist");
 
 (async () => {
     const server = new OPCUAServer({

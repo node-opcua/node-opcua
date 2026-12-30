@@ -402,7 +402,7 @@ function open_session(callback) {
 }
 
 function close_session(outer_callback) {
-    apply_on_valid_session("closeSession", (session, inner_callback) {
+    apply_on_valid_session("closeSession", (session, inner_callback) => {
         session.close(function(err) {
             the_session = null;
             if (!outer_callback) {
@@ -472,7 +472,7 @@ function process_line(line) {
         case "FindServers":
             apply_command(cmd, function(callback) {
                 client.findServers({}, function(err, data) {
-                    const { servers, endpoints } = data;
+                    const { servers } = data;
                     if (err) {
                         log(err.message);
                     }

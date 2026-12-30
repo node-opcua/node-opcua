@@ -1,4 +1,3 @@
-const path = require("path");
 const { OPCUAServer, nodesets, standardUnits } = require("node-opcua");
 
 function construct_address_space(server) {

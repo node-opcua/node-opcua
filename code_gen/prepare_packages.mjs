@@ -1,16 +1,13 @@
-import child_process from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
 const packages_folder = path.join(import.meta.dirname, "../packages");
 const licence_file = path.join(import.meta.dirname, "../LICENSE");
 const main_packagejson = path.join(import.meta.dirname, "../package.json");
-let licence_text = "";
 let main_package = {};
 
 async function do_on_folder2(folder, packagejson) {
     const moduleFolder = path.join(packages_folder, folder);
-    const local_license_file = path.resolve(path.join(moduleFolder, "LICENSE"));
     console.log("package", packagejson);
 
     let local_package = JSON.parse(await fs.promises.readFile(packagejson, "utf-8"));
@@ -59,7 +56,7 @@ async function do_on_folder(folder) {
 
 async function main() {
     console.log("licence_file = ", licence_file);
-    licence_text = await fs.promises.readFile(licence_file, "utf-8");
+    await fs.promises.readFile(licence_file, "utf-8");
 
     console.log("main_packagejson = ", main_packagejson);
     main_package = JSON.parse(await fs.promises.readFile(main_packagejson, "utf-8"));

@@ -23,7 +23,6 @@ JSON.parse = function (text, ...rest) {
     return originalParse.call(this, text, ...rest);
 };
 const originalSplit = String.prototype.split;
-// biome-ignore lint/complexity/useArrowFunction: needs `this`
 String.prototype.split = function (...args) {
     if (this.length > 4096) counters["String.split"] += 1;
     return originalSplit.apply(this, args);

@@ -5,7 +5,7 @@ process.env.ARRAYLENGTH=100000;
 const endpointUrl = `opc.tcp://opcuademo.sterfive.com:26543`;
 
 
-const { OPCUAClient, MessageSecurityMode,   SecurityPolicy} = require("node-opcua");
+const { OPCUAClient } = require("node-opcua");
 
 async function main() {
 

@@ -10,7 +10,6 @@ exposes the pressure of a vessel as an historizing variable.
 Let's use a very basic server script :
 
 ```javascript
-const path = require("path");
 const { OPCUAServer, nodesets, standardUnits} = require("node-opcua");
 
 function construct_address_space(server) {

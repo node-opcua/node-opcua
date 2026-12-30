@@ -49,12 +49,7 @@ import {
     usesEccEncryptedSecret,
     verifySignedEphemeralKey
 } from "node-opcua-secure-channel";
-import {
-    type ApplicationDescriptionOptions,
-    ApplicationType,
-    EndpointDescription,
-    UserTokenType
-} from "node-opcua-service-endpoints";
+import { type ApplicationDescriptionOptions, EndpointDescription, UserTokenType } from "node-opcua-service-endpoints";
 import { MessageSecurityMode, type UserTokenPolicy } from "node-opcua-service-secure-channel";
 import {
     ActivateSessionRequest,

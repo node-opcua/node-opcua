@@ -44,7 +44,7 @@ import {
     });
 
 
-    const alarm = namespace.instantiateNonExclusiveLimitAlarm("NonExclusiveLimitAlarmType", {
+    namespace.instantiateNonExclusiveLimitAlarm("NonExclusiveLimitAlarmType", {
         browseName: "MyNonExclusiveLimitAlarm",
         conditionName: "MyNonExclusiveLimitAlarm",
         componentOf: tankA,

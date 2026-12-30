@@ -388,7 +388,6 @@ describe("SqlHistoryStore flooding and resilience fixes", () => {
         // When 25 values are inserted one by one
         await insertRange(store, nodeId, 25);
         // Then the DELETE ran 2 times (at insert 10 and 20), not 25
-        const deletes = calls.filter((c) => c.endsWith("DELETE") || c === "TX DELETE" || c.endsWith(" DELETE"));
         calls.filter((c) => c.includes("DELETE")).length.should.eql(2);
     });
 

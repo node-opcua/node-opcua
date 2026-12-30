@@ -43,7 +43,7 @@ function construct_address_space(server) {
             }
             counter +=1;
 
-            const vesselPressure = namespace.addVariable(variable);
+            namespace.addVariable(variable);
            
         }
 

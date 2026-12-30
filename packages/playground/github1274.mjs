@@ -1,5 +1,5 @@
 // @ts-check 
-import { OPCUAServer, coerceQualifiedName, nodesets } from "node-opcua";
+import { OPCUAServer, nodesets } from "node-opcua";
 /// <reference types="node-opcua" />
 
 /**
@@ -67,7 +67,7 @@ async function constructAddressSpace(addressSpace) {
     if (!baseObjectType) {
         throw new Error("Cannot find BaseObjectType");
     }
-    const component1 = baseObjectType.instantiate({
+    baseObjectType.instantiate({
         browseName: "Component1",
         componentOf: components
     });
@@ -159,7 +159,7 @@ async function constructAddressSpace2(addressSpace) {
         referenceType: "HasAddIn",
         nodeId: identification
     });
-    const components = machineTool.getComponentByName("Components", nsMachinery);
+    machineTool.getComponentByName("Components", nsMachinery);
 }
 
 (async () => {

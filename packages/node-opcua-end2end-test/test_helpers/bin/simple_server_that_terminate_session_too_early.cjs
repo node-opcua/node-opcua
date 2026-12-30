@@ -56,7 +56,7 @@ const port = parseInt(argv.port) || 26555;
             organizedBy: myDevices
         });
 
-        const myCounter = namespace.addVariable({
+        namespace.addVariable({
             componentOf: obj,
             browseName: "MyCounter",
             nodeId: "s=MyCounter",

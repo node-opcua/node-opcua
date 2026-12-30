@@ -1,5 +1,4 @@
 // Automatically generated file, do not modify
-import { EUInformation } from "node-opcua-types";
 import { makeEUInformation }  from "node-opcua-data-access";
 export const allUnits  =  { 
        '15_°C_calorie': makeEUInformation("A1","cal₁₅","15 °C calorie"),

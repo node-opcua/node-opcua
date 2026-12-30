@@ -48,7 +48,7 @@ const commandLineArgs = require("command-line-args");
 // Import git-aware module
 let gitAwareAvailable = false;
 let hasChanges, analyzeChanges, findRepoRoot, getAllPackages;
-try { ({ hasChanges, analyzeChanges, findRepoRoot, getAllPackages } = require("./git_aware")); gitAwareAvailable = true; } catch (err) {}
+try { ({ hasChanges, analyzeChanges, findRepoRoot, getAllPackages } = require("./git_aware")); gitAwareAvailable = true; } catch {}
 
 function durationToString(milliseconds) {
     const seconds = Math.floor(milliseconds / 1000);
@@ -368,7 +368,6 @@ const durationsPerTestFile = {};
 let testFiles = [];
 
 let testCounter = 0;
-let fileStarted = 0;
 let fileCounter = 0;
 let fileMax = 0;
 let filesSkippedByResume = 0;
@@ -550,7 +549,6 @@ async function runTest({ page, selectedTests, g }) {
                     outputFor[file] = outputFor[file] || [];
                     runningFiles.set(page, { file, startedAt: Date.now() });
                     startedFiles.add(file);
-                    fileStarted++;
                     break;
                 case TEST_FILE_COMPLETED:
                     completeFile(file);
@@ -1370,7 +1368,7 @@ async function displayStatus(allTestFiles) {
     let TestResultCache;
     try {
         ({ TestResultCache } = require("./cache"));
-    } catch (err) {
+    } catch {
         console.log(chalk.cyan("📦 Cache Status:"));
         console.log(chalk.red("  Cache module: ✗ Not available"));
         console.log();

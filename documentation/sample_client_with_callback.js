@@ -1,4 +1,4 @@
-const { OPCUAClient, makeBrowsePath, AttributeIds, resolveNodeId, TimestampsToReturn } = require("node-opcua");
+const { OPCUAClient, AttributeIds, resolveNodeId, TimestampsToReturn } = require("node-opcua");
 const async = require("async");
 
 // const endpointUrl = "opc.tcp://<hostname>:4334/UA/MyLittleServer";

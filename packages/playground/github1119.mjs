@@ -17,7 +17,6 @@ import {
 
     const namespace = addressSpace.getOwnNamespace();
 
-    let counter = 0;
     const myHistoricalSetPointVar = namespace.addVariable({
         browseName: "MyHistoricalSetPoint0",
         nodeId: "s=MyHistoricalSetPoint0",

@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 const fs = require("fs");
 const path = require("path");
-const util = require("util");
 const treeify = require("treeify");
 // .default: chalk 6 is ESM-only, so require() hands back the module namespace
 // object rather than the instance, and every chalk.<style>() would be undefined.
@@ -9,7 +8,6 @@ const chalk = require("chalk").default;
 const Table = require("easy-table");
 const {
     ApplicationType,
-    assert,
     AttributeIds,
     BrowseDirection,
     callConditionRefresh,
@@ -20,17 +18,14 @@ const {
     constructEventFilter,
     dumpEvent,
     hexDump,
-    makeExpandedNodeId,
     makeNodeId,
     MessageSecurityMode,
     NodeClassMask,
-    NodeId,
     ObjectTypeIds,
     OPCUAClient,
     resolveNodeId,
     SecurityPolicy,
     VariableIds,
-    ObjectIds,
     UserTokenType
 } = require("node-opcua");
 const { toPem } = require("node-opcua-crypto");
@@ -464,27 +459,6 @@ async function main() {
     // -----------------------------------------------------------------------------------------------------------------
     try {
         console.log(" ----------------------------------------------------------  Testing QueryFirst");
-        const queryFirstRequest = {
-            view: {
-                viewId: NodeId.nullNodeId
-            },
-
-            nodeTypes: [
-                {
-                    typeDefinitionNode: makeExpandedNodeId("i=58"),
-
-                    includeSubTypes: true,
-
-                    dataToReturn: [
-                        {
-                            attributeId: AttributeIds.AccessLevel,
-                            relativePath: undefined
-                        }
-                    ]
-                }
-            ]
-        };
-
         console.log(
             " -----------------------------------------------------------------------------------------------------------------"
         );
@@ -494,8 +468,6 @@ async function main() {
     // create Read
     if (doHistory) {
         console.log(" ---------------------------------------------------------- History Read------------------------");
-        const now = Date.now();
-        const start = now - 1000; // read 1 seconds of history
         console.log(
             " -----------------------------------------------------------------------------------------------------------------"
         );
@@ -684,7 +656,6 @@ async function main() {
     });
 
     console.log("--------------------------------------------- Monitoring alarms");
-    const alarmNodeId = coerceNodeId("ns=2;s=1:Colours/EastTank?Green");
     await monitorAlarm(session, subscription);
 
     console.log("Starting timer ", timeout);
