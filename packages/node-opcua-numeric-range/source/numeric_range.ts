@@ -669,11 +669,17 @@ function extract_array_range<U, T extends ArrayLike<U>>(array: T, low_index: num
     };
 }
 
-function isArrayLike(value: unknown): boolean {
-    if (value === null || value === undefined) {
-        return false;
-    }
-    return typeof (value as { length?: unknown }).length === "number" || Object.hasOwn(value, "length");
+/** a String or a ByteString: a second range can select a part of its characters or bytes */
+function isStringOrByteString(value: unknown): value is string | Uint8Array {
+    return typeof value === "string" || value instanceof Uint8Array;
+}
+
+/** true for a one-dimensional array of Strings or ByteStrings; some elements can be null. A single String is not an array */
+function isArrayOfStringsOrByteStrings(array: unknown): boolean {
+    return (
+        Array.isArray(array) &&
+        isStringOrByteString((array as unknown[]).find((element) => element !== null && element !== undefined))
+    );
 }
 
 function extract_matrix_range<U, T extends ArrayLike<U>>(
@@ -690,13 +696,14 @@ function extract_matrix_range<U, T extends ArrayLike<U>>(
             statusCode: StatusCodes.BadIndexRangeNoData
         };
     }
-    if (isArrayLike((array as unknown as Record<number, unknown>)[0]) && !dimension) {
-        // like extracting data from a one dimensional array of strings or byteStrings...
+    if (!dimension && isArrayOfStringsOrByteStrings(array)) {
+        // a one-dimensional array of Strings or ByteStrings: the second range selects a part of each element
         const result = extract_array_range(array, rowRange[0], rowRange[1]);
-        const resultArray = result.array as unknown as (Record<number, ArrayLike<unknown>> & { length: number }) | undefined;
-        for (let i = 0; resultArray && i < resultArray.length; i++) {
-            const e = resultArray[i];
-            resultArray[i] = extract_array_range(e, colRange[0], colRange[1]).array as ArrayLike<unknown>;
+        if (result.array) {
+            // the parts go into a new array: extract_array_range gives the source array itself when the range covers all of it
+            result.array = Array.from(result.array as ArrayLike<unknown>, (element) =>
+                isStringOrByteString(element) ? extract_array_range(element, colRange[0], colRange[1]).array : element
+            ) as unknown as T;
         }
         return result;
     }

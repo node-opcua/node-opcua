@@ -529,6 +529,68 @@ describe("Testing numerical range", () => {
         });
     });
 
+    describe("a range with two parts on Strings and ByteStrings", () => {
+        // cSpell: disable
+        it("S1 - an array of Strings: the second part selects characters of each element", () => {
+            const r = new NumericRange("0:1,1:2").extract_values(["ABCD", "EFGH", "IJKL"]);
+            r.statusCode.should.eql(StatusCodes.Good);
+            should(r.array).eql(["BC", "FG"]);
+        });
+        it("S2 - an array of ByteStrings: the second part selects bytes of each element", () => {
+            const r = new NumericRange("1:2,0:1").extract_values([Buffer.from("ABCD"), Buffer.from("EFGH"), Buffer.from("IJKL")]);
+            r.statusCode.should.eql(StatusCodes.Good);
+            should(extracted(r).map((e) => e.toString())).eql(["EF", "IJ"]);
+        });
+        it("S3 - the source array keeps its elements when the first part covers all of it", () => {
+            const strings = ["alpha", "beta", "gamma"];
+            const r = new NumericRange("0:9,0:1").extract_values(strings);
+            r.statusCode.should.eql(StatusCodes.Good);
+            should(r.array).eql(["al", "be", "ga"]);
+            strings.should.eql(["alpha", "beta", "gamma"]);
+            should(r.array).not.equal(strings);
+
+            const byteStrings = [Buffer.from("alpha"), Buffer.from("beta")];
+            const r2 = new NumericRange("0:1,0:1").extract_values(byteStrings);
+            should(extracted(r2).map((e) => e.toString())).eql(["al", "be"]);
+            byteStrings.map((e) => e.toString()).should.eql(["alpha", "beta"]);
+        });
+        it("S4 - a single String is not an array: BadIndexRangeNoData", () => {
+            const r = new NumericRange("0:1,0:1").extract_values("HelloWorld");
+            r.statusCode.should.eql(StatusCodes.BadIndexRangeNoData);
+            should(r.array).eql(null);
+        });
+        it("S5 - a single ByteString is not an array: BadIndexRangeNoData", () => {
+            const r = new NumericRange("0:1,0:1").extract_values(Buffer.from("HelloWorld"));
+            r.statusCode.should.eql(StatusCodes.BadIndexRangeNoData);
+        });
+        it("S6 - a null element stays null", () => {
+            const strings = ["alpha", null, "gamma"];
+            const r = new NumericRange("0:2,0:1").extract_values(strings as unknown as string[]);
+            r.statusCode.should.eql(StatusCodes.Good);
+            should(r.array).eql(["al", null, "ga"]);
+            const r2 = new NumericRange("0:2,0:1").extract_values([null, "beta"] as unknown as string[]);
+            should(r2.array).eql([null, "be"]);
+        });
+        it("S7 - an array of Int64 values has no second dimension: BadIndexRangeNoData, and the source keeps its values", () => {
+            const int64s = [
+                [0, 1],
+                [0, 2],
+                [0, 3]
+            ];
+            const r = new NumericRange("0:9,0").extract_values(int64s);
+            r.statusCode.should.eql(StatusCodes.BadIndexRangeNoData);
+            int64s.should.eql([
+                [0, 1],
+                [0, 2],
+                [0, 3]
+            ]);
+        });
+        it("S8 - control: a range with one part on a single String and on an array", () => {
+            should(new NumericRange("0:1").extract_values("HelloWorld").array).eql("He");
+            should(new NumericRange("1:2").extract_values(["ABCD", "EFGH", "IJKL"]).array).eql(["EFGH", "IJKL"]);
+        });
+    });
+
     function makeBuffer(values: number[]) {
         const buff = Buffer.allocUnsafe(values.length);
         for (let i = 0; i < values.length; i++) {
