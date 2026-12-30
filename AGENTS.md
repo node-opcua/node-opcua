@@ -184,6 +184,38 @@ Each tag also makes the entry actionable, and the check enforces all three:
 - the start-up warning of an `@experimental` feature names `EXPERIMENTAL.md`, so an operator who reads
   a log knows where to go.
 
+## Test ports
+
+The tests use fixed TCP ports, and the runner runs the test files at the same time. A port thus belongs to
+one test file only. `tools/check-test-ports/README.md` holds the full rules.
+
+### Choose a port
+
+1. Run `pnpm run check:ports:suggest 3`. It gives three free ports. Do not choose a number yourself, and do
+   not copy the port of another test.
+2. Declare each port one time, as a constant at the top of the test file: `const port = 5741;`. Use the
+   constant everywhere else. The check reads the declarations.
+3. Do not use port 0, or a port at or above 32768. If a test must ask the OS for a port, put this comment on
+   the line, or on the line above: `// check-test-ports: dynamic-ok - <reason>`.
+4. Run `pnpm run check:ports:summary`. CI runs this check in its own job. `lint:ci` does not run it.
+
+The check reads the files of your branch only. Run it again after you merge or rebase on `master`, because
+another pull request can take the same port.
+
+### Run test files at the same time
+
+The check cannot see a port that two processes use because they run the same file. Before you start more than
+one mocha process:
+
+- give each test file to one process only. Two patterns can match the same file: `test_front_*.ts` and
+  `*compact*.ts` both match `test_front_compact_bindings.ts`;
+- do not run the same test file in two worktrees at the same time. The worktrees share the ports of the
+  machine.
+
+If a test fails with `EADDRINUSE`, find the process that has the port before you change the test:
+`lsof -nP -iTCP:<port> -sTCP:LISTEN` (macOS, Linux) or `netstat -ano | findstr :<port>` (Windows). Then run
+the file alone. If it passes alone, two processes used the port. Do not change the port to hide this.
+
 ## Pull request message
 
 Write these four parts, then stop:
