@@ -357,6 +357,37 @@ jobs:
         env:
           NODE_OPTIONS: --expose-gc
 
+  # The other jobs run on x64, a processor that keeps loads in order. A test of the shared
+  # store that depends on the order of loads between threads thus shows nothing there. ARM64
+  # may change this order. Only the package that implements the shared store runs here.
+  #
+  # The three Node versions, because the compiled code of these loads is not the same in each one.
+  build_on_arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22.x, 24.x, 26.x]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm run generate:types
+      # The package and what it depends on: its tests start worker threads that load dist.
+      - run: pnpm exec tsc -b packages/node-opcua-address-space-store
+      - run: pnpm --filter node-opcua-address-space-store run test
+
   # The suite has three entry points. Two are already exercised: run_all_mocha_tests.js
   # by coverage, parallel_test.js by build and build_on_windows. This is the third -
   # `pnpm m run test` walks every package and runs that package's own mocha against its
