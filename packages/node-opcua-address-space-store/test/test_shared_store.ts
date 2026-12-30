@@ -890,6 +890,82 @@ describe("shared store: the columns of a store read from another thread", functi
         should(loaded).eql("function");
     });
 
+    /** a field that runs `action` the first time it is stored: what another thread does while the writer is stopped there */
+    const stoppedAt = (value: number, action: () => void): number => {
+        let done = false;
+        const field = {
+            valueOf: () => {
+                if (!done) {
+                    done = true;
+                    action();
+                }
+                return value;
+            }
+        };
+        return field as unknown as number;
+    };
+
+    it("writes the value again when another thread took the claim of the owner over", () => {
+        const store = build(1);
+        const i = store.find(numeric(1000));
+        store.values.setScalar(i, DataType.Double, 1, 0, 1, 1);
+        const reader = new SharedStoreReader(store.shareForReaders());
+        const generation = reader.generation(i);
+        let written = -1;
+        // the owner stops in its write for longer than a writer waits: the writer takes the claim over
+        const status = stoppedAt(0, () => {
+            written = reader.writeScalar(i, generation, DataType.Double, 3, 0, 3, 3);
+        });
+        store.values.setScalar(i, DataType.Double, 2, status, 2, 2);
+        should(written).be.above(0, "the other thread wrote its value");
+        should(store.values.version(i) % 2).eql(0, "no value left held");
+        should(store.values.version(i)).be.above(written, "the write of the owner is the later one");
+        const out = fresh();
+        should(reader.readValue(i, out)).eql(SharedReadStatus.Good);
+        should([out.value, out.statusCode, out.sourceTimestamp, out.serverTimestamp]).eql([2, 0, 2, 2]);
+    });
+
+    it("writes a string again when another thread took the claim of the owner over", () => {
+        const store = build(1);
+        const i = store.find(numeric(1000));
+        const text = (value: string) => ({ dataType: DataType.String, value });
+        store.values.setObject(i, DataType.String, text("one"), 0, 1, 1);
+        const reader = new SharedStoreReader(store.shareForReaders());
+        const generation = reader.generation(i);
+        let written = -1;
+        const status = stoppedAt(0, () => {
+            written = reader.writeBytes(i, generation, DataType.String, encodedString("a longer third string"), 0, 3, 3);
+        });
+        store.values.setObject(i, DataType.String, text("two"), status, 2, 2);
+        should(written).be.above(0, "the other thread wrote its value");
+        should(store.values.version(i) % 2).eql(0, "no value left held");
+        const stored = store.values.get(i);
+        should((stored.value as { value: string }).value).eql("two");
+        should([stored.statusCode, stored.sourceTimestamp, stored.serverTimestamp]).eql([0, 2, 2]);
+    });
+
+    it("leaves the newer value of another thread that took the claim over from a refresh of the timestamps", () => {
+        const store = build(1);
+        const i = store.find(numeric(1000));
+        store.values.setScalar(i, DataType.Double, 1, 0, 1, 1);
+        const reader = new SharedStoreReader(store.shareForReaders());
+        const generation = reader.generation(i);
+        for (const refresh of [
+            (time: number) => store.values.touch(i, 2, 2, 0, time),
+            (time: number) => store.values.setServerTimestamp(i, 2, time)
+        ]) {
+            // the last field: the timestamps of the refresh are all stored when the other thread writes
+            refresh(
+                stoppedAt(0, () => {
+                    should(reader.writeScalar(i, generation, DataType.Double, 3, 0, 3, 3)).be.above(0);
+                })
+            );
+            should(store.values.version(i) % 2).eql(0, "no value left held");
+            const stored = store.values.get(i);
+            should([stored.value, stored.sourceTimestamp, stored.serverTimestamp]).eql([3, 3, 3]);
+        }
+    });
+
     it("compacts the heap into new buffers: a reader holding the old ones leaves the strings to the owner", () => {
         const nodes = 50;
         const store = build(nodes);

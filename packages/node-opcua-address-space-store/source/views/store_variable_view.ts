@@ -643,8 +643,9 @@ export class StoreVariableView extends StoreNodeView implements IApplicationVari
             now = getCurrentClockMilliseconds();
         }
         if (dataValue.statusCode.isGood() && this.#sameAsStored(dataValue.value)) {
-            this.space.store.values.touch(this.index, source, now);
-            this.#toldVersion = this.space.store.values.version(this.index);
+            const values = this.space.store.values;
+            // a value another thread wrote meanwhile is still to be told
+            if (values.touch(this.index, source, now)) this.#toldVersion = values.version(this.index);
             return;
         }
         this.#storeVariant(dataValue.value, dataValue.statusCode.value, source, now);

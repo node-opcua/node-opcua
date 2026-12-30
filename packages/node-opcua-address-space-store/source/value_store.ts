@@ -337,21 +337,23 @@ export class ValueStore {
         sourcePicoseconds = 0,
         serverPicoseconds = 0
     ): void {
-        this.#begin(i);
-        writeScalarFields(
-            this.#scalar,
-            i,
-            dataType,
-            value,
-            statusCode,
-            sourceTimestamp,
-            serverTimestamp,
-            sourcePicoseconds,
-            serverPicoseconds
-        );
-        this.#objects.delete(i);
-        this.#heap?.clear(i);
-        this.#end(i);
+        let claimed: number;
+        do {
+            claimed = this.#begin(i);
+            writeScalarFields(
+                this.#scalar,
+                i,
+                dataType,
+                value,
+                statusCode,
+                sourceTimestamp,
+                serverTimestamp,
+                sourcePicoseconds,
+                serverPicoseconds
+            );
+            this.#objects.delete(i);
+            this.#heap?.clear(i);
+        } while (!this.#end(i, claimed));
     }
 
     /** anything that is not a scalar number or boolean */
@@ -367,52 +369,56 @@ export class ValueStore {
     ): void {
         // encoded before the write begins: the seqlock is held for the copy only
         const encoded = this.#heap ? encodedForReaders(value, dataType) : null;
-        this.#begin(i);
-        writeValueFields(
-            this.#scalar,
-            i,
-            ValueKind.Object,
-            dataType,
-            0,
-            statusCode,
-            sourceTimestamp,
-            serverTimestamp,
-            sourcePicoseconds,
-            serverPicoseconds
-        );
-        if (encoded && this.#heap) {
-            this.#heap.write(i, encoded);
-            if (dataType === DataType.ExtensionObject) {
-                // the owner keeps the structure too: its type may be one only the address space can decode
-                this.#objects.set(i, value);
+        let claimed: number;
+        do {
+            claimed = this.#begin(i);
+            writeValueFields(
+                this.#scalar,
+                i,
+                ValueKind.Object,
+                dataType,
+                0,
+                statusCode,
+                sourceTimestamp,
+                serverTimestamp,
+                sourcePicoseconds,
+                serverPicoseconds
+            );
+            if (encoded && this.#heap) {
+                this.#heap.write(i, encoded);
+                if (dataType === DataType.ExtensionObject) {
+                    // the owner keeps the structure too: its type may be one only the address space can decode
+                    this.#objects.set(i, value);
+                } else {
+                    // the bytes are the only copy: the owner decodes them when it reads the value
+                    this.#objects.delete(i);
+                }
             } else {
-                // the bytes are the only copy: the owner decodes them when it reads the value
-                this.#objects.delete(i);
+                this.#objects.set(i, value);
+                this.#heap?.clear(i);
             }
-        } else {
-            this.#objects.set(i, value);
-            this.#heap?.clear(i);
-        }
-        this.#end(i);
+        } while (!this.#end(i, claimed));
     }
 
     /** a status without a value (BadWaitingForInitialData and the like) */
     public setStatus(i: number, statusCode: number, serverTimestamp: number): void {
-        this.#begin(i);
-        this.#kind[i] = ValueKind.None;
-        this.#statusCode[i] = statusCode;
-        this.#serverTimestamp[i] = serverTimestamp;
-        this.#objects.delete(i);
-        this.#heap?.clear(i);
-        this.#end(i);
+        let claimed: number;
+        do {
+            claimed = this.#begin(i);
+            this.#kind[i] = ValueKind.None;
+            this.#statusCode[i] = statusCode;
+            this.#serverTimestamp[i] = serverTimestamp;
+            this.#objects.delete(i);
+            this.#heap?.clear(i);
+        } while (!this.#end(i, claimed));
     }
 
-    /** the server timestamp alone: the value was re-verified, not re-obtained */
+    /** the server timestamp alone: the value was re-verified, not re-obtained (a newer value keeps its own) */
     public setServerTimestamp(i: number, serverTimestamp: number, serverPicoseconds = 0): void {
-        this.#begin(i);
+        const claimed = this.#begin(i);
         this.#serverTimestamp[i] = serverTimestamp; // check-proto-pollution: ok - typed array, node index
         this.#serverPicoseconds[i] = serverPicoseconds; // check-proto-pollution: ok - typed array, node index
-        this.#end(i);
+        this.#end(i, claimed);
     }
 
     /**
@@ -421,29 +427,38 @@ export class ValueStore {
      * the value; maxAge is decided on it as well. The value and its status are untouched. The
      * version moves because a reader in another thread must never see half of a pair, so a sampler
      * sees a new version and reads the same value, which no DataChangeFilter on the value queues.
+     * False when another thread took the value over meanwhile: it holds the value of that thread.
      */
-    public touch(i: number, sourceTimestamp: number, serverTimestamp: number, sourcePicoseconds = 0, serverPicoseconds = 0): void {
-        this.#begin(i);
+    public touch(
+        i: number,
+        sourceTimestamp: number,
+        serverTimestamp: number,
+        sourcePicoseconds = 0,
+        serverPicoseconds = 0
+    ): boolean {
+        const claimed = this.#begin(i);
         this.#sourceTimestamp[i] = sourceTimestamp;
         this.#sourcePicoseconds[i] = sourcePicoseconds;
         this.#serverTimestamp[i] = serverTimestamp;
         this.#serverPicoseconds[i] = serverPicoseconds;
-        this.#end(i);
+        return this.#end(i, claimed);
     }
 
     public clear(i: number): void {
-        this.#begin(i);
-        this.#kind[i] = ValueKind.None;
-        this.#dataType[i] = 0;
-        this.#number[i] = 0;
-        this.#statusCode[i] = 0;
-        this.#sourceTimestamp[i] = 0;
-        this.#serverTimestamp[i] = 0;
-        this.#sourcePicoseconds[i] = 0;
-        this.#serverPicoseconds[i] = 0;
-        this.#objects.delete(i);
-        this.#heap?.release(i);
-        this.#end(i);
+        let claimed: number;
+        do {
+            claimed = this.#begin(i);
+            this.#kind[i] = ValueKind.None;
+            this.#dataType[i] = 0;
+            this.#number[i] = 0;
+            this.#statusCode[i] = 0;
+            this.#sourceTimestamp[i] = 0;
+            this.#serverTimestamp[i] = 0;
+            this.#sourcePicoseconds[i] = 0;
+            this.#serverPicoseconds[i] = 0;
+            this.#objects.delete(i);
+            this.#heap?.release(i);
+        } while (!this.#end(i, claimed));
     }
 
     /**
@@ -537,7 +552,7 @@ export class ValueStore {
                 // as in #settleWriters: a taken-over holder may be mid-write, its slot is released
                 // so no torn bytes are ever read or copied
                 this.#heap?.release(i);
-                Atomics.add(version, i, 1);
+                releaseClaim(version, i, held + 2);
             }
         }
     }
@@ -551,13 +566,19 @@ export class ValueStore {
     // shared store the changes are atomic, so that a reader in another thread sees them
     // ordered with the field writes between them, and a write begins by claiming the slot
     // (see claimValue), so that writers in several threads never interleave their fields
-    #begin(i: number): void {
-        if (this.#space.shared) claimValue(this.#version, i);
-        else this.#version[i] += 1;
+    #begin(i: number): number {
+        if (this.#space.shared) return claimValue(this.#version, i);
+        this.#version[i] += 1;
+        return this.#version[i];
     }
-    #end(i: number): void {
-        if (this.#space.shared) Atomics.add(this.#version, i, 1);
-        else this.#version[i] += 1;
+    /**
+     * release the claim that #begin returned. False when another thread took it over meanwhile (this one held
+     * it too long): a whole value is then written again, as the later write
+     */
+    #end(i: number, claimed: number): boolean {
+        if (this.#space.shared) return releaseClaim(this.#version, i, claimed);
+        this.#version[i] += 1;
+        return true;
     }
 
     /**
@@ -586,9 +607,11 @@ export class ValueStore {
                     // released (garbage) instead of copied by the next compaction - and a reader that
                     // sees the released version sees no bytes, not torn ones
                     this.#heap?.release(i);
-                    this.#end(i);
-                    released++;
-                    break;
+                    if (this.#end(i, held + 2)) {
+                        released++;
+                        break;
+                    }
+                    // taken over in turn: that writer is waited for as well
                 }
                 const now = Atomics.load(version, i);
                 if (now !== held) {
