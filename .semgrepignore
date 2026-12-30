@@ -22,6 +22,7 @@ benchmark/
 /packages/node-opcua-alias-name-test/
 /packages/node-opcua-role-set-test/
 /packages/node-opcua-address-space-for-conformance-testing/
+/packages/node-opcua-samples/bin/opcua_interceptor.cjs
 
 # generated code
 /packages/node-opcua-nodeset-*/source/
@@ -33,6 +34,7 @@ benchmark/
 /documentation/
 /code_gen/
 /tools/
+/packages/*/tools/
 /fixtures/
 
 # the rule fixtures in .semgrep/ are scanned by `semgrep --test` only

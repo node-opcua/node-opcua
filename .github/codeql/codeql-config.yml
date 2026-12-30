@@ -23,6 +23,7 @@ paths-ignore:
   - packages/node-opcua-alias-name-test/**
   - packages/node-opcua-role-set-test/**
   - packages/node-opcua-address-space-for-conformance-testing/**
+  - packages/node-opcua-samples/bin/opcua_interceptor.cjs
   - packages/node-opcua-nodeset-*/source/**
   - packages/node-opcua-constants/source/opcua_node_ids.ts
   - packages/node-opcua-status-code/source/_generated_*.ts
@@ -30,5 +31,6 @@ paths-ignore:
   - documentation/**
   - code_gen/**
   - tools/**
+  - packages/*/tools/**
   - fixtures/**
   - .semgrep/**
