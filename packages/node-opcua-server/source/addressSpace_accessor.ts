@@ -15,6 +15,7 @@ import { apply_timestamps_no_copy, coerceTimestampsToReturn, DataValue, Timestam
 import { getCurrentClock, isMinDate } from "node-opcua-date-time";
 import { checkDebugFlag, make_debugLog } from "node-opcua-debug";
 import { type NodeId, resolveNodeId } from "node-opcua-nodeid";
+import { countProcessedIntervals, maxProcessedIntervals } from "node-opcua-service-history";
 import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 import {
     AggregateConfiguration,
@@ -301,6 +302,14 @@ export class AddressSpaceAccessor implements IAddressSpaceAccessor, IAddressSpac
             const parameterStatus = checkReadProcessedDetails(historyReadDetails);
             if (parameterStatus !== StatusCodes.Good) {
                 return [new HistoryReadResult({ statusCode: parameterStatus })];
+            }
+            const { startTime, endTime, processingInterval } = historyReadDetails;
+            if (startTime && endTime) {
+                // the results of all the nodes go in one response
+                const intervalCount = countProcessedIntervals(startTime, endTime, processingInterval) * nodesToRead.length;
+                if (intervalCount > maxProcessedIntervals) {
+                    return nodesToRead.map(() => new HistoryReadResult({ statusCode: StatusCodes.BadTooManyOperations }));
+                }
             }
             const promises: Promise<HistoryReadResult>[] = [];
             let index = 0;
