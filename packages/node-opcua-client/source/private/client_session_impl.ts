@@ -230,7 +230,18 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
     public requestedMaxReferencesPerNode: number;
     public sessionId: NodeId;
     public lastRequestSentTime: Date;
-    public lastResponseReceivedTime: Date;
+
+    #lastResponseReceivedTime = new Date(0);
+    /** when the last answer came, on the monotonic clock: see timeSinceLastResponse() */
+    #lastResponseReceivedTick = 0;
+    public get lastResponseReceivedTime(): Date {
+        return this.#lastResponseReceivedTime;
+    }
+    public set lastResponseReceivedTime(value: Date) {
+        this.#lastResponseReceivedTime = value;
+        this.#lastResponseReceivedTick = performance.now() - (Date.now() - value.getTime());
+    }
+
     public serverCertificate: Certificate;
     public userIdentityInfo?: UserIdentityInfo;
     public name = "";
@@ -1819,14 +1830,21 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
      * @return the number of milliseconds before session expires
      */
     public evaluateRemainingLifetime(): number {
-        const now = Date.now();
         // anchored on the last answer, not the last send: the server restarts its session
         // watchdog when it *receives* a request, and the only proof the client has that a
         // request arrived is an answer coming back. Anchoring on the send made this return a
         // full lifetime throughout an outage - a client that keeps trying keeps refreshing the
         // send timestamp - which is precisely when the caller needs the truth (see #1569).
-        const expiryTime = this.lastResponseReceivedTime.getTime() + this.timeout;
-        return Math.max(0, expiryTime - now);
+        return Math.max(0, this.timeout - this.timeSinceLastResponse());
+    }
+
+    /**
+     * @internal
+     * The time since the last answer of the server, in milliseconds. It is measured on the
+     * monotonic clock: a step of the wall clock, in either direction, does not change it.
+     */
+    public timeSinceLastResponse(): number {
+        return performance.now() - this.#lastResponseReceivedTick;
     }
 
     public _terminatePublishEngine(): void {

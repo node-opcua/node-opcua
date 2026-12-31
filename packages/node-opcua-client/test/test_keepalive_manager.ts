@@ -5,7 +5,8 @@ import { StatusCodes } from "node-opcua-status-code";
 import sinon from "sinon";
 
 import { ClientSessionKeepAliveManager } from "../dist/client_session_keepalive_manager.js";
-import type { ClientSessionImpl } from "../dist/private/client_session_impl.js";
+import { ClientSessionImpl } from "../dist/private/client_session_impl.js";
+import type { IClientBase } from "../dist/private/i_private_client.js";
 
 type ReadCallback = (err: Error | null, dataValue?: DataValue) => void;
 
@@ -20,6 +21,9 @@ function makeSession(readImpl: (nodeToRead: ReadValueIdOptions, callback: ReadCa
         isReconnecting: false,
         hasBeenClosed: () => false,
         lastResponseReceivedTime: new Date(0),
+        timeSinceLastResponse() {
+            return Date.now() - (this as unknown as ClientSessionImpl).lastResponseReceivedTime.getTime();
+        },
         read: (nodeToRead: ReadValueIdOptions, callback: ReadCallback) => readImpl(nodeToRead, callback),
         _client: client
     } as unknown as ClientSessionImpl;
@@ -241,4 +245,32 @@ describe("ClientSessionKeepAliveManager", function (this: Mocha.Suite) {
 
         mgr.stop();
     });
+
+    for (const [name, step] of [
+        ["backward", -2 * 3600 * 1000],
+        ["forward", 2 * 3600 * 1000]
+    ] as [string, number][]) {
+        it(`KAL-8 should keep its cadence when the wall clock steps ${name} (issue #1394)`, async () => {
+            // a real ClientSessionImpl keeps the time of the last answer
+            clock.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+            const session = new ClientSessionImpl({} as unknown as IClientBase);
+            session.timeout = 10_000;
+            const readSpy = sinon.spy((_n: ReadValueIdOptions, cb: ReadCallback) => {
+                session.lastResponseReceivedTime = new Date();
+                cb(null, { statusCode: StatusCodes.Good, value: { value: 0 } } as unknown as DataValue);
+            });
+            session.read = readSpy as unknown as typeof session.read;
+            session.lastResponseReceivedTime = new Date();
+
+            const mgr = new ClientSessionKeepAliveManager(session);
+            mgr.start(1000);
+            // setSystemTime moves Date only: the timers and performance.now() do not see the step
+            clock.setSystemTime(Date.now() + step);
+            session.evaluateRemainingLifetime().should.eql(10_000);
+
+            await clock.tickAsync(5000);
+            readSpy.callCount.should.eql(5, "one ping for each checkInterval");
+            mgr.stop();
+        });
+    }
 });
