@@ -168,8 +168,8 @@
             "node-opcua-xml2json": "2.190.0"
         },
         "external": {
-            "node-opcua-crypto": "6.9.0",
-            "node-opcua-pki": "7.4.4"
+            "node-opcua-crypto": "6.9.1",
+            "node-opcua-pki": "7.4.5"
         }
     }
 }
