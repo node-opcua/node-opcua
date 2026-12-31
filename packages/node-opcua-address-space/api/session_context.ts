@@ -665,7 +665,8 @@ export class SessionContext implements ISessionContext {
         if (this.server?.rolePolicyOverride) {
             const overriddenRoles = this.server.rolePolicyOverride.getUserRoles(username);
             if (overriddenRoles !== null) {
-                return overriddenRoles;
+                // a copy: the array belongs to the application
+                return [...overriddenRoles];
             }
             // null => fall through to default resolution
         }
@@ -717,7 +718,8 @@ export class SessionContext implements ISessionContext {
             return anonymous();
         }
 
-        const rolesNodeId = addResolvedRoles(this.server.userManager.getUserRoles(username) || []);
+        // a copy: the array belongs to the application, and the roles of this session are added to it
+        const rolesNodeId = addResolvedRoles([...(this.server.userManager.getUserRoles(username) || [])]);
 
         if (rolesNodeId.findIndex((r) => r.namespace === 0 && r.value === WellKnownRoles.AuthenticatedUser) < 0) {
             rolesNodeId.push(resolveNodeId(WellKnownRoles.AuthenticatedUser));
