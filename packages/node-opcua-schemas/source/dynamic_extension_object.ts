@@ -599,7 +599,22 @@ interface T {
     factory?: DataTypeFactory;
     schema?: IStructuredTypeSchema;
 }
-const _private = new WeakMap<T>();
+// Keyed by the instance, and also by the prototype of each generated class.
+const _private = new WeakMap<object, T>();
+
+/**
+ * A copy made without the constructor (lodash.clonedeep, Object.create ...) keeps the prototype of
+ * the original but has no entry of its own: the entry of its generated class then applies.
+ */
+function getPrivate(instance: object): T | undefined {
+    for (let o: object | null = instance; o; o = Object.getPrototypeOf(o)) {
+        const priv = _private.get(o);
+        if (priv) {
+            return priv;
+        }
+    }
+    return undefined;
+}
 
 export class DynamicExtensionObject extends ExtensionObject {
     public static schema: IStructuredTypeSchema = ExtensionObject.schema;
@@ -626,7 +641,7 @@ export class DynamicExtensionObject extends ExtensionObject {
 
     public decode(stream: BinaryStream): void {
         super.decode(stream);
-        const priv = _private.get(this);
+        const priv = getPrivate(this);
         if (!priv?.factory) {
             throw new Error("DynamicExtensionObject.decode: missing dataTypeFactory");
         }
@@ -634,7 +649,7 @@ export class DynamicExtensionObject extends ExtensionObject {
     }
 
     public get schema(): IStructuredTypeSchema {
-        const r = _private.get(this);
+        const r = getPrivate(this);
         if (!r?.schema) {
             throw new Error("DynamicExtensionObject.schema: missing schema");
         }
@@ -844,7 +859,7 @@ class UnionBaseClass extends BaseUAObject {
     }
 
     public get schema(): IStructuredTypeSchema {
-        const r = _private.get(this);
+        const r = getPrivate(this);
         if (!r?.schema) {
             throw new Error("UnionBaseClass.schema: missing schema");
         }
@@ -902,6 +917,7 @@ function _createDynamicUnionConstructor(
 
     // to do : may be remove DataType suffix here ?
     Object.defineProperty(UNION, "name", { value: schema.name });
+    _private.set(UNION.prototype, { schema });
     const schemaPriv = schema as IStructuredTypeSchemaEx;
     assert(!schemaPriv.$Constructor);
     schemaPriv.$Constructor = UNION;
@@ -992,6 +1008,7 @@ export function createDynamicObjectConstructor(
 
     // to do : may be remove DataType suffix here ?
     Object.defineProperty(EXTENSION, "name", { value: schema.name });
+    _private.set(EXTENSION.prototype, { schema, factory: dataTypeFactory });
     schemaPriv.$Constructor = EXTENSION;
     EXTENSION.encodingDefaultBinary = schema.encodingDefaultBinary || new ExpandedNodeId(NodeIdType.NUMERIC, 0, 0);
     dataTypeFactory.registerClassDefinition(dataTypeNodeId, schema.name, EXTENSION as ConstructorFuncWithSchema);
