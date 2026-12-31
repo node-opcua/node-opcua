@@ -13,7 +13,9 @@ import {
     BonjourHolder,
     multicastDNSInstanceCount,
     sanitizeMdnsName,
-    serviceToString
+    serviceToString,
+    shortenMdnsName,
+    truncateMdnsName
 } from "../dist/index.js";
 
 const port = 1234;
@@ -64,6 +66,28 @@ describe("Bonjour", () => {
         });
         should(serviceConfig.name).eql("urn:myhost-local:AA");
     });
+
+    it("should keep an mDNS name of 63 bytes and shorten a longer one, without a collision", () => {
+        const name63 = "a".repeat(63);
+        should(sanitizeMdnsName(name63)).eql(name63);
+
+        const name1 = sanitizeMdnsName(`${name63}:1`);
+        const name2 = sanitizeMdnsName(`${name63}:2`);
+        should(Buffer.byteLength(name1)).eql(63);
+        should(Buffer.byteLength(name2)).eql(63);
+        should(name1).not.eql(name2);
+        // the name must not change when a server is announced again
+        should(sanitizeMdnsName(`${name63}:1`)).eql(name1);
+        should(shortenMdnsName(name1)).eql(name1);
+    });
+
+    it("should count bytes and not cut a character when it truncates an mDNS name", () => {
+        // 1 + 2 * 31 = 63 bytes, the next character does not fit
+        should(truncateMdnsName(`a${"é".repeat(40)}`)).eql(`a${"é".repeat(31)}`);
+        // 62 bytes: a character of 2 bytes would end at 64
+        should(truncateMdnsName(`aa${"é".repeat(40)}`)).eql(`aa${"é".repeat(30)}`);
+    });
+
     const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
     /**

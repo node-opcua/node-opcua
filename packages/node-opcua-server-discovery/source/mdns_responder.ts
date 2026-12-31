@@ -30,6 +30,8 @@ export class MDNSResponder extends EventEmitter<MDNSResponderEvents> {
     #mDNSBrowser: Browser | undefined;
 
     #recordId: number;
+    /** when the counter of the recordIds started: a client that sees a later time shall read the records again from 0 */
+    public readonly lastCounterResetTime: Date = new Date();
     public lastUpdateDate: Date = new Date();
 
     /**
@@ -97,7 +99,8 @@ export class MDNSResponder extends EventEmitter<MDNSResponderEvents> {
             service_txt.caps = service_txt.caps || "";
             const serverCapabilities = service_txt.caps
                 .split(",")
-                .map((x: string) => x.toUpperCase())
+                .map((x: string) => x.trim().toUpperCase())
+                .filter((x: string) => x.length > 0)
                 .sort();
 
             const path = service_txt.path || "";

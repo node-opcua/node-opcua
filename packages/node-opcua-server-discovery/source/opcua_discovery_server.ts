@@ -45,7 +45,8 @@ import {
     RegisterServerRequest,
     RegisterServerResponse,
     type ServerOnNetwork,
-    serviceToString
+    serviceToString,
+    truncateMdnsName
 } from "node-opcua-service-discovery";
 import { ApplicationDescription, type ApplicationDescriptionOptions, ApplicationType } from "node-opcua-service-endpoints";
 import { type StatusCode, StatusCodes } from "node-opcua-status-code";
@@ -64,14 +65,14 @@ function faultDetail(err: Error): string[] {
 }
 const warningLog = make_warningLog("LDSSERVER");
 
-function hasCapabilities(serverCapabilities: UAString[] | null, serverCapabilityFilter: string): boolean {
-    if (serverCapabilities == null) {
-        return true; // filter is empty => no filtering should take place
-    }
-    if (serverCapabilityFilter.length === 0) {
-        return true; // filter is empty => no filtering should take place
-    }
-    return !!serverCapabilities.join(" ").match(serverCapabilityFilter);
+/**
+ * Part 4 §5.5.3.2: only the records with all of the specified capabilities are returned, the comparison is
+ * case insensitive, and an empty filter lets everything through.
+ * A server that announces no capability thus matches the empty filter only.
+ */
+function hasCapabilities(serverCapabilities: UAString[] | null, serverCapabilityFilter: string[]): boolean {
+    const capabilities = new Set((serverCapabilities || []).map((x) => x?.toUpperCase()));
+    return serverCapabilityFilter.every((x) => capabilities.has(x));
 }
 
 export interface OPCUADiscoveryServerOptions extends OPCUABaseServerOptions {
@@ -568,17 +569,15 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
         // ------------------------
 
         // The last time the counters were reset.
-        const lastCounterResetTime = new Date();
+        const lastCounterResetTime = this.mDnsResponder?.lastCounterResetTime || new Date();
 
         //  servers[] ServerOnNetwork List of DNS service records that meet criteria specified in the
         // request. This list is empty if no Servers meet the criteria
         const servers = [];
 
-        request.serverCapabilityFilter = request.serverCapabilityFilter || [];
-        const serverCapabilityFilter: string = request.serverCapabilityFilter
-            .map((x: UAString) => x?.toUpperCase())
-            .sort()
-            .join(" ");
+        const serverCapabilityFilter: string[] = (request.serverCapabilityFilter || [])
+            .map((x: UAString) => (x || "").toUpperCase())
+            .filter((x) => x.length > 0);
 
         /* c8 ignore next */
         doDebug && debugLog(" startingRecordId = ", request.startingRecordId);
@@ -672,7 +671,7 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
         //                               The set of allowed Server capabilities are defined in Part 12.
         // an absent name may be null, undefined or "" (the structure default), all mean "not specified"
         if (!discoveryConfiguration.mdnsServerName) {
-            discoveryConfiguration.mdnsServerName = server1.serverNames?.[0]?.text || null;
+            discoveryConfiguration.mdnsServerName = truncateMdnsName(server1.serverNames?.[0]?.text || "") || null;
         }
 
         serverInfo.discoveryUrls ??= [];

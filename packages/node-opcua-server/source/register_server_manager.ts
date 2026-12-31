@@ -16,7 +16,8 @@ import {
     RegisterServer2Request,
     type RegisterServer2Response,
     RegisterServerRequest,
-    type RegisterServerResponse
+    type RegisterServerResponse,
+    shortenMdnsName
 } from "node-opcua-service-discovery";
 import {
     type ApplicationType,
@@ -99,7 +100,8 @@ function constructRegisterServer2Request(serverB: IPartialServer, isOnline: bool
     return new RegisterServer2Request({
         discoveryConfiguration: [
             new MdnsDiscoveryConfiguration({
-                mdnsServerName: serverB.serverInfo.applicationUri,
+                // Part 4 §7.13.2: less than 64 bytes
+                mdnsServerName: shortenMdnsName(serverB.serverInfo.applicationUri || ""),
                 serverCapabilities: serverB.capabilitiesForMDNS
             })
         ],
