@@ -275,10 +275,13 @@ export class StorePermissions {
         }
         const values = this.#space.store.values;
         const v = metadata.versions;
+        // same guard as #readMetadata uses when capturing: an absent property (index -1)
+        // has version 0, not undefined — without this, a partial metadata tree re-reads on every access
+        const version = (i: number) => (i < 0 ? 0 : values.version(i));
         if (
-            v[0] !== values.version(metadata.restrictions) ||
-            v[1] !== values.version(metadata.rolePermissions) ||
-            v[2] !== values.version(metadata.userRolePermissions)
+            v[0] !== version(metadata.restrictions) ||
+            v[1] !== version(metadata.rolePermissions) ||
+            v[2] !== version(metadata.userRolePermissions)
         ) {
             metadata.defaults = this.#readMetadata(metadata, namespaceIndex);
         }
