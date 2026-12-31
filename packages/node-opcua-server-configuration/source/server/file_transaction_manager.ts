@@ -81,21 +81,33 @@ export class FileTransactionManager {
      * Stages a file for writing during the transaction.
      * Writes the content to a temporary location and registers
      * a move operation to atomically place it at destinationPath upon applyFileOps().
+     *
+     * @param mode - the file mode, for the staged file and for the file at destinationPath
      */
-    public async stageFile(destinationPath: string, content: Buffer | string, encoding?: BufferEncoding): Promise<void> {
+    public async stageFile(
+        destinationPath: string,
+        content: Buffer | string,
+        encoding?: BufferEncoding,
+        mode?: number
+    ): Promise<void> {
         // ensure tmpdir exists
         const tmpDir = await this.getTmpDir();
 
         const uniqueFileName = `${randomBytes(16).toString("hex")}.tmp`;
         const tempFilePath = path.join(tmpDir, uniqueFileName);
 
-        if (encoding) {
-            await fs.promises.writeFile(tempFilePath, content as string, encoding);
-        } else {
-            await fs.promises.writeFile(tempFilePath, content);
-        }
+        // the copy to destinationPath gives it the mode of this file
+        await fs.promises.writeFile(tempFilePath, content, { encoding, mode });
 
         this.addFileOp(() => this.#moveFileWithBackupTracked(tempFilePath, destinationPath));
+    }
+
+    /**
+     * Stages a private key file: only the account of the server can read it, as for a key
+     * file that the certificate store writes. The PEM is written as it is given.
+     */
+    public async stagePrivateKeyFile(destinationPath: string, privateKeyPEM: string): Promise<void> {
+        await this.stageFile(destinationPath, privateKeyPEM, "utf8", 0o600);
     }
 
     /**

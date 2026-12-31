@@ -210,4 +210,47 @@ describe("FileTransactionManager", () => {
         // And: The temp folder should be deleted afterwards
         fs.existsSync(tmpDir).should.be.false("Temp folder was not deleted AFTER cleanup tasks ran");
     });
+
+    // Windows has no such file mode
+    const describeMode = process.platform === "win32" ? describe.skip : describe;
+    describeMode("mode of a private key file", () => {
+        const modeOf = (file: string) => (fs.statSync(file).mode & 0o777).toString(8);
+
+        for (const modeBefore of [undefined, 0o600, 0o644]) {
+            it(`should give mode 600 to the staged file and to the destination (before: ${modeBefore?.toString(8) ?? "no file"})`, async () => {
+                if (modeBefore !== undefined) {
+                    await fs.promises.writeFile(destFile, "old");
+                    await fs.promises.chmod(destFile, modeBefore);
+                }
+                await transactionManager.stagePrivateKeyFile(destFile, "new");
+                const tmpDir = await transactionManager.getTmpDir();
+                fs.readdirSync(tmpDir)
+                    .map((file) => modeOf(path.join(tmpDir, file)))
+                    .should.eql(["600"]);
+
+                await transactionManager.applyFileOps();
+                fs.readFileSync(destFile, "utf8").should.eql("new");
+                modeOf(destFile).should.eql("600");
+            });
+        }
+
+        it("should restore the content and the mode when an operation fails", async () => {
+            await fs.promises.writeFile(destFile, "old");
+            await fs.promises.chmod(destFile, 0o640);
+            await transactionManager.stagePrivateKeyFile(destFile, "new");
+            transactionManager.addFileOp(async () => {
+                fs.readFileSync(destFile, "utf8").should.eql("new");
+                throw new Error("Intentional failure");
+            });
+            await transactionManager.applyFileOps().should.be.rejectedWith("Intentional failure");
+            fs.readFileSync(destFile, "utf8").should.eql("old");
+            modeOf(destFile).should.eql("640");
+        });
+
+        it("should keep the default mode for the other files", async () => {
+            await transactionManager.stageFile(destFile, "certificate", "utf8");
+            await transactionManager.applyFileOps();
+            modeOf(destFile).should.eql(modeOf(sourceFile));
+        });
+    });
 });

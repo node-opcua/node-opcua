@@ -11,7 +11,8 @@ import {
     convertPEMtoDER,
     exploreCertificate,
     exploreCertificateSigningRequest,
-    readCertificateChain
+    readCertificateChain,
+    readPrivateKey
 } from "node-opcua-crypto";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import type { NodeId } from "node-opcua-nodeid";
@@ -157,6 +158,9 @@ describe("Testing PushCertificateManager with the second certificate of a store 
 
         should((await fs.promises.readFile(slot.privateKey)).equals(slotKeyFileBefore)).eql(false);
         should((await fs.promises.readFile(applicationGroup.privateKey)).equals(storeKeyBefore)).eql(true);
+        if (process.platform !== "win32") {
+            should((await fs.promises.stat(slot.privateKey)).mode & 0o777).eql(0o600);
+        }
         // the slot gives the new key: it read its key file again
         const keyAfter = await slot.getPrivateKey();
         should(certificateMatchesPrivateKey(chain[0], keyAfter)).eql(true);
@@ -348,5 +352,37 @@ describe("Testing PushCertificateManager with the second certificate of a store 
         should(update.statusCode).eql(StatusCodes.BadCertificateUriInvalid);
         should(await slot.getStatus()).eql("selfSigned");
         await otherUriManager.dispose();
+    });
+
+    it("SS-11 a P-256 key given to UpdateCertificate goes to the key file of the slot only", async () => {
+        const { applicationGroup, pushManager, slot, applicationUri } = await makeManager();
+        const storeKeyBefore = await fs.promises.readFile(applicationGroup.privateKey);
+        // Given a certificate and its key, made outside the server
+        const other = new CertificateManager({
+            location: path.join(_folder, `other-${counter++}`),
+            keyAlgorithm: { type: "ec", namedCurve: "prime256v1" }
+        });
+        await other.initialize();
+        const certificateFile = path.join(other.rootDir, "own/certs/certificate.pem");
+        await other.createSelfSignedCertificate({
+            applicationUri,
+            subject: "/CN=given",
+            dns: [],
+            startDate: new Date(),
+            validity: 365,
+            outputFile: certificateFile
+        });
+        const certificate = readCertificateChain(certificateFile)[0];
+        const givenKey = await fs.promises.readFile(other.privateKey, "utf8");
+
+        const update = await pushManager.updateCertificate("DefaultApplicationGroup", p256Type, certificate, [], "PEM", givenKey);
+        should(update.statusCode).eql(StatusCodes.Good);
+        should(await pushManager.applyChanges()).eql(StatusCodes.Good);
+
+        should(certificateMatchesPrivateKey(certificate, readPrivateKey(slot.privateKey))).eql(true);
+        if (process.platform !== "win32") {
+            should((await fs.promises.stat(slot.privateKey)).mode & 0o777).eql(0o600);
+        }
+        should((await fs.promises.readFile(applicationGroup.privateKey)).equals(storeKeyBefore)).eql(true);
     });
 });
