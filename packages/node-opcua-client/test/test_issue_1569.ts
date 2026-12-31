@@ -93,6 +93,14 @@ describe("issue #1569 - lastResponseReceivedTime must only reflect genuine serve
             errMatch: /BadTooManyOperations/
         },
         {
+            what: "the client refuses the request because its security token has expired",
+            // the shape of a ServiceFault, but the server never saw the request
+            transaction: (_request, callback) =>
+                callback(Object.assign(makeServiceFaultError(StatusCodes.BadTcpInternalError), { refusedLocally: "expiredToken" })),
+            expectContact: false,
+            errMatch: /BadTcpInternalError/
+        },
+        {
             what: "the server answers with a bad serviceResult in a normal response",
             // some servers report an operation-level failure in a regular response rather than
             // as a ServiceFault (see issue #1524); that is an answer too.

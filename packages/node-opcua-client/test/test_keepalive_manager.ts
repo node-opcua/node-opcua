@@ -128,6 +128,43 @@ describe("ClientSessionKeepAliveManager", function (this: Mocha.Suite) {
         mgr.stop();
     });
 
+    it("KAL-3b should ping again soon, and count no failure, when the client refused the ping (expired token)", async () => {
+        const refusedErr = makeServiceFaultError(StatusCodes.BadTcpInternalError);
+        (refusedErr as Error & { refusedLocally: string }).refusedLocally = "expiredToken";
+        const pingTimes: number[] = [];
+        const session = makeSession((_n, cb) => {
+            pingTimes.push(clock.Date.now());
+            // the token is renewed after the second ping
+            if (pingTimes.length <= 2) {
+                cb(refusedErr, undefined);
+            } else {
+                session.lastResponseReceivedTime = new Date();
+                cb(null, { statusCode: StatusCodes.Good, value: { value: 0 } } as unknown as DataValue);
+            }
+        });
+        session.lastResponseReceivedTime = new Date(-10_000);
+        const terminateSpy = (session._client as unknown as { _secureChannel: FakeSecureChannel })._secureChannel
+            .forceConnectionBreak;
+
+        const mgr = new ClientSessionKeepAliveManager(session);
+        const events: string[] = [];
+        for (const event of ["failure", "keepalive_failure", "keepalive"]) {
+            mgr.on(event, () => events.push(event));
+        }
+
+        mgr.start(10_000);
+        await clock.tickAsync(5000 + 100 + 200 + 10);
+
+        pingTimes.should.eql([5000, 5100, 5300]);
+        events.should.eql(["keepalive"]);
+        terminateSpy.callCount.should.eql(0);
+
+        // back to the normal cadence
+        await clock.tickAsync(9000);
+        pingTimes.length.should.eql(3);
+        mgr.stop();
+    });
+
     it("KAL-4 should apply exponential backoff after consecutive ServiceFaults", async () => {
         // Use BadInternalError as a generic ServiceFault that goes through the backoff path.
         // BadInvalidTimestamp has dedicated handling (treated as session-alive, no backoff).

@@ -19,6 +19,7 @@ import {
 } from "node-opcua-crypto";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import { EndpointDescription } from "node-opcua-service-endpoints";
+import { OpenSecureChannelResponse } from "node-opcua-service-secure-channel";
 import { StatusCodes } from "node-opcua-status-code";
 import { TransportPairDirect } from "node-opcua-transport/testHelpers.js";
 import { ReadRequest, ReadResponse } from "node-opcua-types";
@@ -27,10 +28,12 @@ import sinon from "sinon";
 import {
     ClientSecureChannelLayer,
     type ClientSecureChannelParent,
+    isServerAnswer,
     MessageSecurityMode,
     SecurityPolicy,
     ServerSecureChannelLayer,
-    type ServerSecureChannelParent
+    type ServerSecureChannelParent,
+    type ServiceFaultAnnotatedError
 } from "../dist/source/index.js";
 import { scratch } from "./paths.js";
 
@@ -82,9 +85,11 @@ for (const securityMode of [MessageSecurityMode.Sign, MessageSecurityMode.SignAn
         let serverChannel: ServerSecureChannelLayer;
         let clientChannel: ClientSecureChannelLayer;
         let renewals: number;
+        let answerReads: boolean;
         let closedWith: (Error | null | undefined)[];
 
         beforeEach(async () => {
+            answerReads = true;
             transportPair = new TransportPairDirect();
             await new Promise<void>((resolve) => transportPair.initialize(() => resolve()));
 
@@ -104,7 +109,7 @@ for (const securityMode of [MessageSecurityMode.Sign, MessageSecurityMode.SignAn
             serverChannel.getCertificate = () => server.certificate;
             serverChannel.getCertificateChain = () => [server.certificate];
             serverChannel.on("message", (message) => {
-                if (message.request.schema.name === "ReadRequest") {
+                if (answerReads && message.request.schema.name === "ReadRequest") {
                     const { requestHandle } = (message.request as ReadRequest).requestHeader;
                     const response = new ReadResponse({
                         responseHeader: { requestHandle, serviceResult: StatusCodes.Good },
@@ -203,6 +208,68 @@ for (const securityMode of [MessageSecurityMode.Sign, MessageSecurityMode.SignAn
             expireToken();
             await new Promise<void>((resolve) => clientChannel.close(() => resolve()));
             renewals.should.eql(0);
+        });
+
+        it("tells a request that it refused from a ServiceFault of the server", async () => {
+            expireToken();
+            const refused = (await read()) as ServiceFaultAnnotatedError;
+            should(refused.refusedLocally).eql("expiredToken");
+            isServerAnswer(refused).should.eql(false);
+
+            const fault = new Error("serviceResult = BadTooManyOperations") as ServiceFaultAnnotatedError;
+            fault.response = new ReadResponse({ responseHeader: { serviceResult: StatusCodes.BadTooManyOperations } });
+            isServerAnswer(fault).should.eql(true);
+            isServerAnswer(new Error("Transaction has timed out")).should.eql(false);
+            isServerAnswer(null, new ReadResponse({})).should.eql(true);
+        });
+
+        describe("when the server grants tokens of 1 ms", () => {
+            beforeEach(() => {
+                clientChannel.on("receive_response", (response) => {
+                    if (response instanceof OpenSecureChannelResponse) {
+                        // what the client reads when the server shortens the lifetime it asked for
+                        response.securityToken.revisedLifetime = 1;
+                    }
+                });
+            });
+
+            it("leaves at least 50 ms between two renewals, and goes on with them", async () => {
+                // an answer that comes after the end of a 1 ms token closes the channel, and would hide
+                // the renewals: a read that is sent in time stays without an answer
+                answerReads = false;
+                const opnTimes: number[] = [];
+                clientChannel.on("send_request", (_request, msgType) => {
+                    if (msgType === "OPN") opnTimes.push(performance.now());
+                });
+                expireToken();
+                const end = Date.now() + 1500;
+                while (Date.now() < end) {
+                    read();
+                    await new Promise<void>((resolve) => setTimeout(resolve, 5));
+                }
+
+                const gaps = opnTimes.slice(1).map((t, i) => t - opnTimes[i]);
+                // 1 ms of tolerance: a timer can fire a little early
+                Math.min(...gaps).should.be.aboveOrEqual(49);
+                opnTimes.length.should.be.belowOrEqual(31, "20 renewals per second at most");
+                opnTimes.length.should.be.above(8, "a renewal that must wait is delayed, it is not dropped");
+                closedWith.should.eql([]);
+            });
+
+            it("sends no renewal when the client closes during the wait", async () => {
+                const renewed = new Promise<void>((resolve) => clientChannel.once("security_token_renewed", () => resolve()));
+                expireToken();
+                should(await read()).not.be.null();
+                await renewed;
+                await new Promise<void>((resolve) => setTimeout(resolve, 5));
+
+                // refused again, less than 50 ms after the renewal: the next one has to wait
+                should(await read()).not.be.null();
+                const count = renewals;
+                await new Promise<void>((resolve) => clientChannel.close(() => resolve()));
+                await new Promise<void>((resolve) => setTimeout(resolve, 100));
+                renewals.should.eql(count);
+            });
         });
     });
 }

@@ -391,5 +391,27 @@ describe("Testing the client publish engine", function (this: Mocha.Suite) {
             engine.lastRequestSentTime.getTime().should.be.greaterThan(before, "a rejecting server is still a reachable server");
             engine.unregisterSubscription(1);
         });
+
+        it("should neither move lastRequestSentTime nor spin when the client refuses the publish", () => {
+            let publishCount = 0;
+            const engine = makeEngine((_request, callback) => {
+                publishCount++;
+                const err = new Error(" serviceResult = BadTcpInternalError");
+                callback(
+                    Object.assign(err, {
+                        refusedLocally: "expiredToken",
+                        response: { responseHeader: { serviceResult: StatusCodes.BadTcpInternalError } }
+                    })
+                );
+            });
+            const before = engine.lastRequestSentTime.getTime();
+
+            clock.tick(1000);
+
+            engine.lastRequestSentTime.getTime().should.eql(before, "the server did not see the request");
+            publishCount.should.be.above(ClientSidePublishEngine.publishRequestCountInPipeline, "the requests are sent again");
+            publishCount.should.be.belowOrEqual(ClientSidePublishEngine.publishRequestCountInPipeline * 11);
+            engine.unregisterSubscription(1);
+        });
     });
 });
