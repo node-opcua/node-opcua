@@ -4,10 +4,28 @@
 // RegisterServerManagerMDNSONLY
 
 import { EventEmitter } from "node:events";
+import { isIP } from "node:net";
 import { assert } from "node-opcua-assert";
+import { extractFullyQualifiedDomainName } from "node-opcua-hostname";
 import { BonjourHolder } from "node-opcua-service-discovery";
 import { OPCUABaseServer } from "./base_server.js";
 import { type IRegisterServerManager, RegisterServerManagerStatus } from "./i_register_server_manager.js";
+
+/**
+ * Split a DiscoveryUrl into the parts of an mDNS announcement (OPC UA Part 12 Annex C.3):
+ * the host name goes to the SRV target, the port to the SRV port, and the path to the TXT record.
+ * The SRV target must be a domain name: an IP address is replaced by the name of this computer.
+ */
+async function discoveryUrlToAnnouncement(discoveryUrl: string): Promise<{ host: string; port: number; path: string }> {
+    const { hostname, port, pathname } = new URL(discoveryUrl);
+    // the URL class keeps the brackets around an IPv6 address
+    const isIpAddress = isIP(hostname.replace(/^\[|\]$/g, "")) !== 0;
+    return {
+        host: isIpAddress ? await extractFullyQualifiedDomainName() : hostname,
+        port: parseInt(port, 10),
+        path: pathname || "/"
+    };
+}
 
 /**
  * a RegisterServerManager that declare the server the OPCUA Bonjour service
@@ -46,21 +64,20 @@ export class RegisterServerManagerMDNSONLY extends EventEmitter implements IRegi
         /* c8 ignore stop */
         assert(this.server instanceof OPCUABaseServer);
 
-        const host = "TODO-find how to extract hostname";
         const capabilities = this.server.capabilitiesForMDNS;
         if (!this.server.serverInfo.applicationUri) {
             throw new Error("internal error: expecting a valid applicationUri");
         }
         const name = this.server.serverInfo.applicationUri;
-        const port = this.server.endpoints[0].port;
+        const { host, port, path } = await discoveryUrlToAnnouncement(this.server.getEndpointUrl());
 
         this._state = RegisterServerManagerStatus.REGISTERING;
         await this.bonjour.announcedOnMulticastSubnet({
             capabilities: capabilities,
             name: name,
-            path: "/", // <- to do
+            path,
             host,
-            port: port
+            port
         });
         this._state = RegisterServerManagerStatus.WAITING;
         this.emit("serverRegistered");

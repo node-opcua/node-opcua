@@ -2,6 +2,7 @@
  * @module node-opcua-server-discovery
  */
 
+import { EventEmitter } from "node:events";
 import { checkDebugFlag, make_debugLog } from "node-opcua-debug";
 import { ObjectRegistry } from "node-opcua-object-registry";
 import { ServerOnNetwork, serviceToString } from "node-opcua-service-discovery";
@@ -12,7 +13,14 @@ const doDebug = checkDebugFlag("LDSSERVER") || true;
 
 const registry = new ObjectRegistry();
 
-export class MDNSResponder {
+export interface MDNSResponderEvents {
+    /** a server has been discovered on mDNS and added to `registeredServers` */
+    serverUp: [server: ServerOnNetwork];
+    /** a server has said goodbye on mDNS and has been removed from `registeredServers` */
+    serverDown: [server: ServerOnNetwork];
+}
+
+export class MDNSResponder extends EventEmitter<MDNSResponderEvents> {
     /**
      * the list of servers that have been activated as mDNS service
      */
@@ -34,6 +42,7 @@ export class MDNSResponder {
     #fqdnToIndex: Map<string, number>;
 
     constructor() {
+        super();
         registry.register(this);
 
         this.registeredServers = [];
@@ -95,18 +104,18 @@ export class MDNSResponder {
             const discoveryUrl = `opc.tcp://${service.host}:${service.port}${path}`;
 
             this.#fqdnToIndex.set(fqdn, this.registeredServers.length);
-            this.registeredServers.push(
-                new ServerOnNetwork({
-                    discoveryUrl,
-                    recordId,
-                    serverCapabilities,
-                    serverName
-                })
-            );
+            const serverOnNetwork = new ServerOnNetwork({
+                discoveryUrl,
+                recordId,
+                serverCapabilities,
+                serverName
+            });
+            this.registeredServers.push(serverOnNetwork);
             this.lastUpdateDate = new Date(Date.now());
 
             /* c8 ignore next */
             doDebug && debugLog("a new OPCUA server has been registered on mDNS", service.name, recordId);
+            this.emit("serverUp", serverOnNetwork);
         };
 
         const removeService = (service: Service) => {
@@ -119,7 +128,7 @@ export class MDNSResponder {
                 doDebug && debugLog("Cannot find server with fqdn ", fqdn, " in registeredServers");
                 return;
             }
-            this.registeredServers.splice(index, 1); // remove element at index
+            const [removedServer] = this.registeredServers.splice(index, 1); // remove element at index
             this.#fqdnToIndex.delete(fqdn);
             // reindex the entries after the removed one
             for (const [key, idx] of this.#fqdnToIndex) {
@@ -128,6 +137,7 @@ export class MDNSResponder {
                 }
             }
             this.lastUpdateDate = new Date();
+            this.emit("serverDown", removedServer);
         };
 
         this.#mDNSBrowser.on("up", (service: Service) => {
