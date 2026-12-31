@@ -5,7 +5,13 @@ import { type ContinuationPoint, ContinuationPointManager, SessionContext, type 
 import { NodeClass } from "node-opcua-data-model";
 import { DataValue } from "node-opcua-data-value";
 import { coerceNodeId } from "node-opcua-nodeid";
-import { type HistoryData, type HistoryReadResult, ReadRawModifiedDetails } from "node-opcua-service-history";
+import {
+    countProcessedIntervals,
+    type HistoryData,
+    type HistoryReadResult,
+    maxProcessedIntervals,
+    ReadRawModifiedDetails
+} from "node-opcua-service-history";
 import { StatusCode } from "node-opcua-status-code";
 
 import { getAggregateConfiguration } from "./aggregates.js";
@@ -28,14 +34,16 @@ function processAggregateData(
     const results: DataValue[] = [];
 
     const startTime = startDate.getTime();
-    const endTime = endDate.getTime();
+    const intervalCount = countProcessedIntervals(startDate, endDate, processingInterval);
 
-    const indexHint = 0;
-    for (let t = startTime; t < endTime; t += processingInterval) {
-        const sourceTimestamp = new Date();
-        sourceTimestamp.setTime(t);
+    // the intervals go forward in time: the search for an interval starts where the one before it starts
+    let indexHint = 0;
+    for (let i = 0; i < intervalCount; i++) {
+        // 0 * Infinity is not a number: the first interval does not use the product
+        const sourceTimestamp = new Date(i === 0 ? startTime : startTime + i * processingInterval);
 
         const interval = getInterval(sourceTimestamp, processingInterval, indexHint, dataValues);
+        indexHint = interval.index >= 0 ? interval.index : dataValues.length;
 
         const dataValue = lambda(interval, aggregateConfiguration);
 
@@ -75,6 +83,11 @@ export function getAggregateData(
         return;
     }
     /* c8 ignore stop */
+
+    if (countProcessedIntervals(startDate, endDate, processingInterval) > maxProcessedIntervals) {
+        callback(new Error(`Too many intervals, shall be ${maxProcessedIntervals} or less`));
+        return;
+    }
 
     const continuationPointManager = new ContinuationPointManager();
     const context = new SessionContext({
