@@ -775,3 +775,61 @@ describe("a held view of a deleted node passed as a reference or bound", () => {
         should(newMethod.isBound).eql(false);
     });
 });
+
+describe("StorePermissions#namespaceDefaults version guard", () => {
+    let space: StoreAddressSpace;
+
+    beforeEach(() => {
+        space = new StoreAddressSpace({ expectedNodes: 64 });
+        space.registerNamespace("http://opcfoundation.org/UA/");
+        space.registerNamespace("urn:test:metadata");
+
+        // bare type nodes the adds resolve
+        const bare = (id: string, nodeClass: NodeClass, browseName: string) =>
+            space.store.addNode({ nodeId: resolveNodeId(id), nodeClass, browseName, browseNameNamespace: 0 });
+        bare("ns=0;i=7", NodeClass.DataType, "UInt32");
+        bare("ns=0;i=58", NodeClass.ObjectType, "BaseObjectType");
+        bare("ns=0;i=68", NodeClass.VariableType, "PropertyType");
+
+        // the Server/Namespaces folder #findMetadata searches under
+        bare("ns=0;i=11715", NodeClass.Object, "Namespaces");
+
+        // the namespace metadata object: a component of Server/Namespaces, named by the URI
+        space.addObject({
+            browseName: "1:urn:test:metadata",
+            nodeId: "ns=1;s=Metadata",
+            componentOf: "ns=0;i=11715"
+        });
+
+        // a PARTIAL metadata tree: only DefaultAccessRestrictions is present;
+        // DefaultRolePermissions and DefaultUserRolePermissions are absent (index -1)
+        space.addVariable({
+            browseName: "0:DefaultAccessRestrictions",
+            nodeId: "ns=1;s=DefaultAccessRestrictions",
+            propertyOf: "ns=1;s=Metadata",
+            dataType: "UInt32",
+            value: { dataType: DataType.UInt32, value: 0 }
+        });
+
+        // build the reference name index so getPropertyByName can find the Default* properties
+        space.compact();
+    });
+
+    it("caches the defaults when a Default* property is absent — no re-read on every access", () => {
+        const d1 = space.permissions.namespaceDefaults(1);
+        const d2 = space.permissions.namespaceDefaults(1);
+        // without the version guard, values.version(-1) reads undefined ≠ the captured 0,
+        // so every call re-runs #readMetadata and returns a fresh object instead of the cache
+        should(d1).equal(d2);
+    });
+
+    it("still re-reads when a present property's value changes", () => {
+        const d1 = space.permissions.namespaceDefaults(1);
+        const prop = space.findNode("ns=1;s=DefaultAccessRestrictions") as StoreVariableView;
+        prop.setValueFromSource({ dataType: DataType.UInt32, value: 1 });
+        const d2 = space.permissions.namespaceDefaults(1);
+        // the version of a present property moved, so a re-read is correct — and it picks up the new value
+        should(d2.accessRestrictions).eql(1);
+        should(d1).not.equal(d2);
+    });
+});
