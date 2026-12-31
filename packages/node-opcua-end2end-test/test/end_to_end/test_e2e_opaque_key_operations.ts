@@ -1,5 +1,6 @@
 import nodeCrypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
     get_empty_nodeset_filename,
@@ -18,6 +19,7 @@ import {
     readCertificateRevocationList,
     readPrivateKey
 } from "node-opcua-crypto";
+import { extractFullyQualifiedDomainName } from "node-opcua-hostname";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import "should";
 import { certificateFolder, tmpFolder } from "../../test_helpers/paths.js";
@@ -78,7 +80,7 @@ async function makeOpaqueCertificateManager(name: string, ops: IKeyOperations, a
     await certificateManager.createSelfSignedCertificate({
         applicationUri,
         subject: `/CN=${name}`,
-        dns: ["localhost"],
+        dns: ["localhost", os.hostname(), await extractFullyQualifiedDomainName()],
         startDate: new Date(),
         validity: 365
     });

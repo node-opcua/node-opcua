@@ -116,3 +116,26 @@ see ```cert.cnf``` configuration file
 
 
      $ node -e "console.log(require('crypto').getHashes().join(' '))"
+
+
+Host name of the endpoint URL and server certificate
+----------------------------------------------------
+
+A client compares the host of the endpoint URL given to `connect()` with the DNS names and the IP addresses of the
+server certificate (OPC 10000-4, 5.6.2.1). The option `serverCertificateHostNameMismatch` selects what it does when the
+certificate does not contain the host:
+
+| Value      | What the client does                                                        |
+| ---------- | --------------------------------------------------------------------------- |
+| `"warn"`  | logs the warning W44 once for each host and certificate, and connects (default) |
+| `"refuse"` | does not connect: the error has the status code `BadCertificateHostNameInvalid` |
+| `"ignore"` | connects and logs nothing                                                   |
+
+The option applies when `securityMode` is Sign or SignAndEncrypt. A loopback host (`localhost`, `127.x.x.x`, `::1`) is
+always accepted. The documentation of the option gives the details.
+
+A later minor version will use `"refuse"` by default. To correct a mismatch, do one of these:
+
+  * use in the endpoint URL a name or an address that the certificate contains;
+  * add the name or the address that the clients use to the server certificate. For an `OPCUAServer`, set
+    `alternateHostname`, then make the certificate again.

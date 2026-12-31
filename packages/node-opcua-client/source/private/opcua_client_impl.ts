@@ -1671,6 +1671,10 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
                 `CLIENT: requireTrustedServerForUserName is set and the server certificate of CreateSession is not trusted (${status.toString()})`
             );
         }
+        const hostNameError = this._compareServerCertificateHostName(context.serverCertificate);
+        if (hostNameError) {
+            throw hostNameError;
+        }
     }
 
     /**
