@@ -1,8 +1,9 @@
 // A response must carry one result per operation of the request. When it does not, the session method
 // gives an error to its caller.
 import "mocha";
+import { AggregateFunction } from "node-opcua-constants";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
-import { NodeId } from "node-opcua-nodeid";
+import { coerceExpandedNodeId, NodeId } from "node-opcua-nodeid";
 import type { Response } from "node-opcua-secure-channel";
 import { BrowseNextResponse, BrowseResponse, BrowseResult } from "node-opcua-service-browse";
 import { CallMethodResult, CallResponse } from "node-opcua-service-call";
@@ -120,14 +121,14 @@ describe("ClientSession - a response with a result count that does not match the
         {
             what: "readHistoryValue, no result",
             response: new HistoryReadResponse({ results: [] }) as unknown as Response,
-            call: (session) => session.readHistoryValue(nodeId, new Date(0), new Date())
+            call: (session) => (session as ClientSession).readHistoryValue(nodeId, new Date(0), new Date())
         },
         {
             what: "readAggregateValue, two results for one node",
             response: new HistoryReadResponse({
                 results: [new HistoryReadResult({}), new HistoryReadResult({})]
             }) as unknown as Response,
-            call: (session) => session.readAggregateValue({ nodeId }, new Date(0), new Date(), "i=2342", 1000)
+            call: (session) => session.readAggregateValue({ nodeId }, new Date(0), new Date(), AggregateFunction.Average, 1000)
         },
         {
             what: "write, no result",
@@ -364,7 +365,10 @@ describe("ClientSubscription and its items - a response that the client cannot u
     it("readHistoryServerCapabilities gives an error when the target is another node", async () => {
         const session = {
             translateBrowsePath: (_browsePath: unknown, callback: (err: Error | null, r?: BrowsePathResult) => void) =>
-                later(callback, new BrowsePathResult({ statusCode: StatusCodes.Good, targets: [{ targetId: "i=85" }] }))
+                later(
+                    callback,
+                    new BrowsePathResult({ statusCode: StatusCodes.Good, targets: [{ targetId: coerceExpandedNodeId("i=85") }] })
+                )
         } as unknown as ClientSession;
         const outcome = await outcomeOf(readHistoryServerCapabilities(session));
         should(outcome).be.instanceOf(Error);
