@@ -10,6 +10,7 @@ import { StatusCodes } from "node-opcua-status-code";
 import type { CreateSigningRequestResult } from "../../push_certificate_manager.js";
 import {
     newKeyOptionsOfSlot,
+    passphraseForNewPrivateKey,
     resolveCertificateTarget,
     type SlotCertificateTarget,
     slotHasPlainKeyFile
@@ -135,6 +136,20 @@ export async function executeCreateSigningRequest(
             return { statusCode: StatusCodes.BadInvalidArgument };
         }
 
+        // Resolved once, before anything is staged: the new key has the form of the key it replaces.
+        let privateKeyPassphrase: string | undefined;
+        try {
+            const { supported, passphrase } = await passphraseForNewPrivateKey(certificateManager);
+            if (!supported) {
+                warningLog("createSigningRequest: the private key file is encrypted and the store does not give its passphrase");
+                return { statusCode: StatusCodes.BadNotSupported };
+            }
+            privateKeyPassphrase = passphrase;
+        } catch (err) {
+            errorLog("createSigningRequest: cannot get the passphrase of the private key:", (err as Error).message);
+            return { statusCode: StatusCodes.BadInternalError };
+        }
+
         const volatileTmp = await serverImpl.fileTransactionManager.getTmpDir();
         const tmpPKI = path.join(volatileTmp, `pki${crypto.randomUUID()}`);
 
@@ -148,6 +163,7 @@ export async function executeCreateSigningRequest(
                 : { keyAlgorithm: storeKeyAlgorithm };
         const tempCertificateManager = new CertificateManager({
             ...keyOption,
+            privateKeyPassphrase,
             location: tmpPKI
         });
 
@@ -157,7 +173,7 @@ export async function executeCreateSigningRequest(
         serverImpl.tmpCertificateManager = tempCertificateManager;
 
         const generatedPrivateKeyPEM = await fs.promises.readFile(tempCertificateManager.privateKey, "utf8");
-        await serverImpl.fileTransactionManager.stageFile(certificateManager.privateKey, generatedPrivateKeyPEM, "utf8");
+        await serverImpl.fileTransactionManager.stagePrivateKeyFile(certificateManager.privateKey, generatedPrivateKeyPEM);
 
         serverImpl.fileTransactionManager.addCleanupTask(async () => {
             await tempCertificateManager.dispose();
@@ -264,7 +280,7 @@ async function createSigningRequestForSlot(
         serverImpl.tmpCertificateManagers.set(target.id, tempCertificateManager);
 
         const generatedPrivateKeyPEM = await fs.promises.readFile(tempCertificateManager.privateKey, "utf8");
-        await serverImpl.fileTransactionManager.stageFile(target.privateKeyFile, generatedPrivateKeyPEM, "utf8");
+        await serverImpl.fileTransactionManager.stagePrivateKeyFile(target.privateKeyFile, generatedPrivateKeyPEM);
         serverImpl.changedSlots.set(target.id, target.slot);
 
         serverImpl.fileTransactionManager.addCleanupTask(async () => {

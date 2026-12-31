@@ -119,6 +119,34 @@ export async function slotHasPlainKeyFile(target: SlotCertificateTarget): Promis
     }
 }
 
+/**
+ * The passphrase that a new first private key of the store is written with (undefined: none).
+ *
+ * `supported` is false when the key file is encrypted and the store cannot tell its passphrase
+ * (a plain CertificateManager has no accessor for it): a new key could not be written in the
+ * same form. An empty string is a passphrase.
+ */
+export async function passphraseForNewPrivateKey(
+    certificateManager: CertificateManager
+): Promise<{ supported: boolean; passphrase?: string }> {
+    // the accessor is absent on a plain CertificateManager
+    const store = certificateManager as CertificateManager & Pick<Partial<OPCUACertificateManager>, "getPrivateKeyPassphrase">;
+    const passphrase = await store.getPrivateKeyPassphrase?.();
+    if (passphrase !== undefined) {
+        return { supported: true, passphrase };
+    }
+    try {
+        const pem = await fs.promises.readFile(certificateManager.privateKey, "utf8");
+        return { supported: !pem.includes("ENCRYPTED") };
+    } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+            // no key file to look at: only the accessor can tell that there is no passphrase
+            return { supported: store.getPrivateKeyPassphrase !== undefined };
+        }
+        throw err;
+    }
+}
+
 /** The options of a certificate store that generates a new key of the kind of the key of the slot. */
 export async function newKeyOptionsOfSlot(
     target: SlotCertificateTarget

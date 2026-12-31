@@ -7,6 +7,7 @@
  * not even transiently), and that after ApplyChanges a new session still
  * connects — server and every endpoint have re-resolved the encrypted key.
  */
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os, { hostname } from "node:os";
 import path from "node:path";
@@ -15,17 +16,19 @@ import "should";
 import { makeRoles } from "node-opcua-address-space";
 import { CertificateManager, OPCUACertificateManager } from "node-opcua-certificate-manager";
 import { type ClientSession, makeApplicationUrn, OPCUAClient, type UserIdentityInfoUserName } from "node-opcua-client";
-import { convertPEMtoDER } from "node-opcua-crypto";
+import { certificateMatchesPrivateKey, convertPEMtoDER, readCertificateChain, readPrivateKey } from "node-opcua-crypto";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import { NodeId } from "node-opcua-nodeid";
 import { nodesets } from "node-opcua-nodesets";
 import { MessageSecurityMode, SecurityPolicy } from "node-opcua-secure-channel";
 import { OPCUAServer } from "node-opcua-server";
+import { StatusCodes } from "node-opcua-status-code";
 import { UserTokenType } from "node-opcua-types";
 import { ClientPushCertificateManagement, installPushCertificateManagementOnServer } from "../../dist/index.js";
 import {
     _getFakeAuthorityCertificate,
     initializeHelpers,
+    produceCertificate,
     produceCertificateAndPrivateKey
 } from "../helpers/fake_certificate_authority.js";
 
@@ -135,7 +138,7 @@ describe("Push certificate management with a passphrase-protected server key", f
         }
     }
 
-    it("PPW1: UpdateCertificate writes the pushed private key already encrypted, and a session still connects after ApplyChanges", async () => {
+    async function startServer(): Promise<string> {
         server = new OPCUAServer({
             port,
             nodeset_filename: nodesets.standard,
@@ -151,7 +154,11 @@ describe("Push certificate management with a passphrase-protected server key", f
         await server.serverCertificateManager.trustCertificate(clientCertificateDER);
 
         await server.start();
-        const endpointUrl = server.getEndpointUrl();
+        return server.getEndpointUrl();
+    }
+
+    it("PPW1: UpdateCertificate writes the pushed private key already encrypted, and a session still connects after ApplyChanges", async () => {
+        const endpointUrl = await startServer();
 
         // sanity: the key installed by installPushCertificateManagementOnServer
         // (via createDefaultCertificate/OPCUACertificateManager.initialize)
@@ -163,7 +170,7 @@ describe("Push certificate management with a passphrase-protected server key", f
         // privateKeyFormat/privateKey branch of UpdateCertificate)
         const { certificate, privateKeyPEM } = await produceCertificateAndPrivateKey(
             folder,
-            server.serverInfo.applicationUri ?? ""
+            server?.serverInfo.applicationUri ?? ""
         );
 
         await withSecureClient(endpointUrl, async (session) => {
@@ -193,5 +200,39 @@ describe("Push certificate management with a passphrase-protected server key", f
         await withSecureClient(endpointUrl, async (session) => {
             session.sessionId.should.be.ok();
         });
+    });
+
+    it("PPW2: a new private key made by the server is written encrypted, and a session connects after each of two rotations", async () => {
+        const endpointUrl = await startServer();
+        let previous = fs.readFileSync(certificateManager.privateKey, "utf-8");
+
+        for (let i = 0; i < 2; i++) {
+            await withSecureClient(endpointUrl, async (session) => {
+                const pm = new ClientPushCertificateManagement(session);
+                const request = await pm.createSigningRequest(
+                    "DefaultApplicationGroup",
+                    NodeId.nullNodeId,
+                    null,
+                    true,
+                    randomBytes(32)
+                );
+                request.statusCode.should.eql(StatusCodes.Good);
+                const chain = await produceCertificate(folder, request.certificateSigningRequest);
+                const update = await pm.updateCertificate("DefaultApplicationGroup", NodeId.nullNodeId, chain[0], chain.slice(1));
+                update.statusCode.should.eql(StatusCodes.Good);
+                (await pm.applyChanges()).should.eql(StatusCodes.Good);
+            });
+
+            const pem = fs.readFileSync(certificateManager.privateKey, "utf-8");
+            pem.should.startWith("-----BEGIN ENCRYPTED PRIVATE KEY-----");
+            pem.should.not.eql(previous);
+            previous = pem;
+            const certificate = readCertificateChain(path.join(certificateManager.rootDir, "own/certs/certificate.pem"))[0];
+            certificateMatchesPrivateKey(certificate, readPrivateKey(certificateManager.privateKey, passphrase)).should.eql(true);
+
+            await withSecureClient(endpointUrl, async (session) => {
+                session.sessionId.should.be.ok();
+            });
+        }
     });
 });

@@ -20,17 +20,23 @@ import {
     type PrivateKey,
     toPem
 } from "node-opcua-crypto/web";
-import { checkDebugFlag, make_debugLog, make_warningLog } from "node-opcua-debug";
+import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
 import { NodeId, resolveNodeId, sameNodeId } from "node-opcua-nodeid";
 import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 
 import type { UpdateCertificateResult } from "../../push_certificate_manager.js";
 import { validateCertificateAndChain } from "../certificate_validation.js";
-import { resolveCertificateTarget, type SlotCertificateTarget, slotHasPlainKeyFile } from "./certificate_target.js";
+import {
+    passphraseForNewPrivateKey,
+    resolveCertificateTarget,
+    type SlotCertificateTarget,
+    slotHasPlainKeyFile
+} from "./certificate_target.js";
 import type { PushCertificateManagerInternalContext } from "./internal_context.js";
 import { certificateTypeMatchesKey, certificateTypesForKey, keyKindOfCertificate } from "./key_certificate_types.js";
 import { findCertificateGroupName, resolveCertificateGroupContext, validateCertificateType } from "./util.js";
 
+const errorLog = make_errorLog("ServerConfiguration");
 const warningLog = make_warningLog("ServerConfiguration");
 const debugLog = make_debugLog("ServerConfiguration");
 const doDebug = checkDebugFlag("ServerConfiguration");
@@ -104,25 +110,25 @@ async function preInstallCertificate(
  * Encode `privateKeyObj` as a PKCS#8 PEM string, encrypted with `passphrase`
  * (aes-256-cbc — same cipher `writePrivateKeyFile` uses) when given, plaintext
  * otherwise. Never touches disk — the caller stages the resulting string via
- * `FileTransactionManager.stageFile()`, so an encrypted key is the only form
+ * `FileTransactionManager.stagePrivateKeyFile()`, so an encrypted key is the only form
  * that is ever written, whether to the staging temp file or the final
  * destination.
  */
 function encodePrivateKeyPem(privateKeyObj: PrivateKey, passphrase: string | undefined): string {
-    if (!passphrase) {
+    if (passphrase === undefined) {
         return coercePrivateKeyPem(privateKeyObj);
     }
     const keyObject = _toExportableKeyObject(privateKeyObj);
     return keyObject.export({ type: "pkcs8", format: "pem", cipher: "aes-256-cbc", passphrase }) as string;
 }
 
-// Helper: Stage private key to temporary file
+// Helper: Stage private key to temporary file. False when the store cannot take a new key.
 async function preInstallPrivateKey(
     serverImpl: PushCertificateManagerInternalContext,
     certificateManager: CertificateManager,
     privateKeyFormat: string,
     privateKey: Buffer | string | undefined
-): Promise<void> {
+): Promise<boolean> {
     assert(privateKeyFormat.toUpperCase() === "PEM");
 
     if (privateKey) {
@@ -130,10 +136,14 @@ async function preInstallPrivateKey(
         // If the certificate manager is configured with a privateKeyPassphrase,
         // the staged (and later applied) key must be encrypted with it — never
         // written back to disk in clear.
-        const passphrase = await (certificateManager as OPCUACertificateManager).getPrivateKeyPassphrase?.();
+        const { supported, passphrase } = await passphraseForNewPrivateKey(certificateManager);
+        if (!supported) {
+            return false;
+        }
         const privateKeyPEM = encodePrivateKeyPem(privateKeyObj, passphrase);
-        await serverImpl.fileTransactionManager.stageFile(certificateManager.privateKey, privateKeyPEM, "utf-8");
+        await serverImpl.fileTransactionManager.stagePrivateKeyFile(certificateManager.privateKey, privateKeyPEM);
     }
+    return true;
 }
 
 /** The certificate type as a NodeId, or undefined when none is given (empty, null NodeId) or it is not a NodeId. */
@@ -234,7 +244,7 @@ async function updateSlotCertificate(
             warningLog(`certificate doesn't match privateKey (slot ${target.id})`);
             return await fail(StatusCodes.BadSecurityChecksFailed);
         }
-        await serverImpl.fileTransactionManager.stageFile(target.privateKeyFile, coercePrivateKeyPem(privateKeyObj), "utf-8");
+        await serverImpl.fileTransactionManager.stagePrivateKeyFile(target.privateKeyFile, coercePrivateKeyPem(privateKeyObj));
     }
     if (target.key.type === "ec") {
         reportEllipticCurveKeyIsExperimental();
@@ -477,7 +487,19 @@ export async function executeUpdateCertificate(
                 reportEllipticCurveKeyIsExperimental();
             }
 
-            await preInstallPrivateKey(serverImpl, certificateManager, privateKeyFormat, tempPrivateKey);
+            let installed: boolean;
+            try {
+                installed = await preInstallPrivateKey(serverImpl, certificateManager, privateKeyFormat, tempPrivateKey);
+            } catch (err) {
+                errorLog("updateCertificate: cannot stage the private key:", (err as Error).message);
+                await serverImpl.fileTransactionManager.abortTransaction();
+                return { statusCode: StatusCodes.BadInternalError, applyChangesRequired: false };
+            }
+            if (!installed) {
+                warningLog("updateCertificate: the private key file is encrypted and the store does not give its passphrase");
+                await serverImpl.fileTransactionManager.abortTransaction();
+                return { statusCode: StatusCodes.BadNotSupported, applyChangesRequired: false };
+            }
             await preInstallIssuerCertificates(serverImpl, certificateManager, issuerCertificates);
             await preInstallCertificate(serverImpl, certificateManager, certificate, issuerCertificates);
 
