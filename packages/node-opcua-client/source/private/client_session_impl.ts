@@ -36,6 +36,7 @@ import type { AnyConstructorFunc } from "node-opcua-schemas";
 import {
     type ServiceFaultAnnotatedError as ChannelServiceFaultAnnotatedError,
     ClientSecureChannelLayer,
+    isServerAnswer,
     requestHandleNotSetValue,
     type SignatureData
 } from "node-opcua-secure-channel";
@@ -1697,10 +1698,17 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
      * at all and must not refresh lastResponseReceivedTime, or the keep-alive manager would never
      * notice that the server is gone (see #1569). A ServiceFault does count - the round trip
      * completed - but the channel reports it as an Error carrying the decoded fault on
-     * err.response, so the response argument alone does not tell the two cases apart.
+     * err.response, so the response argument alone does not tell the two cases apart. A request
+     * that the client refused itself (its security token has expired) does not count.
      *
      * @internal
      */
+    public noteServerAnswer(err: Error | null, response?: Response): void {
+        if (isServerAnswer(err, response)) {
+            this.lastResponseReceivedTime = new Date();
+        }
+    }
+
     /**
      * resolve every transaction that was held while the connection was down: replay them when the
      * session is usable again, fail them when the repair gave up.
@@ -1739,12 +1747,6 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         this._reconnecting.pendingTransactions = pendingTransactions.filter((pending) => !stale.includes(pending));
         for (const { callback } of stale) {
             callback(err);
-        }
-    }
-
-    public noteServerAnswer(err: Error | null, response?: Response): void {
-        if (response || (err as ServiceFaultAnnotatedError)?.response) {
-            this.lastResponseReceivedTime = new Date();
         }
     }
 

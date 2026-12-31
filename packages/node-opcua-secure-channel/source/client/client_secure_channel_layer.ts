@@ -136,6 +136,9 @@ interface Backoff extends EventEmitter {
  */
 const minRepeatedTokenRetryDelay = 1000;
 
+/** the shortest time between two OPN requests, in milliseconds: at most 20 renewals per second */
+const minRenewalDelay = 50;
+
 export const requestHandleNotSetValue = 0xdeadbeef;
 
 export type PerformTransactionCallback = CallbackT<Response>;
@@ -152,6 +155,8 @@ interface RequestData {
     callback?: PerformTransactionCallback;
 
     response?: Response;
+    /** set when the client refuses the request before it is sent */
+    refusedLocally?: ServiceFaultAnnotatedError["refusedLocally"];
 
     beforeSendTick: number;
     afterSendTick: number;
@@ -192,6 +197,9 @@ function process_request_callback(requestData: RequestData, err?: Error | null, 
         const annotatedError = err as ServiceFaultAnnotatedError;
         annotatedError.response = response;
         annotatedError.request = request;
+        if (requestData.refusedLocally) {
+            annotatedError.refusedLocally = requestData.refusedLocally;
+        }
         response = undefined;
     }
 
@@ -394,7 +402,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
     /** monotonic times of the last two OPN requests, used to bound the age of an answered token */
     #lastOpnSentMono = 0;
     #previousOpnSentMono = 0;
-    /** true from the start of a renewal until its answer, or its failure */
+    /** true from the time a renewal starts, or waits for its minimum delay, until its answer or its failure */
     #renewalInProgress = false;
     /** the token id of the last W43 warning, so that a repeated token is logged only once */
     #lastW43TokenId: number | null = null;
@@ -1459,6 +1467,8 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         if (this.#_securityTokenTimeoutId) {
             clearTimeout(this.#_securityTokenTimeoutId);
             this.#_securityTokenTimeoutId = null;
+            // no OPN request is in flight while this timer is set: a renewal that was waiting ends here
+            this.#renewalInProgress = false;
         }
     }
 
@@ -1485,7 +1495,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         // the answer comes back with no time left.
         timeout = Math.max(timeout, minimumDelay);
         timeout = Math.min(timeout, (lifeTime * 75) / 100);
-        timeout = Math.max(timeout, 50);
+        timeout = Math.max(timeout, minRenewalDelay);
 
         /* c8 ignore start */
         if (doDebug) {
@@ -2066,14 +2076,30 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
      * The token is renewed at once. The OpenSecureChannel message does not need the expired keys,
      * so the channel and its session go on when the server grants a new token. When it does not,
      * #_renew_security_token closes the channel with the error, and the client reconnects.
+     *
+     * A server that grants very short tokens must not cause a renewal for each refused request:
+     * when the previous OPN request is less than minRenewalDelay old, the renewal waits for the
+     * rest of this delay. The requests refused in the meantime share it.
      */
     #_recover_from_expired_token() {
         if (this.#renewalInProgress || this.#__in_normal_close_operation) {
             return;
         }
-        warningLog("ClientSecureChannelLayer: the security token has expired, renewing it now");
         this.#_cancel_security_token_watchdog();
-        this.#_renew_security_token();
+
+        const timeSinceLastOpn = Math.max(performance.now() - this.#lastOpnSentMono, 0);
+        const delay = Math.ceil(minRenewalDelay - timeSinceLastOpn);
+        if (delay <= 0) {
+            warningLog("ClientSecureChannelLayer: the security token has expired, renewing it now");
+            this.#_renew_security_token();
+            return;
+        }
+        warningLog(`ClientSecureChannelLayer: the security token has expired, renewing it in ${delay} ms`);
+        this.#renewalInProgress = true;
+        this.#_securityTokenTimeoutId = setTimeout(() => {
+            this.#_securityTokenTimeoutId = null;
+            this.#_renew_security_token();
+        }, delay);
     }
 
     #_on_receive_message_chunk(messageChunk: Buffer) {
@@ -2599,8 +2625,15 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         /* c8 ignore stop */
         this.emit("send_request", request, msgType, securityHeader);
 
-        const handleBadStatusCode = (statusCode: StatusCode) => {
+        const handleBadStatusCode = (
+            statusCode: StatusCode,
+            refusedLocally: ServiceFaultAnnotatedError["refusedLocally"] = "notSent"
+        ) => {
             // the message has been refused before it was sent
+            const requestData = this.#_requests[requestId];
+            if (requestData) {
+                requestData.refusedLocally = refusedLocally;
+            }
             const response = new ServiceFault({
                 responseHeader: {
                     requestHandle: requestId,
@@ -2616,7 +2649,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
             if (msgType === "MSG") {
                 this.#_recover_from_expired_token();
             }
-            handleBadStatusCode(StatusCodes.BadTcpInternalError);
+            handleBadStatusCode(StatusCodes.BadTcpInternalError, "expiredToken");
             return;
         }
 

@@ -30,6 +30,9 @@ export interface ClientSessionKeepAliveManagerEvents {
 
 const maxBackoffInterval = 60_000;
 
+/** the delay before the next ping, when the client has refused the ping because its token expired */
+const expiredTokenRetryDelay = 100;
+
 export class ClientSessionKeepAliveManager extends EventEmitter implements ClientSessionKeepAliveManagerEvents {
     private readonly session: ClientSessionImpl;
     private timerId?: NodeJS.Timeout;
@@ -37,6 +40,7 @@ export class ClientSessionKeepAliveManager extends EventEmitter implements Clien
     private lastKnownState?: ServerState;
     private transactionInProgress = false;
     private consecutiveFailures = 0;
+    private consecutiveExpiredTokens = 0;
     public count = 0;
     public checkInterval: number;
 
@@ -184,6 +188,20 @@ export class ClientSessionKeepAliveManager extends EventEmitter implements Clien
                 },
                 (err: Error | null, dataValue?: DataValue) => {
                     this.transactionInProgress = false;
+
+                    if ((err as ServiceFaultAnnotatedError | null)?.refusedLocally === "expiredToken") {
+                        // the server did not see this ping: it is not a failure, and it does not keep
+                        // the session alive. The channel is renewing its token, which takes a few
+                        // milliseconds: ping again soon. When the renewal fails, the channel closes
+                        // and the client reconnects.
+                        /* c8 ignore next */
+                        doDebug && debugLog("ClientSessionKeepAliveManager#ping_server the security token is being renewed");
+                        const delay = expiredTokenRetryDelay * 2 ** Math.min(this.consecutiveExpiredTokens, 3);
+                        this.consecutiveExpiredTokens++;
+                        resolve(Math.min(delay, this.checkInterval));
+                        return;
+                    }
+                    this.consecutiveExpiredTokens = 0;
 
                     if (err) {
                         warningLog(chalk.cyan(" warning : ClientSessionKeepAliveManager#ping_server "), chalk.yellow(err.message));

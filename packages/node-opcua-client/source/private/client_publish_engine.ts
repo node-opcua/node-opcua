@@ -5,7 +5,7 @@ import chalk from "chalk";
 import { assert } from "node-opcua-assert";
 import { getMinOPCUADate } from "node-opcua-date-time";
 import { checkDebugFlag, make_debugLog, make_warningLog } from "node-opcua-debug";
-import type { ServiceFaultAnnotatedError } from "node-opcua-secure-channel";
+import { isServerAnswer, type ServiceFaultAnnotatedError } from "node-opcua-secure-channel";
 import { PublishRequest, type PublishResponse } from "node-opcua-service-subscription";
 import type { SubscriptionAcknowledgementOptions } from "node-opcua-types";
 
@@ -110,11 +110,7 @@ export class ClientSidePublishEngine {
         const session = this.session as ClientSessionImpl;
         if (session && !session.isChannelValid()) {
             // wait for channel  to be valid
-            setTimeout(() => {
-                if (this.subscriptionCount) {
-                    this.send_publish_request();
-                }
-            }, 100);
+            this.#send_publish_request_later();
         } else {
             setImmediate(() => {
                 if (!this.session || this.isSuspended) {
@@ -124,6 +120,14 @@ export class ClientSidePublishEngine {
                 this.internalSendPublishRequest();
             });
         }
+    }
+
+    #send_publish_request_later(): void {
+        setTimeout(() => {
+            if (this.subscriptionCount) {
+                this.send_publish_request();
+            }
+        }, 100);
     }
 
     /**
@@ -288,9 +292,10 @@ export class ClientSidePublishEngine {
             // ClientSubscriptionImpl.evaluateRemainingLifetime() uses to estimate when the server
             // will drop the subscription. A publish that failed on a timeout or a broken channel
             // says nothing about the server and must not move it, or the subscription would look
-            // healthy for the whole outage. A ServiceFault does count - the server answered.
+            // healthy for the whole outage. A ServiceFault does count - the server answered - but a
+            // request that the client refused itself does not.
             // Same rule as ClientSessionImpl.lastResponseReceivedTime (see #1569).
-            if (response || (err as ServiceFaultAnnotatedError)?.response) {
+            if (isServerAnswer(err, response)) {
                 this.lastRequestSentTime = new Date();
             }
 
@@ -401,6 +406,9 @@ export class ClientSidePublishEngine {
             if (!this.isSuspended && active && this.activeSubscriptionCount > 0) {
                 if (err?.message.match(/Connection Break/)) {
                     // do not renew when connection is broken
+                } else if ((err as ServiceFaultAnnotatedError | null)?.refusedLocally) {
+                    // the client refuses it again until the security token is renewed: do not spin
+                    this.#send_publish_request_later();
                 } else {
                     this.send_publish_request();
                 }
