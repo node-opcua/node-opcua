@@ -1,3 +1,11 @@
+## Release 2.199.1
+
+  - client: the keep-alive of a session keeps its rate when the wall clock steps back. A client that finds
+    its security token expired renews it at once, and reconnects when the renewal fails, in the modes Sign
+    and SignAndEncrypt (issue #1394). (#2073)
+  - crypto: a certificate on brainpoolP384r1 or brainpoolP512r1 is correct also when the application
+    loads its own copy of `@peculiar/x509` (node-opcua-crypto 6.9.1, node-opcua-pki 7.4.5). (#2076)
+
 ## Release 2.199.0
 
   - **breaking** LDS docker image: it runs as the user `node`. Mount `/home/node/.config` in place of `/root/.config`, and on linux
