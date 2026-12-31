@@ -394,6 +394,8 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
     /** monotonic times of the last two OPN requests, used to bound the age of an answered token */
     #lastOpnSentMono = 0;
     #previousOpnSentMono = 0;
+    /** true from the start of a renewal until its answer, or its failure */
+    #renewalInProgress = false;
     /** the token id of the last W43 warning, so that a repeated token is logged only once */
     #lastW43TokenId: number | null = null;
 
@@ -1589,6 +1591,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         this.#previousOpnSentMono = this.#lastOpnSentMono;
         this.#lastOpnSentMono = performance.now();
         this.#_performMessageTransaction(msgType, msg, (err?: Error | null, response?: Response) => {
+            this.#renewalInProgress = false;
             /* c8 ignore start */
             if (response?.responseHeader && response.responseHeader.serviceResult !== StatusCodes.Good) {
                 warningLog(
@@ -2017,6 +2020,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
      */
     public beforeSecurityRenew = async () => {};
     #_renew_security_token() {
+        this.#renewalInProgress = true;
         this.beforeSecurityRenew()
             .then(() => {
                 /* c8 ignore next */
@@ -2024,6 +2028,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
 
                 /* c8 ignore start */
                 if (!this.isValid()) {
+                    this.#renewalInProgress = false;
                     // this may happen if the communication has been closed by the client or the sever
                     warningLog("Invalid socket => Communication has been lost, cannot renew token");
                     return;
@@ -2048,9 +2053,27 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                 });
             })
             .catch((err) => {
+                this.#renewalInProgress = false;
                 warningLog("ClientSecureChannelLayer#beforeSecurityRenew error", err);
                 this.#_closeWithError(err instanceof Error ? err : new Error(String(err)), StatusCodes.BadSecureChannelClosed);
             });
+    }
+
+    /**
+     * The active token has expired: no message can be secured with it. This happens when the
+     * renewal at 75% of the lifetime came too late, for example after the process was suspended.
+     *
+     * The token is renewed at once. The OpenSecureChannel message does not need the expired keys,
+     * so the channel and its session go on when the server grants a new token. When it does not,
+     * #_renew_security_token closes the channel with the error, and the client reconnects.
+     */
+    #_recover_from_expired_token() {
+        if (this.#renewalInProgress || this.#__in_normal_close_operation) {
+            return;
+        }
+        warningLog("ClientSecureChannelLayer: the security token has expired, renewing it now");
+        this.#_cancel_security_token_watchdog();
+        this.#_renew_security_token();
     }
 
     #_on_receive_message_chunk(messageChunk: Buffer) {
@@ -2577,7 +2600,7 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
         this.emit("send_request", request, msgType, securityHeader);
 
         const handleBadStatusCode = (statusCode: StatusCode) => {
-            // chunkSecureMessage has refused to send the message
+            // the message has been refused before it was sent
             const response = new ServiceFault({
                 responseHeader: {
                     requestHandle: requestId,
@@ -2587,6 +2610,15 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
             });
             this.#_on_message_received(response, "ERR", securityHeader, request.requestHeader.requestHandle);
         };
+
+        if (!securityOptions && this.securityMode !== MessageSecurityMode.None) {
+            // no keys to secure the message with: the same answer in the modes Sign and SignAndEncrypt
+            if (msgType === "MSG") {
+                this.#_recover_from_expired_token();
+            }
+            handleBadStatusCode(StatusCodes.BadTcpInternalError);
+            return;
+        }
 
         if (securityOptions?.signBufferAsyncFunc) {
             // the OPN signature is produced by a remote (HSM/KMS) provider:

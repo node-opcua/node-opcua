@@ -132,9 +132,9 @@ export class ClientSessionKeepAliveManager extends EventEmitter implements Clien
         if (!this.timerId) {
             return this.checkInterval; // keep-alive has been canceled ....
         }
-        const now = Date.now();
-
-        const timeSinceLastServerContact = now - session.lastResponseReceivedTime.getTime();
+        // not computed from lastResponseReceivedTime: after a step back of the wall clock, the next
+        // ping would wait for the clock to catch up, and the server would end the session
+        const timeSinceLastServerContact = session.timeSinceLastResponse();
         if (timeSinceLastServerContact < this.pingTimeout) {
             /* c8 ignore start */
             doDebug &&
