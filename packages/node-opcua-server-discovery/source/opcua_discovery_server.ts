@@ -44,6 +44,7 @@ import {
     RegisterServer2Response,
     RegisterServerRequest,
     RegisterServerResponse,
+    type ServerOnNetwork,
     serviceToString
 } from "node-opcua-service-discovery";
 import { ApplicationDescription, type ApplicationDescriptionOptions, ApplicationType } from "node-opcua-service-endpoints";
@@ -179,6 +180,25 @@ export interface OPCUADiscoveryServerEvents extends OPCUABaseServerEvents {
      * (OPC UA Part 4 requires Discovery Servers to audit failed registrations.)
      */
     onRegistrationRefused: [server: RegisteredServer, info: RegistrationRefusedInfo];
+    /**
+     * a server has been discovered on the network with mDNS: `FindServersOnNetwork` now returns it.
+     *
+     * This is not a registration, and `onRegisterServer` is not raised: an mDNS record holds no
+     * ServerUri, and mDNS is insecure (OPC UA Part 12 §5.2), so any host can announce any name.
+     * Do not trust the content of `server`: its `discoveryUrl` may even not be a valid URL. Call `GetEndpoints` on its `discoveryUrl` and verify
+     * the certificate to learn who the server is.
+     *
+     * The event is also raised for this discovery server, and for each server that registers to it,
+     * because the discovery server announces them on mDNS.
+     */
+    onServerOnNetworkUp: [server: ServerOnNetwork];
+    /**
+     * a server has withdrawn its mDNS announcement: `FindServersOnNetwork` does not return it any more.
+     * `server.recordId` is the one given by `onServerOnNetworkUp`.
+     *
+     * A server that stops without a goodbye message (crash, network failure) does not raise this event.
+     */
+    onServerOnNetworkDown: [server: ServerOnNetwork];
 }
 
 // const weakMap = new WeakMap<MdnsDiscoveryConfiguration, BonjourHolder>;
@@ -294,6 +314,8 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
         const { hostname } = new URL(endpointUri);
 
         this.mDnsResponder = new MDNSResponder();
+        this.mDnsResponder.on("serverUp", (server) => this.emit("onServerOnNetworkUp", server));
+        this.mDnsResponder.on("serverDown", (server) => this.emit("onServerOnNetworkDown", server));
 
         this.mDnsLDSAnnouncer = new BonjourHolder();
 
