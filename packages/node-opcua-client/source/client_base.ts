@@ -25,6 +25,9 @@ import type { ClientReverseConnect, ReverseConnectExpectation } from "./reverse/
 /** the application types a client may announce in CreateSession */
 export type ClientApplicationType = ApplicationType.Client | ApplicationType.ClientAndServer;
 
+/** what the client does when the server certificate does not contain the host name of the endpoint URL */
+export type ServerCertificateHostNameMismatch = "warn" | "refuse" | "ignore";
+
 export type FindServersRequestLike = FindServersRequestOptions;
 export type FindServersOnNetworkRequestLike = FindServersOnNetworkRequestOptions;
 export type CreateSecureChannelCallbackFunc = (err: Error | null, secureChannel?: ClientSecureChannelLayer) => void;
@@ -98,6 +101,34 @@ export interface OPCUAClientBaseOptions {
      * the server certificate or certificate chain.
      */
     serverCertificate?: Certificate | Certificate[];
+
+    /**
+     * What the client does when the server certificate does not contain the host name (or the IP address)
+     * of the endpoint URL given to `connect()` (OPC 10000-4, 5.6.2.1).
+     *
+     * - `"warn"`: the client logs one warning for each host and certificate, and connects.
+     * - `"refuse"`: the client does not connect. `connect()` fails with an error whose `statusCode` is
+     *   `BadCertificateHostNameInvalid`. During an automatic reconnection, the event
+     *   `reconnection_attempt_has_failed` gives this error, and the client tries again later.
+     * - `"ignore"`: the client connects and logs nothing.
+     *
+     * To correct a mismatch, use in the endpoint URL a name that the certificate contains, or add the name,
+     * the alias or the NAT address that the clients use to the server certificate (`OPCUAServer`:
+     * `alternateHostname`, then make the certificate again).
+     *
+     * The client compares the host with the DNS names and the IP addresses of the subjectAltName. Upper and
+     * lower case are the same. `plc1` and `plc1.plant.example` are two names. A wildcard is not supported,
+     * and the common name (CN) is not used. A loopback host (`localhost`, `127.x.x.x`, `::1`) is always accepted.
+     *
+     * The option applies when `securityMode` is Sign or SignAndEncrypt, also to a certificate given with
+     * `serverCertificate`. With `connectReverse()`, the host is the one of `expectation.endpointUrl`; without
+     * it, nothing is compared. With `requireTrustedServerForUserName`, the option also applies before a user
+     * name and password are sent.
+     *
+     * A later minor version will use `"refuse"` by default. Set the option to keep the behaviour that you need.
+     * @default "warn"
+     */
+    serverCertificateHostNameMismatch?: ServerCertificateHostNameMismatch;
 
     /**
      * default secure token lifetime in ms

@@ -85,6 +85,7 @@ import {
     OPCUAClientBase,
     type OPCUAClientBaseEvents,
     type OPCUAClientBaseOptions,
+    type ServerCertificateHostNameMismatch,
     type TransportSettings
 } from "../client_base.js";
 import type { Request, Response } from "../common.js";
@@ -97,6 +98,7 @@ import type { UserIdentityInfo } from "../user_identity_info.js";
 import { performCertificateSanityCheck } from "../verify.js";
 import type { ClientSessionImpl } from "./client_session_impl.js";
 import type { IClientBase } from "./i_private_client.js";
+import { checkServerCertificateHostName, coerceServerCertificateHostNameMismatch } from "./server_certificate_host_name.js";
 
 const debugLog = make_debugLog("client_base_impl");
 const doDebug = checkDebugFlag("client_base_impl");
@@ -417,6 +419,10 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
     public securityMode: MessageSecurityMode;
     public securityPolicy: SecurityPolicy;
     public serverCertificate?: Certificate | Certificate[];
+    /** @see OPCUAClientBaseOptions.serverCertificateHostNameMismatch */
+    public readonly serverCertificateHostNameMismatch: ServerCertificateHostNameMismatch;
+    /** the endpoint URL that the application asked for: `endpointUrl` can become the one that the server announces */
+    private _requestedEndpointUrl?: string;
     public clientName: string;
     public protocolVersion: 0;
     public defaultSecureTokenLifetime: number;
@@ -449,6 +455,10 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
 
     private _transactionsPerformed: number;
     private _reconnectionIsCanceled: boolean;
+    /** a reconnection attempt that waits before it starts */
+    #retryTimer?: NodeJS.Timeout;
+    /** ends the reconnection that waits in #retryTimer */
+    #cancelRetry?: () => void;
     private _clockAdjuster?: ClockAdjustment;
     protected _tmpClient?: OPCUAClientBase;
     private _instanceNumber: number;
@@ -565,6 +575,8 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
 
         // we need to delay _applicationUri initialization
         this._applicationUri = options.applicationUri || this._getBuiltApplicationUri();
+
+        this.serverCertificateHostNameMismatch = coerceServerCertificateHostNameMismatch(options.serverCertificateHostNameMismatch);
 
         if (!options.clientCertificateManager) {
             throw new Error("internal error: clientCertificateManager should have been set above");
@@ -688,7 +700,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
             return callback(new Error(`Reconnection has been canceled - ${this.clientName}`));
         };
 
-        const _failAndRetry = (err: Error, message: string, callback: ErrorCallback) => {
+        const _failAndRetry = (err: Error, message: string, callback: ErrorCallback, delay = 0) => {
             /* c8 ignore next */
             doDebug && debugLog("failAndRetry; ", message);
             if (this._reconnectionIsCanceled) {
@@ -699,7 +711,20 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
             // else
             // let retry a little bit later
             this.emit("reconnection_attempt_has_failed", err, message); // send after callback
-            setImmediate(_attempt_to_recreate_secure_channel, callback);
+            // (an application can call disconnect() in the event)
+            if (!delay || this._reconnectionIsCanceled) {
+                setImmediate(_attempt_to_recreate_secure_channel, callback);
+                return;
+            }
+            // disconnect() clears the timer and ends the reconnection with #cancelRetry
+            this.#cancelRetry = () => {
+                this.#cancelRetry = undefined;
+                _when_reconnectionIsCanceled(callback);
+            };
+            this.#retryTimer = setTimeout(() => {
+                this.#cancelRetry = undefined;
+                _attempt_to_recreate_secure_channel(callback);
+            }, delay);
         };
 
         const _when_connected = (callback: ErrorCallback) => {
@@ -774,7 +799,13 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                         // let request the server certificate again ....
                         return this.fetchServerCertificate(this.endpointUrl, (err1?: Error | null) => {
                             if (err1) {
-                                return _failAndRetry(err1, "Failing to fetch new server certificate", callback);
+                                // the server answers: without a delay, the next attempt would start at once
+                                return _failAndRetry(
+                                    err1,
+                                    "Failing to fetch new server certificate",
+                                    callback,
+                                    OPCUAClientBase.retryDelay
+                                );
                             }
                             const newServerCertificate = this.serverCertificate;
                             warningLog(
@@ -1212,6 +1243,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
             return;
         }
 
+        this._requestedEndpointUrl = endpointUrl;
         this.#holdCertificateManager();
         this._setInternalState("connecting");
 
@@ -1304,6 +1336,8 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         }
 
         this._isReverseConnect = true;
+        // the URL of the ReverseHello comes from the server: only the expected one can be compared
+        this._requestedEndpointUrl = expectation?.endpointUrl;
 
         // Wire a reverse-connect transport factory. Because the SecureChannel layer may call
         // transport.connect() several times (backoff / reconnection), the provider is invoked on
@@ -1359,6 +1393,14 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         // prevent illegal call to connect
         assert(this._secureChannel === null);
         this.endpointUrl = endpointUrl;
+
+        // the certificate can come from the options or from an earlier connection
+        const hostNameError =
+            this.securityMode !== MessageSecurityMode.None && this._compareServerCertificateHostName(this.serverCertificate);
+        if (hostNameError) {
+            this._handleUnrecoverableConnectionFailure(hostNameError, callback);
+            return;
+        }
 
         this._clockAdjuster = this._clockAdjuster || new ClockAdjustment();
         OPCUAClientBase.registry.register(this);
@@ -1723,6 +1765,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         const callback = args[0] as ErrorCallback;
         assert(typeof callback === "function", "expecting a callback function here");
         this._reconnectionIsCanceled = true;
+        clearTimeout(this.#retryTimer);
         // cancel any outstanding reverse-connect waiter so it cannot later hijack an incoming
         // server socket on this (now disconnecting) client.
         this._reverseConnectRegistration?.cancel();
@@ -1818,6 +1861,7 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                 callback();
             });
         } else {
+            this.#cancelRetry?.();
             this._setInternalState("disconnected");
             //    this.emit("close", null);
             callback();
@@ -1885,6 +1929,11 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         assert(this._sessions.indexOf(session) === -1, "session already added");
         session._client = this;
         this._sessions.push(session);
+    }
+
+    /** an error when the client must not use this certificate for the URL that the application asked for */
+    protected _compareServerCertificateHostName(certificate: Certificate | Certificate[] | null | undefined): Error | null {
+        return checkServerCertificateHostName(this.serverCertificateHostNameMismatch, this._requestedEndpointUrl, certificate);
     }
 
     private fetchServerCertificate(endpointUrl: string, callback: (err: Error | null, adjustedEndpointUrl?: string) => void): void {
@@ -1959,6 +2008,14 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
 
             _verify_serverCertificate(this.clientCertificateManager, endpoint.serverCertificate)
                 .then(() => {
+                    const hostNameError =
+                        this.securityMode !== MessageSecurityMode.None &&
+                        this._compareServerCertificateHostName(endpoint.serverCertificate);
+                    if (hostNameError) {
+                        // the certificate is not kept: the next attempt asks for it again
+                        callback(hostNameError);
+                        return;
+                    }
                     this.serverCertificate = endpoint.serverCertificate;
                     callback(null, endpoint.endpointUrl || "");
                 })
