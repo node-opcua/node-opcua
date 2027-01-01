@@ -265,8 +265,8 @@ importers:
         specifier: 6.9.1
         version: 6.9.1(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
       node-opcua-pki:
-        specifier: 7.4.5
-        version: 7.4.5(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
+        specifier: 7.4.6
+        version: 7.4.6(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
       rimraf:
         specifier: ^6.1.7
         version: 6.1.7
@@ -1128,8 +1128,8 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-object-registry
       node-opcua-pki:
-        specifier: 7.4.5
-        version: 7.4.5(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
+        specifier: 7.4.6
+        version: 7.4.6(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
       node-opcua-status-code:
         specifier: 2.199.0
         version: link:../node-opcua-status-code
@@ -1235,8 +1235,8 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-object-registry
       node-opcua-pki:
-        specifier: 7.4.5
-        version: 7.4.5(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
+        specifier: 7.4.6
+        version: 7.4.6(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
       node-opcua-pseudo-session:
         specifier: 2.199.2
         version: link:../node-opcua-pseudo-session
@@ -1819,8 +1819,8 @@ importers:
         specifier: 2.199.2
         version: link:../node-opcua-nodeset-machinery-result
       node-opcua-pki:
-        specifier: 7.4.5
-        version: 7.4.5(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
+        specifier: 7.4.6
+        version: 7.4.6(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
       node-opcua-server:
         specifier: 2.199.2
         version: link:../node-opcua-server
@@ -3732,8 +3732,8 @@ importers:
         specifier: 2.199.0
         version: link:../node-opcua-packet-analyzer
       node-opcua-pki:
-        specifier: 7.4.5
-        version: 7.4.5(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
+        specifier: 7.4.6
+        version: 7.4.6(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
       node-opcua-server-configuration:
         specifier: 2.199.2
         version: link:../node-opcua-server-configuration
@@ -4032,8 +4032,8 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-object-registry
       node-opcua-pki:
-        specifier: 7.4.5
-        version: 7.4.5(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
+        specifier: 7.4.6
+        version: 7.4.6(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
       node-opcua-secure-channel:
         specifier: 2.199.2
         version: link:../node-opcua-secure-channel
@@ -4177,8 +4177,8 @@ importers:
         specifier: 2.190.0
         version: link:../node-opcua-nodeid
       node-opcua-pki:
-        specifier: 7.4.5
-        version: 7.4.5(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
+        specifier: 7.4.6
+        version: 7.4.6(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
       node-opcua-pseudo-session:
         specifier: 2.199.2
         version: link:../node-opcua-pseudo-session
@@ -4275,8 +4275,8 @@ importers:
         version: 4.4.0
     devDependencies:
       node-opcua-pki:
-        specifier: 7.4.5
-        version: 7.4.5(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
+        specifier: 7.4.6
+        version: 7.4.6(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0))
 
   packages/node-opcua-service-browse:
     dependencies:
@@ -6601,8 +6601,8 @@ packages:
       node-opcua-crypto-web:
         optional: true
 
-  node-opcua-pki@7.4.5:
-    resolution: {integrity: sha512-rdQn86OJt2Su50s9MboWBQl1BKwcFLo/5yHJPL7x3hRPAnODvQD1C5JzZ4xthpBjL2roScK2Q2oFvkngqB3wOA==}
+  node-opcua-pki@7.4.6:
+    resolution: {integrity: sha512-AHJILHzPHyuPsnWm9WSFUKKBKc46eK9ZvTuUUbSsm7Kmb7cuHOpF1mprVOMqnHL+kumRl0j2iab8mCTFR9mY2g==}
     hasBin: true
 
   node-xml@1.0.2:
@@ -8456,7 +8456,7 @@ snapshots:
       - '@peculiar/json-schema'
       - webcrypto-core
 
-  node-opcua-pki@7.4.5(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0)):
+  node-opcua-pki@7.4.6(@peculiar/json-schema@3.0.0)(webcrypto-core@2.0.0(@peculiar/asn1-schema@3.1.0(asn1js@4.1.0))(@peculiar/json-schema@3.0.0)(asn1js@4.1.0)):
     dependencies:
       '@ster5/global-mutex': 3.3.0
       byline: 5.0.0

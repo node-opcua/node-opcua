@@ -38,7 +38,7 @@
         "node-opcua-nodeid": "2.190.0",
         "node-opcua-numeric-range": "2.199.0",
         "node-opcua-object-registry": "2.190.0",
-        "node-opcua-pki": "7.4.5",
+        "node-opcua-pki": "7.4.6",
         "node-opcua-pseudo-session": "2.199.2",
         "node-opcua-schemas": "2.199.2",
         "node-opcua-secure-channel": "2.199.2",

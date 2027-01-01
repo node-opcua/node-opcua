@@ -174,7 +174,7 @@
     "memfs": "^4.80.1",
     "mocha-clean": "^1.0.0",
     "node-opcua-crypto": "6.9.1",
-    "node-opcua-pki": "7.4.5",
+    "node-opcua-pki": "7.4.6",
     "rimraf": "^6.1.7",
     "semver": "^7.8.6",
     "sinon": "^22.1.0",

@@ -169,7 +169,7 @@
         },
         "external": {
             "node-opcua-crypto": "6.9.1",
-            "node-opcua-pki": "7.4.5"
+            "node-opcua-pki": "7.4.6"
         }
     }
 }

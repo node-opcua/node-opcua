@@ -36,7 +36,7 @@
         "node-opcua-client-proxy": "2.199.2",
         "node-opcua-crypto": "6.9.1",
         "node-opcua-packet-analyzer": "2.199.0",
-        "node-opcua-pki": "7.4.5",
+        "node-opcua-pki": "7.4.6",
         "node-opcua-server-configuration": "2.199.2",
         "node-opcua-utils": "2.190.0",
         "node-opcua-vendor-diagnostic": "2.199.2",

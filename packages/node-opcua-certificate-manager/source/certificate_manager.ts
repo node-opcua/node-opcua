@@ -467,7 +467,18 @@ export class OPCUACertificateManager extends CertificateManager implements ICert
                     debugLog(`certificate with thumbprint ${thumbprint} is now rejected`);
                 }
                 /* c8 ignore stop */
-                await this.#bookkeeping("reject", thumbprint, this.rejectCertificate(topCertificateInChain));
+                const recorded = await this.#bookkeeping(
+                    "reject",
+                    thumbprint,
+                    this.recordUntrustedCertificate(topCertificateInChain)
+                );
+                if (recorded === "trusted") {
+                    // trusted while this check was running: the verdict above is out of date
+                    const newStatus = await this.verifyCertificate(Buffer.concat(certificates), {
+                        acceptCertificateWithValidIssuerChain: true
+                    });
+                    return StatusCodes[newStatus];
+                }
                 return StatusCodes.BadCertificateUntrusted;
             }
         } else if (statusCode.equals(StatusCodes.BadCertificateRevocationUnknown)) {
@@ -492,7 +503,7 @@ export class OPCUACertificateManager extends CertificateManager implements ICert
             // put all certificates of the chain in the rejected folder
             const rejectAll = async (certificates: Certificate[]) => {
                 for (const certificate of certificates) {
-                    await this.rejectCertificate(certificate);
+                    await this.recordUntrustedCertificate(certificate);
                 }
             };
             const thumbprint = makeSHA1Thumbprint(certificates[0]).toString("hex");
@@ -508,13 +519,13 @@ export class OPCUACertificateManager extends CertificateManager implements ICert
      * update propagates to the caller as before; a timeout is logged and the
      * update is left to complete (or fail, logged) on its own.
      */
-    async #bookkeeping(what: string, thumbprint: string, update: Promise<void>): Promise<void> {
+    async #bookkeeping<T>(what: string, thumbprint: string, update: Promise<T>): Promise<T | undefined> {
         let timer: NodeJS.Timeout | undefined;
         const expired = new Promise<"timeout">((resolve) => {
             timer = setTimeout(() => resolve("timeout"), OPCUACertificateManager.bookkeepingTimeout);
         });
         try {
-            const outcome = await Promise.race([update.then(() => "done" as const), expired]);
+            const outcome = await Promise.race([update.then((value) => ({ value })), expired]);
             if (outcome === "timeout") {
                 warningLog(
                     `[NODE-OPCUA-W39] the certificate store has not recorded the ${what} of ${thumbprint} ` +
@@ -522,7 +533,9 @@ export class OPCUACertificateManager extends CertificateManager implements ICert
                         "answering with the verdict already known; the store update goes on in the background"
                 );
                 update.catch((err: Error) => errorLog(`the ${what} of ${thumbprint} failed in the background: ${err.message}`));
+                return undefined;
             }
+            return outcome.value;
         } finally {
             clearTimeout(timer);
         }
