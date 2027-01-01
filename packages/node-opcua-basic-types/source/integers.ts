@@ -155,8 +155,8 @@ export function randomUInt64(): UInt64 {
     return [getRandomIntInclusive(0, 0xffffffff), getRandomIntInclusive(0, 0xffffffff)];
 }
 
-export function encodeUInt64(value: UInt64 | number, stream: OutputBinaryStream): void {
-    if (typeof value === "number") {
+export function encodeUInt64(value: UInt64 | number | bigint, stream: OutputBinaryStream): void {
+    if (typeof value === "number" || typeof value === "bigint") {
         const arr = coerceUInt64(value);
         stream.writeUInt32(arr[1]);
         stream.writeUInt32(arr[0]);
@@ -182,7 +182,21 @@ export function constructInt64(high: UInt32, low: UInt32): Int64 {
     return [high, low];
 }
 
-export function coerceUInt64(value: number | UInt64 | Int32 | string | null): UInt64 {
+function bigIntToHighLow(value: bigint): UInt64 {
+    if (value < 0n) {
+        // two's complement
+        value = (value + 0x10000000000000000n) & 0xffffffffffffffffn;
+    }
+    return constructInt64(Number(value >> 32n), Number(value & 0xffffffffn));
+}
+
+/**
+ * convert a value to the `[high, low]` representation of a 64-bit integer.
+ *
+ * A negative value is stored in two's complement. A `number` is exact up to
+ * `Number.MAX_SAFE_INTEGER` only: use a `bigint` or a decimal string beyond that.
+ */
+export function coerceUInt64(value: number | bigint | UInt64 | Int32 | string | null): UInt64 {
     let high: number;
     let low: number;
     if (value === null || value === undefined) {
@@ -196,25 +210,23 @@ export function coerceUInt64(value: number | UInt64 | Int32 | string | null): UI
     if (typeof value === "string") {
         const v = value.split(",");
         if (v.length === 1) {
-            // was a single string, good news ! BigInt can be used with nodejs >=12
-            let a = BigInt(value);
-            if (a < BigInt(0)) {
-                const mask = BigInt("0xFFFFFFFFFFFFFFFF");
-                a = (mask + a + BigInt(1)) & mask;
-            }
-            high = Number(a >> BigInt(32));
-            low = Number(a & BigInt(0xffffffff));
-        } else {
-            high = parseInt(v[0], 10);
-            low = parseInt(v[1], 10);
+            return bigIntToHighLow(BigInt(value));
         }
+        high = parseInt(v[0], 10);
+        low = parseInt(v[1], 10);
         return constructInt64(high, low);
     }
-    if (value > 0xffffffff) {
+    if (typeof value === "bigint") {
+        return bigIntToHighLow(value);
+    }
+    if (value > 0xffffffff || value < 0) {
         // beware : as per javascript, value is a double here !
         //          our conversion will suffer from some inaccuracy
         high = Math.floor(value / 0x100000000);
         low = value - high * 0x100000000;
+        if (high < 0) {
+            high += 0x100000000; // two's complement
+        }
         return constructInt64(high, low);
     }
     return constructInt64(0, value);

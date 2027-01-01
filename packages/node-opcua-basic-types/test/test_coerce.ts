@@ -1,7 +1,17 @@
+import { BinaryStream } from "node-opcua-binary-stream";
 import should from "should";
 
 import * as ec from "../dist/index.js";
-import { coerceBoolean, coerceByteString, coerceInt32, coerceInt64, coerceUInt32, coerceUInt64 } from "../dist/index.js";
+import {
+    coerceBoolean,
+    coerceByteString,
+    coerceInt32,
+    coerceInt64,
+    coerceUInt32,
+    coerceUInt64,
+    encodeInt64,
+    Int64ToBigInt
+} from "../dist/index.js";
 
 // These suites drive the codecs by name ("coerce" + type). A module namespace has no
 // index signature, so the lookup needs a view that does; the shape below is what the
@@ -60,6 +70,50 @@ describe("coerceInt64", () => {
     });
     it("should coerce a negative Int32 to Int64", () => {
         coerceInt64(-9).should.eql([0xffffffff, 0xfffffff7]);
+    });
+});
+describe("coerceInt64 and coerceUInt64 with bigint and large negative numbers (issue #1283)", () => {
+    const cases: [bigint, number[]][] = [
+        [0n, [0, 0]],
+        [5n, [0, 5]],
+        [0xffffffffn, [0, 0xffffffff]],
+        [0x100000000n, [1, 0]],
+        [0x1020000003n, [0x10, 0x20000003]],
+        [0x7fffffffffffffffn, [0x7fffffff, 0xffffffff]],
+        [-1n, [0xffffffff, 0xffffffff]],
+        [-0xffffffffn, [0xffffffff, 1]],
+        [-0x100000000n, [0xffffffff, 0]],
+        [-0x100000001n, [0xfffffffe, 0xffffffff]],
+        [-5000000000n, [0xfffffffe, 0xd5fa0e00]],
+        [-0x8000000000000000n, [0x80000000, 0]]
+    ];
+    for (const [value, expected] of cases) {
+        it(`should coerce ${value}n`, () => {
+            coerceInt64(value).should.eql(expected);
+            coerceInt64(value.toString()).should.eql(expected);
+            Int64ToBigInt(coerceInt64(value)).should.eql(value);
+        });
+        if (BigInt(Number(value)) === value) {
+            it(`should coerce the number ${value}`, () => {
+                coerceInt64(Number(value)).should.eql(expected);
+            });
+        }
+    }
+    it("should coerce the largest UInt64", () => {
+        coerceUInt64(0xffffffffffffffffn).should.eql([0xffffffff, 0xffffffff]);
+    });
+    it("should refuse a bigint that does not fit in 64 bits", () => {
+        should.throws(() => coerceUInt64(0x10000000000000000n));
+    });
+    it("should keep the precision of a negative safe integer", () => {
+        Int64ToBigInt(coerceInt64(Number.MIN_SAFE_INTEGER)).should.eql(BigInt(Number.MIN_SAFE_INTEGER));
+    });
+    it("should encode a bigint and a large negative number", () => {
+        const stream = new BinaryStream(16);
+        encodeInt64(-5000000000n, stream);
+        encodeInt64(-5000000000, stream);
+        stream.buffer.readBigInt64LE(0).should.eql(-5000000000n);
+        stream.buffer.readBigInt64LE(8).should.eql(-5000000000n);
     });
 });
 describe("coerceUInt64", () => {
