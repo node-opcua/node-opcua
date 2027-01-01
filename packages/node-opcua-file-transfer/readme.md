@@ -114,8 +114,28 @@ You can read the size of the file at any time.
 const clientFile = new ClientFile(session, fileNodeId);
 
 const size = await clientFile.size();
-console.log("the current file size is : ",size," bytes);
+console.log("the current file size is : ",size," bytes");
 ```
+
+`size()` and `openCount()` throw an error with the status code when the status is not Good, or when there
+is no value.
+
+#### readOPCUAFile(clientFile): Promise<Buffer> : read a complete file
+
+`readOPCUAFile` opens the file, reads it and closes it.
+
+```javascript
+import { ClientFile, readOPCUAFile } from "node-opcua-file-transfer";
+
+const content = await readOPCUAFile(new ClientFile(session, fileNodeId));
+```
+
+* it throws when the file ends before the number of bytes that `Size` gives, for example because the file got
+  shorter during the read. Read the file again. If the server always gives a `Size` that is too large, use `open`,
+  `read` and `close`: an empty Buffer is the end of the file.
+* if `Size` is 0, it reads to the end of the file, because some servers give 0 for a size that they do not know.
+  It throws after 100 000 000 bytes.
+* if the file gets longer during the read, it can return only the first bytes.
 
 #### ClientFile#open(mode: OpenFileMode) : open a file
 
