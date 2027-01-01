@@ -958,7 +958,7 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
         }
 
         const variant = adjustVariant2.call(this, dataValue.value);
-        const incompatible = this._writeValueCheckVariant(variant, dataValue);
+        const incompatible = this._writeValueCheckVariant(variant, dataValue, indexRange);
         if (incompatible) {
             callback?.(null, incompatible);
             return;
@@ -1079,16 +1079,44 @@ export class UAVariableImpl<T extends UAVariableEvents & ListenerSignature<T> = 
     }
 
     /** variant compatibility against the node dataType, then the InstrumentRange/EngineeringUnits status adjustment */
-    private _writeValueCheckVariant(variant: Variant, dataValue: DataValue): StatusCode | null {
+    private _writeValueCheckVariant(variant: Variant, dataValue: DataValue, indexRange: NumericRange | null): StatusCode | null {
         const statusCode = this.checkVariantCompatibility(variant);
         if (statusCode.isNot(StatusCodes.Good)) {
             return statusCode;
+        }
+        // with an index range the value is a part of the array, and _writeValueApplyIndexRange compares the shapes
+        if ((!indexRange || indexRange.isEmpty()) && !this._acceptsRankOf(variant)) {
+            return StatusCodes.BadTypeMismatch;
         }
         const statusCode2 = this.adjustDataValueStatusCode(dataValue);
         if (statusCode2.isNotGood()) {
             return statusCode2;
         }
         return null;
+    }
+
+    /** OPC 10000-3 5.6.2: the ValueRank says if the value is a scalar or an array, and how many dimensions it has */
+    private _acceptsRankOf(variant: Variant): boolean {
+        const rankOf = (v: Variant) =>
+            v.arrayType === VariantArrayType.Matrix ? (v.dimensions?.length ?? 0) : v.arrayType === VariantArrayType.Array ? 1 : -1;
+        const rank = rankOf(variant);
+        // a variable that already holds a value of this shape keeps taking it, also when its ValueRank says otherwise
+        const current = this.$dataValue.value;
+        if (current.dataType !== DataType.Null && rankOf(current) === rank && rank !== 0) {
+            return true;
+        }
+        switch (this.valueRank) {
+            case -3: // ScalarOrOneDimension
+                return rank === -1 || rank === 1;
+            case -2: // Any
+                return true;
+            case -1: // Scalar
+                return rank === -1;
+            case 0: // OneOrMoreDimensions
+                return rank >= 1;
+            default:
+                return rank === this.valueRank;
+        }
     }
 
     /** what the setter answers: a Bad answer leaves the stored value untouched, a Good one commits through the index range */

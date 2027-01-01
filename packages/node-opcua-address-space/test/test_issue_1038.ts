@@ -82,6 +82,7 @@ describe("testing github issue #1038", () => {
                 value: faultyVariant
             }
         });
-        statusCode2.should.eql(StatusCodes.BadInternalError);
+        // a matrix without dimensions has no shape that a ValueRank can take
+        statusCode2.should.eql(StatusCodes.BadTypeMismatch);
     });
 });
