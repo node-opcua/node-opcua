@@ -279,6 +279,14 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
     };
 
     /**
+     * set from the creation of a replacement session until its repair is complete: an attempt that finds
+     * it resumes at the hook, although ActivateSession succeeds.
+     * `subscriptionsToTransfer` are the subscriptions of the previous session that are not dealt with yet.
+     * @internal
+     */
+    public _unfinishedRepair?: { subscriptionsToTransfer: SubscriptionId[] };
+
+    /**
      * @internal
      */
     public _closeEventHasBeenEmitted: boolean;

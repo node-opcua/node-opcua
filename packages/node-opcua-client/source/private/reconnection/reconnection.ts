@@ -7,6 +7,7 @@ import { assert } from "node-opcua-assert";
 import { invalidateExtraDataTypeManager } from "node-opcua-client-dynamic-extension-object";
 import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
 import { TransferSubscriptionsRequest, type TransferSubscriptionsResponse } from "node-opcua-service-subscription";
+import { StatusCodes } from "node-opcua-status-code";
 import { CloseSessionRequest } from "node-opcua-types";
 import type { ClientSessionImpl, Reconnectable } from "../client_session_impl.js";
 import type { ClientSubscriptionImpl } from "../client_subscription_impl.js";
@@ -163,20 +164,12 @@ function _ask_for_subscription_republish(session: ClientSessionImpl, callback: (
             return repair_client_session_by_recreating_a_new_session(session._client, session, callback);
         }
 
-        // Republish has completed: resume normal Publish handling. During the connection break the
-        // in-flight PublishRequests have failed and the publish-request queue has drained, so we must
-        // replenish it now, otherwise the client would stop sending PublishRequests and never receive
-        // live notifications again. (https://github.com/node-opcua/node-opcua/issues/1524)
-        // Note: on the new-session repair path the engine is still suspended here, so this is a no-op
-        // there and the queue is replenished later by suspend(false).
-        // Guard on subscriptionCount: with no subscription, send_publish_request() would still emit
-        // spurious PublishRequests (it does not check the subscription count itself), adding useless
-        // round-trips on every reconnection of a subscription-less session.
-        if (engine.subscriptionCount > 0) {
-            engine.replenish_publish_request_queue();
+        // republish() gives no error when the connection breaks: the repair is not complete in this case
+        if (!session.isChannelValid()) {
+            return callback(new Error("the connection was lost during Republish"));
         }
 
-        callback(err);
+        callback();
     });
 }
 
@@ -282,8 +275,11 @@ function attempt_subscription_transfer(
     return new Promise<void>((resolve, reject) => {
         _throwIfShouldNotContinue(session);
 
-        // get the old subscriptions id from the old session
-        const subscriptionsIds = session.getPublishEngine().getSubscriptionIds();
+        // the subscriptions of the old session, without those that a previous attempt dealt with
+        const engine = session.getPublishEngine();
+        const subscriptionsIds = (session._unfinishedRepair?.subscriptionsToTransfer ?? engine.getSubscriptionIds()).filter((id) =>
+            engine.hasSubscription(id)
+        );
 
         doDebug && debugLog("  session subscriptionCount = ", newSession.getPublishEngine().subscriptionCount);
         if (subscriptionsIds.length === 0) {
@@ -336,7 +332,11 @@ function attempt_subscription_transfer(
                 // those one need to be recreated and repaired ....
                 for (let i = 0; i < results.length; i++) {
                     const statusCode = results[i].statusCode;
-                    if (statusCode.isNotGood()) {
+                    if (statusCode.equals(StatusCodes.BadNothingToDo)) {
+                        // the subscription belongs to this session already: a previous attempt transferred it,
+                        // and the connection broke before the reply. To recreate it would leave a duplicate.
+                        doDebug && debugLog("         SUBSCRIPTION ", subscriptionsIds[i], " IS TRANSFERRED ALREADY");
+                    } else if (statusCode.isNotGood()) {
                         // the subscription could not be transferred (BadSubscriptionIdInvalid when the
                         // subscription no longer exists, BadUserAccessDenied when the server refuses the
                         // transfer per OPC UA Part 4 §5.13.7, ...). Whatever the reason, recreate it here
@@ -393,21 +393,33 @@ async function repair_client_session_by_recreating_a_new_session_async(
 
     const listenerCountBefore = session.listenerCount("");
 
-    // Step 1: suspend old session publish engine
-    _throwIfShouldNotContinue(session);
-    /* c8 ignore next */
-    doDebug && debugLog(chalk.bgWhite.red("    => suspend old session publish engine...."));
-    session.getPublishEngine().suspend(true);
-
-    // Step 2: create new session
+    // Step 1: create new session
     const newSession = await create_session_and_repeat_if_failed(client, session);
+    // from now on ActivateSession can succeed on the new session, and says nothing about its subscriptions
+    session._unfinishedRepair = { subscriptionsToTransfer: session.getPublishEngine().getSubscriptionIds() };
     _throwIfShouldNotContinue(session);
 
-    // Step 3: activate new session
+    // Step 2: activate new session
     await activate_session(client, session, newSession);
     _throwIfShouldNotContinue(session);
 
-    // Step 4: before subscription repair hook
+    await repair_subscriptions_on_new_session(client, session, newSession);
+
+    const listenerCountAfter = session.listenerCount("");
+    assert(newSession === session);
+    doDebug && debugLog("listenerCountBefore =", listenerCountBefore, "listenerCountAfter = ", listenerCountAfter);
+}
+
+/**
+ * the part of the repair that comes after the activation of the new session.
+ * When it fails, the next attempt runs it again from the start, on the same session.
+ */
+async function repair_subscriptions_on_new_session(
+    client: IClientBase,
+    session: ClientSessionImpl,
+    newSession: ClientSessionImpl
+): Promise<void> {
+    // Step 3: before subscription repair hook
     if (client.beforeSubscriptionRecreate) {
         const hookErr = await client.beforeSubscriptionRecreate(newSession);
         _throwIfShouldNotContinue(session);
@@ -416,11 +428,16 @@ async function repair_client_session_by_recreating_a_new_session_async(
         }
     }
 
-    // Step 5: attempt subscription transfer
+    // Step 4: attempt subscription transfer
     await attempt_subscription_transfer(client, session, newSession);
+    if (session._unfinishedRepair) {
+        // each one is transferred, or created again: a subscription that could not be is marked as incomplete,
+        // and the Republish step takes care of it
+        session._unfinishedRepair.subscriptionsToTransfer = [];
+    }
     _throwIfShouldNotContinue(session);
 
-    // Step 6: ask for subscription republish
+    // Step 5: ask for subscription republish
     await new Promise<void>((resolve, reject) => {
         _ask_for_subscription_republish(newSession, (err) => {
             if (err) {
@@ -433,12 +450,7 @@ async function repair_client_session_by_recreating_a_new_session_async(
     });
     _throwIfShouldNotContinue(session);
 
-    // Step 7: start publishing as normal
-    newSession.getPublishEngine().suspend(false);
-
-    const listenerCountAfter = session.listenerCount("");
-    assert(newSession === session);
-    doDebug && debugLog("listenerCountBefore =", listenerCountBefore, "listenerCountAfter = ", listenerCountAfter);
+    session._unfinishedRepair = undefined;
 }
 
 function repair_client_session_by_recreating_a_new_session(
@@ -459,6 +471,9 @@ function _repair_client_session(client: IClientBase, session: ClientSessionImpl,
         doDebug &&
             debugLog("Session repair completed with err: ", err2 ? err2.message : "<no error>", session.sessionId.toString());
         if (!err2) {
+            // The only place where a repair resumes the publishing, whichever path it took. The connection break
+            // drained the queue of PublishRequests, and this fills it again (issue 1524).
+            session.getPublishEngine().suspend(false);
             session.emit("session_repaired");
         } else {
             session.emit("session_repaired_failed", err2);
@@ -484,6 +499,10 @@ function _repair_client_session(client: IClientBase, session: ClientSessionImpl,
         callback(new Error("_repair_client_session: session has no userIdentityInfo"));
         return;
     }
+    // No PublishRequest before the end of Republish (OPC 10000-4 6.7). When this attempt fails, the engine
+    // stays suspended until an attempt succeeds.
+    session.getPublishEngine().suspend(true);
+
     client._activateSession(session, session.userIdentityInfo, (err: Error | null, _session2?: ClientSessionImpl) => {
         // prettier-ignore
         {
@@ -500,15 +519,15 @@ function _repair_client_session(client: IClientBase, session: ClientSessionImpl,
         if (err) {
             //  activate old session has failed => let's  recreate a new Channel and transfer the subscription
             return repair_client_session_by_recreating_a_new_session(client, session, callback2);
+        } else if (session._unfinishedRepair) {
+            // this session replaces a lost one, and a previous attempt failed after its creation: resume at the hook
+            repair_subscriptions_on_new_session(client, session, session).then(
+                () => callback2(),
+                (err2: Error) => callback2(err2)
+            );
         } else {
             // activate old session has succeeded => let's call Republish
-            return _ask_for_subscription_republish(session, (err2?: Error) => {
-                if (!err2) {
-                    // a previous repair that was interrupted while it created a new session leaves the engine suspended
-                    session.getPublishEngine().suspend(false);
-                }
-                callback2(err2);
-            });
+            return _ask_for_subscription_republish(session, callback2);
         }
     });
 }

@@ -83,7 +83,7 @@ export class ClientSidePublishEngine {
             return;
         }
         this.isSuspended = suspendedState;
-        if (!this.isSuspended) {
+        if (!this.isSuspended && this.subscriptionCount > 0) {
             this.replenish_publish_request_queue();
         }
     }
