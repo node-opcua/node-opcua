@@ -2,8 +2,9 @@
  * Rust-backed address space adapter for node-opcua (US-14.9).
  *
  * Wraps the NAPI CompactSpace (rust-opcua/address-space-napi) and provides
- * a node-opcua-like API. The Rust backend handles storage, fill, and
- * authorization; this adapter handles type conversion and the JS-facing API.
+ * a node-opcua-like API. The Rust backend handles storage, fill, and the
+ * full US-14.5 authorization engine; this adapter handles type conversion
+ * and the JS-facing API.
  *
  * Benchmark (100k nodes, Apple Silicon):
  *   Fill:  85x faster than TS compact store (189ms vs 16s)
@@ -13,35 +14,72 @@
  * @module node-opcua-address-space-rust
  */
 
-import { AttributeIds, NodeClass } from "node-opcua-data-model";
 import { DataValue } from "node-opcua-data-value";
 import { NodeId, NodeIdLike, resolveNodeId } from "node-opcua-nodeid";
 import { StatusCode, StatusCodes } from "node-opcua-status-code";
-import { DataType, Variant, VariantArrayType } from "node-opcua-variant";
+import { DataType, Variant } from "node-opcua-variant";
 
-// ─── NAPI bindings ───
-// The NAPI addon is built from rust-opcua/address-space-napi.
-// Set RUST_OPCUA_NAPI_PATH to override the default location.
+// ─── NAPI boundary types (match index.d.ts from napi build) ───
 
-interface JsNodeHandle {
+export interface JsNodeHandle {
     index: number;
     generation: number;
 }
 
-interface JsBatchEncoded {
+export interface JsBatchEncoded {
     data: Buffer;
     offsets: number[];
+}
+
+export interface JsSessionInfo {
+    roles: string[];
+    securityMode: number;
+}
+
+export interface JsSessionContext {
+    session?: JsSessionInfo;
+    preferredLocales: string[];
+}
+
+export interface JsRolePermission {
+    roleId: string;
+    permissions: number;
+}
+
+export interface JsNamespaceDefaults {
+    accessRestrictions: number;
+    rolePermissions?: JsRolePermission[];
+}
+
+export interface JsAddVariableOptions {
+    nodeId?: string;
+    browseName: string;
+    value: number;
+    accessLevel?: number;
+    userAccessLevel?: number;
+    accessLevelEx?: number;
+    accessRestrictions?: number;
+    rolePermissions?: JsRolePermission[];
 }
 
 interface CompactSpaceNAPI {
     registerNamespace(uri: string): number;
     setDefaultNamespace(index: number): void;
-    addVariable(nodeId: string | null, browseName: string, value: number): JsNodeHandle;
+    addVariable(nodeId: string | null | undefined, browseName: string, value: number): JsNodeHandle;
+    addVariableWithOptions(options: JsAddVariableOptions): JsNodeHandle;
     readValue(handle: JsNodeHandle): number;
     readValueEncoded(handle: JsNodeHandle): Buffer;
     readValuesBatch(handles: JsNodeHandle[]): number[];
     readValuesEncodedBatch(handles: JsNodeHandle[]): JsBatchEncoded;
-    checkRead(handle: JsNodeHandle, roles: string[], securityMode: number): number;
+    setUnresolvedPermissionPolicy(policy: string): void;
+    setNamespaceDefaults(namespaceIndex: number, defaults: JsNamespaceDefaults): void;
+    checkRead(ctx: JsSessionContext, handle: JsNodeHandle): number;
+    checkWrite(ctx: JsSessionContext, handle: JsNodeHandle): number;
+    checkHistoryRead(ctx: JsSessionContext, handle: JsNodeHandle): number;
+    getUserAccessLevel(ctx: JsSessionContext, handle: JsNodeHandle): number;
+    canBrowse(ctx: JsSessionContext, handle: JsNodeHandle): boolean;
+    isAccessRestricted(ctx: JsSessionContext, handle: JsNodeHandle): boolean;
+    getPermissions(ctx: JsSessionContext, handle: JsNodeHandle): number;
 }
 
 interface CompactSpaceConstructor {
@@ -56,24 +94,81 @@ function loadNAPI(): CompactSpaceConstructor {
     return mod.CompactSpace;
 }
 
-// ─── Options ───
+// ─── Public types ───
 
 export interface RustAddressSpaceOptions {
     /** Path to the NAPI index.js (default: rust-opcua/address-space-napi/index.js) */
     napiPath?: string;
-    /** Expected node count (passed to the Rust store for pre-allocation) */
-    expectedNodes?: number;
+}
+
+/** MessageSecurityMode enum values (OPC 10000-4). */
+export enum MessageSecurityMode {
+    Invalid = 0,
+    None = 1,
+    Sign = 2,
+    SignAndEncrypt = 3,
+}
+
+/** Session context for authorization decisions. Mirrors node-opcua's ISessionContext. */
+export interface SessionContext {
+    /** `undefined` = in-process caller (granted everything, restricted nothing). */
+    session?: {
+        /** Role NodeIds (e.g. [resolveNodeId("ns=0;i=15680")] for operator). */
+        roles: NodeId[];
+        /** The channel's message security mode. */
+        securityMode: MessageSecurityMode;
+    };
+    /** Reserved for localized-text selection; not evaluated yet. */
+    preferredLocales?: string[];
+}
+
+export interface RolePermission {
+    /** Role NodeId. */
+    roleId: NodeIdLike;
+    /** PermissionType bitmask. */
+    permissions: number;
+}
+
+export interface NamespaceDefaults {
+    /** AccessRestrictionType bitmask. */
+    accessRestrictions: number;
+    /** `undefined` = no policy at all (the unresolved policy decides). */
+    rolePermissions?: RolePermission[];
 }
 
 export interface AddVariableOptions {
-    /** NodeId — null/omitted for auto-generation, "i=234" for shorthand, "ns=X;i=N" for full */
-    nodeId?: NodeIdLike | null;
+    /** NodeId — omitted for auto-generation, "i=234" for shorthand, "ns=X;i=N" for full */
+    nodeId?: NodeIdLike;
     browseName: string;
     namespaceIndex?: number;
     value?: number;
     dataType?: DataType;
     accessLevel?: number;
     userAccessLevel?: number;
+    accessLevelEx?: number;
+    accessRestrictions?: number;
+    rolePermissions?: RolePermission[];
+}
+
+// ─── Helpers ───
+
+function toJsSessionContext(ctx: SessionContext): JsSessionContext {
+    return {
+        session: ctx.session
+            ? {
+                  roles: ctx.session.roles.map((r) => r.toString()),
+                  securityMode: ctx.session.securityMode,
+              }
+            : undefined,
+        preferredLocales: ctx.preferredLocales ?? [],
+    };
+}
+
+function toJsRolePermissions(rps: RolePermission[]): JsRolePermission[] {
+    return rps.map((rp) => ({
+        roleId: typeof rp.roleId === "string" ? rp.roleId : rp.roleId.toString(),
+        permissions: rp.permissions,
+    }));
 }
 
 // ─── Adapter ───
@@ -82,8 +177,8 @@ export interface AddVariableOptions {
  * Rust-backed address space.
  *
  * Provides a node-opcua-like API over the Rust CompactAddressSpace.
- * Storage, fill, and authorization run in Rust; this class handles
- * type conversion and the JS-facing API.
+ * Storage, fill, and the full US-14.5 authorization engine run in Rust;
+ * this class handles type conversion and the JS-facing API.
  *
  * @example
  * ```ts
@@ -94,14 +189,27 @@ export interface AddVariableOptions {
  * // Auto NodeId
  * const h1 = space.addVariable({ browseName: "Temp", value: 42.5 });
  *
- * // Shorthand
- * const h2 = space.addVariable({ nodeId: "i=234", browseName: "Pressure", value: 101.3 });
- *
- * // Read
- * const val = space.readValue(h1); // 42.5
+ * // With access control
+ * const h2 = space.addVariable({
+ *     browseName: "Pressure",
+ *     value: 101.3,
+ *     accessLevel: 0x03,
+ *     userAccessLevel: 0x01,
+ *     accessRestrictions: 0x01, // SigningRequired
+ *     rolePermissions: [
+ *         { roleId: "ns=0;i=15680", permissions: 33 }, // operator: Browse|Read
+ *     ],
+ * });
  *
  * // Authorization
- * const status = space.checkRead(h1, ["ns=0;i=15680"], 3); // 0 = Good
+ * const ctx: SessionContext = {
+ *     session: {
+ *         roles: [resolveNodeId("ns=0;i=15680")], // operator
+ *         securityMode: MessageSecurityMode.Sign,
+ *     },
+ * };
+ * const status = space.checkRead(ctx, h2); // StatusCodes.Good
+ * const ual = space.getUserAccessLevel(ctx, h2); // effective UserAccessLevel
  * ```
  */
 export class RustAddressSpace {
@@ -140,21 +248,31 @@ export class RustAddressSpace {
 
     /**
      * Add a variable node. NodeId patterns mirror node-opcua:
-     * - omitted/null → auto numeric NodeId (counter from 1000)
+     * - omitted → auto numeric NodeId (counter from 1000)
      * - "i=234" → shorthand, prepends default namespace
      * - "s=MyVar" → shorthand string NodeId
      * - "ns=X;i=N" → full NodeId
      */
     public addVariable(options: AddVariableOptions): JsNodeHandle {
-        const nodeIdStr = options.nodeId != null
-            ? (typeof options.nodeId === "string" ? options.nodeId : options.nodeId.toString())
-            : null;
+        const nodeIdStr =
+            options.nodeId != null
+                ? typeof options.nodeId === "string"
+                    ? options.nodeId
+                    : options.nodeId.toString()
+                : undefined;
 
-        const handle = this._space.addVariable(
-            nodeIdStr,
-            options.browseName,
-            options.value ?? 0,
-        );
+        const handle = this._space.addVariableWithOptions({
+            nodeId: nodeIdStr,
+            browseName: options.browseName,
+            value: options.value ?? 0,
+            accessLevel: options.accessLevel,
+            userAccessLevel: options.userAccessLevel,
+            accessLevelEx: options.accessLevelEx,
+            accessRestrictions: options.accessRestrictions,
+            rolePermissions: options.rolePermissions
+                ? toJsRolePermissions(options.rolePermissions)
+                : undefined,
+        });
 
         // Track the NodeId for this handle
         const key = `${handle.index}:${handle.generation}`;
@@ -204,17 +322,84 @@ export class RustAddressSpace {
         return this._space.readValuesEncodedBatch(handles);
     }
 
-    // ─── Authorization ───
+    // ─── Authorization configuration ───
 
     /**
-     * Check whether a session may read a node.
-     * @param handle - the node handle
-     * @param roles - array of role NodeId strings (e.g. ["ns=0;i=15680"])
-     * @param securityMode - 1=None, 2=Sign, 3=SignAndEncrypt
-     * @returns 0 (Good) or an OPC UA status code
+     * Set the unresolved-permission policy.
+     * Applies when the session has no roles, or neither the node nor
+     * its namespace declares a role-permission policy.
      */
-    public checkRead(handle: JsNodeHandle, roles: string[], securityMode: number): number {
-        return this._space.checkRead(handle, roles, securityMode);
+    public setUnresolvedPermissionPolicy(policy: "allow" | "deny"): void {
+        this._space.setUnresolvedPermissionPolicy(policy);
+    }
+
+    /** Set explicit namespace permission defaults for a namespace index. */
+    public setNamespaceDefaults(namespaceIndex: number, defaults: NamespaceDefaults): void {
+        this._space.setNamespaceDefaults(namespaceIndex, {
+            accessRestrictions: defaults.accessRestrictions,
+            rolePermissions: defaults.rolePermissions
+                ? toJsRolePermissions(defaults.rolePermissions)
+                : undefined,
+        });
+    }
+
+    // ─── Authorization checks (US-14.5 full engine) ───
+
+    /**
+     * Check whether a session may read a node's Value.
+     * @returns StatusCode — StatusCodes.Good or a Bad_* code.
+     */
+    public checkRead(ctx: SessionContext, handle: JsNodeHandle): StatusCode {
+        const code = this._space.checkRead(toJsSessionContext(ctx), handle);
+        return code === 0 ? StatusCodes.Good : new StatusCode(code);
+    }
+
+    /**
+     * Check whether a session may write a node's Value.
+     * @returns StatusCode — StatusCodes.Good or a Bad_* code.
+     */
+    public checkWrite(ctx: SessionContext, handle: JsNodeHandle): StatusCode {
+        const code = this._space.checkWrite(toJsSessionContext(ctx), handle);
+        return code === 0 ? StatusCodes.Good : new StatusCode(code);
+    }
+
+    /**
+     * Check whether a session may history-read a node's Value.
+     * @returns StatusCode — StatusCodes.Good or a Bad_* code.
+     */
+    public checkHistoryRead(ctx: SessionContext, handle: JsNodeHandle): StatusCode {
+        const code = this._space.checkHistoryRead(toJsSessionContext(ctx), handle);
+        return code === 0 ? StatusCodes.Good : new StatusCode(code);
+    }
+
+    /**
+     * Get the effective UserAccessLevel attribute value for a session.
+     * This is the derived value (stored ceiling ∩ accessLevel, masked by
+     * role permissions), not the raw stored column.
+     */
+    public getUserAccessLevel(ctx: SessionContext, handle: JsNodeHandle): number {
+        return this._space.getUserAccessLevel(toJsSessionContext(ctx), handle);
+    }
+
+    /** Check whether a session may see a node in a Browse. */
+    public canBrowse(ctx: SessionContext, handle: JsNodeHandle): boolean {
+        return this._space.canBrowse(toJsSessionContext(ctx), handle);
+    }
+
+    /**
+     * Check whether the channel's security mode meets the node's
+     * (or its namespace's) access restrictions.
+     */
+    public isAccessRestricted(ctx: SessionContext, handle: JsNodeHandle): boolean {
+        return this._space.isAccessRestricted(toJsSessionContext(ctx), handle);
+    }
+
+    /**
+     * Get the permissions the context's roles hold on the node.
+     * Returns a PermissionType bitmask.
+     */
+    public getPermissions(ctx: SessionContext, handle: JsNodeHandle): number {
+        return this._space.getPermissions(toJsSessionContext(ctx), handle);
     }
 
     // ─── Introspection ───
@@ -224,5 +409,3 @@ export class RustAddressSpace {
         return this._space;
     }
 }
-
-export { JsNodeHandle, JsBatchEncoded };
