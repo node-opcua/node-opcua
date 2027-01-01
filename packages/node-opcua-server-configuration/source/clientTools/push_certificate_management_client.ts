@@ -10,7 +10,7 @@ import { NodeId, resolveNodeId } from "node-opcua-nodeid";
 import type { CallMethodRequestLike, IBasicSessionAsync } from "node-opcua-pseudo-session";
 import { makeBrowsePath } from "node-opcua-service-translate-browse-path";
 import { type StatusCode, StatusCodes } from "node-opcua-status-code";
-import { TrustListDataType } from "node-opcua-types";
+import { type CallMethodResult, TrustListDataType } from "node-opcua-types";
 import { DataType, VariantArrayType, type VariantLike } from "node-opcua-variant";
 
 import type {
@@ -55,6 +55,21 @@ function findCertificateTypeIdNodeId(certificateTypeId: NodeId | string): NodeId
         return certificateTypeId;
     }
     return resolveNodeId(certificateTypeId);
+}
+
+/**
+ * true when the server did what the Method asks: any Good status, and not only plain Good. To take another
+ * Good status for a failure loses the result of the server, for example that ApplyChanges is required.
+ * GoodCallAgain is the exception: the operation is not finished, and the client must send it again.
+ */
+function isDone(statusCode: StatusCode): boolean {
+    const withoutInfoBits = (value: number) => value >>> 16;
+    return statusCode.isGoodish() && withoutInfoBits(statusCode.value) !== withoutInfoBits(StatusCodes.GoodCallAgain.value);
+}
+
+/** a status such as GoodNoData can come without a value: the caller gets the status, and no list */
+function hasList({ statusCode, outputArguments }: CallMethodResult): boolean {
+    return isDone(statusCode) && (statusCode.isGood() || !!outputArguments?.some(({ dataType }) => dataType !== DataType.Null));
 }
 
 export class TrustListClient extends ClientFile implements ITrustList {
@@ -116,10 +131,14 @@ export class TrustListClient extends ClientFile implements ITrustList {
             objectId: this.nodeId
         };
         const callMethodResult = await this.session.call(methodToCall);
-        if (callMethodResult.statusCode.isNotGood()) {
+        if (!isDone(callMethodResult.statusCode)) {
             throw new Error(callMethodResult.statusCode.name);
         }
-        this.fileHandle = callMethodResult.outputArguments?.[0].value as number;
+        const fileHandle = callMethodResult.outputArguments?.[0]?.value;
+        if (typeof fileHandle !== "number") {
+            throw new Error(`OpenWithMasks: the server gave no file handle (${callMethodResult.statusCode.name})`);
+        }
+        this.fileHandle = fileHandle;
         return this.fileHandle;
     }
 
@@ -142,10 +161,16 @@ export class TrustListClient extends ClientFile implements ITrustList {
         // the handle is gone either way; keeping it would make the next Open
         // fail with "File has already be opened".
         this.fileHandle = 0;
-        if (callMethodResult.statusCode.isNotGood()) {
+        if (!isDone(callMethodResult.statusCode)) {
             throw new Error(callMethodResult.statusCode.name);
         }
-        return callMethodResult.outputArguments?.[0].value as boolean;
+        const applyChangesRequired = callMethodResult.outputArguments?.[0]?.value;
+        if (typeof applyChangesRequired !== "boolean") {
+            throw new Error(
+                `CloseAndUpdate: the server accepted the update (${callMethodResult.statusCode.name}), but gave no applyChangesRequired`
+            );
+        }
+        return applyChangesRequired;
     }
 
     async addCertificate(certificateChain: Certificate | Certificate[], isTrustedCertificate: boolean): Promise<StatusCode> {
@@ -229,19 +254,19 @@ export class CertificateGroup {
     ) {}
     async getCertificateTypes(): Promise<NodeId[]> {
         const browsePathResult = await this.session.translateBrowsePath(makeBrowsePath(this.nodeId, "/CertificateTypes"));
-        if (browsePathResult.statusCode.isNotGood()) {
+        if (!browsePathResult.statusCode.isGoodish()) {
             throw new Error(browsePathResult.statusCode.name);
         }
         const certificateTypesNodeId = browsePathResult.targets?.[0].targetId;
         const dataValue = await this.session.read({ nodeId: certificateTypesNodeId, attributeId: AttributeIds.Value });
-        if (dataValue.statusCode.isNotGood()) {
-            throw new Error(browsePathResult.statusCode.name);
+        if (!dataValue.statusCode.isGoodish()) {
+            throw new Error(dataValue.statusCode.name);
         }
-        return dataValue.value.value as NodeId[];
+        return (dataValue.value?.value ?? []) as NodeId[];
     }
     async getTrustList(): Promise<TrustListClient> {
         const browsePathResult = await this.session.translateBrowsePath(makeBrowsePath(this.nodeId, "/TrustList"));
-        if (browsePathResult.statusCode.isNotGood()) {
+        if (!browsePathResult.statusCode.isGoodish()) {
             throw new Error(browsePathResult.statusCode.name);
         }
         const trustListNodeId = browsePathResult.targets?.[0].targetId;
@@ -321,9 +346,13 @@ export class ClientPushCertificateManagement implements PushCertificateManager {
         };
         const callMethodResult = await this.session.call(methodToCall);
 
-        if (callMethodResult.statusCode.isGood()) {
+        if (isDone(callMethodResult.statusCode)) {
+            const certificateSigningRequest = callMethodResult.outputArguments?.[0]?.value;
+            if (!Buffer.isBuffer(certificateSigningRequest)) {
+                return { statusCode: StatusCodes.BadInternalError };
+            }
             return {
-                certificateSigningRequest: callMethodResult.outputArguments?.[0].value,
+                certificateSigningRequest,
                 statusCode: callMethodResult.statusCode
             };
         } else {
@@ -350,8 +379,8 @@ export class ClientPushCertificateManagement implements PushCertificateManager {
             objectId: serverConfigurationNodeId
         };
         const callMethodResult = await this.session.call(methodToCall);
-        if (callMethodResult.statusCode.isGood()) {
-            if (callMethodResult.outputArguments?.[0].dataType !== DataType.ByteString) {
+        if (hasList(callMethodResult)) {
+            if (callMethodResult.outputArguments?.[0]?.dataType !== DataType.ByteString) {
                 return { statusCode: StatusCodes.BadInvalidArgument };
             }
             return {
@@ -377,7 +406,7 @@ export class ClientPushCertificateManagement implements PushCertificateManager {
             makeBrowsePath(serverConfigurationNodeId, "/GetCertificates")
         );
         const methodId = browsePathResult.targets?.[0]?.targetId;
-        if (browsePathResult.statusCode.isNotGood() || !methodId) {
+        if (!browsePathResult.statusCode.isGoodish() || !methodId) {
             return { statusCode: StatusCodes.BadMethodInvalid };
         }
         const callMethodResult = await this.session.call({
@@ -385,7 +414,7 @@ export class ClientPushCertificateManagement implements PushCertificateManager {
             methodId,
             objectId: serverConfigurationNodeId
         });
-        if (callMethodResult.statusCode.isNotGood()) {
+        if (!hasList(callMethodResult)) {
             return { statusCode: callMethodResult.statusCode };
         }
         const typesVariant = callMethodResult.outputArguments?.[0];
@@ -477,8 +506,9 @@ export class ClientPushCertificateManagement implements PushCertificateManager {
             objectId: serverConfigurationNodeId
         };
         const callMethodResult = await this.session.call(methodToCall);
-        if (callMethodResult.statusCode.isGood()) {
-            if (callMethodResult.outputArguments?.length !== 1) {
+        if (isDone(callMethodResult.statusCode)) {
+            const applyChangesRequired = callMethodResult.outputArguments?.[0]?.value;
+            if (callMethodResult.outputArguments?.length !== 1 || typeof applyChangesRequired !== "boolean") {
                 return {
                     statusCode: StatusCodes.BadInternalError,
                     applyChangesRequired: false
@@ -486,7 +516,7 @@ export class ClientPushCertificateManagement implements PushCertificateManager {
                 // throw Error("Internal Error, expecting 1 output result");
             }
             return {
-                applyChangesRequired: !!callMethodResult.outputArguments?.[0].value,
+                applyChangesRequired,
                 statusCode: callMethodResult.statusCode
             };
         } else {
