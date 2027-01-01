@@ -421,6 +421,49 @@ describe("Variant", () => {
             stream.length.should.equal(5 + 4 + 3 + 4);
         });
     });
+    describe("Int64 and UInt64 Variant from bigint (issue #1283)", () => {
+        const { Array: List, Matrix, Scalar } = VariantArrayType;
+        const minusTwo = [0xffffffff, 0xfffffffe];
+        const big = [0x10, 0x20000003];
+        const cases = [
+            { name: "scalar", options: { dataType: DataType.UInt64, arrayType: Scalar, value: 0x1020000003n }, expected: big },
+            { name: "negative scalar", options: { dataType: DataType.Int64, value: -2n }, expected: minusTwo },
+            {
+                name: "array of bigint",
+                options: { dataType: DataType.UInt64, arrayType: List, value: [1n, 0x1020000003n] },
+                expected: [[0, 1], big]
+            },
+            {
+                name: "BigUint64Array",
+                options: { dataType: DataType.UInt64, arrayType: List, value: new BigUint64Array([1n, 0x1020000003n]) },
+                expected: [[0, 1], big]
+            },
+            {
+                name: "BigInt64Array",
+                options: { dataType: DataType.Int64, arrayType: List, value: new BigInt64Array([1n, -2n]) },
+                expected: [[0, 1], minusTwo]
+            },
+            {
+                name: "matrix of bigint",
+                options: { dataType: DataType.Int64, arrayType: Matrix, dimensions: [1, 2], value: [1n, -2n] },
+                expected: [[0, 1], minusTwo]
+            }
+        ];
+        for (const { name, options, expected } of cases) {
+            it(`should create, copy, encode and decode: ${name}`, () => {
+                const variant = new Variant(options);
+                variant.value.should.eql(expected);
+                new Variant(variant).value.should.eql(expected);
+                variant.isValid().should.eql(true);
+
+                const stream = new BinaryStream(variant.binaryStoreSize());
+                variant.encode(stream);
+                stream.rewind();
+                decodeVariant(stream).value.should.eql(expected);
+            });
+        }
+    });
+
     it("should create a Array UInt64 Variant", () => {
         const var1 = new Variant({
             arrayType: VariantArrayType.Array,
