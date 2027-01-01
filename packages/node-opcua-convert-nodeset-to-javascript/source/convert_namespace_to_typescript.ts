@@ -7,6 +7,7 @@ import type { Options } from "./options.js";
 import { packageRoot } from "./package_root.js";
 import { constructCache } from "./private/cache.js";
 import { writeFileSyncRetry } from "./private/fs_retry.js";
+import { getLicenseEndYear } from "./private/license_year.js";
 import {
     type ReferenceDescriptionEx,
     walkThroughDataTypes,
@@ -341,7 +342,7 @@ async function _output_licence(info: Info, _options: Options): Promise<void> {
 
     const content3: string[] = [];
     content3.push(``);
-    const year = new Date().getFullYear();
+    const year = getLicenseEndYear(licenseFile);
     content3.push(`The MIT License (MIT)
 
 Copyright (c) 2022-${year}  Sterfive SAS - 833264583 RCS ORLEANS - France (https://www.sterfive.com)
