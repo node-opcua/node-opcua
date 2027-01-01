@@ -1,3 +1,8 @@
+## Release 2.199.3
+
+  - certificate-manager: a certificate check never moves a trusted certificate to the rejected folder. Before, this
+    occurred when the certificate was trusted during the check, or when its issuer was unknown. Issue #2091. (#2092)
+
 ## Release 2.199.2
 
   - **behaviour change** aggregates: a HistoryRead with ReadProcessedDetails accepts at most 100000 intervals,
