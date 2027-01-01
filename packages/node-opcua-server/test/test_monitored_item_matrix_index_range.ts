@@ -62,8 +62,8 @@ describe("a range with two parts on a matrix with one, two or three dimensions",
             nodeId,
             browseName: "Texts",
             dataType: "String",
-            valueRank: 2,
-            arrayDimensions: [2, 3],
+            // OneOrMoreDimensions: the tests write matrices with one, two and three dimensions
+            valueRank: 0,
             minimumSamplingInterval: 0,
             value: twoDimensions()
         });
