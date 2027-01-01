@@ -239,22 +239,28 @@ export class ClientFile implements IClientFile {
 
     public async openCount(): Promise<UInt16> {
         await this.ensureInitialized();
-        const nodeToRead: ReadValueIdOptions = { nodeId: this.openCountNodeId, attributeId: AttributeIds.Value };
-        const dataValue = await this.session.read(nodeToRead);
-
-        /* c8 ignore start */
-        if (doDebug) {
-            debugLog(" OpenCount ", nodeToRead.nodeId?.toString(), dataValue.toString());
-        }
-        /* c8 ignore stop */
-        return dataValue.value.value;
+        return await this.readProperty<UInt16>("OpenCount", this.openCountNodeId);
     }
 
+    /**
+     * The Size that the server gives. It throws when the status is not Good, or when there is no value.
+     */
     public async size(): Promise<UInt64> {
         await this.ensureInitialized();
-        const nodeToRead = { nodeId: this.sizeNodeId, attributeId: AttributeIds.Value };
+        return await this.readProperty<UInt64>("Size", this.sizeNodeId);
+    }
+
+    private async readProperty<T>(name: string, nodeId?: NodeId): Promise<T> {
+        const nodeToRead: ReadValueIdOptions = { nodeId, attributeId: AttributeIds.Value };
         const dataValue = await this.session.read(nodeToRead);
-        return dataValue.value.value;
+        /* c8 ignore next */
+        doDebug && debugLog(name, nodeId?.toString(), dataValue.toString());
+
+        const value = dataValue.value?.value;
+        if (!dataValue.statusCode.isGoodish() || value === null || value === undefined) {
+            throw new Error(`cannot read the ${name} of the file statusCode = ${dataValue.statusCode.toString()}`);
+        }
+        return value as T;
     }
 
     protected async extractMethodsIds(): Promise<void> {
