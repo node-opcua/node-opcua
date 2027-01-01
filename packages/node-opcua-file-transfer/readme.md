@@ -137,6 +137,21 @@ const content = await readOPCUAFile(new ClientFile(session, fileNodeId));
   It throws after 100 000 000 bytes.
 * if the file gets longer during the read, it can return only the first bytes.
 
+#### writeOPCUAFile(clientFile, filePath, { chunkSize }): Promise<void> : replace the content of a file
+
+`writeOPCUAFile` opens the file, replaces its content with the content of a local file and closes it.
+
+```javascript
+import { ClientFile, writeOPCUAFile } from "node-opcua-file-transfer";
+
+await writeOPCUAFile(new ClientFile(session, fileNodeId), "./firmware.bin", {});
+```
+
+* without a `chunkSize`, or with 0, the chunk size comes from the limits of the server and of the connection.
+* it throws before it opens the file when the `chunkSize` or the local file cannot be used: the file on the server
+  does not change.
+* if it throws later, the content on the server can be empty or not complete. Write the file again.
+
 #### ClientFile#open(mode: OpenFileMode) : open a file
 
 ```javascript 

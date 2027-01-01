@@ -13,39 +13,78 @@ const debugLog = make_debugLog("FileType");
 // const warningLog = make_warningLog("FileType");
 const doDebug = checkDebugFlag("FileType");
 
-export async function writeOPCUAFile(clientFile: IClientFile, filePath: string, { chunkSize }: { chunkSize?: number }) {
-    const maxMessageSize = getTransportMaxMessageSize(clientFile.session as ISessionWithTransportSettings);
+/** what a Write request needs in a message besides the data */
+const messageOverhead = 1000;
 
-    chunkSize = chunkSize === undefined ? await readMaxByteStringLength(clientFile.session) : chunkSize;
-    chunkSize = Math.min(chunkSize, BinaryStream.maxByteStringLength);
-    if (maxMessageSize > 200) {
-        chunkSize = Math.min(chunkSize, maxMessageSize - 1000);
+async function computeChunkSize(clientFile: IClientFile, requestedChunkSize?: number): Promise<number> {
+    // 0 is "no limit" in OPC UA
+    const wantedChunkSize =
+        requestedChunkSize === undefined || requestedChunkSize === 0
+            ? await readMaxByteStringLength(clientFile.session)
+            : requestedChunkSize;
+    const chunkSize = Math.min(wantedChunkSize, BinaryStream.maxByteStringLength);
+    if (!Number.isInteger(chunkSize) || chunkSize < 1) {
+        throw new Error(`invalid chunkSize: ${chunkSize}`);
     }
+    const maxMessageSize = getTransportMaxMessageSize(clientFile.session as ISessionWithTransportSettings);
+    // a very small value is not a real limit
+    const room = maxMessageSize > 200 ? maxMessageSize - messageOverhead : Number.POSITIVE_INFINITY;
+    if (room < 1) {
+        throw new Error(`cannot write a file: the maxMessageSize of the connection is too small (${maxMessageSize} bytes)`);
+    }
+    return Math.min(chunkSize, room);
+}
+
+async function writeContent(clientFile: IClientFile, readStream: fs.ReadStream): Promise<void> {
+    await clientFile.setPosition(0);
+    const outStream = new Writable({
+        write(chunk, _encoding, callback) {
+            doDebug && debugLog("writing chunk", chunk.length);
+            clientFile
+                .write(chunk)
+                .then(() => callback())
+                .catch((err) => callback(err));
+        }
+    });
+    // note: pipeline requires NodeJS 15 or above
+    await pipeline(readStream, outStream);
+}
+
+/**
+ * Replace the content of a file with the content of a local file.
+ *
+ * - Without a chunkSize, or with 0, the chunk size comes from the limits of the server and of the connection.
+ * - The chunk size and the local file are checked first: when one of them cannot be used, the function throws
+ *   and the file on the server does not change.
+ * - When the function throws after the file is open, the content on the server can be empty or not complete.
+ */
+export async function writeOPCUAFile(clientFile: IClientFile, filePath: string, { chunkSize }: { chunkSize?: number }) {
+    const highWaterMark = await computeChunkSize(clientFile, chunkSize);
 
     if (!fs.existsSync(filePath)) {
         throw new Error(`File ${filePath} does not exist`);
     }
-    const readStream = fs.createReadStream(filePath, { highWaterMark: chunkSize });
-    await clientFile.open(OpenFileMode.WriteEraseExisting);
-    await clientFile.setPosition(0);
+    // Open erases the file on the server: the local file must be readable before that
+    const localFile = await fs.promises.open(filePath, "r");
     try {
-        const outStream = new Writable({
-            write(chunk, _encoding, callback) {
-                doDebug && debugLog("writing chunk", chunk.length);
-                clientFile
-                    .write(chunk)
-                    .then(() => callback())
-                    .catch((err) => callback(err));
-            }
-        });
-        // note: pipeline requires NodeJS 15 or above
-        await pipeline(readStream, outStream);
-    } catch (e) {
-        /* c8 ignore next */
-        doDebug && debugLog((e as Error).message);
-        throw e;
-    } finally {
+        // a folder can be open, but not read
+        if ((await localFile.stat()).isDirectory()) {
+            throw new Error(`${filePath} is a folder, not a file`);
+        }
+        await clientFile.open(OpenFileMode.WriteEraseExisting);
+        try {
+            await writeContent(clientFile, localFile.createReadStream({ highWaterMark }));
+        } catch (err) {
+            /* c8 ignore next */
+            doDebug && debugLog((err as Error).message);
+            // the first error tells the cause
+            await clientFile.close().catch(() => undefined);
+            throw err;
+        }
         doDebug && debugLog("closing the OPCUA File");
         await clientFile.close();
+    } finally {
+        // the end of the stream closes it too: a second close does nothing
+        await localFile.close();
     }
 }
