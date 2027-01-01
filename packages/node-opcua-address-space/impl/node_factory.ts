@@ -51,7 +51,7 @@ import {
     Range
 } from "node-opcua-types";
 import { isNullOrUndefined } from "node-opcua-utils";
-import { DataType, Variant, VariantArrayType, verifyRankAndDimensions } from "node-opcua-variant";
+import { DataType, Variant, VariantArrayType, type VariantOptions, verifyRankAndDimensions } from "node-opcua-variant";
 import type {
     AddMultiStateDiscreteOptions,
     AddMultiStateValueDiscreteOptions,
@@ -1207,6 +1207,28 @@ export function _addObjectOrVariableType<_T>(
 }
 
 /**
+ * the ValueRank that the first value of a variable has, when the application names no rank and no dimensions:
+ * 1 for an array, the number of dimensions for a matrix, and -1 (Scalar) in all other cases.
+ */
+function valueRankOfFirstValue(options: AddVariableOptions2): number {
+    const value = options.value as (VariantOptions & Record<string, unknown>) | undefined;
+    // a value that a function gives has no shape that is known now
+    if (!value || typeof value !== "object" || value.dataType === undefined || value.dataType === null) {
+        return -1;
+    }
+    let variant: Variant;
+    try {
+        variant = value instanceof Variant ? value : new Variant(value);
+    } catch (_err) {
+        return -1; // the creation of the variable reports the invalid value
+    }
+    if (variant.arrayType === VariantArrayType.Matrix) {
+        return variant.dimensions?.length || -1;
+    }
+    return variant.arrayType === VariantArrayType.Array ? 1 : -1;
+}
+
+/**
  * @private
  */
 export function _addVariable(this: NamespaceImpl, options: AddVariableOptions2): UAVariable {
@@ -1248,7 +1270,7 @@ export function _addVariable(this: NamespaceImpl, options: AddVariableOptions2):
     options.valueRank = isNullOrUndefined(options.valueRank)
         ? options.arrayDimensions
             ? options.arrayDimensions.length
-            : -1
+            : valueRankOfFirstValue(options)
         : options.valueRank;
     assert(typeof options.valueRank === "number" && Number.isFinite(options.valueRank));
 
