@@ -1,3 +1,41 @@
+## Release 2.199.2
+
+  - **behaviour change** aggregates: a HistoryRead with ReadProcessedDetails accepts at most 100000 intervals,
+    all its nodes together, and answers `BadTooManyOperations` above. An interval that is a fraction of a
+    millisecond now gives the exact number of values. (#2079)
+  - **behaviour change** discovery: `FindServersOnNetwork` returns only the servers that have all the capabilities of the
+    filter, compares whole names, and gives a stable `lastCounterResetTime`. A name above 63 bytes is shortened on mDNS.
+    (#2080)
+  - **behaviour change** server-configuration: a new private key file gets the passphrase and the file mode (600)
+    of the certificate store. A store that has a passphrase and cannot give it answers `BadNotSupported`. (#2084)
+  - **behaviour change** client: a warning (W44) shows when the server certificate does not contain the host name of the endpoint URL.
+    The new option `serverCertificateHostNameMismatch` selects `warn` (default), `refuse` or `ignore`. A reconnection waits 5 s after
+    a server certificate that the client did not accept. (#2085)
+  - **behaviour change** client: a session method (`read`, `write`, `browse`, `call`, ...) gives an error when a response does not have
+    one result per operation of the request. Before, the call did not settle, or it gave a short array.
+    (#2086)
+  - **behaviour change** client: a session repair that fails after the new session is active starts again at the hook
+    `beforeSubscriptionRecreate`, and the session is restored only when the hook succeeds. While the hook fails, the client
+    emits `connection_reestablished`, its other sessions work, and the requests held during the outage are sent. (#2087)
+  - client: in the mode `Sign`, a request is always signed; a request that finds an expired security token is refused.
+    (#2073)
+  - schemas: a copy of a dynamic structure or union made without its constructor (for example with
+    `lodash.clonedeep`) no longer throws "missing schema" on `toString`, `toJSON`, `encode` and `decode`, issue #2077. (#2078)
+  - discovery: `OPCUADiscoveryServer` raises `onServerOnNetworkUp` and `onServerOnNetworkDown` for the servers that it finds
+    on mDNS (issue #1479). A server with `RegisterServerMethod.MDNS` announces its real host name, port and path.
+    (#2080)
+  - address-space: the session context works on a copy of the array that `getUserRoles` returns, so an application
+    can return its stored array, also a frozen one. (#2082)
+  - client: an idle session stays alive when its keep-alive request finds an expired security token. The client pings again
+    soon after the renewal. Two renewals of an expired token are at least 50 ms apart.
+    (#2083)
+  - security: the policies `ECC_nistP384_AesGcm` and `ECC_nistP384_ChaChaPoly` (experimental), optional and off by default.
+    A server or a client that is given one makes a certificate on the curve P-384 when it has none. A server can have a
+    certificate for RSA, P-256 and P-384 at the same time. The first use logs a warning one time for each process. (#2089)
+  - secure channel: the new optional field `obsolete` of a `CryptoFactory` is true for `Basic128Rsa15`, `Basic256` and
+    `ECC_nistP256` (experimental). Read it with `getCryptoFactory(policy)?.obsolete`. It is for information: the policies
+    that are accepted do not change. (#2090)
+
 ## Release 2.199.1
 
   - client: the keep-alive of a session keeps its rate when the wall clock steps back. A client that finds
