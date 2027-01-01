@@ -520,9 +520,9 @@ export interface CryptoFactory {
      */
     experimental?: string;
     /**
-     * true when the OPC Foundation made the policy obsolete (OPC 10000-7): it is for an old server or an old
-     * client that has no newer policy. Absent for a policy that is not obsolete. It is for information: it
-     * does not change which policies a client or a server accepts. A policy that `definePolicy` defines from
+     * true when the OPC Foundation lists the policy as deprecated (OPC 10000-7): it is for an old server or an
+     * old client that has no newer policy. Absent or false for a policy that is not obsolete. It is for
+     * information: it does not change which policies a client or a server accepts. A policy that `definePolicy` defines from
      * an obsolete one is obsolete also, unless it gives its own value.
      */
     obsolete?: boolean;

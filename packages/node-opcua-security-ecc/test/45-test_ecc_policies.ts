@@ -38,6 +38,7 @@ function dataFieldsOf(cryptoFactory: CryptoFactory): Record<string, unknown> {
 const nistP256 = {
     securityPolicy: "http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256",
     securityLevel: 7,
+    obsolete: true,
     experimental,
     asymmetricKeyType: "ec",
     asymmetricEncryption: false,
@@ -63,6 +64,7 @@ const nistP256 = {
 const nistP256AesGcm = {
     ...nistP256,
     securityPolicy: "http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256_AesGcm",
+    obsolete: false,
     authenticatedEncryption: true,
     secureChannelEnhancements: true,
     certificateThumbprintHash: "sha256",

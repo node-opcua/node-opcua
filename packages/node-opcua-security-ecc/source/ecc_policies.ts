@@ -44,6 +44,8 @@ export function defineEccPolicies(): EccPolicyDefinitions {
             uri: SecurityPolicy.ECC_nistP256,
             cryptoFactory: {
                 securityLevel: 7,
+                // OPC 10000-7 replaces it with ECC_nistP256_AesGcm and ECC_nistP256_ChaChaPoly
+                obsolete: true,
                 experimental: eccExperimentalMessage,
                 asymmetricKeyType: "ec",
                 asymmetricEncryption: false,
@@ -93,6 +95,8 @@ export function defineEccPolicies(): EccPolicyDefinitions {
             uri: SecurityPolicy.ECC_nistP256_AesGcm,
             extends: nistP256,
             cryptoFactory: {
+                // the policy that it extends is obsolete, this one is not
+                obsolete: false,
                 experimental: eccExperimentalMessage,
                 authenticatedEncryption: true,
                 secureChannelEnhancements: true,
