@@ -249,8 +249,11 @@ for (const securityMode of [MessageSecurityMode.Sign, MessageSecurityMode.SignAn
                 }
 
                 const gaps = opnTimes.slice(1).map((t, i) => t - opnTimes[i]);
-                // 1 ms of tolerance: a timer can fire a little early
-                Math.min(...gaps).should.be.aboveOrEqual(49);
+                // The client counts the 50 ms from the moment before it makes the OPN message, and
+                // "send_request" comes after that work. When the first of two messages takes longer to
+                // make than the second, the gap seen here is shorter than the gap that the client left.
+                // Without the wait, the gap is that of the reads: some 5 ms.
+                Math.min(...gaps).should.be.aboveOrEqual(40);
                 opnTimes.length.should.be.belowOrEqual(31, "20 renewals per second at most");
                 opnTimes.length.should.be.above(8, "a renewal that must wait is delayed, it is not dropped");
                 closedWith.should.eql([]);
