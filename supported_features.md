@@ -150,7 +150,8 @@ build on them) need a test alarm that changes state on its own; the test server 
 | SecurityPolicy – Basic128Rsa15 | ✅ | ✔ | deprecated by the specification |
 | SecurityPolicy – Basic256 | ✅ | ✔ | deprecated by the specification |
 | SecurityPolicy [ECC-B] – ECC-nistP256 | 🧪 | ➖ | also ECC_nistP256_AesGcm and ECC_nistP256_ChaChaPoly |
-| SecurityPolicy – ECC-nistP384, brainpool, curve25519, curve448 | ❌ | ➖ | |
+| SecurityPolicy – ECC-nistP384-AesGcm | 🧪 | ➖ | also ECC_nistP384_ChaChaPoly |
+| SecurityPolicy – brainpool, curve25519, curve448 | ❌ | ➖ | |
 | Message security modes Sign and SignAndEncrypt | ✅ | ✔ | |
 
 ### User tokens and access control

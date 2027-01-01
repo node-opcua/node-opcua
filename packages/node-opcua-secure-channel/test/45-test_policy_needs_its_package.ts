@@ -49,7 +49,9 @@ describe("SC a policy that a package of node-opcua defines, when the application
         } finally {
             messageLogger.off("errorMessage", onError);
         }
-        should(logged.filter((m) => m.includes("needs the package node-opcua-security-ecc")).length).eql(3);
+        should(logged.filter((m) => m.includes("needs the package node-opcua-security-ecc")).length).eql(
+            eccSecurityPolicies.length
+        );
         should(() => assertSecurityPolicyIsAvailable(SecurityPolicy.ECC_nistP256_AesGcm)).throw(/node-opcua-security-ecc/);
         // a core policy, and a policy of the enum with no factory, do not name a package
         should(() => assertSecurityPolicyIsAvailable(SecurityPolicy.Basic256Sha256)).not.throw();

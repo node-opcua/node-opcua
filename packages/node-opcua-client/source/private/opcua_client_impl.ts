@@ -37,10 +37,12 @@ import {
     getCryptoFactory,
     getSecurityPolicyKeyType,
     hasAsymmetricEncryption,
+    keyKindOfCertificate,
     makeClientSignatureData,
     makeEccEncryptedSecret,
     makeEcdhPolicyUriHeader,
     makeUserTokenSignatureData,
+    policyAcceptsKeyKind,
     readEcdhKey,
     SecurityPolicy,
     signChannelBoundData,
@@ -267,9 +269,9 @@ function createAnonymousIdentityToken(context: IdentityTokenContext): AnonymousI
 
 /**
  * The user certificate token policy of the endpoint for `certificate`. A server with more than
- * one family of key has one such policy for each: the one whose security policy signs with the
- * key of the certificate is taken, an RSA key or a key on an elliptic curve. The first one is
- * taken when none fits, as before.
+ * one kind of key has one such policy for each: the one whose security policy signs with the
+ * key of the certificate is taken, an RSA key or a key on the curve of the policy. When none fits,
+ * the first one of the same family is taken, and then the first one.
  */
 function findUserCertificateTokenPolicy(
     endpoint: EndpointDescription,
@@ -284,14 +286,24 @@ function findUserCertificateTokenPolicy(
         } catch {
             return findUserTokenPolicy(endpoint, UserTokenType.Certificate);
         }
+        const keyKind = keyKindOfCertificate(certificate);
+        let sameFamily: UserTokenPolicy | null = null;
         for (const candidate of candidates) {
             let securityPolicy = fromURI(candidate.securityPolicyUri);
             if (securityPolicy === SecurityPolicy.Invalid) {
                 securityPolicy = channelSecurityPolicy;
             }
-            if ((getSecurityPolicyKeyType(securityPolicy) === "ec") === keyIsOnCurve) {
+            if ((getSecurityPolicyKeyType(securityPolicy) === "ec") !== keyIsOnCurve) {
+                continue;
+            }
+            const cryptoFactory = keyIsOnCurve ? getCryptoFactory(securityPolicy) : null;
+            if (!cryptoFactory || policyAcceptsKeyKind(cryptoFactory, keyKind)) {
                 return candidate;
             }
+            sameFamily ??= candidate;
+        }
+        if (sameFamily) {
+            return sameFamily;
         }
     }
     return findUserTokenPolicy(endpoint, UserTokenType.Certificate);

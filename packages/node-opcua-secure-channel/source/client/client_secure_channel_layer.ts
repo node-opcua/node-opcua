@@ -42,6 +42,7 @@ import {
 } from "node-opcua-transport";
 import { get_clock_tick, timestamp } from "node-opcua-utils";
 import type { ApplicationIdentity } from "../application_identity.js";
+import { keyKindOfCurveKey, policyAcceptsKeyKind } from "../certificate_key_kind.js";
 import {
     extractFirstCertificateInChain,
     type ICertificateKeyPairProvider,
@@ -807,6 +808,17 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                 if (!keyOperationsOfPolicy) {
                     wrapperCallback(
                         new Error(`the security policy ${this.securityPolicy} needs a private key on an elliptic curve`)
+                    );
+                    return;
+                }
+                const keyKind = isEcKeyOperations(keyOperationsOfPolicy)
+                    ? keyKindOfCurveKey(keyOperationsOfPolicy, this.getCertificate())
+                    : "rsa";
+                if (!policyAcceptsKeyKind(cryptoFactory, keyKind)) {
+                    wrapperCallback(
+                        new Error(
+                            `the security policy ${this.securityPolicy} needs a private key on an elliptic curve (${cryptoFactory.certificateCurves?.join(", ")}), and the key of the client is on ${keyKind}`
+                        )
                     );
                     return;
                 }

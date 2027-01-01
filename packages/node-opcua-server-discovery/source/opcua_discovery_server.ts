@@ -213,7 +213,7 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
 
     readonly #allowUnsecuredRegistration: boolean;
     readonly #securityPolicies?: SecurityPolicy[];
-    /** the certificates for the families of key that the first certificate does not serve */
+    /** the certificates for the security policies that the first certificate does not serve */
     #additionalCertificateProviders: ICertificateChainProvider[] = [];
 
     constructor(options: OPCUADiscoveryServerOptions) {
@@ -288,14 +288,14 @@ export class OPCUADiscoveryServer extends OPCUABaseServer<OPCUADiscoveryServerEv
     }
 
     /**
-     * A certificate for each family of key of `securityPolicies` that the first certificate
-     * does not serve, as for an OPCUAServer: a discovery server with an RSA certificate
-     * gets a certificate on the curve P-256 for the policies of eccSecurityPolicies.
+     * A certificate for each kind of key of `securityPolicies` that the first certificate does
+     * not serve, as for an OPCUAServer: a discovery server with an RSA certificate gets a
+     * certificate on the curve P-256 or P-384 for the policies of eccSecurityPolicies on that curve.
      */
     public async initializeCM(): Promise<void> {
         await super.initializeCM();
-        this.#additionalCertificateProviders = await this.makeCertificatesForKeyFamilies(
-            this.keyFamiliesOfSecurityPolicies([this.#securityPolicies])
+        this.#additionalCertificateProviders = await this.makeCertificatesForSecurityPolicies(
+            this.securityPoliciesOfLists([this.#securityPolicies])
         );
     }
 

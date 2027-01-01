@@ -77,6 +77,18 @@ describe("the endpoint of a discovery server that a server registers with", () =
         should(findSecureEndpoint([], "ec")).eql(null);
     });
 
+    it("LDSE-4b an endpoint for another curve is not chosen", () => {
+        const endpoints = [
+            endpoint(SecurityPolicy.None, MessageSecurityMode.None),
+            endpoint(SecurityPolicy.ECC_nistP384_AesGcm, MessageSecurityMode.SignAndEncrypt),
+            endpoint(SecurityPolicy.ECC_nistP256_AesGcm, MessageSecurityMode.Sign)
+        ];
+        const chosenFor = (curve: string) => findSecureEndpoint(endpoints, "ec", curve)?.securityPolicyUri;
+        should(chosenFor("secp384r1")).eql(SecurityPolicy.ECC_nistP384_AesGcm);
+        should(chosenFor("prime256v1")).eql(SecurityPolicy.ECC_nistP256_AesGcm);
+        should(chosenFor("brainpoolP256r1")).eql(SecurityPolicy.None);
+    });
+
     it("LDSE-5 only the UA binary transport is taken", () => {
         const endpoints = [
             endpoint(

@@ -11,7 +11,7 @@ import type { ICertificateStore } from "node-opcua-common";
 import { exploreCertificate } from "node-opcua-crypto/web";
 import { checkDebugFlag, make_debugLog, make_warningLog } from "node-opcua-debug";
 import { resolveFullyQualifiedDomainName } from "node-opcua-hostname";
-import { coerceSecurityPolicy, MessageSecurityMode } from "node-opcua-secure-channel";
+import { coerceSecurityPolicy, keyKindOfCertificate, MessageSecurityMode } from "node-opcua-secure-channel";
 import {
     RegisterServer2Request,
     type RegisterServer2Response,
@@ -473,18 +473,20 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
             }
             // the registration client uses the certificate of the server: its key decides the policy
             const keyFamily = keyFamilyOfCertificate(server.getCertificate());
-            const endpoint = findSecureEndpoint(endpoints, keyFamily);
+            const keyKind = keyKindOfCertificate(server.getCertificate());
+            const endpoint = findSecureEndpoint(endpoints, keyFamily, keyKind);
             if (!endpoint) {
                 throw new Error("Cannot find Secure endpoint");
             }
             if (endpoint.securityMode === MessageSecurityMode.None) {
+                // no secure endpoint was chosen: each one with a known policy is for another key
                 const otherFamily = endpoints.filter(
-                    (e) => e.securityMode !== MessageSecurityMode.None && keyFamilyOfPolicy(e.securityPolicyUri) !== keyFamily
+                    (e) => e.securityMode !== MessageSecurityMode.None && keyFamilyOfPolicy(e.securityPolicyUri) !== null
                 );
                 if (otherFamily.length > 0) {
                     warningLog(
                         `the discovery server ${this.discoveryServerEndpointUrl} has secure endpoints only for another key than the`,
-                        `key of this server certificate (${keyFamily}): the server registers with the security mode None.`,
+                        `key of this server certificate (${keyKind}): the server registers with the security mode None.`,
                         "Secure endpoints:",
                         otherFamily.map((e) => e.securityPolicyUri).join(", ")
                     );

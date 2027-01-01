@@ -33,11 +33,14 @@ import {
     ClientSecureChannelLayer,
     type ConnectionStrategy,
     type ConnectionStrategyOptions,
+    certificateSlotOfCurvePolicy,
     coerceConnectionStrategy,
     coerceSecurityPolicy,
     getAsymmetricKeyType,
     getCryptoFactory,
+    keyKindOfProvider,
     type PerformTransactionCallback,
+    policyAcceptsKeyKind,
     type Request as Request1,
     type Response as Response1,
     SecurityPolicy,
@@ -478,8 +481,8 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
 
     /**
      * The certificate chain and the key of this client for a security policy. It is there only
-     * when the client has a second certificate, for the family of key that its first certificate
-     * does not have: the SecureChannel then asks for the certificate of its policy. A client
+     * when the client has a second certificate, for a policy that its first certificate does not
+     * serve: the SecureChannel then asks for the certificate of its policy. A client
      * with one certificate has no such method, and nothing changes for it.
      * Part of an Experimental feature: see `eccSecurityPolicies`.
      * @internal
@@ -1100,9 +1103,9 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
     }
 
     /**
-     * The security policy of this client needs a certificate with a key of its family. When the
-     * certificate of the client has a key of the other family, the certificate store gets one
-     * more slot (`OPCUACertificateManager.ensureSlot`): a private key, and a self-signed
+     * The security policy of this client needs a certificate with an RSA key, or with a key on the
+     * curve of the policy. When the certificate of the client has another key, the certificate
+     * store gets one more slot (`OPCUACertificateManager.ensureSlot`): a private key, and a self-signed
      * certificate when the slot has no certificate. The trust list is the same for both.
      *
      * Nothing is made for a client that has its key from `certificateKeyPairProvider`, or that
@@ -1122,20 +1125,24 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         ) {
             return;
         }
-        const family = getAsymmetricKeyType(cryptoFactory) === "ec" ? "ec" : "rsa";
-        let ownFamily: "rsa" | "ec" = "rsa";
+        let ownKeyKind = "rsa";
         try {
-            ownFamily = getEcKeyOperationsFromProvider(this.getProvider()) ? "ec" : "rsa";
+            ownKeyKind = keyKindOfProvider(this.getProvider());
         } catch (_err) {
             // a key that cannot be read now is taken as before, as an RSA key
         }
-        if (family === ownFamily) {
+        if (policyAcceptsKeyKind(cryptoFactory, ownKeyKind)) {
             return;
         }
-        const slot =
-            family === "ec"
-                ? await cm.ensureSlot("EccNistP256")
-                : (cm.getSlot("RsaSha256") ?? cm.getSlot("RsaMin") ?? (await cm.ensureSlot("RsaSha256")));
+        const policyIsForCurve = getAsymmetricKeyType(cryptoFactory) === "ec";
+        const curveSlot = policyIsForCurve ? certificateSlotOfCurvePolicy(cryptoFactory) : null;
+        if (policyIsForCurve && !curveSlot) {
+            // no slot for the curve of this policy: the SecureChannel says which key is missing
+            return;
+        }
+        const slot = curveSlot
+            ? await cm.ensureSlot(curveSlot)
+            : (cm.getSlot("RsaSha256") ?? cm.getSlot("RsaMin") ?? (await cm.ensureSlot("RsaSha256")));
         if ((await slot.getStatus()) === "empty") {
             await withLock({ fileToLock: `${slot.certificateFile}.mutex` }, async () => {
                 if ((await slot.getStatus()) !== "empty") {
@@ -1169,12 +1176,13 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
             this.clientCertificateManager,
             this._getBuiltApplicationUri()
         );
+        const keyKind = keyKindOfProvider(provider);
         this.getApplicationIdentity = (securityPolicy: SecurityPolicy): ApplicationIdentity | null => {
             const factory = securityPolicy === SecurityPolicy.None ? null : getCryptoFactory(securityPolicy);
-            if (factory && (getAsymmetricKeyType(factory) === "ec" ? "ec" : "rsa") === family) {
+            if (factory && policyAcceptsKeyKind(factory, keyKind)) {
                 return { certificateChain: provider.getCertificateChain(), keyOperations: provider.getKeyOperations() };
             }
-            // no security, and the family of the first certificate
+            // no security, and the policies of the first certificate
             return {
                 certificateChain: this.getCertificateChain(),
                 keyOperations: getEcKeyOperationsFromProvider(this.getProvider()) ?? this.getKeyOperations()

@@ -19,14 +19,17 @@ import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "n
 import { getFullyQualifiedDomainName, resolveFullyQualifiedDomainName } from "node-opcua-hostname";
 import {
     type ApplicationIdentity,
+    type CertificateKeyKind,
     coerceSecurityPolicy,
     fromURI,
     getAsymmetricKeyType,
     getCryptoFactory,
     getSecurityPolicyLevel,
     type IServerSessionBase,
+    keyKindOfProvider,
     type Message,
     MessageSecurityMode,
+    policyAcceptsKeyKind,
     SecurityPolicy,
     type SecurityPolicyDefinition,
     ServerSecureChannelLayer,
@@ -145,9 +148,9 @@ export interface OPCUAServerEndPointOptions {
      * policies that the first one cannot serve: with an RSA key in
      * `certificateKeyPairProvider`, a provider with a key on an elliptic curve
      * here lets the endpoint offer a policy of `eccSecurityPolicies`. Each
-     * policy uses the provider whose key is of its family, and that is the
+     * policy uses the provider whose key it takes, and that is the
      * certificate of its endpoint descriptions. An endpoint has one provider
-     * at most for each family of key (RSA, elliptic curve): a second one is
+     * at most for each kind of key (RSA, and each elliptic curve): a second one is
      * refused when the endpoint descriptions are made. The endpoint with no
      * security shows the certificate with the RSA key when there is one.
      *
@@ -451,7 +454,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
      */
     readonly #combinedDerCache = new Map<ICertificateChainProvider, Certificate>();
     /** the family of the key of each provider, kept until the certificates are invalidated */
-    readonly #keyFamilyCache = new Map<ICertificateChainProvider, "rsa" | "ec">();
+    readonly #keyKindCache = new Map<ICertificateChainProvider, CertificateKeyKind>();
     private _channels: { [key: string]: ServerSecureChannelLayer };
     private _server?: Server;
     private _endpoints: EndpointDescription[];
@@ -514,7 +517,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         this.#certProvider = new StaticCertificateChainProvider(emptyCertificateChain, emptyPrivateKey);
         this.#additionalCertProviders = [];
         this.#combinedDerCache.clear();
-        this.#keyFamilyCache.clear();
+        this.#keyKindCache.clear();
 
         assert(Object.keys(this._channels).length === 0, "OPCUAServerEndPoint channels must have been deleted");
 
@@ -593,7 +596,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
     public setCertificateProvider(provider: ICertificateChainProvider): void {
         this.#certProvider = provider;
         this.#combinedDerCache.clear();
-        this.#keyFamilyCache.clear();
+        this.#keyKindCache.clear();
     }
 
     /**
@@ -607,7 +610,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
     public setAdditionalCertificateProviders(providers: ICertificateChainProvider[]): void {
         this.#additionalCertProviders = [...providers];
         this.#combinedDerCache.clear();
-        this.#keyFamilyCache.clear();
+        this.#keyKindCache.clear();
     }
 
     /**
@@ -628,7 +631,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
      */
     public invalidateCombinedDerCache(): void {
         this.#combinedDerCache.clear();
-        this.#keyFamilyCache.clear();
+        this.#keyKindCache.clear();
     }
 
     /**
@@ -644,7 +647,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
             provider.invalidate();
         }
         this.#combinedDerCache.clear();
-        this.#keyFamilyCache.clear();
+        this.#keyKindCache.clear();
     }
 
     /**
@@ -673,21 +676,21 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
     }
 
     /**
-     * "ec" when the key of the provider is on an elliptic curve, and "rsa" for another key. The
+     * The name of the curve when the key of the provider is on one, and "rsa" for another key. The
      * answer is kept until the certificates are invalidated. It throws the error of a provider
      * that cannot give its key, and keeps no answer for it.
      */
-    #keyFamilyOf(provider: ICertificateChainProvider): "rsa" | "ec" {
-        let family = this.#keyFamilyCache.get(provider);
-        if (!family) {
-            family = getEcKeyOperationsFromProvider(provider) ? "ec" : "rsa";
-            this.#keyFamilyCache.set(provider, family);
+    #keyKindOf(provider: ICertificateChainProvider): CertificateKeyKind {
+        let keyKind = this.#keyKindCache.get(provider);
+        if (!keyKind) {
+            keyKind = keyKindOfProvider(provider);
+            this.#keyKindCache.set(provider, keyKind);
         }
-        return family;
+        return keyKind;
     }
 
     /**
-     * true when this endpoint has more than one certificate: one for each family of key.
+     * true when this endpoint has more than one certificate: one for each kind of key.
      * @internal
      */
     public hasSeveralCertificates(): boolean {
@@ -706,7 +709,7 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         }
         for (const provider of this.#allCertProviders()) {
             try {
-                if (this.#keyFamilyOf(provider) === "rsa") {
+                if (this.#keyKindOf(provider) === "rsa") {
                     return provider;
                 }
             } catch (_err) {
@@ -717,33 +720,33 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
     }
 
     /**
-     * An endpoint has one certificate at most for each family of key: with two, the policy
+     * An endpoint has one certificate at most for each kind of key: with two, the policy
      * alone would not say which one a channel uses. A provider that cannot give its key now is
      * not counted.
      */
-    #assertOneProviderForEachKeyFamily(): void {
+    #assertOneProviderForEachKeyKind(): void {
         const seen = new Set<string>();
         for (const provider of this.#allCertProviders()) {
-            let family: "rsa" | "ec";
+            let keyKind: CertificateKeyKind;
             try {
-                family = this.#keyFamilyOf(provider);
+                keyKind = this.#keyKindOf(provider);
             } catch (_err) {
                 continue;
             }
-            if (seen.has(family)) {
-                const name = family === "ec" ? "a key on an elliptic curve" : "an RSA key";
+            if (seen.has(keyKind)) {
+                const name = keyKind === "rsa" ? "an RSA key" : `a key on an elliptic curve (${keyKind})`;
                 throw new Error(
-                    `this endpoint has two certificates with ${name}: it takes one certificate at most for each family of key`
+                    `this endpoint has two certificates with ${name}: it takes one certificate at most for each family of key, and for each curve`
                 );
             }
-            seen.add(family);
+            seen.add(keyKind);
         }
     }
 
     /**
-     * The provider that serves a security policy: the one whose key is of the family of the
-     * policy. The policy None has the provider of {@link #providerForNoSecurity}. null when no
-     * provider has a key of that family.
+     * The provider that serves a security policy: the one with an RSA key, or with a key on a
+     * curve of the policy. The policy None has the provider of {@link #providerForNoSecurity}. null when no
+     * provider has such a key.
      *
      * A provider that cannot give its key is passed over. When no other provider serves the
      * policy, its error is thrown: it says more than "no certificate". With `tolerant` such a
@@ -754,14 +757,13 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         if (!cryptoFactory) {
             return this.#providerForNoSecurity();
         }
-        const family = getAsymmetricKeyType(cryptoFactory);
         let providerError: unknown;
         const candidates = this.#allCertProviders().filter((provider) => {
             try {
-                return this.#keyFamilyOf(provider) === family;
+                return policyAcceptsKeyKind(cryptoFactory, this.#keyKindOf(provider));
             } catch (err) {
                 providerError ??= err;
-                return tolerant && family === "rsa";
+                return tolerant && getAsymmetricKeyType(cryptoFactory) === "rsa";
             }
         });
         if (candidates.length === 0 && providerError !== undefined && !tolerant) {
@@ -839,12 +841,12 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
             throw new Error(" invalid security ");
         }
         /* c8 ignore stop */
-        this.#assertOneProviderForEachKeyFamily();
+        this.#assertOneProviderForEachKeyKind();
         // an endpoint is not made for a policy that it has no certificate for
         const cryptoFactory = securityPolicy === SecurityPolicy.None ? null : getCryptoFactory(securityPolicy);
         if (cryptoFactory && getAsymmetricKeyType(cryptoFactory) !== "rsa" && !this.#providerForPolicy(securityPolicy)) {
             throw new Error(
-                `the security policy ${securityPolicy} needs a certificate with a key on an elliptic curve, and this endpoint has none`
+                `the security policy ${securityPolicy} needs a certificate with a key on an elliptic curve (${cryptoFactory.certificateCurves?.join(", ")}), and this endpoint has none`
             );
         }
         // tolerant: a provider that cannot give its key now is taken as before, with an RSA key
@@ -1995,7 +1997,7 @@ function _makeEndpointDescription(options: MakeEndpointDescriptionOptions, paren
                 registerIdentity3(UserTokenType.UserName, SecurityPolicy.Basic256Sha256, "username_basic256Sha256");
                 /* c8 ignore stop */
             } else {
-                // A server with certificates for more than one family of key names the security
+                // A server with certificates for more than one kind of key names the security
                 // policy in each of these token policies (OPC 10000-4, 7.40.5): an empty value
                 // would not say which certificate the token is for.
                 // A policy for a key on an elliptic curve always names itself: its password is an

@@ -44,7 +44,7 @@ function getOptions() {
 }
 
 /** a self-signed application certificate and its key, in a provider */
-async function makeIdentityProvider(algorithm: number | { type: "ec"; namedCurve: "prime256v1" }, name: string) {
+async function makeIdentityProvider(algorithm: number | { type: "ec"; namedCurve: "prime256v1" | "secp384r1" }, name: string) {
     const cryptoKey = await generatePrivateKey(algorithm as never);
     const { privPem } = await privateKeyToPEM(cryptoKey);
     const { cert } = await createSelfSignedCertificate({
@@ -164,6 +164,42 @@ describe("OPCUAServerEndpoint with a certificate for each family of security pol
         should(() => endpoint.addEndpointDescription(MessageSecurityMode.None, SecurityPolicy.None, endpointOptions())).throw(
             /one certificate at most for each family of key/
         );
+        endpoint.dispose();
+    });
+
+    it("TC-4b a certificate on each of two curves is accepted, and each policy has the one on its curve", async () => {
+        const { rsa, curves, endpoint: unused } = await makeEndpoint(1);
+        unused.dispose();
+        const p384 = await makeIdentityProvider({ type: "ec", namedCurve: "secp384r1" }, "ecc-p384");
+        const endpoint = new OPCUAServerEndPoint({
+            port,
+            serverInfo: new ApplicationDescription({}),
+            certificateKeyPairProvider: rsa.provider,
+            additionalCertificateKeyPairProviders: [curves[0].provider, p384.provider],
+            certificateManager
+        });
+        const certificateOf = (policy: SecurityPolicy) => {
+            endpoint.addEndpointDescription(MessageSecurityMode.SignAndEncrypt, policy, endpointOptions());
+            const description = endpoint.getEndpointDescription(MessageSecurityMode.SignAndEncrypt, policy, null);
+            should(endpoint.getApplicationIdentity(policy, null)?.certificateChain[0]).eql(description?.serverCertificate);
+            return description?.serverCertificate;
+        };
+        should(certificateOf(SecurityPolicy.Basic256Sha256)).eql(rsa.certificate);
+        should(certificateOf(SecurityPolicy.ECC_nistP256_AesGcm)).eql(curves[0].certificate);
+        should(certificateOf(SecurityPolicy.ECC_nistP384_AesGcm)).eql(p384.certificate);
+        endpoint.dispose();
+    });
+
+    it("TC-4c an endpoint for nistP384 is refused when the only certificate on a curve is on nistP256", async () => {
+        const { endpoint } = await makeEndpoint(1);
+        should(() =>
+            endpoint.addEndpointDescription(
+                MessageSecurityMode.SignAndEncrypt,
+                SecurityPolicy.ECC_nistP384_AesGcm,
+                endpointOptions()
+            )
+        ).throw(/ECC_nistP384_AesGcm needs a certificate with a key on an elliptic curve \(secp384r1\)/);
+        should(endpoint.getApplicationIdentity(SecurityPolicy.ECC_nistP384_AesGcm, null)).eql(null);
         endpoint.dispose();
     });
 
