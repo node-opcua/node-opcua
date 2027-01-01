@@ -17,7 +17,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import type { CertificateManager } from "node-opcua-certificate-manager";
+import { type CertificateManager, OPCUACertificateManager } from "node-opcua-certificate-manager";
 import { makeSHA1Thumbprint, readCertificateChainAsync } from "node-opcua-crypto";
 import { make_errorLog, make_warningLog } from "node-opcua-debug";
 
@@ -28,6 +28,16 @@ const RECORD_FILE = "provisional_trust.json";
 
 /** Which list of the TrustList a provisionally trusted certificate sits in. */
 export type ProvisionalList = "trusted" | "issuers";
+
+/**
+ * Run an operation that reads or changes the TrustList in many steps: a
+ * certificate check, or another such operation, does not see it half done.
+ * A CertificateGroup can have a CertificateManager of node-opcua-pki, which
+ * cannot do this: the operation then runs at once.
+ */
+export async function asOneTrustListOperation<T>(cm: CertificateManager, operation: () => Promise<T>): Promise<T> {
+    return await (cm instanceof OPCUACertificateManager ? cm.updateTrustList(operation) : operation());
+}
 
 const records = new WeakMap<CertificateManager, Set<string>>();
 
@@ -133,6 +143,11 @@ export async function hasConfirmedTrust(cm: CertificateManager): Promise<boolean
  * the number of certificates removed.
  */
 export async function withdrawProvisionalTrust(cm: CertificateManager): Promise<number> {
+    // an issuer that is kept is removed, then added again
+    return await asOneTrustListOperation(cm, () => _withdrawProvisionalTrust(cm));
+}
+
+async function _withdrawProvisionalTrust(cm: CertificateManager): Promise<number> {
     const record = load(cm);
     let withdrawn = 0;
     const entries = [...record];

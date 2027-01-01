@@ -35,7 +35,13 @@ import { VerificationStatus } from "node-opcua-pki";
 import { type CallbackT, type StatusCode, StatusCodes } from "node-opcua-status-code";
 import { type CallMethodResultOptions, TrustListDataType } from "node-opcua-types";
 import { DataType, Variant } from "node-opcua-variant";
-import { confirmTrust, isSharedTrustListStore, leafCertificatesIn, leafThumbprintsIn } from "./application_setup.js";
+import {
+    asOneTrustListOperation,
+    confirmTrust,
+    isSharedTrustListStore,
+    leafCertificatesIn,
+    leafThumbprintsIn
+} from "./application_setup.js";
 import type { PushCertificateManagerServerImpl } from "./push_certificate_manager_server_impl.js";
 import { rolePermissionAdminOnly } from "./roles_and_permissions.js";
 import { hasEncryptedChannel, hasExpectedUserAccess } from "./tools.js";
@@ -383,57 +389,62 @@ async function applyTrustListChanges(cm: OPCUACertificateManager, trustListData:
 
         // Nothing below runs unless every uploaded certificate is valid, so an
         // invalid upload leaves the TrustList (CRLs included) as it was.
-        // Process CRLs
-        if ((trustListData.specifiedLists & TrustListMasks.IssuerCrls) === TrustListMasks.IssuerCrls) {
-            doDebug && debugLog("Processing issuer CRLs");
-            await cm.clearRevocationLists("issuers");
-            if (trustListData.issuerCrls && trustListData.issuerCrls.length > 0) {
-                doDebug && debugLog(` Writing ${trustListData.issuerCrls.length} issuer CRLs`);
-                for (const crl of trustListData.issuerCrls) {
-                    await cm.addRevocationList(crl, "issuers");
-                }
-            }
-        }
-
-        if ((trustListData.specifiedLists & TrustListMasks.TrustedCrls) === TrustListMasks.TrustedCrls) {
-            doDebug && debugLog("Processing trusted CRLs");
-            await cm.clearRevocationLists("trusted");
-            if (trustListData.trustedCrls && trustListData.trustedCrls.length > 0) {
-                doDebug && debugLog(` Writing ${trustListData.trustedCrls.length} trusted CRLs`);
-                for (const crl of trustListData.trustedCrls) {
-                    await cm.addRevocationList(crl, "trusted");
-                }
-            }
-        }
-
-        // Update certificates. A list whose bit is set is replaced by the one
-        // uploaded, not added to (§7.8.2.5: the Server "creates a new TrustList
-        // that includes the existing TrustList plus any updates"; §7.8.2.9: a
-        // list whose bit is not set is not changed). The uploaded certificates
-        // are added before the others are removed: should an add fail, the
-        // list is left larger than asked, never emptier, so nobody who was
-        // trusted is locked out by a half-applied write.
-        if ((trustListData.specifiedLists & TrustListMasks.TrustedCertificates) === TrustListMasks.TrustedCertificates) {
-            const uploaded = trustListData.trustedCertificates ?? [];
-            for (const cert of uploaded) {
-                await cm.trustCertificate(cert);
-            }
-            await confirmTrust(cm, "trusted", uploaded.map(leafThumbprint));
-            await removeCertificatesNotIn(cm, cm.trustedFolder, uploaded, (thumbprint) => cm.removeTrustedCertificate(thumbprint));
-        }
-        if ((trustListData.specifiedLists & TrustListMasks.IssuerCertificates) === TrustListMasks.IssuerCertificates) {
-            const uploaded = trustListData.issuerCertificates ?? [];
-            for (const cert of uploaded) {
-                await cm.addIssuer(cert);
-            }
-            await confirmTrust(cm, "issuers", uploaded.map(leafThumbprint));
-            await removeCertificatesNotIn(cm, cm.issuersCertFolder, uploaded, (thumbprint) => cm.removeIssuer(thumbprint));
-        }
-
+        // The CRLs are removed before the uploaded ones are written: a
+        // certificate check must not run in between, and find them missing.
+        await asOneTrustListOperation(cm, () => writeTrustListChanges(cm, trustListData));
         return StatusCodes.Good;
     } catch (err) {
         errorLog("Error in applyTrustListChanges:", err);
         return StatusCodes.BadInternalError;
+    }
+}
+
+/** Write the lists of `trustListData` whose bit is set to the store: the CRLs, then the certificates. */
+async function writeTrustListChanges(cm: OPCUACertificateManager, trustListData: TrustListDataType): Promise<void> {
+    if ((trustListData.specifiedLists & TrustListMasks.IssuerCrls) === TrustListMasks.IssuerCrls) {
+        doDebug && debugLog("Processing issuer CRLs");
+        await cm.clearRevocationLists("issuers");
+        if (trustListData.issuerCrls && trustListData.issuerCrls.length > 0) {
+            doDebug && debugLog(` Writing ${trustListData.issuerCrls.length} issuer CRLs`);
+            for (const crl of trustListData.issuerCrls) {
+                await cm.addRevocationList(crl, "issuers");
+            }
+        }
+    }
+
+    if ((trustListData.specifiedLists & TrustListMasks.TrustedCrls) === TrustListMasks.TrustedCrls) {
+        doDebug && debugLog("Processing trusted CRLs");
+        await cm.clearRevocationLists("trusted");
+        if (trustListData.trustedCrls && trustListData.trustedCrls.length > 0) {
+            doDebug && debugLog(` Writing ${trustListData.trustedCrls.length} trusted CRLs`);
+            for (const crl of trustListData.trustedCrls) {
+                await cm.addRevocationList(crl, "trusted");
+            }
+        }
+    }
+
+    // Update certificates. A list whose bit is set is replaced by the one
+    // uploaded, not added to (§7.8.2.5: the Server "creates a new TrustList
+    // that includes the existing TrustList plus any updates"; §7.8.2.9: a
+    // list whose bit is not set is not changed). The uploaded certificates
+    // are added before the others are removed: should an add fail, the
+    // list is left larger than asked, never emptier, so nobody who was
+    // trusted is locked out by a half-applied write.
+    if ((trustListData.specifiedLists & TrustListMasks.TrustedCertificates) === TrustListMasks.TrustedCertificates) {
+        const uploaded = trustListData.trustedCertificates ?? [];
+        for (const cert of uploaded) {
+            await cm.trustCertificate(cert);
+        }
+        await confirmTrust(cm, "trusted", uploaded.map(leafThumbprint));
+        await removeCertificatesNotIn(cm, cm.trustedFolder, uploaded, (thumbprint) => cm.removeTrustedCertificate(thumbprint));
+    }
+    if ((trustListData.specifiedLists & TrustListMasks.IssuerCertificates) === TrustListMasks.IssuerCertificates) {
+        const uploaded = trustListData.issuerCertificates ?? [];
+        for (const cert of uploaded) {
+            await cm.addIssuer(cert);
+        }
+        await confirmTrust(cm, "issuers", uploaded.map(leafThumbprint));
+        await removeCertificatesNotIn(cm, cm.issuersCertFolder, uploaded, (thumbprint) => cm.removeIssuer(thumbprint));
     }
 }
 
@@ -616,7 +627,7 @@ async function _addCertificate(
             warningLog("Issuer certificates must be added using the Write/CloseAndUpdate methods.");
         }
 
-        const status = await cm.addTrustedCertificateFromChain(certificateBuffer);
+        const status = await asOneTrustListOperation(cm, () => cm.addTrustedCertificateFromChain(certificateBuffer));
 
         if (status !== VerificationStatus.Good) {
             warningLog("Certificate validation failed:", status);

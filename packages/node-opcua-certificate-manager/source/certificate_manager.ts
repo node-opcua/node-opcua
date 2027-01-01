@@ -20,7 +20,9 @@ import {
     type PrivateKeyAlgorithm,
     type PrivateKeyPassphrase,
     type PrivateKeyProvider,
-    resolvePrivateKeyPassphrase
+    resolvePrivateKeyPassphrase,
+    type VerificationStatus,
+    type VerifyCertificateOptions
 } from "node-opcua-pki";
 import { type StatusCode, type StatusCodeCallback, StatusCodes } from "node-opcua-status-code";
 
@@ -277,6 +279,11 @@ export class OPCUACertificateManager extends CertificateManager implements ICert
      * CTT gives up after 20 s and reports BadTimeout instead of the status the
      * server had already decided on). On timeout the move carries on in the
      * background and a warning is logged.
+     *
+     * It is also how long a verification and an update of the trust list wait
+     * for each other, see {@link updateTrustList}. With a value that is too
+     * short for the update, a verification can read a trust list that is half
+     * written.
      */
     public static bookkeepingTimeout = 5000;
 
@@ -285,6 +292,10 @@ export class OPCUACertificateManager extends CertificateManager implements ICert
     public automaticallyAcceptUnknownCertificate: boolean;
     readonly #privateKeyPassphrase?: PrivateKeyPassphrase;
     readonly #privateKeyManaged: boolean;
+    /** the last update of the trust list that runs or waits, see {@link updateTrustList} */
+    #trustListUpdate?: Promise<void>;
+    /** the verifications that are reading the trust list */
+    readonly #verifications = new Set<Promise<unknown>>();
     /* */
     constructor(options: OPCUACertificateManagerOptions) {
         options = options || {};
@@ -425,6 +436,90 @@ export class OPCUACertificateManager extends CertificateManager implements ICert
             .catch((err) => callback(err));
         return undefined;
     }
+
+    /**
+     * Change the trust list (certificates and CRLs) in many steps, as one
+     * change for {@link verifyCertificate} and {@link checkCertificate}: a
+     * verification waits for the end of `update`, so its verdict does not come
+     * from a trust list that is half written, for example with the old CRLs
+     * gone and the new ones not there yet. Code that reads the whole list in
+     * many steps can use it too.
+     *
+     * `update` starts after the updates asked for before it, and after the
+     * verifications that are under way. An update and a verification wait for
+     * each other for {@link bookkeepingTimeout} at most, then go on, and a
+     * warning is logged.
+     *
+     * Do not wait for `verifyCertificate`, `checkCertificate` or
+     * `updateTrustList` of the same manager in `update`. Only this object
+     * waits: another manager on the same folder reads the files as they change.
+     *
+     * @returns the result of `update`
+     */
+    public async updateTrustList<T>(update: () => Promise<T>): Promise<T> {
+        const previous = this.#trustListUpdate;
+        const run = (async () => {
+            await previous;
+            if (this.#verifications.size > 0 && !(await this.#endsInTime(Promise.allSettled([...this.#verifications])))) {
+                warningLog(`${this.#late("the verification of a certificate")}: updating the trust list now`);
+            }
+            return await update();
+        })();
+        const end = () => {
+            if (this.#trustListUpdate === ended) {
+                this.#trustListUpdate = undefined;
+            }
+        };
+        const ended: Promise<void> = run.then(end, end);
+        this.#trustListUpdate = ended;
+        return await run;
+    }
+
+    /** Verify a certificate against the trust list, and not during an update of it, see {@link updateTrustList}. */
+    public async verifyCertificate(
+        certificate: Certificate | Certificate[],
+        options?: VerifyCertificateOptions
+    ): Promise<VerificationStatus> {
+        const noUpdate = async () => {
+            while (this.#trustListUpdate !== undefined && !expired) {
+                await this.#trustListUpdate;
+            }
+        };
+        let expired = false;
+        if (this.#trustListUpdate !== undefined && !(await this.#endsInTime(noUpdate()))) {
+            expired = true;
+            warningLog(`${this.#late("the update of the trust list")}: verifying a certificate against the list as it is now`);
+        }
+        // an update can start between the end of the wait and this line
+        if (this.#trustListUpdate !== undefined && !expired) {
+            return await this.verifyCertificate(certificate, options);
+        }
+        const verification = super.verifyCertificate(certificate, options);
+        this.#verifications.add(verification);
+        try {
+            return await verification;
+        } finally {
+            this.#verifications.delete(verification);
+        }
+    }
+
+    /** Whether `work` ends before {@link bookkeepingTimeout}. */
+    async #endsInTime(work: Promise<unknown>): Promise<boolean> {
+        let timer: NodeJS.Timeout | undefined;
+        const expired = new Promise<false>((resolve) => {
+            timer = setTimeout(() => resolve(false), OPCUACertificateManager.bookkeepingTimeout);
+        });
+        try {
+            return await Promise.race([work.then(() => true), expired]);
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    #late(what: string): string {
+        return `${what} has not ended after ${OPCUACertificateManager.bookkeepingTimeout} ms (store ${this.rootDir})`;
+    }
+
     async #checkCertificate(certificateChain: Certificate | Certificate[]): Promise<StatusCode> {
         const certificates = Array.isArray(certificateChain) ? certificateChain : [certificateChain];
 
