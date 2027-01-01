@@ -1,12 +1,13 @@
 import "mocha";
 import should from "should";
-import { definePolicy, getCryptoFactory, getSecurityPolicyLevel, SecurityPolicy } from "../source/index.js";
+import { definePolicy, getCryptoFactory, getSecurityPolicyKeyType, SecurityPolicy } from "../source/index.js";
 import { _unregisterSecurityPolicyForTest } from "../source/security_policy_registry.js";
 
 describe("SC the obsolete flag of a CryptoFactory", () => {
-    it("SC-1 only Basic128Rsa15 and Basic256 are obsolete", () => {
-        // getSecurityPolicyLevel does not log for a policy that has no factory
-        const usable = Object.values(SecurityPolicy).filter((policy) => getSecurityPolicyLevel(policy) !== undefined);
+    it("SC-1 of the RSA policies, only Basic128Rsa15 and Basic256 are obsolete", () => {
+        // getSecurityPolicyKeyType does not log for a policy that has no factory. The ECC policies are in the
+        // tests of node-opcua-security-ecc: a runner with several packages in one process can load them here
+        const usable = Object.values(SecurityPolicy).filter((policy) => getSecurityPolicyKeyType(policy) === "rsa");
         should(usable).containEql(SecurityPolicy.Basic256Sha256);
         const obsolete = usable.filter((policy) => getCryptoFactory(policy)?.obsolete);
         should(obsolete.sort()).eql([SecurityPolicy.Basic128Rsa15, SecurityPolicy.Basic256].sort());
