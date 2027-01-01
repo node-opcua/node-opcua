@@ -1,0 +1,20 @@
+{
+    "extends": "../tsconfig.common.json",
+    "compilerOptions": {
+        "rootDir": "source",
+        "outDir": "dist",
+        "composite": true,
+        "incremental": true
+    },
+    "include": [
+        "source/**/*.ts"
+    ],
+    "references": [
+        { "path": "../node-opcua-address-space-base" },
+        { "path": "../node-opcua-data-model" },
+        { "path": "../node-opcua-data-value" },
+        { "path": "../node-opcua-nodeid" },
+        { "path": "../node-opcua-status-code" },
+        { "path": "../node-opcua-variant" }
+    ]
+}
