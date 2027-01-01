@@ -32,7 +32,7 @@
         "node-opcua-file-transfer": "2.199.2",
         "node-opcua-hostname": "2.196.0",
         "node-opcua-nodeid": "2.190.0",
-        "node-opcua-pki": "7.4.5",
+        "node-opcua-pki": "7.4.6",
         "node-opcua-pseudo-session": "2.199.2",
         "node-opcua-secure-channel": "2.199.2",
         "node-opcua-server": "2.199.2",

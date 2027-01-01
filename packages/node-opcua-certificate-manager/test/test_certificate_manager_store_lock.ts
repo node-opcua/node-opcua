@@ -123,14 +123,9 @@ describe("OPCUACertificateManager and the store lock (FEAT-40)", function (this:
         // a store whose updates never complete: the lock is held elsewhere for good
         class StuckStore extends OPCUACertificateManager {
             public rejectCalls = 0;
-            public override rejectCertificate(certificate: Buffer): Promise<void>;
-            public override rejectCertificate(certificate: Buffer, callback: (err?: Error | null) => void): void;
-            public override rejectCertificate(_certificate: Buffer, callback?: (err?: Error | null) => void): Promise<void> | void {
+            public override recordUntrustedCertificate(): Promise<"rejected" | "trusted"> {
                 this.rejectCalls++;
-                if (callback) {
-                    return;
-                }
-                return new Promise<void>(() => {
+                return new Promise(() => {
                     /* never settles */
                 });
             }
@@ -158,12 +153,7 @@ describe("OPCUACertificateManager and the store lock (FEAT-40)", function (this:
         await populateStore(rootFolder, trusted);
 
         class FailingStore extends OPCUACertificateManager {
-            public override rejectCertificate(certificate: Buffer): Promise<void>;
-            public override rejectCertificate(certificate: Buffer, callback: (err?: Error | null) => void): void;
-            public override rejectCertificate(_certificate: Buffer, callback?: (err?: Error | null) => void): Promise<void> | void {
-                if (callback) {
-                    return;
-                }
+            public override recordUntrustedCertificate(): Promise<"rejected" | "trusted"> {
                 return Promise.reject(new Error("disk full"));
             }
         }

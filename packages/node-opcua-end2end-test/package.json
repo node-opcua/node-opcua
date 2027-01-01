@@ -35,7 +35,7 @@
         "node-opcua-nodeset-auto-id": "2.199.2",
         "node-opcua-nodeset-ijt-base": "2.199.2",
         "node-opcua-nodeset-machinery-result": "2.199.2",
-        "node-opcua-pki": "7.4.5",
+        "node-opcua-pki": "7.4.6",
         "node-opcua-server": "2.199.2",
         "node-opcua-server-discovery": "2.199.2",
         "node-opcua-service-browse": "2.199.2",
