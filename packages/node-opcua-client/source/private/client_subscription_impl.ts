@@ -295,6 +295,11 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
             if (!session) {
                 return callback?.(new Error("no session"));
             }
+            if (session._unfinishedRepair?.isPending(subscriptionId)) {
+                // the new session does not have this subscription yet: the repair transfers it, and deletes it
+                this._terminate_step2(callback as ErrorCallback);
+                return;
+            }
             session.deleteSubscriptions(
                 {
                     subscriptionIds: [subscriptionId]
@@ -1187,7 +1192,9 @@ export function __create_subscription(subscription: ClientSubscriptionImpl, call
         if (!Number.isFinite(subscription.subscriptionId) || !Number.isFinite(subscription.timeoutHint)) {
             return callback(new Error("CreateSubscription: the response has no usable subscriptionId or publishing interval"));
         }
-        if (Object.hasOwn(subscription.publishEngine.subscriptionMap, subscription.subscriptionId)) {
+        const isKnown = Object.hasOwn(subscription.publishEngine.subscriptionMap, subscription.subscriptionId);
+        session._unfinishedRepair?.onIdentifierReused(subscription.subscriptionId, isKnown);
+        if (isKnown) {
             return callback(new Error("CreateSubscription: the response has the subscriptionId of another subscription"));
         }
 

@@ -1,3 +1,3 @@
 **behaviour change** client: a session repair that fails after the new session is active starts again at the hook
-`beforeSubscriptionRecreate`: the session is restored only when the hook succeeds, and no duplicate subscription stays on
-the server. A repair sends no PublishRequest before Republish ends, or for a session with no subscription. (#2087)
+`beforeSubscriptionRecreate`, and the session is restored only when the hook succeeds. While the hook fails, the client
+emits `connection_reestablished`, its other sessions work, and the requests held during the outage are sent. (#2087)

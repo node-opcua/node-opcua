@@ -143,6 +143,7 @@ import { ClientSidePublishEngine } from "./client_publish_engine.js";
 import { ClientSubscriptionImpl } from "./client_subscription_impl.js";
 import type { IClientBase } from "./i_private_client.js";
 import { repair_client_session } from "./reconnection/reconnection.js";
+import type { UnfinishedRepair } from "./reconnection/unfinished_repair.js";
 import { resultCountMismatch } from "./result_count_mismatch.js";
 
 const helpAPIChange = process.env.DEBUG?.match(/API/);
@@ -281,10 +282,9 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
     /**
      * set from the creation of a replacement session until its repair is complete: an attempt that finds
      * it resumes at the hook, although ActivateSession succeeds.
-     * `subscriptionsToTransfer` are the subscriptions of the previous session that are not dealt with yet.
      * @internal
      */
-    public _unfinishedRepair?: { subscriptionsToTransfer: SubscriptionId[] };
+    public _unfinishedRepair?: UnfinishedRepair;
 
     /**
      * @internal
@@ -1650,7 +1650,22 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         // traffic - including the plain Read that readOperationLimits issues - always sees a
         // valid channel and passes straight through. Queueing on "reconnecting" alone would
         // park the repair's requests behind the repair that is waiting for them.
-        if (!this.isChannelValid() && (this._reconnecting.reconnecting || this._client.isReconnecting)) {
+        const isOutage = !this.isChannelValid() && (this._reconnecting.reconnecting || this._client.isReconnecting);
+        const isForLostSubscription = !!this._unfinishedRepair?.concerns(request);
+        if (this._unfinishedRepair?.step === "hook" && (isOutage || isForLostSubscription)) {
+            // The repair waits for the hook: a request of the hook that waits for the repair would never end.
+            callback(
+                new Error(
+                    isOutage
+                        ? "the connection was lost while the hook beforeSubscriptionRecreate was running"
+                        : "the subscription is not repaired yet: the hook beforeSubscriptionRecreate is running"
+                )
+            );
+            return;
+        }
+        // Between two attempts, the new session does not have the subscriptions of the lost one yet: the server
+        // would refuse the request. It waits until its subscription is transferred or created again.
+        if (isOutage || isForLostSubscription) {
             /* c8 ignore start */
             if (this._reconnecting.pendingTransactions.length > 10) {
                 if (!pendingTransactionMessageDisplayed) {
@@ -1701,7 +1716,10 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
                     this._reconnecting.pendingTransactions.length
                 );
                 request.requestHeader.requestHandle = requestHandleNotSetValue;
-                if (this.isReconnecting) {
+                if (this._unfinishedRepair?.step === "hook") {
+                    // the repair waits for the hook, and this request can come from the hook
+                    callback(err, response);
+                } else if (this.isReconnecting) {
                     // Hand it back to the queue rather than parking it on a one-shot
                     // session_restored listener: that event is emitted only when a repair
                     // succeeds, so a repair that gave up - or a dispose, which drops every
@@ -1764,6 +1782,18 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
             } else {
                 this.#reprocessRequest(0, pending.request, pending.callback);
             }
+        }
+    }
+
+    /**
+     * the session is active, but its repair is not complete and can stay so for long: send what was held
+     * during the outage. What is for a subscription that is not repaired yet is held again.
+     *
+     * @internal
+     */
+    public replayTransactionsOnActiveSession(): void {
+        for (const { request, callback } of this._reconnecting.pendingTransactions.splice(0)) {
+            this.performMessageTransaction(request, callback);
         }
     }
 

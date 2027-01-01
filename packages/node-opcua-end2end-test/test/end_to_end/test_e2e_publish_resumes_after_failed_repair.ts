@@ -19,6 +19,7 @@ import {
     type ServerSecureChannelLayer,
     ServiceFault,
     StatusCodes,
+    setNextSubscriptionId,
     TimestampsToReturn,
     type UAVariable
 } from "node-opcua";
@@ -385,4 +386,254 @@ describe("PRFR - publishing resumes after a session repair that fails first", fu
             should(trace).not.containEql("PublishRequest");
         });
     }
+
+    /** run `action` while the hook fails: the repair waits for its next attempt */
+    const whileHookFails = async (forget: "forgetSession" | "forgetAll", action: () => Promise<void>) => {
+        let hookSucceeds = false;
+        setHook(async () => (hookSucceeds ? undefined : new Error("not yet")));
+        await cut(forget);
+        await waitFor("the hook fails", () => failedRepairs >= 1);
+        await action();
+        should(restored).eql(0);
+        hookSucceeds = true;
+        await waitFor("the session is restored", () => restored === 1, 30_000);
+    };
+    const settles = async <T>(what: string, promise: Promise<T>, timeout = 8000): Promise<T> => {
+        let timer: NodeJS.Timeout | undefined;
+        const late = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error(`this did not settle in ${timeout} ms: ${what}`)), timeout);
+        });
+        try {
+            return await Promise.race([promise, late]);
+        } finally {
+            clearTimeout(timer);
+        }
+    };
+    const serverTime = { nodeId: "i=2258", attributeId: AttributeIds.Value };
+    const withoutTransferSubscriptions = async (action: () => Promise<void>) => {
+        const handlers = server as unknown as Record<string, (message: Message, channel: ServerSecureChannelLayer) => void>;
+        const transferSubscriptions = handlers._on_TransferSubscriptionsRequest;
+        handlers._on_TransferSubscriptionsRequest = (message, channel) => {
+            const response = new ServiceFault({ responseHeader: { serviceResult: StatusCodes.BadServiceUnsupported } });
+            channel.send_response("MSG", response, message);
+        };
+        try {
+            await action();
+        } finally {
+            handlers._on_TransferSubscriptionsRequest = transferSubscriptions;
+        }
+    };
+
+    it("PRFR-11 the connection breaks while the hook runs, then the hook reads with the session", async () => {
+        await connect();
+        const errors: string[] = [];
+        setHook(async (call) => {
+            if (call === 1) {
+                breakConnection();
+                await pause(300);
+            }
+            try {
+                await session.read(serverTime);
+            } catch (err) {
+                errors.push((err as Error).message);
+                throw err;
+            }
+            return undefined;
+        });
+        await cut("forgetSession");
+        await isRestored(2);
+        should(errors.length).eql(1);
+    });
+
+    for (const event of ["session_repaired", "session_restored"]) {
+        it(`PRFR-12 a listener of ${event} throws after a repair that failed first`, async () => {
+            await connect();
+            session.on(event, () => {
+                throw new Error("this listener fails");
+            });
+            let reestablished = 0;
+            client.on("connection_reestablished", () => reestablished++);
+            setHook(async (call) => (call === 1 ? new Error("not yet") : undefined));
+            await cut("forgetSession");
+            await waitFor("the session is restored", () => restored === 1);
+            await waitFor("the repair ends", () => !session.isReconnecting && reestablished === 1, 5000);
+            await receivesNewValue();
+            should(hookCalls).eql(2);
+            should(restored).eql(1);
+        });
+    }
+
+    it("PRFR-13 the server gives the identifier of the lost subscription to another one", async () => {
+        await connect();
+        await whileHookFails("forgetAll", async () => {
+            setNextSubscriptionId(subscription.subscriptionId);
+            await session.createSubscription2({ requestedPublishingInterval: 100 }).then(
+                () => {
+                    throw new Error("the client must refuse a second subscription with the same identifier");
+                },
+                () => undefined
+            );
+        });
+        await receivesNewValue();
+        should(server.engine.currentSubscriptionCount).eql(1);
+    });
+
+    it("PRFR-14 no TransferSubscriptions, the same identifiers again, and the connection breaks at the second one", async () => {
+        await withoutTransferSubscriptions(async () => {
+            await connect();
+            const other = await session.createSubscription2({
+                requestedPublishingInterval: 100,
+                requestedLifetimeCount: 1000,
+                requestedMaxKeepAliveCount: 10,
+                publishingEnabled: true
+            });
+            should(other.subscriptionId).eql(subscription.subscriptionId + 1);
+            setHook(async () => undefined);
+            let creations = 0;
+            const onRequest = (request: Request) => {
+                if (request.constructor.name === "CreateSubscriptionRequest" && ++creations === 2) breakConnection();
+            };
+            server.on("request", onRequest);
+            try {
+                const firstId = subscription.subscriptionId;
+                await pause(200);
+                setNextSubscriptionId(firstId);
+                await cut("forgetAll");
+                await waitFor("the session is restored", () => restored === 1, 30_000);
+            } finally {
+                server.removeListener("request", onRequest);
+            }
+            await receivesNewValue();
+            should(creations).eql(3, "the first subscription is created one time, the second one two times");
+            should(server.engine.currentSubscriptionCount).eql(2);
+        });
+    });
+
+    it("PRFR-15 the hook rejects with no reason: this is a failure", async () => {
+        await connect();
+        setHook((call) => (call <= 2 ? Promise.reject() : Promise.resolve(undefined)));
+        await cut("forgetSession");
+        await isRestored(3);
+        should(failedRepairs).eql(2);
+    });
+
+    it("PRFR-16 the hook fails for one session: the client and its other session work again", async () => {
+        await connect();
+        const first = session;
+        const second = await client.createSession();
+        const secondSubscription = await second.createSubscription2({
+            requestedPublishingInterval: 100,
+            requestedLifetimeCount: 1000,
+            requestedMaxKeepAliveCount: 10,
+            publishingEnabled: true
+        });
+        const secondItem = (await secondSubscription.monitor(
+            { nodeId: variable.nodeId, attributeId: AttributeIds.Value },
+            { samplingInterval: 50, queueSize: 10, discardOldest: true },
+            TimestampsToReturn.Both
+        )) as ClientMonitoredItem;
+        const secondReceived: number[] = [];
+        secondItem.on("changed", (dataValue: DataValue) => secondReceived.push(dataValue.value.value));
+        let reestablished = 0;
+        client.on("connection_reestablished", () => reestablished++);
+
+        let hookSucceeds = false;
+        (client as unknown as WithHook).beforeSubscriptionRecreate = async (s) =>
+            s === first && !hookSucceeds ? new Error("not yet") : undefined;
+        const secondReceives = async () => {
+            const expected = ++value;
+            variable.setValueFromSource({ dataType: DataType.Double, value: expected });
+            await waitFor("the second session receives the value", () => secondReceived.includes(expected), 10_000);
+        };
+        await cut("forgetSession");
+        await waitFor("the connection is established again", () => reestablished === 1);
+        await secondReceives();
+        should(restored).eql(0);
+
+        // another outage, while the repair of the first session still waits
+        breakConnection();
+        await waitFor("the client sees the loss", () => client.isReconnecting);
+        await waitFor("the connection is established again", () => reestablished === 2);
+        await secondReceives();
+        should(restored).eql(0);
+
+        hookSucceeds = true;
+        await waitFor("the first session is restored", () => restored === 1);
+        await receivesNewValue();
+        should(server.engine.currentSubscriptionCount).eql(2);
+    });
+
+    it("PRFR-17 a request made in the outage gets its answer while the hook fails", async () => {
+        await connect();
+        setHook(async () => new Error("not yet"));
+        await cut("forgetSession");
+        const dataValue = await settles("the read", session.read(serverTime));
+        should(dataValue.statusCode).eql(StatusCodes.Good);
+        should(restored).eql(0);
+    });
+
+    it("PRFR-17b a request that finds its session lost gets its answer while the hook fails", async () => {
+        await connect({ withSubscription: false });
+        setHook(async () => new Error("not yet"));
+        for (const s of server.engine.getSessions()) server.engine.closeSession(s.authenticationToken, false, "Timeout");
+        const dataValue = await settles("the read", session.read(serverTime));
+        should(dataValue.statusCode).eql(StatusCodes.Good);
+        should(restored).eql(0);
+    });
+
+    for (const forget of ["forgetSession", "forgetAll"] as const) {
+        it(`PRFR-18 an item is added while the hook fails (${forget})`, async () => {
+            await connect();
+            const addedReceived: number[] = [];
+            let added: Promise<unknown> | undefined;
+            await whileHookFails(forget, async () => {
+                added = subscription
+                    .monitor(
+                        { nodeId: variable.nodeId, attributeId: AttributeIds.Value },
+                        { samplingInterval: 50, queueSize: 10, discardOldest: true },
+                        TimestampsToReturn.Both
+                    )
+                    .then((i) => (i as ClientMonitoredItem).on("changed", (d: DataValue) => addedReceived.push(d.value.value)));
+                added.catch(() => undefined);
+                await pause(300);
+            });
+            await settles("monitor", added as Promise<unknown>);
+            await receivesNewValue();
+            await waitFor("the new item receives the value", () => addedReceived.includes(value), 5000);
+            should(Object.keys(subscription.monitoredItems).length).eql(2);
+        });
+
+        it(`PRFR-19 a subscription is terminated while the hook fails (${forget})`, async () => {
+            await connect();
+            await whileHookFails(forget, async () => {
+                await settles("terminate", subscription.terminate(), 1000);
+            });
+            await pause(300);
+            const { _orphanPublishEngine: orphans } = server.engine as unknown as WithOrphans;
+            should(orphans?.subscriptions.length ?? 0).eql(0, "no subscription stays alone on the server");
+            should(server.engine.currentSubscriptionCount).eql(0);
+        });
+    }
+
+    it("PRFR-20 the hook itself uses a subscription that is not repaired yet: it gets an error", async () => {
+        await connect();
+        let message = "";
+        setHook(async (call) => {
+            if (call === 1) {
+                try {
+                    await subscription.monitor(
+                        { nodeId: variable.nodeId, attributeId: AttributeIds.Value },
+                        { samplingInterval: 50, queueSize: 10, discardOldest: true },
+                        TimestampsToReturn.Both
+                    );
+                } catch (err) {
+                    message = (err as Error).message;
+                }
+            }
+            return undefined;
+        });
+        await cut("forgetSession");
+        await isRestored(1);
+        should(message).match(/not repaired yet/);
+    });
 });
