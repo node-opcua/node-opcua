@@ -29,7 +29,7 @@ import "mocha";
 import { scratch } from "../../test_helpers/paths.js";
 import { waitForEvent } from "../../test_helpers/utils.js";
 
-const port = 5923;
+const port = 5925;
 const portOfCurveServer = 5924;
 
 type Curve = "prime256v1" | "secp384r1";
