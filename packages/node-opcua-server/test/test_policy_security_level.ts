@@ -17,7 +17,7 @@ describe("the security level of a SecurityPolicy comes from its CryptoFactory", 
             should(level).eql(securityPolicyLevel(uri));
             should(getCryptoFactory(uri as SecurityPolicy)?.securityLevel).eql(level);
         }
-        should(count).be.eql(8);
+        should(count).be.eql(10);
     });
 
     it("PD-4 a defined policy has the level of its parent, or its own", () => {

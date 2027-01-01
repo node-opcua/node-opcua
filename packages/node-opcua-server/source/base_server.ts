@@ -13,7 +13,6 @@ import { assert } from "node-opcua-assert";
 import { getDefaultCertificateManager, type OPCUACertificateManager } from "node-opcua-certificate-manager";
 import { performCertificateSanityCheck } from "node-opcua-client";
 import {
-    getEcKeyOperationsFromProvider,
     type ICertificateChainProvider,
     type ICertificateStore,
     type IOPCUASecureObjectOptions,
@@ -38,10 +37,14 @@ import {
     resolveFullyQualifiedDomainName
 } from "node-opcua-hostname";
 import {
+    type CertificateKeyKind,
+    certificateSlotOfCurvePolicy,
     coerceSecurityPolicy,
     getAsymmetricKeyType,
     getCryptoFactory,
+    keyKindOfProvider,
     type Message,
+    policyAcceptsKeyKind,
     type Request,
     type Response,
     SecurityPolicy,
@@ -534,43 +537,37 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
     }
 
     /**
-     * The families of key ("rsa", "ec") of the security policies of each list. A list that is
-     * undefined is the default list, with policies for an RSA key only.
+     * The security policies of each list, one time each and without the policy None. A list that
+     * is undefined is the default list, with policies for an RSA key only: Basic256Sha256 stands
+     * for them.
      *
      * @internal
      */
-    protected keyFamiliesOfSecurityPolicies(
+    protected securityPoliciesOfLists(
         lists: (readonly (SecurityPolicy | string | SecurityPolicyDefinition)[] | undefined)[]
-    ): Set<"rsa" | "ec"> {
-        const families = new Set<"rsa" | "ec">();
-        for (const list of lists) {
-            if (!list) {
-                families.add("rsa");
-                continue;
-            }
-            for (const policy of list.map((p) => coerceSecurityPolicy(p))) {
-                const cryptoFactory = policy === SecurityPolicy.None ? null : getCryptoFactory(policy);
-                if (cryptoFactory) {
-                    families.add(getAsymmetricKeyType(cryptoFactory) === "ec" ? "ec" : "rsa");
-                }
-            }
-        }
-        return families;
+    ): Set<SecurityPolicy> {
+        const policies = lists.flatMap((list) =>
+            list ? list.map((p) => coerceSecurityPolicy(p)) : [SecurityPolicy.Basic256Sha256]
+        );
+        return new Set(policies.filter((policy) => policy !== SecurityPolicy.None));
     }
 
     /**
-     * A security policy needs a certificate with a key of its family. For each family of
-     * `families` that the certificate of this server does not serve, the certificate store gets
-     * one more slot (`OPCUACertificateManager.ensureSlot`): a private key, and a self-signed
-     * certificate when the slot has no certificate. The trust list is the same for all the
-     * certificates. The endpoints take the returned providers.
+     * A security policy needs a certificate with an RSA key, or with a key on the curve of the
+     * policy. For each policy that the certificate of this server does not serve, the certificate
+     * store gets one more slot (`OPCUACertificateManager.ensureSlot`): a private key, and a
+     * self-signed certificate when the slot has no certificate. Policies with the same kind of key
+     * share one slot. The trust list is the same for all the certificates. The endpoints take the
+     * returned providers.
      *
      * Nothing is made for a server whose certificate is in memory, or that has a certificate
      * store with no slots: the endpoint then says which certificate is missing.
      *
      * @internal
      */
-    protected async makeCertificatesForKeyFamilies(families: Iterable<"rsa" | "ec">): Promise<ICertificateChainProvider[]> {
+    protected async makeCertificatesForSecurityPolicies(
+        securityPolicies: Iterable<SecurityPolicy>
+    ): Promise<ICertificateChainProvider[]> {
         const providers: ICertificateChainProvider[] = [];
         const cm = this.serverCertificateManager as unknown as Partial<OPCUACertificateManager>;
         if (
@@ -581,20 +578,27 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
         ) {
             return providers;
         }
-        let firstFamily: "rsa" | "ec" = "rsa";
+        const keyKinds: CertificateKeyKind[] = [];
         try {
-            firstFamily = getEcKeyOperationsFromProvider(this.getProvider()) ? "ec" : "rsa";
+            keyKinds.push(keyKindOfProvider(this.getProvider()));
         } catch (_err) {
             // a key that cannot be read now is taken as before, as an RSA key
+            keyKinds.push("rsa");
         }
-        for (const family of families) {
-            if (family === firstFamily) {
+        for (const securityPolicy of securityPolicies) {
+            const cryptoFactory = getCryptoFactory(securityPolicy);
+            if (!cryptoFactory || keyKinds.some((keyKind) => policyAcceptsKeyKind(cryptoFactory, keyKind))) {
                 continue;
             }
-            const slot =
-                family === "ec"
-                    ? await cm.ensureSlot("EccNistP256")
-                    : (cm.getSlot("RsaSha256") ?? cm.getSlot("RsaMin") ?? (await cm.ensureSlot("RsaSha256")));
+            const policyIsForCurve = getAsymmetricKeyType(cryptoFactory) === "ec";
+            const curveSlot = policyIsForCurve ? certificateSlotOfCurvePolicy(cryptoFactory) : null;
+            if (policyIsForCurve && !curveSlot) {
+                // no slot for the curve of this policy: the endpoint says which certificate is missing
+                continue;
+            }
+            const slot = curveSlot
+                ? await cm.ensureSlot(curveSlot)
+                : (cm.getSlot("RsaSha256") ?? cm.getSlot("RsaMin") ?? (await cm.ensureSlot("RsaSha256")));
             if ((await slot.getStatus()) === "empty") {
                 await withLock({ fileToLock: `${slot.certificateFile}.mutex` }, async () => {
                     if ((await slot.getStatus()) !== "empty") {
@@ -624,6 +628,7 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
             // and the host names and the chain, as for the first certificate
             this._checkCertificateSanMismatch(provider.getCertificate(), slot.certificateFile);
             this._checkOwnCertificateChainCompleteness(provider.getCertificateChain(), slot.certificateFile);
+            keyKinds.push(keyKindOfProvider(provider));
             providers.push(provider);
         }
         return providers;

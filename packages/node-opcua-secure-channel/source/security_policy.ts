@@ -182,6 +182,24 @@ export enum SecurityPolicy {
      * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
      */
     ECC_nistP256_ChaChaPoly = "http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP256_ChaChaPoly",
+    /**
+     * ECDSA with SHA-384 and ECDH on the curve nistP384, then AES-256-GCM for the chunks of the
+     * channel. The application certificate has a key on the curve nistP384.
+     * It is one of {@link eccSecurityPolicies}, which are Experimental: see EXPERIMENTAL.md.
+     *
+     * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+     * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+     */
+    ECC_nistP384_AesGcm = "http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP384_AesGcm",
+    /**
+     * ECC_nistP384_AesGcm with ChaCha20-Poly1305 (RFC 8439) in place of AES-256-GCM for the chunks
+     * of the channel and for the secret of a user token.
+     * It is one of {@link eccSecurityPolicies}, which are Experimental: see EXPERIMENTAL.md.
+     *
+     * @unstable The shape of this symbol can change in any release: it is an Unstable API of
+     * EXPERIMENTAL.md. It is on when you use it, there is no switch and it logs no warning.
+     */
+    ECC_nistP384_ChaChaPoly = "http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP384_ChaChaPoly",
     PubSub_Aes128_CTR = "http://opcfoundation.org/UA/SecurityPolicy#PubSub_Aes128_CTR",
     PubSub_Aes256_CTR = "http://opcfoundation.org/UA/SecurityPolicy#PubSub_Aes256_CTR",
 
@@ -252,6 +270,8 @@ export function coerceSecurityPolicy(value?: string | SecurityPolicy | SecurityP
         value === "ECC_nistP256" ||
         value === "ECC_nistP256_AesGcm" ||
         value === "ECC_nistP256_ChaChaPoly" ||
+        value === "ECC_nistP384_AesGcm" ||
+        value === "ECC_nistP384_ChaChaPoly" ||
         value === "Basic256Rsa15"
     ) {
         return SecurityPolicy[value];
@@ -268,6 +288,8 @@ export function coerceSecurityPolicy(value?: string | SecurityPolicy | SecurityP
             value === SecurityPolicy.ECC_nistP256 ||
             value === SecurityPolicy.ECC_nistP256_AesGcm ||
             value === SecurityPolicy.ECC_nistP256_ChaChaPoly ||
+            value === SecurityPolicy.ECC_nistP384_AesGcm ||
+            value === SecurityPolicy.ECC_nistP384_ChaChaPoly ||
             value === SecurityPolicy.None
         )
     ) {
@@ -642,8 +664,8 @@ export interface CryptoFactory {
     /**
      * The order of preference of the policy, from 0 to 9: a server uses it to sort its endpoints, and a
      * discovery client uses it to choose one. The core policies give these values: None 0, Basic128Rsa15 2,
-     * Basic256 5, Aes128_Sha256_RsaOaep 7, the three ECC policies 7, Basic256Sha256 8 and
-     * Aes256_Sha256_RsaPss 9. A policy that is defined from another one has the level of it, unless it
+     * Basic256 5, Aes128_Sha256_RsaOaep 7, the three ECC policies on nistP256 7, Basic256Sha256 and the
+     * two ECC policies on nistP384 8, and Aes256_Sha256_RsaPss 9. A policy that is defined from another one has the level of it, unless it
      * gives its own. A policy that gives none has the level 0.
      *
      *
@@ -1095,7 +1117,9 @@ const _Aes256_Sha256_RsaPss: CryptoFactory = {
 export const eccSecurityPolicies: readonly SecurityPolicy[] = [
     SecurityPolicy.ECC_nistP256,
     SecurityPolicy.ECC_nistP256_AesGcm,
-    SecurityPolicy.ECC_nistP256_ChaChaPoly
+    SecurityPolicy.ECC_nistP256_ChaChaPoly,
+    SecurityPolicy.ECC_nistP384_AesGcm,
+    SecurityPolicy.ECC_nistP384_ChaChaPoly
 ];
 
 /**
@@ -1106,7 +1130,9 @@ export const eccSecurityPolicies: readonly SecurityPolicy[] = [
 const policyPackages: Readonly<Partial<Record<SecurityPolicy, string>>> = Object.freeze({
     [SecurityPolicy.ECC_nistP256]: "node-opcua-security-ecc",
     [SecurityPolicy.ECC_nistP256_AesGcm]: "node-opcua-security-ecc",
-    [SecurityPolicy.ECC_nistP256_ChaChaPoly]: "node-opcua-security-ecc"
+    [SecurityPolicy.ECC_nistP256_ChaChaPoly]: "node-opcua-security-ecc",
+    [SecurityPolicy.ECC_nistP384_AesGcm]: "node-opcua-security-ecc",
+    [SecurityPolicy.ECC_nistP384_ChaChaPoly]: "node-opcua-security-ecc"
 });
 
 /**

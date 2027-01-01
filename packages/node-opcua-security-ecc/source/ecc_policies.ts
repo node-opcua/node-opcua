@@ -1,8 +1,9 @@
 /**
  * @module node-opcua-security-ecc
  *
- * The three SecurityPolicies for a key on the curve P-256 (OPC 10000-7): ECC_nistP256,
- * ECC_nistP256_AesGcm and ECC_nistP256_ChaChaPoly.
+ * The SecurityPolicies for a key on an elliptic curve (OPC 10000-7): ECC_nistP256,
+ * ECC_nistP256_AesGcm and ECC_nistP256_ChaChaPoly for a key on the curve P-256, and
+ * ECC_nistP384_AesGcm and ECC_nistP384_ChaChaPoly for a key on the curve P-384.
  */
 import {
     definePolicy,
@@ -19,11 +20,13 @@ import {
 const eccExperimentalMessage =
     "a SecureChannel with a SecurityPolicy for a key on an elliptic curve (eccSecurityPolicies, such as ECC_nistP256) is experimental: do not use it in production where security matters, see EXPERIMENTAL.md";
 
-/** The three definitions. */
+/** The five definitions. */
 export interface EccPolicyDefinitions {
     readonly nistP256: SecurityPolicyDefinition;
     readonly nistP256AesGcm: SecurityPolicyDefinition;
     readonly nistP256ChaChaPoly: SecurityPolicyDefinition;
+    readonly nistP384AesGcm: SecurityPolicyDefinition;
+    readonly nistP384ChaChaPoly: SecurityPolicyDefinition;
 }
 
 // a second copy of this package in the process gives the definition that is already in the table
@@ -32,7 +35,7 @@ function defineOnce(uri: SecurityPolicy, define: () => SecurityPolicyDefinition)
 }
 
 /**
- * Define the three policies, one time for each process. A second call gives the same definitions.
+ * Define the five policies, one time for each process. A second call gives the same definitions.
  * @internal
  */
 export function defineEccPolicies(): EccPolicyDefinitions {
@@ -129,5 +132,45 @@ export function defineEccPolicies(): EccPolicyDefinitions {
         })
     );
 
-    return Object.freeze({ nistP256, nistP256AesGcm, nistP256ChaChaPoly });
+    const nistP384AesGcm = defineOnce(SecurityPolicy.ECC_nistP384_AesGcm, () =>
+        definePolicy({
+            uri: SecurityPolicy.ECC_nistP384_AesGcm,
+            extends: nistP256AesGcm,
+            cryptoFactory: {
+                securityLevel: 8,
+                experimental: eccExperimentalMessage,
+
+                // the public key of an ephemeral key on the curve: x then y, 48 bytes each
+                secureChannelNonceLength: 96,
+                keyEstablishment: ecdh("secp384r1"),
+                keyDerivationHash: "SHA-384",
+                certificateCurves: ["secp384r1"],
+                certificateThumbprintHash: "sha384",
+
+                ecdsaSignParams: { hash: "SHA-384" },
+                asymmetricSignatureAlgorithm: "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384",
+                maximumAsymmetricKeyLength: 48,
+                minimumAsymmetricKeyLength: 48,
+
+                // an encrypting key of 32 bytes; the initialization vector and the tag are those of P-256
+                derivedEncryptionKeyLength: 32,
+                symmetricKeyLength: 32,
+                symmetricEncryptionAlgorithm: "aes-256-gcm"
+            }
+        })
+    );
+
+    const nistP384ChaChaPoly = defineOnce(SecurityPolicy.ECC_nistP384_ChaChaPoly, () =>
+        definePolicy({
+            uri: SecurityPolicy.ECC_nistP384_ChaChaPoly,
+            extends: nistP384AesGcm,
+            cryptoFactory: {
+                experimental: eccExperimentalMessage,
+                // ChaCha20-Poly1305 of RFC 8439: the lengths are those of AES-256-GCM
+                symmetricEncryptionAlgorithm: "chacha20-poly1305"
+            }
+        })
+    );
+
+    return Object.freeze({ nistP256, nistP256AesGcm, nistP256ChaChaPoly, nistP384AesGcm, nistP384ChaChaPoly });
 }

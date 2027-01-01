@@ -5615,17 +5615,17 @@ export abstract class OPCUAServerCore<
     public async initializeCM(): Promise<void> {
         await super.initializeCM();
         await this.userCertificateManager.initialize();
-        await this.#prepareCertificateForEachKeyFamily();
+        await this.#prepareCertificateForEachPolicy();
     }
 
     /**
-     * The certificates of this server for the families of key that its first certificate does
-     * not serve: one provider for each. The endpoints take them.
+     * The certificates of this server for the security policies that its first certificate does
+     * not serve: one provider for each kind of key. The endpoints take them.
      */
     #additionalCertificateProviders: ICertificateChainProvider[] = [];
 
-    /** the families of key ("rsa", "ec") of the security policies that the options ask for */
-    #keyFamiliesOfConfiguredPolicies(): Set<"rsa" | "ec"> {
+    /** the security policies that the options ask for */
+    #configuredSecurityPolicies(): Set<SecurityPolicy> {
         const options = this.options;
         const lists: ((SecurityPolicy | SecurityPolicyDefinition)[] | undefined)[] = [
             ...(options.endpoints || []),
@@ -5634,24 +5634,24 @@ export abstract class OPCUAServerCore<
         if (!options.endpoints) {
             lists.push(options.securityPolicies);
         }
-        return this.keyFamiliesOfSecurityPolicies(lists);
+        return this.securityPoliciesOfLists(lists);
     }
 
     /**
-     * A certificate for each family of key of the configured policies that the first certificate
-     * does not serve (see `makeCertificatesForKeyFamilies`). Nothing is made for a server that
+     * A certificate for each configured policy that the first certificate does not serve, and
+     * the certificates that are made before it do not serve (see `makeCertificatesForSecurityPolicies`). Nothing is made for a server that
      * has its key from `certificateKeyPairProvider`.
      */
-    async #prepareCertificateForEachKeyFamily(): Promise<void> {
+    async #prepareCertificateForEachPolicy(): Promise<void> {
         this.#additionalCertificateProviders = [];
         if (this.options.certificateKeyPairProvider) {
             return;
         }
-        this.#additionalCertificateProviders = await this.makeCertificatesForKeyFamilies(this.#keyFamiliesOfConfiguredPolicies());
+        this.#additionalCertificateProviders = await this.makeCertificatesForSecurityPolicies(this.#configuredSecurityPolicies());
     }
 
     /**
-     * Make again the providers of the certificates for the other families of key, from the
+     * Make again the providers of the certificates for the other kinds of key, from the
      * files of their slots, and give them to the endpoints. Push certificate management calls
      * it after ApplyChanges changed the certificate or the key of one of these slots: new
      * channels use the new pair, channels that are open keep theirs.
@@ -5659,7 +5659,7 @@ export abstract class OPCUAServerCore<
      * @internal
      */
     public async refreshAdditionalCertificateProviders(): Promise<void> {
-        await this.#prepareCertificateForEachKeyFamily();
+        await this.#prepareCertificateForEachPolicy();
         for (const endpoint of this.endpoints) {
             endpoint.setAdditionalCertificateProviders(this.#additionalCertificateProviders);
         }

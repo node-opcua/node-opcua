@@ -8,10 +8,13 @@
 import type { UAString } from "node-opcua-basic-types";
 import { type Certificate, exploreCertificate } from "node-opcua-crypto/web";
 import {
+    type CertificateKeyKind,
     fromURI,
+    getCryptoFactory,
     getSecurityPolicyKeyType,
     getSecurityPolicyLevel,
     MessageSecurityMode,
+    policyAcceptsKeyKind,
     SecurityPolicy
 } from "node-opcua-secure-channel";
 import type { EndpointDescription } from "node-opcua-types";
@@ -92,16 +95,25 @@ function sortEndpointBySecurityLevel(endpoints: EndpointDescription[]): Endpoint
  * with SignAndEncrypt, then Sign, then None, and the strongest policy of that mode.
  *
  * An endpoint whose policy is for the other family is never chosen: the registration uses the
- * certificate of the server, and that policy cannot use its key.
+ * certificate of the server, and that policy cannot use its key. With `keyKind`, the kind of the
+ * key of that certificate, an endpoint whose policy is for another curve is not chosen either.
  */
-export function findSecureEndpoint(endpoints: EndpointDescription[], keyFamily: KeyFamily): EndpointDescription | null {
+export function findSecureEndpoint(
+    endpoints: EndpointDescription[],
+    keyFamily: KeyFamily,
+    keyKind: CertificateKeyKind = keyFamily
+): EndpointDescription | null {
     // we only care about binary tcp transport endpoints whose policy can use the key of the server
     endpoints = endpoints.filter((e: EndpointDescription) => {
         if (e.transportProfileUri !== uaBinaryTransportProfileUri) {
             return false;
         }
         const family = keyFamilyOfPolicy(e.securityPolicyUri);
-        return family === null || family === keyFamily;
+        if (family === null || family !== keyFamily) {
+            return family === null;
+        }
+        const cryptoFactory = getCryptoFactory(fromURI(e.securityPolicyUri));
+        return !cryptoFactory || policyAcceptsKeyKind(cryptoFactory, keyKind);
     });
 
     // prefer SignAndEncrypt, then Sign, then None: filter the full list at each step,

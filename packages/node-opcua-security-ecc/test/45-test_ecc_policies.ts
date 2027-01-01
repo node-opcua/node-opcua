@@ -83,16 +83,41 @@ const nistP256ChaChaPoly = {
     symmetricKeyLength: 32,
     symmetricEncryptionAlgorithm: "chacha20-poly1305"
 };
+// the values of the profiles 2285 and 2284 of the OPC Foundation
+const nistP384AesGcm = {
+    ...nistP256AesGcm,
+    securityPolicy: "http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP384_AesGcm",
+    securityLevel: 8,
+    secureChannelNonceLength: 96,
+    keyEstablishment: { name: "ecdh-secp384r1", initiatorNonceLength: 96, responderNonceLength: 96 },
+    keyDerivationHash: "SHA-384",
+    certificateCurves: ["secp384r1"],
+    certificateThumbprintHash: "sha384",
+    ecdsaSignParams: { hash: "SHA-384" },
+    asymmetricSignatureAlgorithm: "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384",
+    maximumAsymmetricKeyLength: 48,
+    minimumAsymmetricKeyLength: 48,
+    derivedEncryptionKeyLength: 32,
+    symmetricKeyLength: 32,
+    symmetricEncryptionAlgorithm: "aes-256-gcm"
+};
+const nistP384ChaChaPoly = {
+    ...nistP384AesGcm,
+    securityPolicy: "http://opcfoundation.org/UA/SecurityPolicy#ECC_nistP384_ChaChaPoly",
+    symmetricEncryptionAlgorithm: "chacha20-poly1305"
+};
 
 const table = [
     { name: "nistP256", policy: SecurityPolicy.ECC_nistP256, expected: nistP256 },
     { name: "nistP256AesGcm", policy: SecurityPolicy.ECC_nistP256_AesGcm, expected: nistP256AesGcm },
-    { name: "nistP256ChaChaPoly", policy: SecurityPolicy.ECC_nistP256_ChaChaPoly, expected: nistP256ChaChaPoly }
+    { name: "nistP256ChaChaPoly", policy: SecurityPolicy.ECC_nistP256_ChaChaPoly, expected: nistP256ChaChaPoly },
+    { name: "nistP384AesGcm", policy: SecurityPolicy.ECC_nistP384_AesGcm, expected: nistP384AesGcm },
+    { name: "nistP384ChaChaPoly", policy: SecurityPolicy.ECC_nistP384_ChaChaPoly, expected: nistP384ChaChaPoly }
 ] as const;
 
 describe("SE the SecurityPolicies of node-opcua-security-ecc", () => {
-    it("SE-1 the three policies are defined, and getCryptoFactory gives their factories", () => {
-        should(Object.keys(EccPolicies)).eql(["nistP256", "nistP256AesGcm", "nistP256ChaChaPoly"]);
+    it("SE-1 the five policies are defined, and getCryptoFactory gives their factories", () => {
+        should(Object.keys(EccPolicies)).eql(table.map(({ name }) => name));
         should(Object.isFrozen(EccPolicies)).eql(true);
         for (const { name, policy } of table) {
             const definition = EccPolicies[name];
@@ -128,6 +153,8 @@ describe("SE the SecurityPolicies of node-opcua-security-ecc", () => {
         should(again.nistP256).equal(EccPolicies.nistP256);
         should(again.nistP256AesGcm).equal(EccPolicies.nistP256AesGcm);
         should(again.nistP256ChaChaPoly).equal(EccPolicies.nistP256ChaChaPoly);
+        should(again.nistP384AesGcm).equal(EccPolicies.nistP384AesGcm);
+        should(again.nistP384ChaChaPoly).equal(EccPolicies.nistP384ChaChaPoly);
         // definePolicy itself still refuses a second definition
         should(() => definePolicy({ uri: SecurityPolicy.ECC_nistP256, extends: SecurityPolicy.Basic256Sha256 })).throw(
             /is already defined/
