@@ -7,6 +7,8 @@ import { make_errorLog } from "node-opcua-debug";
 import type { AbstractFs } from "node-opcua-file-transfer";
 import { TrustListDataType } from "node-opcua-types";
 
+import { asOneTrustListOperation } from "./application_setup.js";
+
 const errorLog = make_errorLog("TrustListServer");
 
 /**
@@ -108,7 +110,7 @@ export async function writeTrustList(
 
     certificateManager: OPCUACertificateManager
 ): Promise<void> {
-    const trustList = await buildTrustList(certificateManager, trustListFlag);
+    const trustList = await asOneTrustListOperation(certificateManager, () => buildTrustList(certificateManager, trustListFlag));
     const stream = new BinaryStream(trustList.binaryStoreSize());
     trustList.encode(stream);
     await new Promise<void>((resolve, reject) => {
