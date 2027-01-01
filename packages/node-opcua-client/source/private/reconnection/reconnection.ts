@@ -14,6 +14,7 @@ import type { ClientSubscriptionImpl } from "../client_subscription_impl.js";
 import type { IClientBase } from "../i_private_client.js";
 import { republish } from "./client_publish_engine_reconnection.js";
 import { recreateSubscriptionAndMonitoredItem } from "./client_subscription_reconnection.js";
+import { UnfinishedRepair } from "./unfinished_repair.js";
 
 const debugLog = make_debugLog("RECONNECTION");
 const doDebug = checkDebugFlag("RECONNECTION");
@@ -43,6 +44,19 @@ export function _shouldNotContinue2(subscription: ClientSubscriptionImpl) {
 function _throwIfShouldNotContinue(session: ClientSessionImpl): void {
     const err = _shouldNotContinue(session);
     if (err) throw err;
+}
+
+/** a repair must end, whatever the code of the application does when it is called */
+function _callApplication(what: string, action: () => void): void {
+    try {
+        action();
+    } catch (err) {
+        errorLog(`${what} has thrown an error:`, err);
+    }
+}
+
+function _toError(reason: unknown): Error {
+    return reason instanceof Error ? reason : new Error(`the hook beforeSubscriptionRecreate has failed: ${String(reason)}`);
 }
 
 //
@@ -247,6 +261,7 @@ async function recreateSubscriptions(
 
         if (!session.getPublishEngine().hasSubscription(subscriptionId)) {
             doDebug && debugLog(chalk.red("          => CANNOT RECREATE SUBSCRIPTION  "), subscriptionId);
+            session._unfinishedRepair?.settle(subscriptionId);
             continue;
         }
         const subscription = session.getPublishEngine().getSubscription(subscriptionId);
@@ -263,8 +278,24 @@ async function recreateSubscriptions(
         } catch (err) {
             doDebug && debugLog(`_recreateSubscription failed !${(err as Error).message}`);
         }
+        // Done, also after a failure: the subscription is then marked as incomplete, and the Republish step takes
+        // care of it. A next attempt must not find it again, as the server can give the same identifier.
+        session._unfinishedRepair?.settle(subscriptionId);
     }
     _throwIfShouldNotContinue(session);
+}
+
+/** the application terminated them while they were not on the new session yet */
+async function deleteTerminatedSubscriptions(session: ClientSessionImpl, subscriptionIds: number[]): Promise<void> {
+    if (subscriptionIds.length === 0) return;
+    try {
+        await session.deleteSubscriptions({ subscriptionIds });
+    } catch (err) {
+        // when the connection is lost, they stay pending for the next attempt
+        _throwIfShouldNotContinue(session);
+        warningLog("cannot delete the terminated subscriptions", subscriptionIds.join(" "), (err as Error).message);
+    }
+    for (const id of subscriptionIds) session._unfinishedRepair?.settle(id);
 }
 
 function attempt_subscription_transfer(
@@ -276,10 +307,10 @@ function attempt_subscription_transfer(
         _throwIfShouldNotContinue(session);
 
         // the subscriptions of the old session, without those that a previous attempt dealt with
+        // (one that the application terminated in the meantime is transferred too, then deleted)
         const engine = session.getPublishEngine();
-        const subscriptionsIds = (session._unfinishedRepair?.subscriptionsToTransfer ?? engine.getSubscriptionIds()).filter((id) =>
-            engine.hasSubscription(id)
-        );
+        const repair = session._unfinishedRepair;
+        const subscriptionsIds = repair?.pendingSubscriptions ?? engine.getSubscriptionIds();
 
         doDebug && debugLog("  session subscriptionCount = ", newSession.getPublishEngine().subscriptionCount);
         if (subscriptionsIds.length === 0) {
@@ -297,6 +328,10 @@ function attempt_subscription_transfer(
         if (newSession.getPublishEngine().nbPendingPublishRequests !== 0) {
             warningLog("Warning : we should not be publishing here");
         }
+        // those that a previous attempt asked for, when the connection broke before the reply
+        const alreadyRequested = new Set(subscriptionsIds.filter((id) => repair?.wasTransferRequested(id)));
+        repair?.noteTransferRequested(subscriptionsIds);
+
         newSession.transferSubscriptions(
             subscriptionsToTransfer,
             (err: Error | null, transferSubscriptionsResponse?: TransferSubscriptionsResponse) => {
@@ -326,16 +361,37 @@ function attempt_subscription_transfer(
                 }
                 /* c8 ignore stop */
 
-                const subscriptionsToRecreate = [];
+                const subscriptionsToRecreate: number[] = [];
+                const terminatedSubscriptions: number[] = [];
+                const onTransferred = (subscriptionId: number) => {
+                    if (engine.hasSubscription(subscriptionId)) {
+                        repair?.settle(subscriptionId);
+                    } else {
+                        terminatedSubscriptions.push(subscriptionId);
+                    }
+                };
 
                 // some subscriptions may be marked as invalid on the server side ..
                 // those one need to be recreated and repaired ....
                 for (let i = 0; i < results.length; i++) {
                     const statusCode = results[i].statusCode;
                     if (statusCode.equals(StatusCodes.BadNothingToDo)) {
-                        // the subscription belongs to this session already: a previous attempt transferred it,
-                        // and the connection broke before the reply. To recreate it would leave a duplicate.
-                        doDebug && debugLog("         SUBSCRIPTION ", subscriptionsIds[i], " IS TRANSFERRED ALREADY");
+                        const subscriptionId = subscriptionsIds[i];
+                        // the session has a subscription with this identifier already ...
+                        if (alreadyRequested.has(subscriptionId) && repair?.wasTransferRequested(subscriptionId)) {
+                            // ... a previous attempt transferred it, and the connection broke before the reply.
+                            // To recreate it would leave a duplicate.
+                            doDebug && debugLog("         SUBSCRIPTION ", subscriptionId, " IS TRANSFERRED ALREADY");
+                            onTransferred(subscriptionId);
+                        } else {
+                            // ... but nobody transferred it: the server gave the identifier to another one, that
+                            // the client does not know and that has no item. Delete it, and create ours again.
+                            if (engine.hasSubscription(subscriptionId)) {
+                                const subscription = engine.getSubscription(subscriptionId) as ClientSubscriptionImpl;
+                                subscription._isRecreationIncomplete = true;
+                            }
+                            subscriptionsToRecreate.push(subscriptionId);
+                        }
                     } else if (statusCode.isNotGood()) {
                         // the subscription could not be transferred (BadSubscriptionIdInvalid when the
                         // subscription no longer exists, BadUserAccessDenied when the server refuses the
@@ -363,11 +419,13 @@ function attempt_subscription_transfer(
                                 availableSequenceNumbers
                             );
                         // should be Good.
+                        onTransferred(subscriptionsIds[i]);
                     }
                 }
                 doDebug && debugLog("  new session subscriptionCount = ", newSession.getPublishEngine().subscriptionCount);
 
                 recreateSubscriptions(session, newSession, subscriptionsToRecreate)
+                    .then(() => deleteTerminatedSubscriptions(newSession, terminatedSubscriptions))
                     .then(() => resolve())
                     .catch((e) => reject(e));
             }
@@ -396,7 +454,7 @@ async function repair_client_session_by_recreating_a_new_session_async(
     // Step 1: create new session
     const newSession = await create_session_and_repeat_if_failed(client, session);
     // from now on ActivateSession can succeed on the new session, and says nothing about its subscriptions
-    session._unfinishedRepair = { subscriptionsToTransfer: session.getPublishEngine().getSubscriptionIds() };
+    session._unfinishedRepair = new UnfinishedRepair(session.getPublishEngine().getSubscriptionIds());
     _throwIfShouldNotContinue(session);
 
     // Step 2: activate new session
@@ -419,23 +477,42 @@ async function repair_subscriptions_on_new_session(
     session: ClientSessionImpl,
     newSession: ClientSessionImpl
 ): Promise<void> {
+    const repair = session._unfinishedRepair;
+    // the session is active on this channel only. When the client has another one, ActivateSession comes first.
+    const channel = client._secureChannel;
+    const throwIfChannelHasChanged = () => {
+        _throwIfShouldNotContinue(session);
+        if (client._secureChannel !== channel) {
+            throw new Error("the connection was lost during the repair of the session");
+        }
+    };
+
     // Step 3: before subscription repair hook
     if (client.beforeSubscriptionRecreate) {
-        const hookErr = await client.beforeSubscriptionRecreate(newSession);
-        _throwIfShouldNotContinue(session);
-        if (hookErr) {
-            throw hookErr;
+        let failure: Error | undefined;
+        if (repair) repair.step = "hook";
+        try {
+            const hookErr = await client.beforeSubscriptionRecreate(newSession);
+            failure = hookErr ? _toError(hookErr) : undefined;
+        } catch (err) {
+            failure = _toError(err);
+        } finally {
+            if (repair) repair.step = "beforeHook";
+        }
+        throwIfChannelHasChanged();
+        if (failure) {
+            if (repair) repair.step = "hookFailed";
+            throw failure;
         }
     }
+    if (repair) repair.step = "subscriptions";
 
     // Step 4: attempt subscription transfer
     await attempt_subscription_transfer(client, session, newSession);
-    if (session._unfinishedRepair) {
-        // each one is transferred, or created again: a subscription that could not be is marked as incomplete,
-        // and the Republish step takes care of it
-        session._unfinishedRepair.subscriptionsToTransfer = [];
-    }
-    _throwIfShouldNotContinue(session);
+    // each one is transferred, or created again: a subscription that could not be is marked as incomplete,
+    // and the Republish step takes care of it
+    for (const id of repair?.pendingSubscriptions ?? []) repair?.settle(id);
+    throwIfChannelHasChanged();
 
     // Step 5: ask for subscription republish
     await new Promise<void>((resolve, reject) => {
@@ -448,7 +525,7 @@ async function repair_subscriptions_on_new_session(
             }
         });
     });
-    _throwIfShouldNotContinue(session);
+    throwIfChannelHasChanged();
 
     session._unfinishedRepair = undefined;
 }
@@ -459,11 +536,14 @@ function repair_client_session_by_recreating_a_new_session(
     callback: (err?: Error) => void
 ) {
     repair_client_session_by_recreating_a_new_session_async(client, session)
-        .then(() => callback())
-        .catch((err) => {
-            doDebug && debugLog("repair_client_session_by_recreating_a_new_session failed with ", err.message);
-            callback(err);
-        });
+        // not .catch(): an error thrown by the callback must not call it a second time
+        .then(
+            () => callback(),
+            (err) => {
+                doDebug && debugLog("repair_client_session_by_recreating_a_new_session failed with ", err.message);
+                callback(err);
+            }
+        );
 }
 
 function _repair_client_session(client: IClientBase, session: ClientSessionImpl, callback: (err?: Error) => void): void {
@@ -474,9 +554,9 @@ function _repair_client_session(client: IClientBase, session: ClientSessionImpl,
             // The only place where a repair resumes the publishing, whichever path it took. The connection break
             // drained the queue of PublishRequests, and this fills it again (issue 1524).
             session.getPublishEngine().suspend(false);
-            session.emit("session_repaired");
+            _callApplication("a listener of session_repaired", () => session.emit("session_repaired"));
         } else {
-            session.emit("session_repaired_failed", err2);
+            _callApplication("a listener of session_repaired_failed", () => session.emit("session_repaired_failed", err2));
         }
         callback(err2);
     };
@@ -502,6 +582,10 @@ function _repair_client_session(client: IClientBase, session: ClientSessionImpl,
     // No PublishRequest before the end of Republish (OPC 10000-4 6.7). When this attempt fails, the engine
     // stays suspended until an attempt succeeds.
     session.getPublishEngine().suspend(true);
+    if (session._unfinishedRepair) {
+        // what the previous attempt did says nothing about this one
+        session._unfinishedRepair.step = "beforeHook";
+    }
 
     client._activateSession(session, session.userIdentityInfo, (err: Error | null, _session2?: ClientSessionImpl) => {
         // prettier-ignore
@@ -534,6 +618,13 @@ function _repair_client_session(client: IClientBase, session: ClientSessionImpl,
 
 type EmptyCallback = (err?: Error) => void;
 
+/**
+ * `callback` is called one time:
+ *  - when the repair ends, or
+ *  - when the hook `beforeSubscriptionRecreate` fails for the first time. The new session is then active and can
+ *    be used, and the repair of its subscriptions goes on in the background until the hook succeeds. The client,
+ *    its other sessions and the requests made during the outage must not wait for it.
+ */
 export function repair_client_session(client: IClientBase, session: ClientSessionImpl, callback: EmptyCallback): void {
     if (!client) {
         doDebug && debugLog("Aborting reactivation of old session because user requested session to be close");
@@ -563,6 +654,18 @@ export function repair_client_session(client: IClientBase, session: ClientSessio
     }
 
     privateSession._reconnecting.reconnecting = true;
+
+    let firstCallback: EmptyCallback | undefined = callback;
+    const releaseCallers = (err?: Error) => {
+        const callbacks = privateSession._reconnecting.pendingCallbacks.splice(0);
+        if (firstCallback) {
+            callbacks.push(firstCallback);
+            firstCallback = undefined;
+        }
+        for (const c of callbacks) {
+            _callApplication("a callback of the session repair", () => c(err));
+        }
+    };
 
     const repeatedAction = (callback: EmptyCallback) => {
         // prettier-ignore
@@ -603,6 +706,14 @@ export function repair_client_session(client: IClientBase, session: ClientSessio
                         errorLog(chalk.red("Retrying session repair..."));
                         repeatedAction(callback);
                     }, delay);
+
+                    const repair = session._unfinishedRepair;
+                    if (repair?.step === "subscriptions") {
+                        repair.step = "beforeHook";
+                    } else if (repair?.step === "hookFailed") {
+                        releaseCallers();
+                        _callApplication("a request held during the outage", () => session.replayTransactionsOnActiveSession());
+                    }
                     return;
                 } else {
                     errorLog(chalk.red("session restoration should be interrupted because session has been closed forcefully"));
@@ -614,7 +725,7 @@ export function repair_client_session(client: IClientBase, session: ClientSessio
 
             /* c8 ignore next */
             doDebug && debugLog(chalk.yellow("session has been restored"), session.sessionId.toString());
-            session.emit("session_restored");
+            _callApplication("a listener of session_restored", () => session.emit("session_restored"));
             for (const subscription of Object.values(session.getPublishEngine().subscriptionMap)) {
                 (subscription as ClientSubscriptionImpl)._settleLostRequests();
             }
@@ -623,12 +734,7 @@ export function repair_client_session(client: IClientBase, session: ClientSessio
     };
     repeatedAction((err) => {
         privateSession._reconnecting.reconnecting = false;
-        const otherCallbacks = privateSession._reconnecting.pendingCallbacks.splice(0);
-
-        otherCallbacks.forEach((c: EmptyCallback) => {
-            c(err);
-        });
-        callback(err);
+        releaseCallers(err);
 
         // Resolve what the application asked for while the channel was down - after the repair
         // callbacks have run, so the session is fully usable by the time anything is replayed.
