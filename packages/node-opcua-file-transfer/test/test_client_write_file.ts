@@ -117,10 +117,22 @@ describe("writeOPCUAFile: nothing is lost without an error, and nothing stays op
     });
 
     it("a source that does not exist is refused, and the file is not touched", async () => {
-        const { clientFile, content } = makeClientFile();
+        const { clientFile, content, openCount } = makeClientFile();
+        let isOpenCalled = false;
+        clientFile.open = async () => {
+            isOpenCalled = true;
+            throw new Error("the file on the server must not be open");
+        };
         const missing = path.join(tempFolder, "missing.txt");
-        await should(writeOPCUAFile(clientFile, missing, {})).be.rejectedWith({ message: /missing\.txt does not exist/ });
+        const err = await writeOPCUAFile(clientFile, missing, {}).then(
+            () => undefined,
+            (err: Error) => err
+        );
+        should(err?.message).eql(`File ${missing} does not exist`);
+        should((err?.cause as NodeJS.ErrnoException)?.code).eql("ENOENT");
+        isOpenCalled.should.eql(false);
         content().should.eql(OLD_CONTENT);
+        openCount().should.eql(0);
     });
 
     it("a folder as the source is refused, and the file is not touched", async () => {

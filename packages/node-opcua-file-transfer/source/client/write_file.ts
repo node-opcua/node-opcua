@@ -35,6 +35,17 @@ async function computeChunkSize(clientFile: IClientFile, requestedChunkSize?: nu
     return Math.min(chunkSize, room);
 }
 
+async function openLocalFile(filePath: string): Promise<fs.promises.FileHandle> {
+    try {
+        return await fs.promises.open(filePath, "r");
+    } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+            throw new Error(`File ${filePath} does not exist`, { cause: err });
+        }
+        throw err;
+    }
+}
+
 async function writeContent(clientFile: IClientFile, readStream: fs.ReadStream): Promise<void> {
     await clientFile.setPosition(0);
     const outStream = new Writable({
@@ -61,11 +72,8 @@ async function writeContent(clientFile: IClientFile, readStream: fs.ReadStream):
 export async function writeOPCUAFile(clientFile: IClientFile, filePath: string, { chunkSize }: { chunkSize?: number }) {
     const highWaterMark = await computeChunkSize(clientFile, chunkSize);
 
-    if (!fs.existsSync(filePath)) {
-        throw new Error(`File ${filePath} does not exist`);
-    }
     // Open erases the file on the server: the local file must be readable before that
-    const localFile = await fs.promises.open(filePath, "r");
+    const localFile = await openLocalFile(filePath);
     try {
         // a folder can be open, but not read
         if ((await localFile.stat()).isDirectory()) {
