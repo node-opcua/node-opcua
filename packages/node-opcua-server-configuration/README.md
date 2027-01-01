@@ -156,7 +156,7 @@ await client.withSessionAsync(
             "", // empty subject: the server proposes its own
             false // keep the current private key
         );
-        if (csr.statusCode.isNotGood() || !csr.certificateSigningRequest) {
+        if (!csr.certificateSigningRequest) {
             throw new Error(`CreateSigningRequest failed: ${csr.statusCode.toString()}`);
         }
 
@@ -168,7 +168,7 @@ await client.withSessionAsync(
             certificate,
             issuerCertificates
         );
-        if (update.statusCode.isNotGood()) {
+        if (!update.statusCode.isGoodish()) {
             throw new Error(`UpdateCertificate failed: ${update.statusCode.toString()}`);
         }
 
@@ -185,7 +185,7 @@ await client.withSessionAsync(
         // 4. make the changes effective
         if (update.applyChangesRequired || applyChangesRequired) {
             const status = await pushManagement.applyChanges();
-            if (status.isNotGood()) {
+            if (!status.isGoodish()) {
                 throw new Error(`ApplyChanges failed: ${status.toString()}`);
             }
         }
