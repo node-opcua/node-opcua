@@ -8,7 +8,8 @@ import { checkDebugFlag, make_debugLog } from "node-opcua-debug";
 import { type NodeId, resolveNodeId } from "node-opcua-nodeid";
 import type { IBasicSessionAsync } from "node-opcua-pseudo-session";
 import type { ReadValueIdOptions } from "node-opcua-service-read";
-import { type BrowsePath, makeBrowsePath } from "node-opcua-service-translate-browse-path";
+import { type BrowsePath, type BrowsePathResult, makeBrowsePath } from "node-opcua-service-translate-browse-path";
+import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 import { DataType, VariantArrayType } from "node-opcua-variant";
 
 const debugLog = make_debugLog("FileType");
@@ -44,8 +45,22 @@ export interface IClientFilePriv extends IClientFile {
 }
 
 /**
- *
- *
+ * true when the server did what the Method asks: any Good status, and not only plain Good. A caller that
+ * takes another Good status for a failure sends a write again, and the data is written two times.
+ * GoodCompletesAsynchronously is a success for the same reason: the server has the data and continues alone.
+ * GoodCallAgain is the exception: the operation is not finished, and the client must send it again.
+ */
+function isDone(statusCode: StatusCode): boolean {
+    const withoutInfoBits = (value: number) => value >>> 16;
+    return statusCode.isGoodish() && withoutInfoBits(statusCode.value) !== withoutInfoBits(StatusCodes.GoodCallAgain.value);
+}
+
+function hasTarget(result: BrowsePathResult): boolean {
+    return result.statusCode.isGoodish() && !!result.targets?.length;
+}
+
+/**
+ * A file of a server, used through the Methods of its FileType object.
  */
 export class ClientFile implements IClientFile {
     public static useGlobalMethod = false;
@@ -95,13 +110,14 @@ export class ClientFile implements IClientFile {
             methodId: this.openMethodNodeId,
             objectId: this.nodeId
         });
-        if (result.statusCode.isNotGood()) {
+        const fileHandle = result.outputArguments?.[0]?.value;
+        if (!isDone(result.statusCode) || typeof fileHandle !== "number") {
             /* c8 ignore next */
             doDebug && debugLog("Cannot open file : ");
             throw new Error(`cannot open file statusCode = ${result.statusCode.toString()} mode = ${OpenFileMode[mode]}`);
         }
 
-        this.fileHandle = result.outputArguments?.[0].value;
+        this.fileHandle = fileHandle;
 
         return this.fileHandle;
     }
@@ -117,7 +133,7 @@ export class ClientFile implements IClientFile {
             methodId: this.closeMethodNodeId,
             objectId: this.nodeId
         });
-        if (result.statusCode.isNotGood()) {
+        if (!isDone(result.statusCode)) {
             /* c8 ignore next */
             doDebug && debugLog("Cannot close file : ");
             throw new Error(`cannot close file statusCode = ${result.statusCode.toString()}`);
@@ -137,10 +153,13 @@ export class ClientFile implements IClientFile {
             methodId: this.getPositionNodeId,
             objectId: this.nodeId
         });
-        if (result.statusCode.isNotGood()) {
+        if (!isDone(result.statusCode)) {
             throw new Error(`Error ${result.statusCode.toString()}`);
         }
-        return result.outputArguments?.[0].value as UInt64;
+        if (!result.outputArguments?.[0]) {
+            throw new Error("Error invalid output");
+        }
+        return result.outputArguments[0].value as UInt64;
     }
 
     public async setPosition(position: UInt64 | UInt32): Promise<void> {
@@ -163,7 +182,7 @@ export class ClientFile implements IClientFile {
             methodId: this.setPositionNodeId,
             objectId: this.nodeId
         });
-        if (result.statusCode.isNotGood()) {
+        if (!isDone(result.statusCode)) {
             throw new Error(`Error ${result.statusCode.toString()}`);
         }
         return;
@@ -186,13 +205,13 @@ export class ClientFile implements IClientFile {
             methodId: this.readNodeId,
             objectId: this.nodeId
         });
-        if (result.statusCode.isNotGood()) {
+        if (!isDone(result.statusCode)) {
             throw new Error(`Error ${result.statusCode.toString()}`);
         }
-        if (!result.outputArguments || result.outputArguments[0].dataType !== DataType.ByteString) {
+        if (result.outputArguments?.[0]?.dataType !== DataType.ByteString) {
             throw new Error("Error invalid output");
         }
-        return result.outputArguments?.[0].value as Buffer;
+        return result.outputArguments[0].value as Buffer;
     }
 
     public async write(data: Buffer): Promise<void> {
@@ -212,7 +231,7 @@ export class ClientFile implements IClientFile {
             methodId: this.writeNodeId,
             objectId: this.nodeId
         });
-        if (result.statusCode.isNotGood()) {
+        if (!isDone(result.statusCode)) {
             throw new Error(`Error ${result.statusCode.toString()}`);
         }
         return;
@@ -250,10 +269,10 @@ export class ClientFile implements IClientFile {
             this.readNodeId = resolveNodeId(MethodIds.FileType_Read);
             const browsePaths: BrowsePath[] = [makeBrowsePath(this.nodeId, "/OpenCount"), makeBrowsePath(this.nodeId, "/Size")];
             const results = await this.session.translateBrowsePath(browsePaths);
-            if (results[0].statusCode.isNotGood()) {
+            if (!hasTarget(results[0])) {
                 throw new Error("fileType object does not expose mandatory OpenCount Property");
             }
-            if (results[1].statusCode.isNotGood()) {
+            if (!hasTarget(results[1])) {
                 throw new Error("fileType object does not expose mandatory Size Property");
             }
             this.openCountNodeId = results[0].targets?.[0].targetId;
@@ -273,28 +292,28 @@ export class ClientFile implements IClientFile {
 
         const results = await this.session.translateBrowsePath(browsePaths);
 
-        if (results[0].statusCode.isNotGood()) {
+        if (!hasTarget(results[0])) {
             throw new Error("fileType object does not expose mandatory Open Method");
         }
-        if (results[1].statusCode.isNotGood()) {
+        if (!hasTarget(results[1])) {
             throw new Error("fileType object does not expose mandatory Close Method");
         }
-        if (results[2].statusCode.isNotGood()) {
+        if (!hasTarget(results[2])) {
             throw new Error("fileType object does not expose mandatory SetPosition Method");
         }
-        if (results[3].statusCode.isNotGood()) {
+        if (!hasTarget(results[3])) {
             throw new Error("fileType object does not expose mandatory GetPosition Method");
         }
-        if (results[4].statusCode.isNotGood()) {
+        if (!hasTarget(results[4])) {
             throw new Error("fileType object does not expose mandatory Write Method");
         }
-        if (results[5].statusCode.isNotGood()) {
+        if (!hasTarget(results[5])) {
             throw new Error("fileType object does not expose mandatory Read Method");
         }
-        if (results[6].statusCode.isNotGood()) {
+        if (!hasTarget(results[6])) {
             throw new Error("fileType object does not expose mandatory OpenCount Variable");
         }
-        if (results[7].statusCode.isNotGood()) {
+        if (!hasTarget(results[7])) {
             throw new Error("fileType object does not expose mandatory Size Variable");
         }
 
