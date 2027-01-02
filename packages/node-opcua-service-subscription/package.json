@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-service-subscription",
     "type": "module",
-    "version": "2.199.3",
+    "version": "2.199.4",
     "description": "pure nodejs OPCUA SDK - module service-subscription",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
@@ -17,16 +17,16 @@
     },
     "dependencies": {
         "node-opcua-assert": "2.190.0",
-        "node-opcua-types": "2.199.2",
-        "node-opcua-variant": "2.199.0"
+        "node-opcua-types": "2.199.4",
+        "node-opcua-variant": "2.199.4"
     },
     "devDependencies": {
         "node-opcua-buffer-utils": "2.190.0",
         "node-opcua-debug": "2.190.0",
         "node-opcua-nodeid": "2.190.0",
-        "node-opcua-packet-analyzer": "2.199.0",
-        "node-opcua-secure-channel": "2.199.3",
-        "node-opcua-service-read": "2.199.2",
+        "node-opcua-packet-analyzer": "2.199.4",
+        "node-opcua-secure-channel": "2.199.4",
+        "node-opcua-service-read": "2.199.4",
         "node-opcua-status-code": "2.199.0"
     },
     "author": "Etienne Rossignon",

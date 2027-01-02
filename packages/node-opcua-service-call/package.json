@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-service-call",
     "type": "module",
-    "version": "2.199.2",
+    "version": "2.199.4",
     "description": "pure nodejs OPCUA SDK - module service-call",
     "scripts": {
         "test": "mocha",
@@ -19,11 +19,11 @@
     "dependencies": {
         "node-opcua-assert": "2.190.0",
         "node-opcua-nodeid": "2.190.0",
-        "node-opcua-types": "2.199.2",
-        "node-opcua-variant": "2.199.0"
+        "node-opcua-types": "2.199.4",
+        "node-opcua-variant": "2.199.4"
     },
     "devDependencies": {
-        "node-opcua-packet-analyzer": "2.199.0",
+        "node-opcua-packet-analyzer": "2.199.4",
         "node-opcua-status-code": "2.199.0"
     },
     "author": "Etienne Rossignon",

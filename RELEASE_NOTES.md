@@ -1,3 +1,35 @@
+## Release 2.199.4
+
+  - **behaviour change** file-transfer: `ClientFile.size()` and `openCount()` throw when the status is not Good or there is no
+    value, and `readFile` and `readOPCUAFile` throw when the file ends before its `Size`. They gave null, an empty file or a
+    cut file. A file with a `Size` of 0 is read to its end, up to 100 MB. (#2096)
+  - **behaviour change** address-space: a Write of a Value compares the shape of the value with the ValueRank of the
+    variable. A shape that the ValueRank does not take now gives `BadTypeMismatch`. A variable keeps taking the shape
+    that it already holds, so set `valueRank` in `addVariable()` for an array. (#2098)
+  - **behaviour change** address-space: `addVariable()` takes the ValueRank from the first value when the application
+    names no `valueRank` and no `arrayDimensions`: 1 for an array, the number of dimensions for a matrix. It was -1
+    (Scalar). A variable whose value comes from a function keeps -1: give it a `valueRank`. (#2100)
+  - **behaviour change** pseudo-session: when a BrowseNext fails, `browseAll` gives its Bad status with the references received.
+    The status stayed Good, so a cut list looked complete. The Uncertain status of a later page is also given. When the server has
+    no continuation point for only some of the nodes, `browseAll` browses these nodes again. It threw a `TypeError`. (#2103)
+  - file-transfer: `ClientFile` accepts the Good statuses of a server other than plain `Good`, except
+    `GoodCallAgain`. It reported a failure for an operation that the server did, so a caller could send the
+    same write two times. (#2093)
+  - server-configuration: the push certificate client accepts the Good statuses other than plain `Good`, except
+    `GoodCallAgain`. With such a status, `updateCertificate` lost `applyChangesRequired`, and `closeAndUpdate`
+    failed after the update. An answer without its result is now an error. (#2095)
+  - variant: an Int64 or UInt64 value accepts a `bigint`, in a scalar, an array (also `BigInt64Array` and `BigUint64Array`)
+    or a matrix. A number below -4294967296 also converts correctly. A value that you read stays a `[high, low]` pair.
+    Issue #1283. (#2097)
+  - server-configuration: a certificate check, or an `Open` of the TrustList, waits for the end of a TrustList update. During
+    `CloseAndUpdate`, a check could give `BadCertificateRevocationUnknown`: the server closed the channel of the client, or
+    refused a new one. `OPCUACertificateManager` has a new method `updateTrustList`. (#2099)
+  - file-transfer: `writeOPCUAFile` no longer erases the file without an error when the chunk size is 0: 0 is now the same as no
+    chunk size, and a `maxMessageSize` that leaves no room for data is refused before the file is open. The file on the server
+    and the local file are closed after each error, and the first error is kept when the close fails too. (#2101)
+  - file-transfer: `writeOPCUAFile` now throws when the local file gets shorter during the write. Before, it ended without an error
+    and the copy on the server was not complete. (#2102)
+
 ## Release 2.199.3
 
   - certificate-manager: a certificate check never moves a trusted certificate to the rejected folder. Before, this

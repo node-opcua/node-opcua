@@ -1,6 +1,6 @@
 {
     "name": "node-opcua-nodeset-surface-technology-general-types",
-    "version": "2.199.2",
+    "version": "2.199.4",
     "type": "module",
     "description": "pure nodejs OPCUA SDK - module node-opcua-nodeset-surface-technology-general-types",
     "main": "dist/index.js",
@@ -15,19 +15,19 @@
         "node": ">=22.13.0"
     },
     "dependencies": {
-        "node-opcua-address-space-base": "2.199.2",
-        "node-opcua-basic-types": "2.199.0",
-        "node-opcua-data-access": "2.199.2",
-        "node-opcua-data-model": "2.199.0",
+        "node-opcua-address-space-base": "2.199.4",
+        "node-opcua-basic-types": "2.199.4",
+        "node-opcua-data-access": "2.199.4",
+        "node-opcua-data-model": "2.199.4",
         "node-opcua-nodeid": "2.190.0",
-        "node-opcua-nodeset-di": "2.199.2",
-        "node-opcua-nodeset-ia": "2.199.2",
-        "node-opcua-nodeset-isa-95-jobcontrol-v-2": "2.199.2",
-        "node-opcua-nodeset-machinery": "2.199.2",
-        "node-opcua-nodeset-machinery-jobs": "2.199.2",
-        "node-opcua-nodeset-ua": "2.199.2",
+        "node-opcua-nodeset-di": "2.199.4",
+        "node-opcua-nodeset-ia": "2.199.4",
+        "node-opcua-nodeset-isa-95-jobcontrol-v-2": "2.199.4",
+        "node-opcua-nodeset-machinery": "2.199.4",
+        "node-opcua-nodeset-machinery-jobs": "2.199.4",
+        "node-opcua-nodeset-ua": "2.199.4",
         "node-opcua-status-code": "2.199.0",
-        "node-opcua-variant": "2.199.0"
+        "node-opcua-variant": "2.199.4"
     },
     "files": [
         "dist",

@@ -1,7 +1,7 @@
 {
     "name": "node-opcua-basic-types",
     "type": "module",
-    "version": "2.199.0",
+    "version": "2.199.4",
     "description": "pure nodejs OPCUA SDK - module basic-types",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
