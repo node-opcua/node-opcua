@@ -180,6 +180,14 @@ export const CHECKS = [
     },
 
     {
+        name: "assertcount",
+        cmd: "pnpm run check:assertcount", ms: 90,
+        why:
+            "In the transport, secure-channel, client and server sources an assert is not the correct tool: a " +
+            "wrong value is refused with a status code. The count of each package can only become smaller.",
+    },
+
+    {
         name: "protopollution",
         cmd: "pnpm run check:protopollution", ms: 3634,
         why:

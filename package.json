@@ -22,6 +22,8 @@
     "check:packageversion": "node tools/generate-package-version.mjs --check",
     "build:packageversion": "node tools/generate-package-version.mjs --write",
     "check:privatekey": "node tools/check-private-key-usage.mjs",
+    "check:assertcount": "node tools/check-assert-count.mjs",
+    "check:assertcount:update": "node tools/check-assert-count.mjs --update",
     "check:protopollution": "node tools/check-proto-pollution.mjs",
     "check:protopollution:update": "node tools/check-proto-pollution.mjs --update",
     "check:experimental": "node tools/check-experimental.mjs",
