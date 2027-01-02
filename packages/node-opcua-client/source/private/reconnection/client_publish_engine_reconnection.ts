@@ -1,5 +1,4 @@
 import chalk from "chalk";
-import assert from "node-opcua-assert";
 import { checkDebugFlag, make_debugLog } from "node-opcua-debug";
 import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 import { RepublishRequest, type RepublishResponse } from "node-opcua-types";
@@ -41,8 +40,6 @@ function extractStatusCode(err: Error | null | undefined, response?: RepublishRe
 
 function _sendRepublish(session: ClientSessionImpl, subscription: ClientSubscriptionImpl): Promise<{ isDone: boolean }> {
     return new Promise<{ isDone: boolean }>((resolve, reject) => {
-        assert(Number.isFinite(subscription.lastSequenceNumber) && subscription.lastSequenceNumber + 1 >= 0);
-
         const request = new RepublishRequest({
             retransmitSequenceNumber: subscription.lastSequenceNumber + 1,
             subscriptionId: subscription.subscriptionId

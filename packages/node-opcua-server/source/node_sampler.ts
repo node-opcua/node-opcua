@@ -169,7 +169,6 @@ export function appendToTimer(monitoredItem: MonitoredItem): string {
 export function removeFromTimer(monitoredItem: MonitoredItem): void {
     const samplingInterval = monitoredItem.samplingInterval;
     assert(samplingInterval > 0);
-    assert(typeof monitoredItem._samplingId === "string");
     const key = monitoredItem._samplingId as string;
     const _t = timers[key];
     if (!_t) {
@@ -177,7 +176,6 @@ export function removeFromTimer(monitoredItem: MonitoredItem): void {
         doDebug && debugLog("cannot find common timer for samplingInterval", key);
         return;
     }
-    assert(_t);
     assert(_t.monitoredItems.has(monitoredItem.monitoredItemId));
     _t.monitoredItems.delete(monitoredItem.monitoredItemId);
     if (_t.monitoredItems.size === 0) {

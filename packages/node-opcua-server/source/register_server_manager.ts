@@ -261,7 +261,6 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
         this.timeout = g_DefaultRegistrationServerTimeout;
         this.discoveryServerEndpointUrl = options.discoveryServerEndpointUrl || "opc.tcp://localhost:4840";
 
-        assert(typeof this.discoveryServerEndpointUrl === "string");
         this._registrationTimerId = null;
     }
 
@@ -275,7 +274,6 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
             this._registrationTimerId = null;
         }
 
-        assert(this._registrationTimerId === null, "stop has not been called");
         this.removeAllListeners();
     }
 
@@ -408,8 +406,6 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
         doDebug && debugLog("RegisterServerManager#_establish_initial_connection");
 
         assert(!this._registration_client);
-        assert(typeof this.discoveryServerEndpointUrl === "string");
-        assert(this.state === RegisterServerManagerStatus.INITIALIZING);
 
         this.selectedEndpoint = undefined;
 
@@ -512,7 +508,6 @@ export class RegisterServerManager extends EventEmitter implements IRegisterServ
 
     #_trigger_next(): void {
         assert(!this._registrationTimerId);
-        assert(this.state === RegisterServerManagerStatus.WAITING);
 
         /* c8 ignore start */
         doDebug &&

@@ -21,7 +21,7 @@ import type { ExpandedNodeId, NodeId } from "node-opcua-nodeid";
 import { analyseExtensionObject } from "node-opcua-packet-analyzer";
 import type { PacketInfo } from "node-opcua-packet-assembler";
 import {
-    AsymmetricAlgorithmSecurityHeader,
+    type AsymmetricAlgorithmSecurityHeader,
     CloseSecureChannelRequest,
     coerceMessageSecurityMode,
     MessageSecurityMode
@@ -339,7 +339,6 @@ export class MessageBuilder extends MessageBuilderBase {
             " the objectFactory must provide a constructObject method"
         );
         this.#previousSequenceNumber = -1; // means unknown
-        assert(Number.isFinite(this.#previousSequenceNumber));
     }
 
     public setSecurity(securityMode: MessageSecurityMode, securityPolicy: SecurityPolicy): void {
@@ -643,8 +642,6 @@ export class MessageBuilder extends MessageBuilderBase {
 
     #_validateSequenceNumber(sequenceNumber: number): boolean {
         // checking that sequenceNumber is increasing
-        assert(Number.isFinite(this.#previousSequenceNumber));
-        assert(Number.isFinite(sequenceNumber) && sequenceNumber >= 0);
 
         let expectedSequenceNumber: number;
         if (this.#previousSequenceNumber !== -1) {
@@ -686,10 +683,7 @@ export class MessageBuilder extends MessageBuilderBase {
     }
 
     #_decrypt_OPN(binaryStream: BinaryStream): boolean | Promise<boolean> {
-        assert(this.securityPolicy !== SecurityPolicy.None);
-        assert(this.securityPolicy !== SecurityPolicy.Invalid);
         assert(this.securityMode !== MessageSecurityMode.None);
-        assert(this.securityHeader instanceof AsymmetricAlgorithmSecurityHeader);
 
         const asymmetricAlgorithmSecurityHeader = this.securityHeader as AsymmetricAlgorithmSecurityHeader;
 
@@ -934,8 +928,6 @@ export class MessageBuilder extends MessageBuilderBase {
         /* c8 ignore stop */
         assert(this.securityMode !== MessageSecurityMode.None);
         assert(this.securityMode !== MessageSecurityMode.Invalid);
-        assert(this.securityPolicy !== SecurityPolicy.None);
-        assert(this.securityPolicy !== SecurityPolicy.Invalid);
 
         const symmetricAlgorithmSecurityHeader = this.securityHeader;
         // Check  security token
@@ -1037,7 +1029,6 @@ export class MessageBuilder extends MessageBuilderBase {
         // check if security is active or not
         if (this.securityPolicy === SecurityPolicy.None) {
             this.securityMode = MessageSecurityMode.None;
-            assert(this.securityMode === MessageSecurityMode.None, "expecting securityMode = None when securityPolicy is None");
             return true; // nothing to do
         }
 

@@ -90,7 +90,6 @@ export class SecureMessageChunkManager extends EventEmitter {
 
         const securityHeaderSize = this.#securityHeader.binaryStoreSize();
         const sequenceHeaderSize = this.#sequenceHeader.binaryStoreSize();
-        assert(sequenceHeaderSize === 8);
         const headerSize = 12 + securityHeaderSize;
 
         const params: IChunkManagerOptions = {
@@ -153,8 +152,6 @@ export class SecureMessageChunkManager extends EventEmitter {
 
         stream.writeUInt32(length);
         stream.writeUInt32(this.channelId);
-
-        assert(stream.length === 12);
 
         // write Security Header -----------------
         this.#securityHeader.encode(stream);

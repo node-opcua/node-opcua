@@ -6,7 +6,6 @@
  * the ServerEngine, or in the session worker that hosts it when front threads serve the server.
  */
 import type { ISessionContext } from "node-opcua-address-space";
-import { assert } from "node-opcua-assert";
 import type { UInt32 } from "node-opcua-basic-types";
 import { MethodIds } from "node-opcua-constants";
 import { CallMethodResult } from "node-opcua-service-call";
@@ -36,7 +35,6 @@ export function setSubscriptionDurable(
 ) {
     // see https://reference.opcfoundation.org/v104/Core/docs/Part5/9.3/
     // https://reference.opcfoundation.org/v104/Core/docs/Part4/6.8/
-    assert(typeof callback === "function");
 
     const data = _getSubscription.call(this, inputArguments, context);
     if (data.statusCode) return callback(null, { statusCode: data.statusCode });
@@ -105,8 +103,6 @@ function _getSubscription(
     inputArguments: Variant[],
     context: ISessionContext
 ): { subscription: Subscription; statusCode?: never } | { statusCode: StatusCode; subscription?: never } {
-    assert(Array.isArray(inputArguments));
-    assert(Object.hasOwn(context, "session"), " expecting a session id in the context object");
     const session = context.session as ServerSession;
     if (!session) {
         return { statusCode: StatusCodes.BadInternalError };
@@ -129,8 +125,6 @@ export function resendData(
     context: ISessionContext,
     callback: CallbackT<CallMethodResultOptions>
 ): void {
-    assert(typeof callback === "function");
-
     const data = _getSubscription.call(this, inputArguments, context);
     if (data.statusCode) {
         callback(null, { statusCode: data.statusCode });
@@ -152,15 +146,11 @@ export function getMonitoredItemsId(
     context: ISessionContext,
     callback: CallbackT<CallMethodResultOptions>
 ) {
-    assert(typeof callback === "function");
-
     const data = _getSubscription.call(this, inputArguments, context);
     if (data.statusCode) return callback(null, { statusCode: data.statusCode });
     const { subscription } = data;
 
     const result = subscription.getMonitoredItems();
-    assert(result.statusCode);
-    assert(result.serverHandles.length === result.clientHandles.length);
     const callMethodResult = new CallMethodResult({
         statusCode: result.statusCode,
         outputArguments: [

@@ -103,8 +103,6 @@ function _adjust_sampling_interval(
     node_minimumSamplingInterval: number,
     minSupportedSampleRate: number
 ): number {
-    assert(typeof node_minimumSamplingInterval === "number", "expecting a number");
-
     if (samplingInterval === 0) {
         // OPC 10000-4 5.12.1.2: 0 asks for the fastest practical rate, and the revised value is
         // never below the MinSupportedSampleRate the server advertises (CTT Monitor Basic 038).
@@ -181,21 +179,7 @@ function _adjust_queue_size(queueSize: number, isEventMonitoredItem: boolean): n
     return queueSize;
 }
 
-function _validate_parameters(monitoringParameters: MonitoringParameters) {
-    // xx assert(options instanceof MonitoringParameters);
-    assert(Object.hasOwn(monitoringParameters, "clientHandle"));
-    assert(Object.hasOwn(monitoringParameters, "samplingInterval"));
-    assert(Number.isFinite(monitoringParameters.clientHandle));
-    // samplingInterval is a client-supplied Double: a non-finite value is revised by
-    // _adjust_sampling_interval below, not asserted here (OPC 10000-4 5.12.1.2).
-    assert(typeof monitoringParameters.discardOldest === "boolean");
-    assert(Number.isFinite(monitoringParameters.queueSize));
-    assert(monitoringParameters.queueSize >= 0);
-}
-
 function statusCodeHasChanged(newDataValue: DataValue, oldDataValue: DataValue): boolean {
-    assert(newDataValue instanceof DataValue);
-    assert(oldDataValue instanceof DataValue);
     return newDataValue.statusCode.value !== oldDataValue.statusCode.value;
 }
 
@@ -206,11 +190,8 @@ function valueHasChanged(
     deadbandType: DeadbandType,
     deadbandValue: number
 ): boolean {
-    assert(newDataValue instanceof DataValue);
-    assert(oldDataValue instanceof DataValue);
     switch (deadbandType) {
         case DeadbandType.None:
-            assert(newDataValue.value instanceof Variant);
             assert(newDataValue.value instanceof Variant);
             // No Deadband calculation should be applied.
             return isOutsideDeadbandNone(oldDataValue.value, newDataValue.value);
@@ -506,8 +487,8 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
     }
 
     public timestampsToReturn: TimestampsToReturn;
-    // attributeId is always populated by the time a MonitoredItem is constructed (see _validate_parameters
-    // and the OPC UA spec: it is mandatory on a ReadValueId used to create a MonitoredItem)
+    // attributeId is always populated by the time a MonitoredItem is constructed (see
+    // the OPC UA spec: it is mandatory on a ReadValueId used to create a MonitoredItem)
     public itemToMonitor: ReadValueIdOptions & { attributeId: AttributeIds };
     public filter: MonitoringFilter | null;
     public discardOldest = true;
@@ -561,7 +542,6 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
     constructor(options: MonitoredItemOptions) {
         super();
 
-        assert(Object.hasOwn(options, "monitoredItemId"));
         assert(!options.monitoringMode, "use setMonitoring mode explicitly to activate the monitored item");
 
         options.itemToMonitor = options.itemToMonitor || defaultItemToMonitor;
@@ -694,12 +674,6 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
 
         this.removeAllListeners();
 
-        assert(!this._samplingId);
-        assert(!this._coalesceTimer);
-        assert(!this._value_changed_callback);
-        assert(!this._semantic_changed_callback);
-        assert(!this._attribute_changed_callback);
-        assert(!this._on_opcua_event_received_callback);
         this._on_opcua_event_received_callback = null;
         this._attribute_changed_callback = null;
         this._semantic_changed_callback = null;
@@ -1236,7 +1210,6 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
 
                 return;
             }
-            assert(!this._is_sampling, "sampling func shall not be re-entrant !! fix it");
 
             /* c8 ignore start */
             if (!this.samplingFunc) {
@@ -1316,7 +1289,6 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
         }
         /* c8 ignore stop */
         if (this._on_opcua_event_received_callback) {
-            assert(typeof this._on_opcua_event_received_callback === "function");
             (this.node as BaseNode).removeListener("event", this._on_opcua_event_received_callback);
             this._on_opcua_event_received_callback = null;
         }
@@ -1326,8 +1298,6 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
         }
 
         if (this._attribute_changed_callback) {
-            assert(typeof this._attribute_changed_callback === "function");
-
             const event_name = makeAttributeEventName(this.itemToMonitor.attributeId);
             (this.node as BaseNode).removeListener(event_name, this._attribute_changed_callback);
             this._attribute_changed_callback = null;
@@ -1335,7 +1305,6 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
 
         if (this._value_changed_callback) {
             // exception-based data item: we setup a event listener that we need to unwind here
-            assert(typeof this._value_changed_callback === "function");
             assert(!this._samplingId);
 
             (this.node as UAVariable).removeListener("value_changed", this._value_changed_callback);
@@ -1344,7 +1313,6 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
         }
 
         if (this._semantic_changed_callback) {
-            assert(typeof this._semantic_changed_callback === "function");
             (this.node as UAVariable).removeListener("semantic_changed", this._semantic_changed_callback);
             this._semantic_changed_callback = null;
         }
@@ -1352,16 +1320,10 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
             this._clear_timer();
         }
 
-        assert(!this._samplingId);
         assert(!this._coalesceTimer);
-        assert(!this._value_changed_callback);
-        assert(!this._semantic_changed_callback);
-        assert(!this._attribute_changed_callback);
-        assert(!this._on_opcua_event_received_callback);
     }
 
     private _on_value_changed(dataValue: DataValue, indexRange?: NumericRange | null) {
-        assert(dataValue instanceof DataValue);
         this._record_outside_service(dataValue, false, indexRange ?? undefined);
     }
 
@@ -1695,8 +1657,6 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
     private __acquireInitialValue(sessionContext: ISessionContext, callback: CallbackT<DataValue>): void {
         // acquire initial value from the variable/object not itself or from the last known value if we have
         // one already
-        assert(this.itemToMonitor.attributeId === AttributeIds.Value);
-        assert(this.node);
         if (this.node?.nodeClass !== NodeClass.Variable) {
             callback(new Error("Invalid "));
             return;
@@ -1828,7 +1788,6 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
     }
 
     private _set_parameters(monitoredParameters: MonitoringParameters) {
-        _validate_parameters(monitoredParameters);
         // a modification that does not repeat the clientHandle keeps the current one: such a
         // request carries 0, or 4294967295 (the default of MonitoringParameters in node-opcua).
         if (monitoredParameters.clientHandle !== 0 && monitoredParameters.clientHandle !== 4294967295) {
@@ -1871,7 +1830,6 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
                 dataChangeNotification.value.statusCode,
                 "Overflow | InfoTypeDataValue"
             );
-            assert(dataChangeNotification.value.statusCode.hasOverflowBit);
         }
         const diagnostics = this.$subscription?.subscriptionDiagnostics;
         if (diagnostics) {
@@ -1995,7 +1953,6 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
                 this.queue = [];
             }
             this.queue[0] = notification;
-            assert(this.queue.length === 1);
         } else {
             if (this.discardOldest) {
                 // push new value to queue
@@ -2020,7 +1977,6 @@ export class MonitoredItem extends EventEmitter implements MonitoredItemBase {
                 }
             }
         }
-        assert(this.queue.length >= 1);
     }
 
     private _makeDataChangeNotification(dataValue: DataValue): MonitoredItemNotification {

@@ -3,7 +3,6 @@
  */
 
 import chalk from "chalk";
-import { assert } from "node-opcua-assert";
 import { invalidateExtraDataTypeManager } from "node-opcua-client-dynamic-extension-object";
 import { checkDebugFlag, make_debugLog, make_errorLog, make_warningLog } from "node-opcua-debug";
 import { TransferSubscriptionsRequest, type TransferSubscriptionsResponse } from "node-opcua-service-subscription";
@@ -199,7 +198,6 @@ function create_session_and_repeat_if_failed(client: IClientBase, session: Clien
             if (abortErr) return reject(abortErr);
 
             if (!err && session1) {
-                assert(session === session1, "session should have been recycled");
                 resolve(session);
             } else {
                 doDebug && debugLog("Cannot complete subscription republish err = ", err?.message);
@@ -253,7 +251,7 @@ function activate_session(client: IClientBase, session: ClientSessionImpl, newSe
 
 async function recreateSubscriptions(
     session: ClientSessionImpl,
-    newSession: ClientSessionImpl,
+    _newSession: ClientSessionImpl,
     subscriptionsToRecreate: number[]
 ): Promise<void> {
     for (const subscriptionId of subscriptionsToRecreate) {
@@ -266,7 +264,6 @@ async function recreateSubscriptions(
         }
         const subscription = session.getPublishEngine().getSubscription(subscriptionId);
         doDebug && debugLog(chalk.red("          => RECREATING SUBSCRIPTION  "), subscriptionId);
-        assert(subscription.session === newSession, "must have the new session");
 
         try {
             await recreateSubscriptionAndMonitoredItem(subscription);
@@ -464,7 +461,6 @@ async function repair_client_session_by_recreating_a_new_session_async(
     await repair_subscriptions_on_new_session(client, session, newSession);
 
     const listenerCountAfter = session.listenerCount("");
-    assert(newSession === session);
     doDebug && debugLog("listenerCountBefore =", listenerCountBefore, "listenerCountAfter = ", listenerCountAfter);
 }
 

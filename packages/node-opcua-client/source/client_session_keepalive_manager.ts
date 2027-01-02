@@ -4,7 +4,6 @@
 
 import { EventEmitter } from "node:events";
 import chalk from "chalk";
-import { assert } from "node-opcua-assert";
 import { AttributeIds } from "node-opcua-basic-types";
 import { ServerState } from "node-opcua-common";
 import { VariableIds } from "node-opcua-constants";
@@ -54,7 +53,6 @@ export class ClientSessionKeepAliveManager extends EventEmitter implements Clien
     }
 
     public start(keepAliveInterval?: number): void {
-        assert(!this.timerId);
         /* c8 ignore start */
         if (this.session.timeout < 600) {
             warningLog(

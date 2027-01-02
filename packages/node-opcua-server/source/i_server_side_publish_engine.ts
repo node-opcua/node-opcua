@@ -1,4 +1,3 @@
-import assert from "node-opcua-assert";
 import type { ExtensionObject } from "node-opcua-extension-object";
 import type { SequenceNumberGenerator } from "node-opcua-secure-channel";
 import { PublishResponse, type PublishResponseOptions, type StatusChangeNotification } from "node-opcua-types";
@@ -69,15 +68,10 @@ export class TransferredSubscription implements IClosedOrTransferredSubscription
         });
 
         // apply sequence number and store in sent_notifications queue
-        assert(response.notificationMessage.sequenceNumber === 0xffffffff);
         response.notificationMessage.sequenceNumber = this._get_next_sequence_number();
         // xxx    this._sent_notifications.push(response.notificationMessage);
         // get available sequence number;
         const availableSequenceNumbers = [response.notificationMessage.sequenceNumber];
-        assert(
-            !response.notificationMessage ||
-                availableSequenceNumbers[availableSequenceNumbers.length - 1] === response.notificationMessage.sequenceNumber
-        );
         response.availableSequenceNumbers = availableSequenceNumbers;
         if (!this.publishEngine) {
             throw new Error("Internal Error: publishEngine is null");

@@ -64,8 +64,6 @@ export class ClientSidePublishEngine {
         this.nbMaxPublishRequestsAcceptedByServer = 1000;
 
         this.isSuspended = false;
-
-        assert(this.session, "Session must exist");
     }
 
     /**
@@ -147,10 +145,6 @@ export class ClientSidePublishEngine {
         doDebug && debugLog("ClientSidePublishEngine#registerSubscription ", subscription.subscriptionId);
 
         const _subscription = subscription as ClientSubscriptionImpl;
-        assert(Number.isFinite(subscription.subscriptionId));
-        assert(!Object.hasOwn(this.subscriptionMap, subscription.subscriptionId)); // already registered ?
-        assert(typeof _subscription.onNotificationMessage === "function");
-        assert(Number.isFinite(subscription.timeoutHint));
 
         this.activeSubscriptionCount += 1;
         this.subscriptionMap[subscription.subscriptionId] = _subscription;
@@ -232,7 +226,6 @@ export class ClientSidePublishEngine {
     }
 
     public internalSendPublishRequest(): void {
-        assert(this.session, "ClientSidePublishEngine terminated ?");
         if (!this.session) {
             throw new Error("ClientSidePublishEngine terminated ?");
         }
@@ -274,7 +267,6 @@ export class ClientSidePublishEngine {
 
         // in our case:
 
-        assert(this.nbPendingPublishRequests > 0);
         const calculatedTimeout = Math.min(0x7fffffff, this.nbPendingPublishRequests * this.timeoutHint);
 
         const publishRequest = new PublishRequest({

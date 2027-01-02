@@ -1,7 +1,6 @@
 /**
  * @module node-opcua-secure-channel
  */
-import { assert } from "node-opcua-assert";
 import { BinaryStream } from "node-opcua-binary-stream";
 import { readMessageHeader, SequenceHeader } from "node-opcua-chunkmanager";
 import { hexDump } from "node-opcua-debug";
@@ -22,7 +21,6 @@ export function messageHeaderToString(messageChunk: Buffer): string {
     }
 
     const sequenceHeader = new SequenceHeader();
-    assert(stream.length === 8);
 
     const channelId = stream.readUInt32();
     const securityHeader = chooseSecurityHeader(messageHeader.msgType);

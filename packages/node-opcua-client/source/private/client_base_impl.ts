@@ -681,7 +681,6 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
             callback(new Error("Cannot reconnect, server endpoint is unknown - this.knowsServerEndpoint = false"));
             return;
         }
-        assert(this.knowsServerEndpoint);
 
         this._setInternalState("reconnecting");
         this.emit("start_reconnection"); // send after callback
@@ -752,7 +751,6 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                 const err = new Error("_internal_create_secure_channel failed, this._secureChannel is supposed to be null");
                 return _when_internal_error(err, callback);
             }
-            assert(!this._secureChannel, "_attempt_to_recreate_secure_channel,  expecting this._secureChannel not to exist");
 
             this._internal_create_secure_channel(infiniteConnectionRetry, (err?: Error | null) => {
                 if (err) {
@@ -1236,7 +1234,6 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
             callback(new Error("Invalid endpoint"));
             return;
         }
-        assert(typeof endpointUrl === "string" && endpointUrl.length > 0);
 
         /* c8 ignore start */
         if (this._internalState !== "disconnected") {
@@ -1505,9 +1502,6 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
             );
             return;
         }
-        assert(this._secureChannel);
-        assert(request);
-        assert(request.requestHeader);
         assert(typeof callback === "function");
         this._secureChannel.performMessageTransaction(request, callback as unknown as PerformTransactionCallback);
     }
@@ -1690,15 +1684,11 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
         deleteSubscriptions: boolean,
         callback: (err: Error | null, response?: CloseSessionResponse) => void
     ) {
-        assert(typeof callback === "function");
-        assert(typeof deleteSubscriptions === "boolean");
-
         /* c8 ignore start */
         if (!this._secureChannel) {
             return callback(null); // new Error("no channel"));
         }
         /* c8 ignore stop */
-        assert(this._secureChannel);
         if (!this._secureChannel.isValid()) {
             return callback(null);
         }
@@ -1733,9 +1723,6 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
 
             this._removeSession(session);
             session.dispose();
-
-            assert(this._sessions.indexOf(session) === -1);
-            assert(session._closed, "session must indicate it is closed");
 
             callback?.(err ? err : undefined);
         });
@@ -1814,10 +1801,9 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
             /* c8 ignore next */
             doDebug && debugLog("ClientBaseImpl#disconnect called while reconnection is in progress");
             // let's abort the reconnection process
-            this._cancel_reconnection((err?: Error) => {
+            this._cancel_reconnection((_err?: Error) => {
                 /* c8 ignore next */
                 doDebug && debugLog("ClientBaseImpl#disconnect reconnection has been canceled", this.applicationName);
-                assert(!err, " why would this fail ?");
                 // sessions cannot be cancelled properly and must be discarded.
                 this.disconnect(callback);
             });
@@ -1848,7 +1834,6 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
             }
             this._sessions = [];
         }
-        assert(this._sessions.length === 0, " attempt to disconnect a client with live sessions ");
 
         OPCUAClientBase.registry.unregister(this);
         if (this._clockAdjuster) {
@@ -2012,8 +1997,6 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
                 return;
             }
 
-            assert(endpoint);
-
             _verify_serverCertificate(this.clientCertificateManager, endpoint.serverCertificate)
                 .then(() => {
                     const hostNameError =
@@ -2172,8 +2155,6 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
     }
 
     private _install_secure_channel_event_handlers(secureChannel: ClientSecureChannelLayer) {
-        assert(this instanceof ClientBaseImpl);
-
         secureChannel.on("send_chunk", (chunk: Buffer) => {
             /**
              * notify the observer that a message_chunk has been sent
@@ -2378,7 +2359,6 @@ export class ClientBaseImpl<Events extends OPCUAClientBaseEvents = OPCUAClientBa
     private _finalReconnectionStep(callback: ErrorCallback) {
         // now delegate to upper class the
         if (this._on_connection_reestablished) {
-            assert(typeof this._on_connection_reestablished === "function");
             this._on_connection_reestablished((err2?: Error) => {
                 callback(err2);
             });

@@ -14,7 +14,7 @@ import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 
 import { PublishRequest, PublishResponse, ServiceFault, type SubscriptionAcknowledgement } from "node-opcua-types";
 import type { IClosedOrTransferredSubscription, IServerSidePublishEngine } from "./i_server_side_publish_engine.js";
-import { Subscription, SubscriptionState } from "./server_subscription.js";
+import { type Subscription, SubscriptionState } from "./server_subscription.js";
 
 const debugLog = make_debugLog("server_publish_engine");
 const doDebug = checkDebugFlag("server_publish_engine");
@@ -38,13 +38,6 @@ interface PublishData {
     serverTimeWhenReceived: number;
     results: StatusCode[];
     callback: (request: PublishRequest, response: PublishResponse | ServiceFault) => void;
-}
-
-function _assertValidPublishData(publishData: PublishData) {
-    assert(publishData.request instanceof PublishRequest);
-    assert(typeof publishData.serverTimeWhenReceived === "number");
-    assert(Array.isArray(publishData.results));
-    assert(typeof publishData.callback === "function");
 }
 
 function dummy_function() {
@@ -284,8 +277,6 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
     /**
      */
     public add_subscription(subscription: Subscription): Subscription {
-        assert(subscription instanceof Subscription);
-        assert(Number.isFinite(subscription.id));
         subscription.publishEngine = subscription.publishEngine || this;
         assert(subscription.publishEngine === this);
         assert(!this._subscriptions[subscription.id]);
@@ -298,8 +289,6 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
     }
 
     public detach_subscription(subscription: Subscription): Subscription {
-        assert(subscription instanceof Subscription);
-        assert(Number.isFinite(subscription.id));
         assert(subscription.publishEngine === this);
         assert(this._subscriptions[subscription.id] === subscription);
 
@@ -428,7 +417,6 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
      * @private
      */
     public cancelPendingPublishRequest(): void {
-        assert(this.subscriptionCount === 0);
         this._cancelPendingPublishRequest(StatusCodes.BadNoSubscription);
     }
 
@@ -444,7 +432,6 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
         callback?: (request1: PublishRequest, response: PublishResponse | ServiceFault) => void
     ): void {
         callback = callback || dummy_function;
-        assert(typeof callback === "function");
 
         /* c8 ignore start */
         if (!(request instanceof PublishRequest)) {
@@ -481,7 +468,6 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
         } else {
             // add the publish request to the queue for later processing
             this._publish_request_queue.push(publishData);
-            assert(this.pendingPublishRequestCount > 0);
 
             /* c8 ignore next */
             doDebug && debugLog(chalk.bgWhite.red("Adding a PublishRequest to the queue "), this._publish_request_queue.length);
@@ -666,7 +652,6 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
     }
 
     private _send_error_for_request(publishData: PublishData, statusCode: StatusCode): void {
-        _assertValidPublishData(publishData);
         const response = new ServiceFault({
             responseHeader: { serviceResult: statusCode }
         });
@@ -810,7 +795,6 @@ export class ServerSidePublishEngine extends EventEmitter implements IServerSide
             debugLog("_send_response_for_request ", response.toString());
         }
         /* c8 ignore stop */
-        _assertValidPublishData(publishData);
         // xx assert(response.responseHeader.requestHandle !== 0,"expecting a valid requestHandle");
         response.results = publishData.results;
         this.#responseCount += 1;

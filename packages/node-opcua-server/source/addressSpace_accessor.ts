@@ -25,7 +25,7 @@ import {
     type CallMethodRequest,
     type CallMethodResultOptions,
     HistoryReadDetails,
-    HistoryReadRequest,
+    type HistoryReadRequest,
     HistoryReadResult,
     type HistoryReadValueId,
     ReadProcessedDetails,
@@ -33,7 +33,6 @@ import {
     type ReadValueIdOptions,
     type WriteValue
 } from "node-opcua-types";
-import { Variant } from "node-opcua-variant";
 import { type ICompactBackend, LocalCompactBackend } from "./compact_backend.js";
 import type { IAddressSpaceAccessor } from "./i_address_space_accessor.js";
 
@@ -146,7 +145,6 @@ export class AddressSpaceAccessor implements IAddressSpaceAccessor, IAddressSpac
         const results: BrowseResult[] = [];
         for (const browseDescription of nodesToBrowse) {
             results.push(await this.browseNode(browseDescription, context));
-            assert(browseDescription.nodeId, "expecting a nodeId");
         }
         return results;
     }
@@ -267,7 +265,6 @@ export class AddressSpaceAccessor implements IAddressSpaceAccessor, IAddressSpac
     }
     public async historyRead(context: ISessionContext, historyReadRequest: HistoryReadRequest): Promise<HistoryReadResult[]> {
         assert(context instanceof SessionContext);
-        assert(historyReadRequest instanceof HistoryReadRequest);
 
         const timestampsToReturn = historyReadRequest.timestampsToReturn;
         const historyReadDetails = historyReadRequest.historyReadDetails as HistoryReadDetails;
@@ -276,7 +273,6 @@ export class AddressSpaceAccessor implements IAddressSpaceAccessor, IAddressSpac
         //  ReadAnnotationDataDetails | ReadAtTimeDetails | ReadEventDetails | ReadProcessedDetails | ReadRawModifiedDetails;
 
         const nodesToRead = historyReadRequest.nodesToRead || ([] as HistoryReadValueId[]);
-        assert(Array.isArray(nodesToRead));
 
         // special cases with ReadProcessedDetails
         interface M {
@@ -480,15 +476,11 @@ export class AddressSpaceAccessor implements IAddressSpaceAccessor, IAddressSpac
 
     #writeResolvedNode(context: ISessionContext, writeValue: WriteValue): StatusCode | Promise<StatusCode> {
         assert(context instanceof SessionContext);
-        assert(writeValue.schema.name === "WriteValue");
-        assert(writeValue.value instanceof DataValue);
 
         if (!writeValue.value.value) {
             /* missing Variant */
             return StatusCodes.BadTypeMismatch;
         }
-
-        assert(writeValue.value.value instanceof Variant);
 
         const nodeId = writeValue.nodeId;
 
