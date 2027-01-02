@@ -6,8 +6,8 @@ import { AttributeIds } from "node-opcua-basic-types";
 import { VariableIds } from "node-opcua-constants";
 import { checkDebugFlag, make_debugLog } from "node-opcua-debug";
 import { resolveNodeId } from "node-opcua-nodeid";
-import type { BrowseDescriptionOptions, BrowseResult, ReferenceDescription } from "node-opcua-service-browse";
-import { StatusCodes } from "node-opcua-status-code";
+import type { BrowseDescriptionOptions, BrowseResult } from "node-opcua-service-browse";
+import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 import type {
     BrowseDescriptionLike,
     IBasicSessionBrowseAsyncMultiple,
@@ -40,7 +40,29 @@ function coerceToBrowseDescription(nodeToBrowse: BrowseDescriptionLike): BrowseD
 export type ISessionForBrowseAll = IBasicSessionBrowseAsyncMultiple &
     IBasicSessionBrowseNextAsyncMultiple &
     IBasicSessionReadAsyncMultiple;
+
+/** 0: Good, 1: Uncertain, 2: Bad (the two severity bits of the status code) */
+const severity = (statusCode: StatusCode) => statusCode.value >>> 30;
+
+/**
+ * Browses one or several nodes and follows the continuation points until every reference is received.
+ *
+ * The nodes are sent in batches that respect the limits of the server (`MaxNodesPerBrowse` and
+ * `MaxBrowseContinuationPoints`).
+ *
+ * There is one result per node, in the order of the nodes:
+ *
+ * - `statusCode` is the first Bad status that the server gave on any page of this node. If no page is Bad, it is
+ *   the first Uncertain one, for instance `UncertainNotAllNodesAvailable`. If not, it is the status of the first page.
+ * - `references` holds all the references received. **The list is complete only when `statusCode` is Good**: with a
+ *   Bad status, it can hold the references of the pages received before the failure.
+ * - `continuationPoint` is always empty.
+ *
+ * A node that the server refuses does not change the results of the other nodes. An error of the request itself,
+ * for instance a lost connection, is thrown.
+ */
 export async function browseAll(session: ISessionForBrowseAll, nodeToBrowse: BrowseDescriptionLike): Promise<BrowseResult>;
+/** Same contract, with one result per node in the order of the nodes. */
 export async function browseAll(session: ISessionForBrowseAll, nodesToBrowse: BrowseDescriptionLike[]): Promise<BrowseResult[]>;
 export async function browseAll(
     session: ISessionForBrowseAll,
@@ -63,6 +85,13 @@ export async function browseAll(
     return browseResults;
 }
 
+/**
+ * Same as {@link browseAll}, with the same contract for the results, but in one batch: it does not read the limits of
+ * the server.
+ *
+ * When the server has no continuation point left for some nodes of the batch, these nodes are browsed again after the
+ * others. When this occurs for all the nodes of the batch, they keep their Bad status.
+ */
 export async function browseAll2(
     session: IBasicSessionBrowseAsyncMultiple & IBasicSessionBrowseNextAsyncMultiple,
     nodesToBrowse: BrowseDescriptionOptions[]
@@ -73,7 +102,7 @@ export async function browseAll2(
     const browseResults = await session.browse(nodesToBrowse);
 
     const browseToRedo = [];
-    const browseToContinue: { references: ReferenceDescription[]; continuationPoint: Buffer }[] = [];
+    const browseToContinue: { result: BrowseResult; continuationPoint: Buffer }[] = [];
     for (let i = 0; i < browseResults.length; i++) {
         const result = browseResults[i];
         if (
@@ -90,7 +119,7 @@ export async function browseAll2(
         const continuationPoint = result.continuationPoint;
         result.continuationPoint = Buffer.alloc(0);
         if (continuationPoint && continuationPoint.length > 0) {
-            browseToContinue.push({ references: result.references || [], continuationPoint });
+            browseToContinue.push({ result, continuationPoint });
         }
     }
     // resolve continuationPoints
@@ -105,13 +134,19 @@ export async function browseAll2(
         );
         for (let i = 0; i < browseNextResults.length; i++) {
             const browseResult = browseNextResults[i];
-            const references = tmp[i].references || [];
+            const result = tmp[i].result;
             if (browseResult.references?.length) {
-                references.push(...browseResult.references);
+                result.references = result.references || [];
+                result.references.push(...browseResult.references);
+            }
+            // the first status of the worst severity wins, so that a cut list does not look complete
+            if (severity(browseResult.statusCode) > severity(result.statusCode)) {
+                result.statusCode = browseResult.statusCode;
             }
             const continuationPoint = browseResult.continuationPoint;
-            if (continuationPoint) {
-                browseToContinue.push({ references, continuationPoint });
+            // a Bad page ends the list, and a null or empty continuation point means that there is no more data
+            if (!browseResult.statusCode.isBad() && continuationPoint && continuationPoint.length > 0) {
+                browseToContinue.push({ result, continuationPoint });
             }
         }
     }
@@ -120,7 +155,7 @@ export async function browseAll2(
     if (browseToRedo.length && nodesToBrowse.length !== browseToRedo.length) {
         const nodesToBrowse2 = browseToRedo.map((e) => e.nodeToBrowse);
         const results2 = await browseAll2(session, nodesToBrowse2);
-        for (let i = 0; i < browseResults.length; i++) {
+        for (let i = 0; i < browseToRedo.length; i++) {
             browseResults[browseToRedo[i].index] = results2[i];
         }
         browseToRedo.splice(0);

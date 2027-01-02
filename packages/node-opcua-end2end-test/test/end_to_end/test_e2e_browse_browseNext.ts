@@ -9,7 +9,8 @@ import {
     NodeClassMask,
     type NodeId,
     OPCUAClient,
-    OPCUAServer
+    OPCUAServer,
+    StatusCodes
 } from "node-opcua";
 import { describeWithLeakDetector as describe } from "node-opcua-leak-detector";
 import should from "should";
@@ -110,5 +111,53 @@ describe("testing browse & browseNext", () => {
 
         browseSpy.callCount.should.eql(1);
         browseNextSpy.callCount.should.eql(2);
+    });
+
+    it("should give the Bad status and the references received when the server refuses a BrowseNext", async () => {
+        const { session } = data;
+        const browseNext = session.browseNext.bind(session) as (c: Buffer[], release: boolean) => Promise<BrowseResult[]>;
+        const stub = sinon.stub(session, "browseNext").callsFake((async (continuationPoints: Buffer[], release: boolean) => {
+            if (stub.callCount === 2) {
+                // the server forgets the continuation points before the last page
+                await browseNext(continuationPoints, true);
+            }
+            return await browseNext(continuationPoints, release);
+        }) as unknown as typeof session.browseNext);
+
+        const result = await browseAll(session, {
+            browseDirection: BrowseDirection.Forward,
+            nodeClassMask: NodeClassMask.Object,
+            nodeId: groupNodeId
+        });
+
+        result.statusCode.should.eql(StatusCodes.BadContinuationPointInvalid);
+        should(result.references?.length).eql(20);
+        stub.callCount.should.eql(2);
+    });
+
+    it("should browse again the nodes for which the server had no continuation point left", async () => {
+        const { session } = data;
+        const nodeToBrowse: BrowseDescriptionLike = {
+            browseDirection: BrowseDirection.Forward,
+            nodeClassMask: NodeClassMask.Object,
+            nodeId: groupNodeId
+        };
+        const { serverCapabilities } = server.engine;
+        const maxBrowseContinuationPoints = serverCapabilities.maxBrowseContinuationPoints;
+        serverCapabilities.maxBrowseContinuationPoints = 2;
+        try {
+            // this browse holds one of the two continuation points
+            const held: BrowseResult = await session.browse(nodeToBrowse);
+            should.exist(held.continuationPoint);
+            const browseSpy = sinon.spy(session, "browse");
+
+            const results = await browseAll(session, [nodeToBrowse, nodeToBrowse]);
+
+            results.map((r) => r.statusCode).should.eql([StatusCodes.Good, StatusCodes.Good]);
+            results.map((r) => r.references?.length).should.eql([27, 27]);
+            browseSpy.callCount.should.eql(2);
+        } finally {
+            serverCapabilities.maxBrowseContinuationPoints = maxBrowseContinuationPoints;
+        }
     });
 });
