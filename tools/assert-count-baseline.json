@@ -1,6 +1,6 @@
 {
     "node-opcua-transport": 0,
-    "node-opcua-secure-channel": 51,
-    "node-opcua-client": 156,
-    "node-opcua-server": 364
+    "node-opcua-secure-channel": 31,
+    "node-opcua-client": 92,
+    "node-opcua-server": 142
 }
