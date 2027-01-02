@@ -150,6 +150,7 @@ await writeOPCUAFile(new ClientFile(session, fileNodeId), "./firmware.bin", {});
 * without a `chunkSize`, or with 0, the chunk size comes from the limits of the server and of the connection.
 * it throws before it opens the file when the `chunkSize` or the local file cannot be used: the file on the server
   does not change.
+* it throws when the local file gets shorter during the write, because the copy is not complete.
 * if it throws later, the content on the server can be empty or not complete. Write the file again.
 
 #### ClientFile#open(mode: OpenFileMode) : open a file

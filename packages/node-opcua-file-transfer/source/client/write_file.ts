@@ -46,19 +46,25 @@ async function openLocalFile(filePath: string): Promise<fs.promises.FileHandle> 
     }
 }
 
-async function writeContent(clientFile: IClientFile, readStream: fs.ReadStream): Promise<void> {
+/** @returns the number of bytes that the server accepted */
+async function writeContent(clientFile: IClientFile, readStream: fs.ReadStream): Promise<number> {
+    let bytesSent = 0;
     await clientFile.setPosition(0);
     const outStream = new Writable({
         write(chunk, _encoding, callback) {
             doDebug && debugLog("writing chunk", chunk.length);
             clientFile
                 .write(chunk)
-                .then(() => callback())
+                .then(() => {
+                    bytesSent += chunk.length;
+                    callback();
+                })
                 .catch((err) => callback(err));
         }
     });
     // note: pipeline requires NodeJS 15 or above
     await pipeline(readStream, outStream);
+    return bytesSent;
 }
 
 /**
@@ -67,6 +73,7 @@ async function writeContent(clientFile: IClientFile, readStream: fs.ReadStream):
  * - Without a chunkSize, or with 0, the chunk size comes from the limits of the server and of the connection.
  * - The chunk size and the local file are checked first: when one of them cannot be used, the function throws
  *   and the file on the server does not change.
+ * - When the local file gets shorter during the write, the function throws: the copy is not complete.
  * - When the function throws after the file is open, the content on the server can be empty or not complete.
  */
 export async function writeOPCUAFile(clientFile: IClientFile, filePath: string, { chunkSize }: { chunkSize?: number }) {
@@ -76,12 +83,17 @@ export async function writeOPCUAFile(clientFile: IClientFile, filePath: string, 
     const localFile = await openLocalFile(filePath);
     try {
         // a folder can be open, but not read
-        if ((await localFile.stat()).isDirectory()) {
+        const stats = await localFile.stat();
+        if (stats.isDirectory()) {
             throw new Error(`${filePath} is a folder, not a file`);
         }
         await clientFile.open(OpenFileMode.WriteEraseExisting);
         try {
-            await writeContent(clientFile, localFile.createReadStream({ highWaterMark }));
+            const bytesSent = await writeContent(clientFile, localFile.createReadStream({ highWaterMark }));
+            // more bytes is not an error: the local file can get longer, and the size of a pipe or a device is 0
+            if (bytesSent < stats.size) {
+                throw new Error(`File ${filePath} got shorter during the write: ${bytesSent} bytes sent, ${stats.size} expected`);
+            }
         } catch (err) {
             /* c8 ignore next */
             doDebug && debugLog((err as Error).message);

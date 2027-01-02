@@ -143,6 +143,66 @@ describe("writeOPCUAFile: nothing is lost without an error, and nothing stays op
         openCount().should.eql(0);
     });
 
+    /** a source of its own, for the tests that change it */
+    function makeSource(content: string): string {
+        const filename = path.join(tempFolder, `source${nextId++}.txt`);
+        fs.writeFileSync(filename, content);
+        return filename;
+    }
+
+    /** do something one time, when the file on the server is open and before the first byte is read */
+    function afterOpen(clientFile: ClientFile, action: () => void) {
+        const open = clientFile.open.bind(clientFile);
+        clientFile.open = async (mode) => {
+            await open(mode);
+            action();
+        };
+    }
+
+    for (const remaining of [0, 4]) {
+        it(`a source cut to ${remaining} bytes before the first read gives an error`, async () => {
+            const { clientFile, content, openCount } = makeClientFile();
+            const cutSource = makeSource(NEW_CONTENT);
+            afterOpen(clientFile, () => fs.truncateSync(cutSource, remaining));
+            await should(writeOPCUAFile(clientFile, cutSource, {})).be.rejectedWith({
+                message: `File ${cutSource} got shorter during the write: ${remaining} bytes sent, ${NEW_CONTENT.length} expected`
+            });
+            content().should.eql(NEW_CONTENT.slice(0, remaining));
+            openCount().should.eql(0);
+        });
+    }
+
+    it("a source cut between two chunks gives an error", async () => {
+        const { clientFile, content, openCount } = makeClientFile();
+        const cutSource = makeSource(NEW_CONTENT.repeat(100));
+        const write = clientFile.write.bind(clientFile);
+        clientFile.write = async (data) => {
+            fs.truncateSync(cutSource, 10);
+            await write(data);
+        };
+        await should(writeOPCUAFile(clientFile, cutSource, { chunkSize: 10 })).be.rejectedWith({
+            message: /got shorter during the write: \d+ bytes sent, 1000 expected/
+        });
+        content().length.should.be.below(1000);
+        openCount().should.eql(0);
+    });
+
+    it("a source that gets longer during the write gives no error", async () => {
+        const { clientFile, content, openCount } = makeClientFile();
+        const longerSource = makeSource(NEW_CONTENT);
+        afterOpen(clientFile, () => fs.appendFileSync(longerSource, "more"));
+        await writeOPCUAFile(clientFile, longerSource, {});
+        content().should.eql(`${NEW_CONTENT}more`);
+        openCount().should.eql(0);
+    });
+
+    it("an empty source gives an empty file, without an error", async () => {
+        const { clientFile, content, openCount } = makeClientFile();
+        await writeOPCUAFile(clientFile, makeSource(""), {});
+        content().should.eql("");
+        openCount().should.eql(0);
+    });
+
     it("a chunk size without a limit writes the complete file", async () => {
         const { clientFile, content } = makeClientFile();
         await writeOPCUAFile(clientFile, source, { chunkSize: Number.POSITIVE_INFINITY });
