@@ -154,8 +154,9 @@ describe("writeOPCUAFile: nothing is lost without an error, and nothing stays op
     function afterOpen(clientFile: ClientFile, action: () => void) {
         const open = clientFile.open.bind(clientFile);
         clientFile.open = async (mode) => {
-            await open(mode);
+            const fileHandle = await open(mode);
             action();
+            return fileHandle;
         };
     }
 
