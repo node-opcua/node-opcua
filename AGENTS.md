@@ -36,6 +36,9 @@ a version number: you do not know it yet.
 **Each pull request adds its note. This rule has no exceptions for an agent.**
 
 - Add one fragment for each pull request. Keep it to one to three lines, and end it with `(#1234)`.
+- Do not add a commit only to write the number. Push the fragment with `(#0000)`, open the pull
+  request, then amend the number into the commit that adds the fragment and push with
+  `git push --force-with-lease`. `changes/README.md` holds the steps.
 - Pull requests that make one change together (a feature and its fix, a series) can share one fragment.
   Write all their numbers at the end: `(#1234, #1240)`. The last pull request of the group adds or
   updates that fragment.
