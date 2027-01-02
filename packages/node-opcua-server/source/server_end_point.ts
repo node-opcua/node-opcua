@@ -481,7 +481,6 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         this.port = parseInt(options.port.toString(), 10);
         this.host = options.host;
         this.reusePort = options.reusePort ?? false;
-        assert(typeof this.port === "number");
 
         this.#certProvider = options.certificateKeyPairProvider;
         this.#additionalCertProviders = [...(options.additionalCertificateKeyPairProviders || [])];
@@ -525,7 +524,6 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
         this.serverInfo = new ApplicationDescription({});
 
         this._endpoints = [];
-        assert(this._endpoints.length === 0, "endpoints must have been deleted");
         this._endpoints = [];
 
         this._server = undefined;
@@ -1068,7 +1066,6 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
     /**
      */
     public listen(callback: (err?: Error) => void): void {
-        assert(typeof callback === "function");
         assert(!this._started, "OPCUAServerEndPoint is already listening");
 
         if (!this._server) {
@@ -1100,7 +1097,6 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
             /*"::",*/ (err?: Error) => {
                 // 'listening' listener
                 debugLog(chalk.green.bold("LISTENING TO PORT "), this.port, "err  ", err);
-                assert(!err, " cannot listen to port ");
                 this._started = true;
                 if (!this.port) {
                     const add = this._server?.address();
@@ -1256,7 +1252,6 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
     /**
      */
     public start(callback: (err?: Error) => void): void {
-        assert(typeof callback === "function");
         this.listen(callback);
     }
 
@@ -1314,7 +1309,6 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
     }
 
     private _setup_server() {
-        assert(!this._server);
         this._server = net.createServer({ pauseOnConnect: true }, this._on_client_connection.bind(this));
 
         // xx console.log(" Server with max connections ", self.maxConnections);
@@ -1630,7 +1624,6 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
             /* c8 ignore next */
             doDebug && debugLog(chalk.red("_registerChannel = "), "channel.hashKey = ", channel.hashKey);
 
-            assert(!this._channels[channel.hashKey]);
             this._channels[channel.hashKey] = channel;
 
             /**
@@ -1675,8 +1668,6 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
             return;
         }
 
-        assert(Object.hasOwn(this._channels, channel.hashKey), "channel is not registered");
-
         /**
          * @event closeChannel
          * @param channel
@@ -1711,7 +1702,6 @@ export class OPCUAServerEndPoint extends EventEmitter implements ServerSecureCha
      * @param inner_callback
      */
     private shutdown_channel(channel: ServerSecureChannelLayer, inner_callback: (err?: Error) => void) {
-        assert(typeof inner_callback === "function");
         channel.once("close", () => {
             // xx console.log(" ON CLOSED !!!!");
         });
@@ -2105,7 +2095,6 @@ function matching_endpoint(
     endpointUrl: string | null,
     endpoint: EndpointDescription
 ): boolean {
-    assert(endpoint instanceof EndpointDescription);
     const endpoint_securityPolicy = fromURI(endpoint.securityPolicyUri);
     if (endpointUrl && endpoint.endpointUrl !== endpointUrl) {
         return false;

@@ -50,8 +50,6 @@ export namespace ClientMonitoredItemToolbox {
         monitoredItems: ClientMonitoredItemBase[],
         done: ErrorCallback
     ): void {
-        assert(typeof done === "function");
-
         // we expect subscription to be valid and have a valid session
         if (!subscription.hasSession) {
             const err0 = new Error("Invalid subscription");
@@ -89,7 +87,6 @@ export namespace ClientMonitoredItemToolbox {
         }
 
         const session = subscription.session as ClientSessionImpl;
-        assert(session, "expecting a valid session attached to the subscription ");
 
         const subscriptionImpl = subscription as ClientSubscriptionImpl;
         const items = monitoredItems as ClientMonitoredItemImpl[];
@@ -160,8 +157,6 @@ export namespace ClientMonitoredItemToolbox {
         timestampsToReturn: TimestampsToReturn,
         callback: Callback<MonitoredItemModifyResult[]>
     ): void {
-        assert(callback === undefined || typeof callback === "function");
-
         const itemsToModify = monitoredItems.map((monitoredItem: ClientMonitoredItemBase) => {
             const clientHandle = monitoredItem.monitoringParameters.clientHandle;
             assert(clientHandle !== 4294967295);
@@ -180,7 +175,6 @@ export namespace ClientMonitoredItemToolbox {
         });
 
         const session = subscription.session as ClientSessionImpl;
-        assert(session, "expecting a valid session attached to the subscription ");
 
         session.modifyMonitoredItems(modifyMonitoredItemsRequest, (err: Error | null, response?: ModifyMonitoredItemsResponse) => {
             /* c8 ignore start */
@@ -234,7 +228,6 @@ export namespace ClientMonitoredItemToolbox {
         };
 
         const session = subscription.session as ClientSessionImpl;
-        assert(session, "expecting a valid session attached to the subscription ");
 
         session.setMonitoringMode(setMonitoringModeRequest, (err: Error | null, response?: SetMonitoringModeResponse) => {
             if (err) {

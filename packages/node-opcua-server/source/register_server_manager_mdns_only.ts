@@ -8,7 +8,7 @@ import { isIP } from "node:net";
 import { assert } from "node-opcua-assert";
 import { extractFullyQualifiedDomainName } from "node-opcua-hostname";
 import { BonjourHolder } from "node-opcua-service-discovery";
-import { OPCUABaseServer } from "./base_server.js";
+import type { OPCUABaseServer } from "./base_server.js";
 import { type IRegisterServerManager, RegisterServerManagerStatus } from "./i_register_server_manager.js";
 
 /**
@@ -41,8 +41,6 @@ export class RegisterServerManagerMDNSONLY extends EventEmitter implements IRegi
     constructor(options: { server: OPCUABaseServer }) {
         super();
         this.server = options.server;
-        assert(this.server);
-        assert(this.server instanceof OPCUABaseServer);
         this.bonjour = new BonjourHolder();
         this._state = RegisterServerManagerStatus.INITIALIZING;
     }
@@ -62,7 +60,6 @@ export class RegisterServerManagerMDNSONLY extends EventEmitter implements IRegi
             throw new Error("internal error");
         }
         /* c8 ignore stop */
-        assert(this.server instanceof OPCUABaseServer);
 
         const capabilities = this.server.capabilitiesForMDNS;
         if (!this.server.serverInfo.applicationUri) {

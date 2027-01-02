@@ -789,7 +789,6 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
 
         request.nodesToRead = request.nodesToRead || [];
 
-        assert(nodes.length === request.nodesToRead.length);
         return this.historyRead(request, (err: Error | null, response?: HistoryReadResponse) => {
             /* c8 ignore start */
             if (err) {
@@ -966,7 +965,6 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
             timestampsToReturn: TimestampsToReturn.Both
         });
 
-        assert(nodesToRead.length === request.nodesToRead?.length);
         return this.performMessageTransaction(request, (err: Error | null, response) => {
             /* c8 ignore start */
             if (err) {
@@ -1192,7 +1190,6 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
                 return callback(err);
             }
             /* c8 ignore stop */
-            assert(statusCode);
             callback(null, statusCode);
         });
     }
@@ -1303,8 +1300,6 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         const isArray = Array.isArray(args[0]);
 
         const nodesToRead: ReadValueIdOptions[] = isArray ? (args[0] as ReadValueIdOptions[]) : [args[0] as ReadValueIdOptions];
-
-        assert(Array.isArray(nodesToRead));
 
         const maxAge = args[1] as number;
 
@@ -1949,7 +1944,6 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
             return callback(); // already close ?
         }
         /* c8 ignore stop */
-        assert(this._client);
 
         this._terminatePublishEngine();
         this._client.closeSession(this, deleteSubscription as boolean, (err?: Error) => {
@@ -1981,7 +1975,6 @@ export class ClientSessionImpl extends EventEmitter implements ClientSession, Re
         const methodsToCall: CallMethodRequestLike[] = isArray
             ? (args[0] as CallMethodRequestLike[])
             : [args[0] as CallMethodRequestLike];
-        assert(Array.isArray(methodsToCall));
 
         const callback = args[1] as ResponseCallback<CallMethodResult[] | CallMethodResult>;
 

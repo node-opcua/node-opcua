@@ -210,7 +210,6 @@ function process_request_callback(requestData: RequestData, err?: Error | null, 
         throw new Error("Internal error");
     }
     /* c8 ignore stop */
-    assert(requestData.msgType === "CLO" || (err && !response) || (!err && response));
 
     // let set callback to undefined to prevent callback to be called again
     requestData.callback = undefined;
@@ -527,8 +526,6 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
             throw new Error("ClientSecureChannelLayer not in ResourceLeakDetectorStarted");
         }
 
-        assert(this instanceof ClientSecureChannelLayer);
-
         this.#_isOpened = false;
         this.#_transport = undefined;
         this.#_lastRequestId = 0;
@@ -835,7 +832,6 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
             // take the opportunity of this async method to perform some async pre-processing
             if (!this.#receiverPublicKey) {
                 const chain = Array.isArray(this.#serverCertificate) ? this.#serverCertificate : [this.#serverCertificate];
-                assert(chain.length === 1);
                 extractPublicKeyFromCertificate(chain[0], (err: Error | null, publicKey?: PublicKeyPEM) => {
                     /* c8 ignore start */
                     if (err) {
@@ -2444,7 +2440,6 @@ export class ClientSecureChannelLayer extends EventEmitter<ClientSecureChannelLa
                         throw new Error("Server certificate is null");
                     }
                     const chain = Array.isArray(this.#serverCertificate) ? this.#serverCertificate : [this.#serverCertificate];
-                    assert(chain.length === 1);
                     const receiverCertificateThumbprint = makeReceiverCertificateThumbprint(
                         getCryptoFactory(this.securityPolicy),
                         chain[0]

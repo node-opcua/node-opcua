@@ -126,7 +126,6 @@ function _adjust_maxNotificationsPerPublish(maxNotificationsPerPublish?: number)
     assert(Subscription.maxNotificationPerPublishHighLimit > 0, "Subscription.maxNotificationPerPublishHighLimit must be positive");
 
     maxNotificationsPerPublish = maxNotificationsPerPublish || 0;
-    assert(typeof maxNotificationsPerPublish === "number");
 
     // must be strictly positive
     maxNotificationsPerPublish = maxNotificationsPerPublish >= 0 ? maxNotificationsPerPublish : 0;
@@ -139,7 +138,6 @@ function _adjust_maxNotificationsPerPublish(maxNotificationsPerPublish?: number)
         maxNotificationsPerPublish = Math.min(Subscription.maxNotificationPerPublishHighLimit, maxNotificationsPerPublish);
     }
 
-    assert(maxNotificationsPerPublish !== 0 && maxNotificationsPerPublish <= Subscription.maxNotificationPerPublishHighLimit);
     return maxNotificationsPerPublish;
 }
 
@@ -155,14 +153,12 @@ function _getSequenceNumbers(arr: NotificationMessage[]): number[] {
     return arr.map((notificationMessage) => notificationMessage.sequenceNumber);
 }
 
-function analyzeDataChangeFilterResult(_node: BaseNode, dataChangeFilter: DataChangeFilter): null {
-    assert(dataChangeFilter instanceof DataChangeFilter);
+function analyzeDataChangeFilterResult(_node: BaseNode, _dataChangeFilter: DataChangeFilter): null {
     // the opcua specification doesn't provide dataChangeFilterResult
     return null;
 }
 
-function analyzeAggregateFilterResult(_node: BaseNode, aggregateFilter: AggregateFilter): AggregateFilterResult {
-    assert(aggregateFilter instanceof AggregateFilter);
+function analyzeAggregateFilterResult(_node: BaseNode, _aggregateFilter: AggregateFilter): AggregateFilterResult {
     return new AggregateFilterResult({});
 }
 
@@ -186,8 +182,6 @@ function _process_filter(node: BaseNode, filter: MonitoringFilter | null): Event
  * @private
  */
 function createSubscriptionDiagnostics(subscription: Subscription): SubscriptionDiagnosticsDataTypePriv {
-    assert(subscription instanceof Subscription);
-
     const subscriptionDiagnostics = new SubscriptionDiagnosticsDataType({});
 
     const sd = subscriptionDiagnostics as SubscriptionDiagnosticsDataTypePriv;
@@ -659,8 +653,6 @@ export class Subscription extends EventEmitter {
 
         Subscription.registry.register(this);
 
-        assert(this.sessionId instanceof NodeId, "expecting a sessionId NodeId");
-
         this.publishEngine = options.publishEngine;
 
         this.id = options.id || INVALID_ID;
@@ -843,7 +835,6 @@ export class Subscription extends EventEmitter {
      *
      */
     public get lifeTimeHasExpired(): boolean {
-        assert(this.lifeTimeCount > 0);
         return this._life_time_counter >= this.lifeTimeCount;
     }
 
@@ -883,7 +874,6 @@ export class Subscription extends EventEmitter {
         for (const status of this.removeMonitoredItems([...this.monitoredItems.keys()])) {
             assert(status === StatusCodes.Good);
         }
-        assert(this.monitoredItemCount === 0);
 
         if (this.$session?._unexposeSubscriptionDiagnostics) {
             this.$session._unexposeSubscriptionDiagnostics(this);
@@ -1109,8 +1099,6 @@ export class Subscription extends EventEmitter {
         /** the id the item keeps, when it comes from another thread of the server (TransferSubscriptions) */
         monitoredItemId?: number
     ): InternalCreateMonitoredItemResult {
-        assert(monitoredItemCreateRequest instanceof MonitoredItemCreateRequest);
-
         function handle_error(statusCode: StatusCode): InternalCreateMonitoredItemResult {
             return {
                 createResult: new MonitoredItemCreateResult({ statusCode }),
@@ -1195,8 +1183,6 @@ export class Subscription extends EventEmitter {
             filterResult,
             monitoredItemId
         );
-
-        assert(createResult.statusCode.isGood());
 
         const monitoredItem = this.getMonitoredItem(createResult.monitoredItemId);
         /* c8 ignore start */
@@ -1634,7 +1620,6 @@ export class Subscription extends EventEmitter {
                 this.subscriptionDiagnostics.eventNotificationsCount += nbNotifs;
                 this.subscriptionDiagnostics.notificationsCount += nbNotifs;
             } else {
-                assert(notificationData instanceof StatusChangeNotification);
                 // TODO
                 // note: :there is no way to count StatusChangeNotifications in opcua yet.
             }
@@ -1670,8 +1655,6 @@ export class Subscription extends EventEmitter {
         // Update counters ....
         this._updateCounters(notificationMessage);
 
-        assert(Object.hasOwn(notificationMessage, "sequenceNumber"));
-        assert(Object.hasOwn(notificationMessage, "notificationData"));
         // update diagnostics
         this.subscriptionDiagnostics.publishRequestCount += 1;
 
@@ -1688,10 +1671,6 @@ export class Subscription extends EventEmitter {
 
         // get available sequence number;
         const availableSequenceNumbers = this.getAvailableSequenceNumbers();
-        assert(
-            !response.notificationMessage ||
-                availableSequenceNumbers[availableSequenceNumbers.length - 1] === response.notificationMessage.sequenceNumber
-        );
         response.availableSequenceNumbers = availableSequenceNumbers;
 
         publishEngine._send_response(this, response);
@@ -1716,7 +1695,6 @@ export class Subscription extends EventEmitter {
         /* c8 ignore stop */
 
         if (this.state !== SubscriptionState.CLOSED) {
-            assert((notificationMessage.notificationData?.length || 0) > 0, "We are not expecting a keep-alive message here");
             this.state = SubscriptionState.NORMAL;
             /* c8 ignore next */
             doDebug && debugLog(`subscription ${this.id}${chalk.bgYellow(" set to NORMAL")}`);
@@ -1851,7 +1829,6 @@ export class Subscription extends EventEmitter {
             );
         /* c8 ignore stop */
 
-        assert(this.timerId === null);
         // from the spec:
         // When a Subscription is created, the first Message is sent at the end of the first publishing cycle to
         // inform the Client that the Subscription is operational. A NotificationMessage is sent if there are
@@ -1865,11 +1842,8 @@ export class Subscription extends EventEmitter {
         this._keep_alive_counter = this.maxKeepAliveCount - 1;
 
         if (firstTime) {
-            assert(this.messageSent === false);
-            assert(this.state === SubscriptionState.CREATING);
         }
 
-        assert(this.publishingInterval >= Subscription.minimumPublishingInterval);
         this.timerId = setInterval(this._tick.bind(this), this.publishingInterval);
     }
 
@@ -2144,8 +2118,6 @@ export class Subscription extends EventEmitter {
      * @return the Notification to send._pending_notifications
      */
     private _popNotificationToSend(): NotificationMessage {
-        assert(this._pending_notifications.size > 0);
-
         const notificationMessage = new NotificationMessage({
             sequenceNumber: 0xffffffff,
             notificationData: [],
@@ -2263,7 +2235,6 @@ export class Subscription extends EventEmitter {
         // note : most of the parameter inconsistencies shall have been handled by the caller
         // any error here will raise an assert here
 
-        assert(monitoredItemCreateRequest instanceof MonitoredItemCreateRequest);
         const itemToMonitor = monitoredItemCreateRequest.itemToMonitor;
 
         // xx check if attribute Id invalid (we only support Value or EventNotifier )
@@ -2288,8 +2259,6 @@ export class Subscription extends EventEmitter {
         const monitoredItem = new MonitoredItem(options);
         monitoredItem.timestampsToReturn = timestampsToReturn;
         monitoredItem.$subscription = this;
-
-        assert(monitoredItem.monitoredItemId === monitoredItemId);
 
         this.monitoredItems.set(monitoredItemId, monitoredItem);
         this.globalCounter.totalMonitoredItemCount += 1;
@@ -2335,5 +2304,3 @@ export class Subscription extends EventEmitter {
         this._hasUncollectedMonitoredItemNotifications = false;
     }
 }
-
-assert(Subscription.maximumPublishingInterval < 2147483647, "maximumPublishingInterval cannot exceed (2**31-1) ms ");

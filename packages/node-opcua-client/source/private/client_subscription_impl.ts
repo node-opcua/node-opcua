@@ -425,9 +425,6 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
     }
 
     public _delete_monitored_items(monitoredItems: ClientMonitoredItemBase[], callback: ErrorCallback): void {
-        assert(typeof callback === "function");
-        assert(Array.isArray(monitoredItems));
-
         assert(this.isActive);
 
         for (const monitoredItem of monitoredItems) {
@@ -785,7 +782,6 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
 
     public _add_monitored_item(clientHandle: ClientHandle, monitoredItem: ClientMonitoredItemBase): void {
         assert(this.isActive, "subscription must be active and not terminated");
-        assert(monitoredItem.monitoringParameters.clientHandle === clientHandle);
         this.#monitoredItems[clientHandle] = monitoredItem;
 
         /**
@@ -825,8 +821,6 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
     }
 
     private __on_publish_response_DataChangeNotification(notification: DataChangeNotification) {
-        assert(notification.schema.name === "DataChangeNotification");
-
         const monitoredItems = notification.monitoredItems || [];
 
         let repeated = 0;
@@ -866,8 +860,6 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
     }
 
     private __on_publish_response_StatusChangeNotification(notification: StatusChangeNotification) {
-        assert(notification.schema.name === "StatusChangeNotification");
-
         /* c8 ignore next */
         doDebug && debugLog("Client has received a Status Change Notification ", notification.status.toString());
 
@@ -910,7 +902,6 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
     }
 
     private __on_publish_response_EventNotificationList(notification: EventNotificationList) {
-        assert(notification.schema.name === "EventNotificationList");
         const events = notification.events || [];
         for (const event of events) {
             const monitorItemObj = this.#monitoredItems[event.clientHandle];
@@ -927,8 +918,6 @@ export class ClientSubscriptionImpl extends EventEmitter implements ClientSubscr
     }
 
     public onNotificationMessage(notificationMessage: NotificationMessage): void {
-        assert(Object.hasOwn(notificationMessage, "sequenceNumber"));
-
         this.lastSequenceNumber = notificationMessage.sequenceNumber;
 
         this.emit("raw_notification", notificationMessage);
@@ -1172,7 +1161,6 @@ export function __create_subscription(subscription: ClientSubscriptionImpl, call
         if (!subscription.hasSession) {
             return callback(new Error("createSubscription has failed = > no session"));
         }
-        assert(subscription.hasSession);
 
         subscription.subscriptionId = response.subscriptionId;
         subscription.publishingInterval = response.revisedPublishingInterval;

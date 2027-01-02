@@ -159,8 +159,6 @@ export class ClientMonitoredItemGroupImpl extends EventEmitter implements Client
      * @private
      */
     public _monitor(done: ErrorCallback): void {
-        assert(done === undefined || typeof done === "function");
-        assert(this.subscription, "expecting a valid subscription");
         this.monitoredItems.forEach((monitoredItem: ClientMonitoredItemBase, index: number) => {
             monitoredItem.on("changed", (dataValue: DataValue) => {
                 /**

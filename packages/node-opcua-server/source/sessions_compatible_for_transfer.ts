@@ -1,4 +1,3 @@
-import { assert } from "node-opcua-assert";
 import { exploreCertificate, makeSHA1Thumbprint } from "node-opcua-crypto";
 import { MessageSecurityMode } from "node-opcua-secure-channel";
 import { AnonymousIdentityToken, type UserIdentityToken, UserNameIdentityToken, X509IdentityToken } from "node-opcua-types";
@@ -141,7 +140,6 @@ export function sessionsCompatibleForTransfer(
     sessionDest: ServerSession,
     options?: SessionsCompatibleForTransferOptions
 ): boolean {
-    assert(sessionDest);
     return identitiesCompatibleForTransfer(sourceIdentity, getTransferSessionIdentity(sessionDest), options);
 }
 

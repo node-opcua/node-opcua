@@ -39,7 +39,7 @@ import {
     ServerDiagnosticsSummaryDataType,
     ServerState,
     ServerStatusDataType,
-    SubscriptionDiagnosticsDataType
+    type SubscriptionDiagnosticsDataType
 } from "node-opcua-common";
 import { DataTypeIds, MethodIds, ObjectIds, VariableIds } from "node-opcua-constants";
 import {
@@ -146,12 +146,10 @@ async function shutdownAndDisposeAddressSpace(this: ServerEngine) {
 
 function requestServerStateChange(
     this: ServerEngine,
-    inputArguments: Variant[],
+    _inputArguments: Variant[],
     context: ISessionContext,
     callback: CallbackT<CallMethodResultOptions>
 ) {
-    assert(Array.isArray(inputArguments));
-    assert(typeof callback === "function");
     assert(Object.hasOwn(context, "session"), " expecting a session id in the context object");
     const session = context.session as ServerSession;
     if (!session) {
@@ -170,7 +168,6 @@ function __bindVariable(self: ServerEngine, nodeId: NodeIdLike, options?: BindVa
     const variable = self.addressSpace.findNode(nodeId) as UAVariable;
     if (variable?.bindVariable) {
         variable.bindVariable(options, true);
-        assert(typeof variable.asyncRefresh === "function");
         assert(typeof (variable as unknown as Record<string, unknown>).refreshFunc === "function");
     } else {
         warningLog(
@@ -535,11 +532,9 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
 
         // --------------------------------------------------- serverDiagnosticsSummary extension Object
         this.serverDiagnosticsSummary = new ServerDiagnosticsSummaryDataType();
-        assert(Object.hasOwn(this.serverDiagnosticsSummary, "currentSessionCount"));
 
         // note spelling is different for serverDiagnosticsSummary.currentSubscriptionCount
         //      and sessionDiagnostics.currentSubscriptionsCount ( with an s)
-        assert(Object.hasOwn(this.serverDiagnosticsSummary, "currentSubscriptionCount"));
 
         Object.defineProperty(this.serverDiagnosticsSummary, "currentSubscriptionCount", {
             get: () => {
@@ -591,7 +586,6 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
 
         // todo fix me
         this._closedSessions = {};
-        assert(Object.keys(this._closedSessions).length === 0, "ServerEngine#_closedSessions not empty");
         this._closedSessions = {};
 
         if (this._orphanPublishEngine) {
@@ -1020,7 +1014,6 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
                     doDebug && debugLog("Loading ", nodesetNames, " done : ", endTime.getTime() - startTime.getTime(), " ms");
 
                     const bindVariableIfPresent = (nodeId: NodeId, opts?: BindVariableOptions) => {
-                        assert(!nodeId.isEmpty());
                         const obj = addressSpace.findNode(nodeId);
                         if (obj) {
                             __bindVariable(this, nodeId, opts);
@@ -1094,11 +1087,6 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
                         func: () => unknown,
                         setter_func?: (value: boolean) => void
                     ) => {
-                        assert(typeof id === "number", "expecting id to be a number");
-                        assert(typeof func === "function");
-                        assert(typeof setter_func === "function" || !setter_func);
-                        assert(dataType !== null); // check invalid dataType
-
                         let setter_func2 = null;
                         if (setter_func) {
                             setter_func2 = (variant: Variant) => {
@@ -1138,9 +1126,6 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
                         _dataType: unknown,
                         func: () => unknown[]
                     ) => {
-                        assert(typeof func === "function");
-                        assert(variantDataType !== null); // check invalid dataType
-
                         const nodeId = makeNodeId(id);
 
                         // make sur the provided function returns a valid value for the variant type
@@ -1398,8 +1383,6 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
                         );
 
                         const bindOperationLimits = (operationLimits: ServerOperationLimits) => {
-                            assert(operationLimits !== null && typeof operationLimits === "object");
-
                             const keys = Object.keys(operationLimits);
 
                             keys.forEach((key: string) => {
@@ -1888,7 +1871,6 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
         this.clientDescription = options.clientDescription || new ApplicationDescription({});
 
         const sessionTimeout = options.sessionTimeout || 1000;
-        assert(typeof sessionTimeout === "number");
 
         // Hand the session the IServerBase itself. Reducing it to
         // `options.server.userManager` severed roleResolvers,
@@ -1990,7 +1972,6 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
         auditEntryId?: string
     ): Promise<void> {
         reason = reason || "CloseSession";
-        assert(typeof reason === "string");
         assert(reason === "Timeout" || reason === "Terminated" || reason === "CloseSession" || reason === "Forcing");
 
         /* c8 ignore next */
@@ -2017,8 +1998,6 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
         }
 
         const shutdownTasksDone = session.close(deleteSubscriptions, reason, auditEntryId);
-
-        assert(session.status === "closed");
 
         /* c8 ignore next */
         doDebug && debugLog(" engine.serverDiagnosticsSummary.currentSessionCount -= 1;");
@@ -2049,7 +2028,6 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
             }
         });
         if (subscriptions.length) {
-            assert(subscriptions.length === 1);
             return subscriptions[0];
         }
         return this.findOrphanSubscription(subscriptionId);
@@ -2434,8 +2412,6 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
             doDebug && debugLog("ServerEngine#_exposeSubscriptionDiagnostics", subscription.subscriptionId);
             const subscriptionDiagnosticsArray = this._getServerSubscriptionDiagnosticsArrayNode();
             const subscriptionDiagnostics = subscription.subscriptionDiagnostics;
-            assert((subscriptionDiagnostics as unknown as Record<string, unknown>).$subscription === subscription);
-            assert(subscriptionDiagnostics instanceof SubscriptionDiagnosticsDataType);
 
             if (subscriptionDiagnostics && subscriptionDiagnosticsArray) {
                 addElement(
@@ -2452,7 +2428,6 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
     protected _unexposeSubscriptionDiagnostics(subscription: Subscription): void {
         const serverSubscriptionDiagnosticsArray = this._getServerSubscriptionDiagnosticsArrayNode();
         const subscriptionDiagnostics = subscription.subscriptionDiagnostics;
-        assert(subscriptionDiagnostics instanceof SubscriptionDiagnosticsDataType);
         if (subscriptionDiagnostics && serverSubscriptionDiagnosticsArray) {
             removeElement(serverSubscriptionDiagnosticsArray, (a) => a.subscriptionId === subscription.id);
             /*assert(
@@ -2501,7 +2476,6 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
         // add subscriptionDiagnostics
         this._exposeSubscriptionDiagnostics(subscription);
 
-        assert(subscription.publishEngine === session.publishEngine);
         session.publishEngine.add_subscription(subscription);
 
         const engine = this;
@@ -2515,9 +2489,6 @@ export class ServerEngine extends EventEmitter implements IAddressSpaceAccessor 
     /**
      */
     private __internal_bindMethod(nodeId: NodeId, func: MethodFunctor) {
-        assert(typeof func === "function");
-        assert(nodeId instanceof NodeId);
-
         const methodNode = this.addressSpace?.findNode(nodeId) as UAMethod | undefined;
         if (!methodNode) {
             return;

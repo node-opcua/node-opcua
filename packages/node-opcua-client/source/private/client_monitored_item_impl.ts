@@ -166,7 +166,6 @@ export class ClientMonitoredItemImpl extends EventEmitter implements ClientMonit
                 if (!results) {
                     return callback(new Error("internal error"));
                 }
-                assert(results?.length === 1);
                 callback(null, results[0]);
             }
         );

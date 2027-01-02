@@ -217,28 +217,23 @@ const default_server_info = {
 
 function cleanupEndpoint(endpoint: OPCUAServerEndPoint) {
     if (endpoint._on_new_channel) {
-        assert(typeof endpoint._on_new_channel === "function");
         endpoint.removeListener("newChannel", endpoint._on_new_channel);
         endpoint._on_new_channel = undefined;
     }
 
     if (endpoint._on_close_channel) {
-        assert(typeof endpoint._on_close_channel === "function");
         endpoint.removeListener("closeChannel", endpoint._on_close_channel);
         endpoint._on_close_channel = undefined;
     }
     if (endpoint._on_connectionRefused) {
-        assert(typeof endpoint._on_connectionRefused === "function");
         endpoint.removeListener("connectionRefused", endpoint._on_connectionRefused);
         endpoint._on_connectionRefused = undefined;
     }
     if (endpoint._on_openSecureChannelFailure) {
-        assert(typeof endpoint._on_openSecureChannelFailure === "function");
         endpoint.removeListener("openSecureChannelFailure", endpoint._on_openSecureChannelFailure);
         endpoint._on_openSecureChannelFailure = undefined;
     }
     if (endpoint._on_channel_secured) {
-        assert(typeof endpoint._on_channel_secured === "function");
         endpoint.removeListener("channelSecured", endpoint._on_channel_secured);
         endpoint._on_channel_secured = undefined;
     }
@@ -931,7 +926,6 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
     protected async startAsync(): Promise<void> {
         await this.performPreInitialization();
 
-        assert(Array.isArray(this.endpoints));
         assert(this.endpoints.length > 0, "We need at least one end point");
 
         installPeriodicClockAdjustment();
@@ -1065,7 +1059,6 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
     public async shutdownChannels(): Promise<void>;
     public shutdownChannels(callback: (err?: Error | null) => void): void;
     public shutdownChannels(callback?: (err?: Error | null) => void): Promise<void> | void {
-        assert(typeof callback === "function");
         /* c8 ignore next */
         if (!callback) throw new Error("thenify is not available");
         /* c8 ignore next */
@@ -1267,8 +1260,6 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
     protected _on_GetEndpointsRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as GetEndpointsRequest;
 
-        assert(request.schema.name === "GetEndpointsRequest");
-
         this._warnIfEndpointHostNotInCertificate(request.endpointUrl);
 
         // Every EndpointDescription.server below is this exact object, by
@@ -1348,7 +1339,6 @@ export class OPCUABaseServer<T extends OPCUABaseServerEvents = any> extends OPCU
         const shortDelay = 100; // milliseconds
         setTimeout(() => {
             const request = message.request;
-            assert(request.schema.name === "FindServersRequest");
             if (!(request instanceof FindServersRequest)) {
                 throw new Error("Invalid request type");
             }
@@ -1406,8 +1396,6 @@ function makeServiceFault(statusCode: StatusCode, messages: string[]): ServiceFa
     const response = new ServiceFault();
     response.responseHeader.serviceResult = statusCode;
     // xx response.serviceDiagnostics.push( new DiagnosticInfo({ additionalInfo: messages.join("\n")}));
-
-    assert(Array.isArray(messages));
 
     response.responseHeader.stringTable = messages;
     if (messages.length > 0) {

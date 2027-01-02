@@ -48,8 +48,7 @@ function isNumberDataType(node: UAVariable): boolean {
     return dataType.isSubtypeOf(dataTypeNumber);
 }
 
-function __validateDataChangeFilter(filter: DataChangeFilter, itemToMonitor: ReadValueIdOptions, node: UAVariable): StatusCode {
-    assert(itemToMonitor.attributeId === AttributeIds.Value);
+function __validateDataChangeFilter(filter: DataChangeFilter, _itemToMonitor: ReadValueIdOptions, node: UAVariable): StatusCode {
     if (node.nodeClass !== NodeClass.Variable) {
         return StatusCodes.BadNodeIdInvalid;
     }

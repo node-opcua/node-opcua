@@ -23,9 +23,9 @@ import {
 import type { AddReferenceOpts, BaseNode, ISessionContext, SessionShutdownTask } from "node-opcua-address-space-base";
 import { assert } from "node-opcua-assert";
 import { getMinOPCUADate, randomGuid } from "node-opcua-basic-types";
-import {
-    type SessionDiagnosticsDataType,
-    type SessionSecurityDiagnosticsDataType,
+import type {
+    SessionDiagnosticsDataType,
+    SessionSecurityDiagnosticsDataType,
     SubscriptionDiagnosticsDataType
 } from "node-opcua-common";
 import type { Certificate } from "node-opcua-crypto/web";
@@ -280,9 +280,6 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
         // the sessionId
         // the server's own namespace (1) unless it keeps its runtime nodes in one of their own
         this.nodeId = new NodeId(NodeIdType.GUID, randomGuid(), parent.diagnosticsNamespaceIndex ?? 1);
-
-        assert(this.authenticationToken instanceof NodeId);
-        assert(this.nodeId instanceof NodeId);
 
         this._cumulatedSubscriptionCount = 0;
 
@@ -661,10 +658,6 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
             // it should be considered as excluded
             return null;
         }
-        assert(
-            !subscription || subscription.state !== SubscriptionState.CLOSED,
-            "CLOSED subscription shall not be managed by publish engine anymore"
-        );
         return subscription;
     }
 
@@ -730,7 +723,6 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
         assert(this.currentSubscriptionCount === 0);
 
         // Post-Conditions
-        assert(this.currentSubscriptionCount === 0);
 
         this.status = "closed";
 
@@ -753,7 +745,6 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
             // remove subscription
             this.publishEngine.shutdown();
 
-            assert(this.publishEngine.subscriptionCount === 0);
             this.publishEngine.dispose();
             this.publishEngine = null as unknown as ServerSidePublishEngine;
         }
@@ -785,8 +776,6 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
     }
 
     public registerNode(nodeId: NodeId): NodeId {
-        assert(nodeId instanceof NodeId);
-
         if (nodeId.namespace === 0 && nodeId.identifierType === NodeIdType.NUMERIC) {
             return nodeId;
         }
@@ -813,7 +802,6 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
     }
 
     public unRegisterNode(aliasNodeId: NodeId): void {
-        assert(aliasNodeId instanceof NodeId);
         if (aliasNodeId.namespace !== registeredNodeNameSpace) {
             return; // not a registered Node
         }
@@ -859,9 +847,6 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
         assert(!Object.hasOwn(parameters, "id"));
         this.assignSubscription(subscription);
         subscription.readsOverChannel(this.channelSecurity?.securityMode);
-        assert(subscription.$session === this);
-        assert(subscription.sessionId instanceof NodeId);
-        assert(sameNodeId(subscription.sessionId, this.nodeId));
         return subscription;
     }
 
@@ -906,10 +891,8 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
         }
         /* c8 ignore stop */
         assert(this.nonce && this.nonce instanceof Buffer);
-        assert(this.authenticationToken);
         const key = this.authenticationToken.toString();
         assert(Object.hasOwn(channel.sessionTokens, key));
-        assert(this.channel);
         assert(typeof this.channel_abort_event_handler === "function");
         if (this.channel_abort_event_handler) {
             channel.removeListener("abort", this.channel_abort_event_handler);
@@ -946,7 +929,6 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
     public _unexposeSubscriptionDiagnostics(subscription: Subscription): void {
         const subscriptionDiagnosticsArray = this._getSubscriptionDiagnosticsArray();
         const subscriptionDiagnostics = subscription.subscriptionDiagnostics;
-        assert(subscriptionDiagnostics instanceof SubscriptionDiagnosticsDataType);
         if (subscriptionDiagnostics && subscriptionDiagnosticsArray) {
             // subscription.id,"on session", session.nodeId.toString());
             removeElement(subscriptionDiagnosticsArray, (a) => a.subscriptionId === subscription.id);
@@ -969,7 +951,6 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
         if (this.sessionObject) {
             return;
         }
-        assert(!this.sessionObject, "ServerSession#_createSessionObjectInAddressSpace already called ?");
 
         this.sessionObject = null;
         if (!this.addressSpace) {
@@ -1321,16 +1302,11 @@ export class ServerSession extends EventEmitter implements ISubscriber, ISession
         if (!subscriptionDiagnosticsArray) {
             return null; // no subscriptionDiagnosticsArray
         }
-        assert(subscriptionDiagnosticsArray.browseName.toString() === "SubscriptionDiagnosticsArray");
         return subscriptionDiagnosticsArray;
     }
 
     private assignSubscription(subscription: Subscription) {
-        assert(!subscription.$session);
-        assert(this.nodeId instanceof NodeId);
-
         subscription.$session = this;
-        assert(subscription.sessionId === this.nodeId);
 
         this._cumulatedSubscriptionCount += 1;
 

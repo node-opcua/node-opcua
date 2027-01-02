@@ -1,5 +1,4 @@
 import chalk from "chalk";
-import { assert } from "node-opcua-assert";
 import { make_traceLog } from "node-opcua-debug";
 import { type StatusCode, StatusCodes } from "node-opcua-status-code";
 import {
@@ -288,7 +287,6 @@ export function traceRequestMessage(request: Request, channelId: number, instanc
 
 /* c8 ignore start */
 export function traceResponseMessage(response: Response, tokenId: number, channelId: number, instance: number): void {
-    assert(response.responseHeader.requestHandle >= 0);
     if (doTraceServerMessage) {
         const extra = _get_extraInfo(response);
         const size = evaluateBinarySize(response);

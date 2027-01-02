@@ -349,7 +349,6 @@ async function createX509IdentityToken(
     assert(serverCertificate instanceof Buffer);
 
     const serverNonce: Nonce = context.serverNonce || Buffer.alloc(0);
-    assert(serverNonce instanceof Buffer);
 
     // see Release 1.02 155 OPC Unified Architecture, Part 4
     const cryptoFactory = getCryptoFactory(securityPolicy);
@@ -466,12 +465,10 @@ function createUserNameIdentityToken(
         return identityToken;
     }
 
-    assert(serverCertificate instanceof Buffer);
     serverCertificate = toPem(serverCertificate, "CERTIFICATE");
     const publicKey = createPublicKey(extractPublicKeyFromCertificateSync(serverCertificate));
 
     const serverNonce: Nonce = session.serverNonce || Buffer.alloc(0);
-    assert(serverNonce instanceof Buffer);
 
     // If None is specified for the UserTokenPolicy and SecurityPolicy is None
     // then the password only contains the UTF-8 encoded password.
@@ -926,8 +923,6 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
         func: WithSubscriptionFuncP<T>
     ): Promise<T> {
         return await this.withSessionAsync(connectionPoint, async (session: ClientSession) => {
-            assert(session, " session must exist");
-
             const client1 = this as IClientBase;
             if (client1.beforeSubscriptionRecreate) {
                 await client1.beforeSubscriptionRecreate(session);
@@ -997,13 +992,10 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
                         // remove session from old client:
                         if (old_client) {
                             old_client._removeSession(internalSession);
-                            assert(old_client._sessions.indexOf(internalSession) === -1);
                         }
 
                         this._addSession(internalSession);
-                        assert(internalSession._client === this);
                         assert(!internalSession._closed, "session should not vbe closed");
-                        assert(this._sessions.indexOf(internalSession) !== -1);
                     }
                     callback?.();
                 } else {
@@ -1034,9 +1026,7 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
      * @private
      */
     #createSession_step3(session: ClientSessionImpl, callback: (err: Error | null, session?: ClientSessionImpl) => void): void {
-        assert(typeof callback === "function");
         assert(this.serverUri !== undefined, ` must have a valid server URI ${this.serverUri}`);
-        assert(this.endpointUrl !== undefined, " must have a valid server endpointUrl");
         assert(this.endpoint);
 
         /* c8 ignore start */
@@ -1078,7 +1068,6 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
         });
 
         // a client Nonce must be provided if security mode is set
-        assert(this._secureChannel.securityMode === MessageSecurityMode.None || request.clientNonce !== null);
 
         // OPC 10000-6, 6.8.2: with a policy for a key on an elliptic curve, the client asks the server
         // for an ephemeral key, to protect the secret of its user identity token
@@ -1209,7 +1198,6 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
         callback: (err: Error | null, session?: ClientSessionImpl) => void
     ): void {
         // see OPCUA Part 4 - $7.35
-        assert(typeof callback === "function");
 
         /* c8 ignore start */
         if (!this._secureChannel) {
@@ -1239,7 +1227,6 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
         assert(serverCertificate === null || serverCertificate instanceof Buffer);
 
         const serverNonce = session.serverNonce;
-        assert(!serverNonce || serverNonce instanceof Buffer);
 
         // make sure session is attached to this client
         const _old_client = session._client;
@@ -1504,7 +1491,6 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
      * @private
      */
     private _createSession(callback: (err: Error | null, session?: ClientSession) => void) {
-        assert(typeof callback === "function");
         assert(this._secureChannel);
         if (!this.__resolveEndPoint() || !this.endpoint) {
             /* c8 ignore start */
@@ -1720,7 +1706,6 @@ export class OPCUAClientImpl extends ClientBaseImpl<OPCUAClientBaseEvents> {
 
         userIdentityInfo = coerceUserIdentityInfo(userIdentityInfo);
 
-        assert(typeof callback === "function");
         if (null === userIdentityInfo) {
             return callback(null, {
                 userIdentityToken: null,

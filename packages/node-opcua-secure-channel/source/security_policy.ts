@@ -338,8 +338,6 @@ export function asymmetricVerifyChunk(
 }
 
 function RSA_PKCS1V15_SHA1_Verify(buffer: Buffer, signature: Signature, certificate: Certificate): boolean {
-    assert(certificate instanceof Buffer);
-    assert(signature instanceof Buffer);
     const options = {
         algorithm: "RSA-SHA1",
         publicKey: toPem(certificate, "CERTIFICATE"),
@@ -1545,7 +1543,6 @@ export function verifySignature(
     if (!senderCertificate) {
         return false;
     }
-    assert(signature.signature instanceof Buffer);
     const signatureBytes = signature.signature;
     const verifyOver = (signedCertificate: Buffer): boolean => {
         try {

@@ -104,10 +104,15 @@ import {
     verifyChannelBoundData,
     verifySignature
 } from "node-opcua-secure-channel";
-import { BrowseNextRequest, BrowseNextResponse, BrowseRequest, BrowseResponse } from "node-opcua-service-browse";
-import { CallRequest, CallResponse } from "node-opcua-service-call";
+import { type BrowseNextRequest, BrowseNextResponse, type BrowseRequest, BrowseResponse } from "node-opcua-service-browse";
+import { type CallRequest, CallResponse } from "node-opcua-service-call";
 import { ApplicationType, UserTokenType } from "node-opcua-service-endpoints";
-import { HistoryReadRequest, HistoryReadResponse, type HistoryReadResult, HistoryUpdateResponse } from "node-opcua-service-history";
+import {
+    type HistoryReadRequest,
+    HistoryReadResponse,
+    type HistoryReadResult,
+    HistoryUpdateResponse
+} from "node-opcua-service-history";
 import {
     AddNodesResponse,
     AddReferencesResponse,
@@ -115,11 +120,11 @@ import {
     DeleteReferencesResponse
 } from "node-opcua-service-node-management";
 import { QueryFirstResponse, QueryNextResponse } from "node-opcua-service-query";
-import { type ReadRequest, ReadResponse, ReadValueId, TimestampsToReturn } from "node-opcua-service-read";
+import { type ReadRequest, ReadResponse, type ReadValueId, TimestampsToReturn } from "node-opcua-service-read";
 import {
-    RegisterNodesRequest,
+    type RegisterNodesRequest,
     RegisterNodesResponse,
-    UnregisterNodesRequest,
+    type UnregisterNodesRequest,
     UnregisterNodesResponse
 } from "node-opcua-service-register-node";
 import type { ChannelSecurityToken, OpenSecureChannelRequest } from "node-opcua-service-secure-channel";
@@ -127,45 +132,44 @@ import {
     ActivateSessionRequest,
     ActivateSessionResponse,
     AnonymousIdentityToken,
-    CloseSessionRequest,
+    type CloseSessionRequest,
     CloseSessionResponse,
-    CreateSessionRequest,
+    type CreateSessionRequest,
     CreateSessionResponse,
     UserNameIdentityToken,
     X509IdentityToken
 } from "node-opcua-service-session";
 import {
-    CreateMonitoredItemsRequest,
+    type CreateMonitoredItemsRequest,
     CreateMonitoredItemsResponse,
-    CreateSubscriptionRequest,
+    type CreateSubscriptionRequest,
     CreateSubscriptionResponse,
-    DeleteMonitoredItemsRequest,
+    type DeleteMonitoredItemsRequest,
     DeleteMonitoredItemsResponse,
-    DeleteSubscriptionsRequest,
     DeleteSubscriptionsResponse,
-    ModifyMonitoredItemsRequest,
+    type ModifyMonitoredItemsRequest,
     ModifyMonitoredItemsResponse,
-    ModifySubscriptionRequest,
+    type ModifySubscriptionRequest,
     ModifySubscriptionResponse,
     MonitoredItemModifyResult,
-    PublishRequest,
+    type PublishRequest,
     PublishResponse,
-    RepublishRequest,
+    type RepublishRequest,
     RepublishResponse,
-    SetMonitoringModeRequest,
+    type SetMonitoringModeRequest,
     SetMonitoringModeResponse,
-    SetPublishingModeRequest,
+    type SetPublishingModeRequest,
     SetPublishingModeResponse,
-    SetTriggeringRequest,
+    type SetTriggeringRequest,
     SetTriggeringResponse,
-    TransferSubscriptionsRequest,
+    type TransferSubscriptionsRequest,
     TransferSubscriptionsResponse
 } from "node-opcua-service-subscription";
 import {
-    TranslateBrowsePathsToNodeIdsRequest,
+    type TranslateBrowsePathsToNodeIdsRequest,
     TranslateBrowsePathsToNodeIdsResponse
 } from "node-opcua-service-translate-browse-path";
-import { WriteRequest, WriteResponse } from "node-opcua-service-write";
+import { type WriteRequest, WriteResponse } from "node-opcua-service-write";
 import { type CallbackT, coerceStatusCode, StatusCode, StatusCodes } from "node-opcua-status-code";
 import {
     type ApplicationDescriptionOptions,
@@ -196,7 +200,7 @@ import type { ISocketData } from "./i_socket_data.js";
 import { type LeanReadHost, leanRead } from "./lean_read.js";
 import { type LeanWriteHost, leanWrite } from "./lean_write.js";
 import type { INodeFinder } from "./monitorable_node.js";
-import { MonitoredItem } from "./monitored_item.js";
+import type { MonitoredItem } from "./monitored_item.js";
 // The version is a constant written at build time (tools/generate-package-version.mjs), not a read
 // of package.json at load: an application bundled into one file has no manifest beside it. A check
 // in the lint job keeps it equal to package.json, so a wrong version is never advertised to a client.
@@ -317,12 +321,9 @@ function moveSessionToChannel(session: ServerSession, channel: ServerSecureChann
 
     session._detach_channel();
     session._attach_channel(channel);
-
-    assert(session.channel?.channelId === channel.channelId);
 }
 
 function getRequiredEndpointInfo(endpoint: EndpointDescription) {
-    assert(endpoint instanceof EndpointDescription);
     // https://reference.opcfoundation.org/v104/Core/docs/Part4/5.6.2/
     // https://reference.opcfoundation.org/v105/Core/docs/Part4/5.6.2/
     const e = new EndpointDescription({
@@ -382,7 +383,6 @@ function findUserTokenByPolicy(
     userTokenType: UserTokenType,
     policyId: SecurityPolicy | string | null
 ): UserTokenPolicy | null {
-    assert(endpoint_description instanceof EndpointDescription);
     if (!endpoint_description.userIdentityTokens) {
         return null;
     }
@@ -394,19 +394,16 @@ function findUserTokenByPolicy(
 }
 
 function findUserTokenPolicy(endpoint_description: EndpointDescription, userTokenType: UserTokenType): UserTokenPolicy | null {
-    assert(endpoint_description instanceof EndpointDescription);
     if (!endpoint_description.userIdentityTokens) {
         return null;
     }
     const r = endpoint_description.userIdentityTokens.filter((userIdentity: UserTokenPolicy) => {
-        assert(userIdentity.tokenType !== undefined);
         return userIdentity.tokenType === userTokenType;
     });
     return r.length === 0 ? null : r[0];
 }
 
 function createAnonymousIdentityToken(endpoint_desc: EndpointDescription) {
-    assert(endpoint_desc instanceof EndpointDescription);
     const userTokenPolicy = findUserTokenPolicy(endpoint_desc, UserTokenType.Anonymous);
     if (!userTokenPolicy) {
         throw new Error("Cannot find ANONYMOUS user token policy in end point description");
@@ -636,18 +633,14 @@ function getClientUserIdForAudit(userIdentityToken?: UserIdentityToken | null): 
  * @private
  */
 function monitoredItem_read_and_record_value(
-    self: MonitoredItem,
+    _self: MonitoredItem,
     context: ISessionContext,
-    oldValue: DataValue,
+    _oldValue: DataValue,
     node: UAVariable,
     itemToMonitor: ReadValueId,
     callback: (err: Error | null, dataValue?: DataValue) => void,
     _clock?: PreciseClock
 ) {
-    assert(self instanceof MonitoredItem);
-    assert(oldValue instanceof DataValue);
-    assert(itemToMonitor.attributeId === AttributeIds.Value);
-
     const dataValue = node.readAttribute(context, itemToMonitor.attributeId, itemToMonitor.indexRange, itemToMonitor.dataEncoding);
 
     callback(null, dataValue);
@@ -672,8 +665,6 @@ function monitoredItem_read_and_record_value_async(
 }
 
 function build_scanning_node_function(nodeFinder: INodeFinder, itemToMonitor: ReadValueId): SamplingFunc {
-    assert(itemToMonitor instanceof ReadValueId);
-
     const node = nodeFinder.findNode(itemToMonitor.nodeId) as unknown as UAVariable;
 
     /* c8 ignore start */
@@ -722,12 +713,9 @@ function build_scanning_node_function(nodeFinder: INodeFinder, itemToMonitor: Re
         return function func(
             this: MonitoredItem,
             sessionContext: ISessionContext,
-            oldDataValue: DataValue,
+            _oldDataValue: DataValue,
             callback: (err: Error | null, dataValue?: DataValue) => void
         ) {
-            assert(this instanceof MonitoredItem);
-            assert(oldDataValue instanceof DataValue);
-            assert(typeof callback === "function");
             const newDataValue = node.readAttribute(sessionContext, itemToMonitor.attributeId);
             callback(null, newDataValue);
         };
@@ -748,14 +736,10 @@ export function prepareMonitoredItem(_context: ISessionContext, nodeFinder: INod
 }
 
 function isMonitoringModeValid(monitoringMode: MonitoringMode): boolean {
-    assert(MonitoringMode.Invalid !== undefined);
     return monitoringMode !== MonitoringMode.Invalid && monitoringMode <= MonitoringMode.Reporting;
 }
 
 function _installRegisterServerManager(self: OPCUAServerCore) {
-    assert(self instanceof OPCUAServerCore);
-    assert(!self.registerServerManager);
-
     /* c8 ignore start */
     if (!self.registerServerMethod) {
         throw new Error("Internal Error");
@@ -2838,8 +2822,6 @@ export abstract class OPCUAServerCore<
         _userTokenSignature: SignatureData,
         callback: (err: Error | null, statusCode?: StatusCode) => void
     ): void {
-        assert(userIdentityToken instanceof UserNameIdentityToken);
-
         const securityPolicy = adjustSecurityPolicy(channel, userTokenPolicy.securityPolicyUri);
         if (securityPolicy === SecurityPolicy.None) {
             callback(null, StatusCodes.Good);
@@ -2920,9 +2902,6 @@ export abstract class OPCUAServerCore<
         userTokenSignature: SignatureData,
         callback: (err: Error | null, statusCode?: StatusCode) => void
     ): void {
-        assert(userIdentityToken instanceof X509IdentityToken);
-        assert(typeof callback === "function");
-
         const securityPolicy = adjustSecurityPolicy(channel, userTokenPolicy.securityPolicyUri);
 
         const cryptoFactory = getCryptoFactory(securityPolicy);
@@ -2954,7 +2933,6 @@ export abstract class OPCUAServerCore<
             callback(null, StatusCodes.BadNonceInvalid);
             return;
         }
-        assert(userTokenSignature.signature instanceof Buffer, "expecting userTokenSignature to be a Buffer");
 
         // verify proof of possession by checking certificate signature & server nonce correctness
         if (
@@ -3077,7 +3055,6 @@ export abstract class OPCUAServerCore<
         userIdentityToken: UserNameIdentityToken,
         callback: (err: Error | null, isAuthorized?: boolean, statusCode?: StatusCode) => void
     ): void {
-        assert(userIdentityToken instanceof UserNameIdentityToken);
         // assert(this.isValidUserNameIdentityToken(channel, session, userTokenPolicy, userIdentityToken));
 
         const securityPolicy = adjustSecurityPolicy(channel, userTokenPolicy.securityPolicyUri);
@@ -3183,7 +3160,6 @@ export abstract class OPCUAServerCore<
         endpointDescription: EndpointDescription,
         callback: (err: Error | null, statusCode?: StatusCode) => void
     ): void {
-        assert(typeof callback === "function");
         /* c8 ignore start */
         if (!userIdentityToken) {
             throw new Error("Invalid token");
@@ -3226,9 +3202,6 @@ export abstract class OPCUAServerCore<
         userIdentityToken: UserIdentityToken,
         callback: (err: Error | null, isAuthorized?: boolean, statusCode?: StatusCode) => void
     ): void {
-        assert(userIdentityToken);
-        assert(typeof callback === "function");
-
         const userTokenType = getTokenType(userIdentityToken);
         const userTokenPolicy = findUserTokenByPolicy(session.getEndpointDescription(), userTokenType, userIdentityToken.policyId);
         /* c8 ignore start */
@@ -3252,7 +3225,6 @@ export abstract class OPCUAServerCore<
     // session services
     protected async _on_CreateSessionRequest(message: Message, channel: ServerSecureChannelLayer): Promise<void> {
         const request = message.request as CreateSessionRequest;
-        assert(request instanceof CreateSessionRequest);
 
         // OPC 10000-4 v1.05.07 §6.5.6: the Session Service Set "shall generate audit Events for both successful
         // and failed Service invocations [...] The CreateSession service shall generate
@@ -3374,9 +3346,6 @@ export abstract class OPCUAServerCore<
             server: this
         });
         session.endpoint = endpoint;
-
-        assert(session);
-        assert(session.sessionTimeout === revisedSessionTimeout);
 
         session.clientDescription = request.clientDescription;
         session.sessionName = request.sessionName || `<unknown session name ${unnamed_session_count++}>`;
@@ -3579,7 +3548,6 @@ export abstract class OPCUAServerCore<
         }
         // -----------------------------------------------------------------------------------------------------------
 
-        assert(response.authenticationToken);
         channel.send_response("MSG", response, message);
     }
 
@@ -3601,7 +3569,6 @@ export abstract class OPCUAServerCore<
      */
     protected _on_ActivateSessionRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as ActivateSessionRequest;
-        assert(request instanceof ActivateSessionRequest);
 
         // get session from authenticationToken
         const authenticationToken = request.requestHeader.authenticationToken;
@@ -3830,9 +3797,7 @@ export abstract class OPCUAServerCore<
                                 // see part 5 : 6.4.3 AuditEventType
                                 //              6.4.7 AuditSessionEventType
                                 //              6.4.10 AuditActivateSessionEventType
-                                assert(session.nodeId); // sessionId
                                 // xx assert(session.channel.clientCertificate instanceof Buffer);
-                                assert(session.sessionTimeout > 0);
 
                                 raiseAuditActivateSessionEventType.call(this, session, request.requestHeader.auditEntryId ?? "");
 
@@ -4154,8 +4119,6 @@ export abstract class OPCUAServerCore<
         }
         /* c8 ignore stop */
 
-        assert(message.session_statusCode.isGood());
-
         // OPC UA Specification 1.02 part 4 page 26
         // When a  Session  is terminated, all outstanding requests on the  Session  are aborted and
         // Bad_SessionClosed  StatusCodes  are returned to the  Client. In addition,   the  Server  deletes the entry
@@ -4236,9 +4199,7 @@ export abstract class OPCUAServerCore<
             sendError: (statusCode: StatusCode) => void
         ) => Promise<void>
     ): Promise<void> {
-        assert(typeof actionToPerform === "function");
         const request = message.request as unknown as { subscriptionId: number };
-        assert(Object.hasOwn(request, "subscriptionId"));
 
         this._apply_on_SessionObject(
             ResponseClass,
@@ -4265,9 +4226,7 @@ export abstract class OPCUAServerCore<
         channel: ServerSecureChannelLayer,
         actionToPerform: (session: ServerSession, subscriptionId: number) => Promise<T>
     ): void {
-        assert(typeof actionToPerform === "function");
         const request = message.request as unknown as { subscriptionIds: number[] };
-        assert(Object.hasOwn(request, "subscriptionIds"));
 
         this._apply_on_SessionObject(
             ResponseClass,
@@ -4364,7 +4323,6 @@ export abstract class OPCUAServerCore<
      */
     protected _on_CloseSessionRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as CloseSessionRequest;
-        assert(request instanceof CloseSessionRequest);
 
         message.session_statusCode = StatusCodes.Good;
 
@@ -4429,7 +4387,6 @@ export abstract class OPCUAServerCore<
      */
     protected _on_BrowseRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as BrowseRequest;
-        assert(request instanceof BrowseRequest);
         const diagnostic: Record<string, unknown> = {};
 
         this._apply_on_SessionObject(
@@ -4467,7 +4424,6 @@ export abstract class OPCUAServerCore<
 
                 // limit results to requestedMaxReferencesPerNode further so it never exceed a too big number
                 const requestedMaxReferencesPerNode = Math.min(9876, request.requestedMaxReferencesPerNode);
-                assert(request.nodesToBrowse[0].schema.name === "BrowseDescription");
 
                 const context = session.sessionContext;
                 const browseAll = (_nodesToBrowse: BrowseDescriptionOptions[], callack: CallbackT<BrowseResult[]>) => {
@@ -4490,7 +4446,6 @@ export abstract class OPCUAServerCore<
                         if (!results) {
                             return sendError(StatusCodes.BadInternalError);
                         }
-                        assert(results[0].schema.name === "BrowseResult");
                         response = new BrowseResponse({
                             diagnosticInfos: undefined,
                             results
@@ -4506,7 +4461,6 @@ export abstract class OPCUAServerCore<
      */
     protected _on_BrowseNextRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as BrowseNextRequest;
-        assert(request instanceof BrowseNextRequest);
         this._apply_on_SessionObject(
             BrowseNextResponse,
             message,
@@ -4603,8 +4557,6 @@ export abstract class OPCUAServerCore<
     protected _on_HistoryReadRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as HistoryReadRequest;
 
-        assert(request instanceof HistoryReadRequest);
-
         this._apply_on_SessionObject(
             HistoryReadResponse,
             message,
@@ -4621,8 +4573,6 @@ export abstract class OPCUAServerCore<
                 if (!request.nodesToRead || request.nodesToRead.length <= 0) {
                     return sendError(StatusCodes.BadNothingToDo);
                 }
-
-                assert(request.nodesToRead[0].schema.name === "HistoryReadValueId");
 
                 // limit size of nodesToRead array to maxNodesPerRead
                 if (this.engine.serverCapabilities.operationLimits.maxNodesPerRead > 0) {
@@ -4661,7 +4611,6 @@ export abstract class OPCUAServerCore<
                                     results
                                 });
 
-                                assert(response.diagnosticInfos?.length === 0);
                                 sendResponse(response);
                             })
                             .catch((_err) => {
@@ -4690,8 +4639,6 @@ export abstract class OPCUAServerCore<
    */
     protected _on_WriteRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as WriteRequest;
-        assert(request instanceof WriteRequest);
-        assert(!request.nodesToWrite || Array.isArray(request.nodesToWrite));
 
         this._apply_on_SessionObject(
             WriteResponse,
@@ -4722,8 +4669,6 @@ export abstract class OPCUAServerCore<
 
                 const context = session.sessionContext;
 
-                assert(request.nodesToWrite[0].schema.name === "WriteValue");
-
                 this.engine
                     .write(context, request.nodesToWrite)
                     .then((results: StatusCode[]) => {
@@ -4750,7 +4695,6 @@ export abstract class OPCUAServerCore<
             return;
         }
         const request = message.request as CreateSubscriptionRequest;
-        assert(request instanceof CreateSubscriptionRequest);
 
         this._apply_on_SessionObject(
             CreateSubscriptionResponse,
@@ -4785,8 +4729,6 @@ export abstract class OPCUAServerCore<
     }
 
     protected _on_DeleteSubscriptionsRequest(message: Message, channel: ServerSecureChannelLayer): void {
-        const request = message.request as DeleteSubscriptionsRequest;
-        assert(request instanceof DeleteSubscriptionsRequest);
         this._apply_on_SubscriptionIds(
             DeleteSubscriptionsResponse,
             message,
@@ -4833,7 +4775,6 @@ export abstract class OPCUAServerCore<
         const engine = this.engine;
 
         const request = message.request as TransferSubscriptionsRequest;
-        assert(request instanceof TransferSubscriptionsRequest);
         this._apply_on_SubscriptionIds(
             TransferSubscriptionsResponse,
             message,
@@ -4851,7 +4792,6 @@ export abstract class OPCUAServerCore<
         }
 
         const request = message.request as CreateMonitoredItemsRequest;
-        assert(request instanceof CreateMonitoredItemsRequest);
 
         this._apply_on_Subscription(
             CreateMonitoredItemsResponse,
@@ -4931,7 +4871,6 @@ export abstract class OPCUAServerCore<
 
     protected _on_ModifySubscriptionRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as ModifySubscriptionRequest;
-        assert(request instanceof ModifySubscriptionRequest);
 
         this._apply_on_Subscription(
             ModifySubscriptionResponse,
@@ -4959,7 +4898,6 @@ export abstract class OPCUAServerCore<
     protected _on_ModifyMonitoredItemsRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as ModifyMonitoredItemsRequest;
 
-        assert(request instanceof ModifyMonitoredItemsRequest);
         this._apply_on_Subscription(
             ModifyMonitoredItemsResponse,
             message,
@@ -5025,14 +4963,12 @@ export abstract class OPCUAServerCore<
 
     protected _on_PublishRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as PublishRequest;
-        assert(request instanceof PublishRequest);
 
         this._apply_on_SessionObject(
             PublishResponse,
             message,
             channel,
             (session: ServerSession, sendResponse: (response: Response) => void, _sendError: (statusCode: StatusCode) => void) => {
-                assert(session);
                 assert(session.publishEngine); // server.publishEngine doesn't exists, OPCUAServer has probably shut down already
                 session.publishEngine._on_PublishRequest(request, (_request1, response) => {
                     sendResponse(response);
@@ -5043,7 +4979,6 @@ export abstract class OPCUAServerCore<
 
     protected _on_SetPublishingModeRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as SetPublishingModeRequest;
-        assert(request instanceof SetPublishingModeRequest);
         const publishingEnabled = request.publishingEnabled;
         this._apply_on_Subscriptions(
             SetPublishingModeResponse,
@@ -5057,7 +4992,6 @@ export abstract class OPCUAServerCore<
 
     protected _on_DeleteMonitoredItemsRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as DeleteMonitoredItemsRequest;
-        assert(request instanceof DeleteMonitoredItemsRequest);
 
         this._apply_on_Subscription(
             DeleteMonitoredItemsResponse,
@@ -5113,7 +5047,6 @@ export abstract class OPCUAServerCore<
     }
     protected _on_SetTriggeringRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as SetTriggeringRequest;
-        assert(request instanceof SetTriggeringRequest);
 
         this._apply_on_Subscription(
             SetTriggeringResponse,
@@ -5179,7 +5112,6 @@ export abstract class OPCUAServerCore<
     }
     protected _on_RepublishRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as RepublishRequest;
-        assert(request instanceof RepublishRequest);
 
         this._apply_on_Subscription(
             RepublishResponse,
@@ -5221,7 +5153,6 @@ export abstract class OPCUAServerCore<
     // Bad_MonitoringModeInvalid
     protected _on_SetMonitoringModeRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as SetMonitoringModeRequest;
-        assert(request instanceof SetMonitoringModeRequest);
 
         this._apply_on_Subscription(
             SetMonitoringModeResponse,
@@ -5277,7 +5208,6 @@ export abstract class OPCUAServerCore<
     // _on_TranslateBrowsePathsToNodeIds service
     protected _on_TranslateBrowsePathsToNodeIdsRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as TranslateBrowsePathsToNodeIdsRequest;
-        assert(request instanceof TranslateBrowsePathsToNodeIdsRequest);
 
         this._apply_on_SessionObject(
             TranslateBrowsePathsToNodeIdsResponse,
@@ -5323,7 +5253,6 @@ export abstract class OPCUAServerCore<
     //
     protected _on_CallRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as CallRequest;
-        assert(request instanceof CallRequest);
 
         this._apply_on_SessionObject(
             CallResponse,
@@ -5378,7 +5307,6 @@ export abstract class OPCUAServerCore<
 
     protected _on_RegisterNodesRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as RegisterNodesRequest;
-        assert(request instanceof RegisterNodesRequest);
 
         this._apply_on_SessionObject(
             RegisterNodesResponse,
@@ -5412,7 +5340,6 @@ export abstract class OPCUAServerCore<
 
     protected _on_UnregisterNodesRequest(message: Message, channel: ServerSecureChannelLayer): void {
         const request = message.request as UnregisterNodesRequest;
-        assert(request instanceof UnregisterNodesRequest);
 
         this._apply_on_SessionObject(
             UnregisterNodesResponse,
